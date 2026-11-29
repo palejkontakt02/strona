@@ -309,7 +309,7 @@
           form.reset();
         })
         .catch(function () {
-          showFormMessage('form-error', 'Coś poszło nie tak. Spróbuj ponownie albo napisz bezpośrednio na kontakt@sebastianpalej.com.');
+          showFormMessage('form-error', 'Coś poszło nie tak. Spróbuj ponownie albo napisz bezpośrednio na kontakt@sebastianpalej.pl.');
         })
         .finally(function () {
           setTimeout(function () {
