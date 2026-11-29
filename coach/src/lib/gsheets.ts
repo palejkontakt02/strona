@@ -109,7 +109,14 @@ async function api<T>(url: string, init: RequestInit = {}, retry = true): Promis
   }
   if (!res.ok) {
     if (res.status === 404) throw new SheetGone('Arkusz nie istnieje albo trafił do kosza.');
-    throw new Error(`Arkusze Google: błąd ${res.status}.`);
+    let detail = '';
+    try {
+      detail = ((await res.json()) as { error?: { message?: string } }).error?.message ?? '';
+    } catch {
+      // bez treści
+    }
+    if (res.status === 403 && /has not been used|disabled/i.test(detail)) throw new Error('W Google Cloud nie jest włączone Google Sheets API albo Google Drive API.');
+    throw new Error(`Arkusze Google: błąd ${res.status}${detail ? ` (${detail.slice(0, 160)})` : ''}.`);
   }
   return (await res.json()) as T;
 }
@@ -153,6 +160,7 @@ function gridRange(sheetId: number, a1: string) {
 function sheetRequests(sheetId: number, sh: XSheet): unknown[] {
   const cols = Math.max(10, ...sh.rows.map((r) => r.length), sh.widths?.length ?? 0);
   const rowCount = sh.rows.length + 30;
+  const freeze = sh.freezeCols ?? 0;
   return [
     { unmergeCells: { range: { sheetId } } },
     { updateCells: { range: { sheetId }, fields: 'userEnteredValue,userEnteredFormat' } },
@@ -163,7 +171,12 @@ function sheetRequests(sheetId: number, sh: XSheet): unknown[] {
       },
     },
     { updateCells: { start: { sheetId, rowIndex: 0, columnIndex: 0 }, rows: sh.rows.map((r) => ({ values: r.map(cellData) })), fields: 'userEnteredValue,userEnteredFormat' } },
-    ...(sh.merges ?? []).map((m) => gridRange(sheetId, m)).filter(Boolean).map((range) => ({ mergeCells: { range, mergeType: 'MERGE_ALL' } })),
+    // Arkusze Google nie scalają komórek przez granicę zablokowanych kolumn (pasek dnia, opis u góry) — te zostają
+    // niescalone (tekst i tak się wylewa, tło ma każda komórka)
+    ...(sh.merges ?? [])
+      .map((m) => gridRange(sheetId, m))
+      .filter((r): r is NonNullable<typeof r> => !!r && !(freeze > r.startColumnIndex && freeze < r.endColumnIndex))
+      .map((range) => ({ mergeCells: { range, mergeType: 'MERGE_ALL' } })),
     ...(sh.widths ?? []).map((w, i) => ({ updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: i, endIndex: i + 1 }, properties: { pixelSize: Math.round(w * 7 + 12) }, fields: 'pixelSize' } })),
     ...Object.entries(sh.heights ?? {}).map(([r, h]) => ({ updateDimensionProperties: { range: { sheetId, dimension: 'ROWS', startIndex: Number(r) - 1, endIndex: Number(r) }, properties: { pixelSize: Math.round(h * 1.34) }, fields: 'pixelSize' } })),
   ];
