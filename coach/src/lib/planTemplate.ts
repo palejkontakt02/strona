@@ -65,6 +65,31 @@ function splitPctNote(notes?: string): { pct: string; notes: string } {
   return m ? { pct: m[1].replace('.', ','), notes: (notes ?? '').slice(m[0].length).trim() } : { pct: '', notes: (notes ?? '').trim() };
 }
 
+/** Fragmenty uwag, które nie są techniką: ciężar i jego dobór, rozpiska serii, progresja, terminy, organizacja. */
+const NOT_TECH = /ci[eę][żz]|\bkg\b|zacznij|\bseri[aeięi]|limit|l[żz]ej|ci[eę][żz]ej|przerw|rundzie|odpu[śs]ci|zamiast|[śs]wi[eę]ta|poziom|narastaj|oznaczon|❌|\bmax\b|\brpe\b|\bhantl|tydz|tydzie/i;
+const words = (x: string) => new Set(fold(x.replace(/[\d.,–-]+/g, ' ')).split(/\s+/).filter((w) => w.length > 2));
+
+/**
+ * Uwagi techniczne ćwiczenia ze wszystkich tygodni, raz: bez ciężarów, rozpiski serii i progresji
+ * („ciężar 6–8 kg — zacznij od 6”, „serie 1–2 lżej”), bez powtórzeń tej samej wskazówki innymi słowami.
+ */
+export function technicalNotes(list: (string | undefined)[]): string {
+  const kept: string[] = [];
+  for (const n of list) {
+    for (const raw of (n ?? '').split(/;\s*|\.\s+|\s*\(|\)\s*|\.$/)) {
+      const f = raw.trim().replace(/^[,;:–-]\s*|[,;:]$/g, '').trim();
+      if (f.length < 3 || NOT_TECH.test(f)) continue;
+      const ws = words(f);
+      if (!ws.size) continue;
+      const covers = (a: Set<string>, b: Set<string>) => [...b].every((w) => a.has(w));
+      const i = kept.findIndex((k) => covers(words(k), ws) || covers(ws, words(k)));
+      if (i < 0) kept.push(f);
+      else if (f.length > kept[i].length && covers(ws, words(kept[i]))) kept[i] = f;
+    }
+  }
+  return kept.map((x) => x[0].toUpperCase() + x.slice(1)).join('. ');
+}
+
 interface Unit {
   name: string;
   day?: number;
@@ -170,7 +195,7 @@ function unitSheet(plan: Plan | null, unit: Unit | null, weeks: string[], client
   // arkusz prowadzony przez aplikację: każda seria w osobnym wierszu — kolumna „Seria” to jej numer
   const LABEL: Record<Col, string> = { sets: withDone ? 'Seria' : 'Serie', reps: 'Powt.', pct: '% 1RM', kg: 'Kg', rpe: 'RPE', note: 'Uwagi tyg.', dn: 'Seria', dreps: 'Powt.', dkg: 'Kg', drpe: 'RPE' };
   const WIDTH: Record<Col, number> = { sets: 6, reps: 8, pct: 7, kg: 8, rpe: 6, note: 16, dn: 6, dreps: 7, dkg: 7, drpe: 6 };
-  const COLS: Col[] = [...(['sets', 'reps', ...(!withDone || usesPct ? (['pct'] as const) : []), 'kg', 'rpe', 'note'] as Col[]), ...(withDone ? (['dreps', 'dkg', 'drpe'] as Col[]) : [])];
+  const COLS: Col[] = [...(['sets', 'reps', ...(!withDone || usesPct ? (['pct'] as const) : []), 'kg', 'rpe', ...(withDone ? [] : (['note'] as const))] as Col[]), ...(withDone ? (['dreps', 'dkg', 'drpe'] as Col[]) : [])];
   const isDone = (k: Col) => k.startsWith('d');
   const PW = COLS.length;
   const done = withDone ? unit!.wk.map((k) => sessionOf(plan!, k, sessions!)) : [];
@@ -253,10 +278,10 @@ function unitSheet(plan: Plan | null, unit: Unit | null, weeks: string[], client
       const first = per.find(Boolean)!;
       if (withDone) {
         // nagłówek ćwiczenia: osobny wiersz (oznaczenie, nazwa, przerwa, uwagi), serie zaczynają się wiersz niżej
-        const hr: XCell[] = [c(ex.label, S.exHeadLabel), c(ex.name, S.exHeadName), c(null, S.exHeadFixed), c(first.rest ?? '', S.exHeadFixed), c(same ? present[0] : null, S.exHeadNote)];
+        // uwagi: tylko technika, raz dla ćwiczenia (bez ciężarów i rozpiski tygodni)
+        const hr: XCell[] = [c(ex.label, S.exHeadLabel), c(ex.name, S.exHeadName), c(null, S.exHeadFixed), c(first.rest ?? '', S.exHeadFixed), c(technicalNotes(per.map((e) => e?.notes)) || null, S.exHeadNote)];
         weeks.forEach((_w, wi) => {
           const cells: XCell[] = COLS.map(() => c(null, S.exHeadCell));
-          if (!same && notes[wi]) cells[COLS.indexOf('note')] = c(notes[wi], S.exHeadNote);
           // zrobiony trening, a ćwiczenia nie ma w zapisie — „—” w wykonaniu
           if (done[wi] && per[wi] && !dsets[wi].length) cells[COLS.indexOf('dreps')] = c('—', S.exHeadCell);
           hr.push(...cells);
@@ -279,7 +304,7 @@ function unitSheet(plan: Plan | null, unit: Unit | null, weeks: string[], client
         weeks.forEach((_w, wi) => {
           const cells = weekCells(groups[wi][gi], per[wi], gi === 0, wi, withDone ? doneAt[wi][gi] : dsets[wi][gi], gi + 1);
           const NI = COLS.indexOf('note');
-          if (head && !same && notes[wi]) cells[NI] = c(notes[wi], S.note);
+          if (head && !same && notes[wi] && NI >= 0) cells[NI] = c(notes[wi], S.note);
           r.push(...cells);
         });
         rows.push(r);
@@ -334,7 +359,7 @@ function unitSheet(plan: Plan | null, unit: Unit | null, weeks: string[], client
     name: sheetName(name, taken),
     rows,
     merges,
-    widths: [6, 28, 12, 8, 28, ...weeks.flatMap(() => COLS.map((k) => WIDTH[k]))],
+    widths: [6, 28, 12, 8, withDone ? 42 : 28, ...weeks.flatMap(() => COLS.map((k) => WIDTH[k]))],
     heights: { [headRow]: 30 },
     freezeCols: 2,
     landscape: true,

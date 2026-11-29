@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSeed } from '../data/seed';
 import { mergePlan } from './planMerge';
-import { doneText, fitowaWorkbook, isRunPlan, readTemplate, templateWorkbook } from './planTemplate';
+import { doneText, fitowaWorkbook, isRunPlan, readTemplate, templateWorkbook, technicalNotes } from './planTemplate';
 import { detectColumns, sheetToPlan } from './sheetImport';
 import { normalizeLayout } from './sheetLayouts';
 import { readXlsxSheets } from './xlsxRead';
@@ -160,5 +160,16 @@ describe('zakładka Monitoring', () => {
     const adv = txt('Monitoring zaawansowany');
     for (const t of ['ACWR (7 / 28 dni)', 'Monotonia (7 dni)', 'Partia', 'Pytanie']) expect(adv).toContain(t);
     expect(wb.find((x) => x.name === 'Monitoring')!.rows.length).toBeGreaterThan(ss.length);
+  });
+});
+
+describe('uwagi techniczne w arkuszu', () => {
+  it('bez ciężarów, rozpiski serii i powtórzeń tej samej wskazówki', () => {
+    expect(technicalNotes(['Kolano po przeciwnej stronie ręki ciągnącej; najpierw łopatka w dół, potem łokieć do biodra; bez rotacji tułowia (ciężar 15–17,5 kg — zacznij od 15)', 'Kolano po przeciwnej stronie ręki ciągnącej; najpierw łopatka w dół, potem łokieć do biodra; bez rotacji tułowia'])).toBe(
+      'Kolano po przeciwnej stronie ręki ciągnącej. Najpierw łopatka w dół, potem łokieć do biodra. Bez rotacji tułowia',
+    );
+    expect(technicalNotes(['Serie 1–2 lżej, serie 3–4 ciężej; przy limicie 60 min zrób 3 serie. Ciężar na rękę (ciężar 8–10 kg — zacznij od 8)'])).toBe('');
+    expect(technicalNotes(['Łopatki ściągnięte w dół, bez bujania', 'W przerwie. Łopatki w dół, bez bujania'])).toBe('Łopatki ściągnięte w dół, bez bujania');
+    expect(technicalNotes(['Przy rackach jest specjalny wałek do tego. Ciężar: hantel na rękę (2 hantle) (ciężar 6–8 kg — zacznij od 6)'])).toBe('Przy rackach jest specjalny wałek do tego');
   });
 });
