@@ -31,9 +31,7 @@ var NAGLOWKI = [
   'Cel treningu',
   'Poziom zaawansowania',
   'Forma współpracy',
-  'Dodatkowe informacje',
   'Zgoda RODO',
-  'Zgoda obejmuje dane o zdrowiu',
   'Status',
   'Moje notatki',
   'Skontaktowałem się?'
@@ -67,7 +65,6 @@ function doPost(e) {
       cel: tekst_(p.cel_treningu),
       poziom: tekst_(p.poziom_zaawansowania),
       forma: tekst_(p.forma_wspolpracy),
-      uwagi: tekst_(p.dodatkowe_informacje),
       zgoda: !!tekst_(p.zgoda_rodo)
     };
 
@@ -92,9 +89,7 @@ function doPost(e) {
         dane.cel,
         dane.poziom,
         dane.forma,
-        dane.uwagi,
         'tak, ' + Utilities.formatDate(teraz, CONFIG.STREFA, 'dd.MM.yyyy HH:mm'),
-        dane.uwagi ? 'tak (podano uwagi o zdrowiu / ograniczeniach)' : 'nie dotyczy',
         'nowe',
         ''
       ]);
@@ -130,8 +125,7 @@ function wyslijMaila_(d, kiedy, linkArkusza) {
     ['E-mail', d.email || '—'],
     ['Cel treningu', d.cel],
     ['Poziom zaawansowania', d.poziom],
-    ['Forma współpracy', d.forma],
-    ['Dodatkowe informacje', d.uwagi || '—']
+    ['Forma współpracy', d.forma]
   ];
   var html =
     '<p>Nowe zgłoszenie ze strony sebastianpalej.pl (' + Utilities.formatDate(kiedy, CONFIG.STREFA, 'dd.MM.yyyy HH:mm') + '):</p>' +
@@ -231,13 +225,12 @@ function wlaczAutomatyczneCzyszczenie() {
 function testuj() {
   var wynik = doPost({
     parameter: {
-      name: 'TEST — Jan Testowy',
+      name: 'TEST — Jan Testowy (możesz usunąć ten wiersz)',
       telefon: '500 100 200',
       email: CONFIG.EMAIL_DO,
       cel_treningu: 'Ogólna sprawność i zdrowie',
       poziom_zaawansowania: 'Początkujący/a',
       forma_wspolpracy: 'Online',
-      dodatkowe_informacje: 'To jest test formularza — możesz usunąć ten wiersz.',
       zgoda_rodo: 'on'
     }
   });

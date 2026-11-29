@@ -27,7 +27,7 @@ Zapisz i zrób **Wdróż → Zarządzaj wdrożeniami → edytuj (ołówek) → W
 
 ## Zasady
 
-- Arkusz zawiera dane o zdrowiu (uwagi o kontuzjach), więc **nie udostępniaj go nikomu** i włącz weryfikację dwuetapową na koncie.
+- Arkusz zawiera dane osobowe klientów (imię, telefon, e-mail), więc **nie udostępniaj go nikomu** i włącz weryfikację dwuetapową na koncie.
 - Okres przechowywania ustawia `CONFIG.PRZECHOWYWANIE_MIESIECY` — musi zgadzać się z Polityką Prywatności.
 - Maile ze zgłoszeniami zostają w Gmailu; usuwaj je ręcznie albo ustaw filtr automatycznego usuwania po 12 miesiącach.
 - Limit: 50 zgłoszeń na dobę (`CONFIG.LIMIT_DZIENNY`), reszta jest odrzucana — ochrona przed spamem.
