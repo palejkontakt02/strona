@@ -434,7 +434,7 @@ export function SessionModal({ m }: { m: Extract<ModalState, { kind: 'session' }
   return (
     <Modal
       wide
-      title={existing ? 'Trening' : 'Zapisz trening'}
+      title={existing ? 'Trening' : 'Wpisz wykonany trening'}
       onClose={closeModal}
       onSubmit={save}
       extraActions={

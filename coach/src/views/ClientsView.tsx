@@ -175,8 +175,8 @@ export function ClientsView() {
                 <button className="btn btn-primary" onClick={() => startLive(selected.id)} title="Prowadź trening 1:1 na żywo, seria po serii">
                   <Icon name="play" size={14} /> Prowadź trening
                 </button>
-                <button className="btn btn-secondary" onClick={() => startAthlete(selected.id)} title="Widok, który zobaczy zawodnik">
-                  Tryb zawodnika
+                <button className="btn btn-secondary" onClick={() => startAthlete(selected.id)} title="Tryb zawodnika: oddajesz telefon podopiecznemu, sam wpisuje serie">
+                  Daj podopiecznemu
                 </button>
                 <button
                   className="btn btn-secondary"

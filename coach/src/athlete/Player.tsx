@@ -16,7 +16,7 @@ import { RunBuilder, RunTargetList } from '../components/RunBuilder';
 import { chargeProblem, isSolo, plansOf, savePlan, savedSameDay, saveSession, sessionsOf } from '../data/ops';
 import { useStore } from '../data/store';
 import { doneOn, dueOn } from '../lib/habits';
-import { fmtDay, fmtRest, fnum, uid } from '../format';
+import { fmtDay, fmtRest, fnum, plural, uid } from '../format';
 import { defaultCharge, packageHint, packageStatus } from '../lib/billing';
 import { fmtSec as fmtHold, num, numIn, repsN, secOf, sidesOf, sumReps } from '../lib/parse';
 import { barbellByName, checkRecord, loadStep, recentE1, sessionRecords, stepLoad } from '../lib/strength';
@@ -637,13 +637,16 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     });
   };
 
-  const totalSets = run.ex.reduce((a, x) => a + x.sets.length, 0);
   const helpText = run.ex.every((x) => x.cardio)
     ? 'Wpisz czas i dystans (tętno, jeśli masz), potem ✓. RPE (1–10) = jak ciężko było; możesz zostawić puste.'
     : run.ex.some((x) => x.cardio)
       ? 'Wpisz wynik (powtórzenia i kg albo czas i dystans), potem ✓. RPE (1–10) = jak ciężka była seria; możesz zostawić puste.'
       : 'Wpisz wynik, potem ✓. „ostatnio” pod serią wpisuje wynik z poprzedniego razu. RPE (1–10) = jak ciężka była seria; możesz zostawić puste.';
   const doneSets = run.ex.reduce((a, x) => a + x.sets.filter((s) => s.done).length, 0);
+  // jeden licznik w całym treningu: serie robocze (bez rozgrzewki) — ten sam w nagłówku, na liście i przy końcu
+  const workTotal = run.ex.reduce((a, x) => a + x.sets.filter((s) => !s.warmup).length, 0);
+  const workDone = run.ex.reduce((a, x) => a + x.sets.filter((s) => !s.warmup && s.done).length, 0);
+  const workLeft = workTotal - workDone;
   const blockName = (b: number[]) => b.map((k) => run.ex[k].name).join(' + ');
 
   /** Długie przytrzymanie numeru serii (trener) — usunięcie z potwierdzeniem; zwykłe stuknięcie nic nie usuwa. */
@@ -1456,7 +1459,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       <header className="player-head">
         <h1>{run.name}</h1>
         <p className="muted small">
-          {[editing ? `Poprawki treningu z ${fmtDay(run.date)}` : run.date < todayISO() ? `Zaległy trening z ${fmtDay(run.date)}` : '', run.planName, run.weekName, `${doneSets}/${totalSets} serii`].filter(Boolean).join(' · ')}
+          {[editing ? `Poprawki treningu z ${fmtDay(run.date)}` : run.date < todayISO() ? `Zaległy trening z ${fmtDay(run.date)}` : '', run.planName, run.weekName, `${workDone}/${workTotal} serii roboczych`].filter(Boolean).join(' · ')}
         </p>
         {cb && !cb.full && !editing && (
           <div className="comeback-bar" role="status">
@@ -1559,7 +1562,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       )}
       {!last && (
         <button className="btn btn-ghost btn-block finish-early" onClick={() => void openFinish()}>
-          {editing ? 'Zapisz zmiany' : 'Zakończ trening wcześniej'}
+          {editing ? 'Zapisz zmiany' : workLeft > 0 ? `Zakończ trening (jeszcze ${workLeft} ${plural(workLeft, 'seria', 'serie', 'serii')})` : 'Zakończ trening'}
         </button>
       )}
       {onCancel && (

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useStore } from '../data/store';
 import { TEST_CATALOGUE } from '../lib/tests';
 import type { ModalState } from '../nav';
@@ -47,20 +48,42 @@ export function ModalHost({ modal }: { modal: ModalState }) {
 }
 
 /** Lista klientów do wyboru (aktywni pierwsi). */
-export function ClientSelect({ value, onChange, required = true }: { value: string; onChange: (id: string) => void; required?: boolean }) {
+export function ClientSelect({ value, onChange, required = true, searchable }: { value: string; onChange: (id: string) => void; required?: boolean; searchable?: boolean }) {
   const { db } = useStore();
+  const [q, setQ] = useState('');
   const sorted = [...db.clients].sort((a, b) => Number(b.status === 'aktywny') - Number(a.status === 'aktywny') || a.name.localeCompare(b.name, 'pl'));
-  return (
+  const norm = (x: string) => x.toLocaleLowerCase('pl').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
+  const shown = q.trim() ? sorted.filter((c) => c.id === value || norm(c.name).includes(norm(q.trim()))) : sorted;
+  const select = (
     <select className="input" value={value} onChange={(e) => onChange(e.target.value)} required={required}>
       <option value="" disabled>
         Wybierz podopiecznego…
       </option>
-      {sorted.map((c) => (
+      {shown.map((c) => (
         <option key={c.id} value={c.id}>
           {c.name}
           {c.status !== 'aktywny' ? ` (${c.status})` : ''}
         </option>
       ))}
     </select>
+  );
+  if (!searchable || sorted.length < 8) return select;
+  return (
+    <span className="client-search">
+      <input
+        className="input"
+        type="search"
+        placeholder="Szukaj podopiecznego…"
+        aria-label="Szukaj podopiecznego"
+        value={q}
+        onChange={(e) => {
+          setQ(e.target.value);
+          // jedno trafienie — wybieramy od razu
+          const hits = sorted.filter((c) => norm(c.name).includes(norm(e.target.value.trim())));
+          if (e.target.value.trim() && hits.length === 1 && hits[0].id !== value) onChange(hits[0].id);
+        }}
+      />
+      {select}
+    </span>
   );
 }

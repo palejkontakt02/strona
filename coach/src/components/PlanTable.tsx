@@ -127,13 +127,13 @@ export function PlanTable({
                   </Tag>
                   {nextExtra}
                   {onLive && (
-                    <button className="btn btn-secondary btn-sm" onClick={() => onLive(next.k.id)}>
-                      <Icon name="play" size={14} /> Prowadź
+                    <button className="btn btn-secondary btn-sm" title="Prowadzisz trening 1:1 na swoim telefonie, seria po serii" onClick={() => onLive(next.k.id)}>
+                      <Icon name="play" size={14} /> Prowadź trening
                     </button>
                   )}
                   {onAthlete && (
-                    <button className="btn btn-ghost btn-sm" onClick={() => onAthlete(next.k.id)}>
-                      Jako zawodnik
+                    <button className="btn btn-ghost btn-sm" title="Tryb zawodnika: oddajesz telefon podopiecznemu, sam wpisuje serie" onClick={() => onAthlete(next.k.id)}>
+                      Daj podopiecznemu
                     </button>
                   )}
                 </span>

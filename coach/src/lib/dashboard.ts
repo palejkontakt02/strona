@@ -1,8 +1,8 @@
-import type { Client, ISODate, Payment, Plan, WeeklyReport } from "../domain";
+import type { Client, ISODate, Payment, Plan, TrainingSession, WeeklyReport } from "../domain";
 import { isOverdue } from "./billing";
 import { reportExpected, reportFor } from "./comms";
 import { addDays, daysBetween, weekStart } from "./dates";
-import { planStatus } from "./plan";
+import { nextWorkout, planCompleted, planStatus } from "./plan";
 import { planEnd } from "./planShift";
 
 /* Logika kart Pulpitu: raporty tygodnia, „Do zapłaty”, plany do odnowienia, postęp planu. */
@@ -127,13 +127,34 @@ export const dm = (iso: ISODate) =>
   `${Number(iso.slice(8))}.${iso.slice(5, 7)}`;
 
 /** Etykieta do tabeli: „tydz. 3/4 · do 15.11” / „zakończony” / „od 3.11” / „—”. */
+/** Ile dni bez treningu z planu po jego terminie, zanim plan uznamy za porzucony (a nie „po terminie, w toku”). */
+export const PLAN_LATE_GRACE_DAYS = 14;
+
+/**
+ * Plan po dacie końca, który podopieczny dalej realizuje (jest następna jednostka i trening z planu w ostatnich
+ * 14 dniach): numer tygodnia następnej jednostki. Null — plan naprawdę skończony albo porzucony.
+ */
+export function planLate(plan: Plan, sessions: TrainingSession[], today: ISODate): { week: number; total: number } | null {
+  if (planCompleted(plan, sessions)) return null;
+  const nx = nextWorkout(plan, sessions);
+  if (!nx) return null;
+  const from = addDays(today, -PLAN_LATE_GRACE_DAYS);
+  if (!sessions.some((s) => s.planId === plan.id && s.date >= from && s.date <= today)) return null;
+  return { week: plan.weeks.indexOf(nx.week) + 1, total: plan.weeks.length };
+}
+
 export function planLabel(
   plan: Plan | null | undefined,
   today: ISODate,
-): { text: string; ended: boolean; soon: boolean } {
+  sessions?: TrainingSession[],
+): { text: string; ended: boolean; soon: boolean; late?: boolean } {
   if (!plan) return { text: "—", ended: false, soon: false };
   const p = planProgress(plan, today);
-  if (p.ended) return { text: "zakończony", ended: true, soon: false };
+  if (p.ended) {
+    const late = sessions ? planLate(plan, sessions, today) : null;
+    if (late) return { text: `po terminie · tydz. ${late.week}/${late.total}`, ended: false, soon: false, late: true };
+    return { text: sessions && planCompleted(plan, sessions) ? "ukończony" : "zakończony", ended: true, soon: false };
+  }
   if (p.notStarted && plan.startDate)
     return {
       text: `od ${dm(weekStart(plan.startDate))}`,
@@ -164,6 +185,8 @@ export interface RenewRow {
   /** Dni do końca (ujemne — już po końcu). */
   daysLeft: number;
   ended: boolean;
+  /** Po terminie, ale wciąż realizowany (tydzień następnej jednostki). */
+  late?: { week: number; total: number } | null;
 }
 
 /**
@@ -176,6 +199,7 @@ export function plansToRenew(
   plans: Plan[],
   today: ISODate,
   within = 7,
+  sessions?: TrainingSession[],
 ): RenewRow[] {
   const out: RenewRow[] = [];
   for (const client of clients) {
@@ -198,7 +222,8 @@ export function plansToRenew(
         p.startDate > plan.startDate,
     );
     if (prepared) continue;
-    out.push({ client, plan, end, daysLeft, ended: daysLeft < 0 });
+    const late = daysLeft < 0 && sessions ? planLate(plan, sessions.filter((x) => x.clientId === client.id), today) : null;
+    out.push({ client, plan, end, daysLeft, ended: daysLeft < 0 && !late, late });
   }
   return out.sort(
     (a, b) =>

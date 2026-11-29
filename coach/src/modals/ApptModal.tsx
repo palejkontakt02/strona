@@ -16,10 +16,13 @@ import { useNav, type ModalState } from '../nav';
 import { APPT_STATUS } from '../views/CalendarView';
 import { ClientSelect } from './ModalHost';
 import { LocationSelect } from '../components/location';
+import { useTrainerProfile } from '../data/trainerProfile';
+import { hhmm, nextFree, dowShort } from '../lib/freeSlots';
 
 export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
   const { db, apply, ask, toast } = useStore();
   const { closeModal, openModal, startLive } = useNav();
+  const { profile } = useTrainerProfile();
   const editing = m.appt;
   const [clientId, setClientId] = useState(editing?.clientId ?? m.clientId ?? '');
   const [date, setDate] = useState(editing?.date ?? m.date ?? todayISO());
@@ -69,6 +72,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
         items: p.weeks.flatMap((w) =>
           w.workouts
             .filter((k) => k.exercises.some((e) => e.name.trim()))
+            .filter((k) => !done.has(k.id) || `plan|${p.id}|${k.id}` === link)
             .map((k) => ({ v: `plan|${p.id}|${k.id}`, t: `${k.name} · ${w.name}${nx?.workout.id === k.id ? ' (następny)' : done.has(k.id) ? ' ✓' : ''}` })),
         ),
       };
@@ -83,6 +87,15 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
   // wybór od innego podopiecznego (zmiana osoby w formularzu) — nie przenosimy
   const linkOk = !link || !!linkOpts && [...linkOpts.fromPlans.flatMap((g) => g.items), ...linkOpts.assigned, ...linkOpts.repeats].some((o) => o.v === link) || link === (editing?.planRef ? `plan|${editing.planRef.planId}|${editing.planRef.workoutId}` : editing?.repeatOf ? `rep|${editing.repeatOf}` : '');
   const eff = linkOk ? link : '';
+  // podpowiedź wolnych terminów (godziny pracy z profilu trenera) na 7 dni
+  const free = (() => {
+    if (editing || !profile.workHours) return [];
+    const now = new Date();
+    const need = numIn(duration, 5, 600) ?? 60;
+    return nextFree(db.appointments, todayISO(), now.getHours() * 60 + now.getMinutes(), profile.workHours, { limit: 8, until: addDays(todayISO(), 7), off: profile.vacation })
+      .filter((f) => f.slot.to - f.slot.from >= need)
+      .slice(0, 4);
+  })();
   const draft: Appointment = {
     ...(editing ?? {}),
     id: editing?.id ?? uid(),
@@ -132,7 +145,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
     if (!(await apply([...main, ...(allNext && editing ? seriesEdit(db, editing, d2) : []), ...chargeChange, ...moveSession], msg + pairMsg + (moveSession.length ? ' Zapisany trening przeniesiony na ten sam dzień.' : '')))) return;
     // „Odbyta” bez zapisanego treningu nie zejdzie z pakietu ani nie doliczy się klubowi
     if (draft.status === 'done' && !draft.sessionId && editing?.status !== 'done') {
-      if (await ask('Wizyta odbyta bez zapisanego treningu: nie zejdzie z pakietu ani nie doliczy się klubowi. Zapisać trening teraz?', { confirm: 'Zapisz trening', danger: false })) {
+      if (await ask('Wizyta odbyta bez zapisanego treningu: nie zejdzie z pakietu ani nie doliczy się klubowi. Zapisać trening teraz?', { confirm: 'Wpisz wykonany trening', danger: false })) {
         openModal({ kind: 'session', appt: draft, clientId: draft.clientId, date: draft.date });
         return;
       }
@@ -194,7 +207,8 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
                 <>
                 <button
                   type="button"
-                  className="btn btn-primary"
+                  className="btn btn-secondary"
+                  title="Prowadzisz trening 1:1 na swoim telefonie, seria po serii"
                   onClick={async () => {
                     // z partnerami — najpierw zapis pary, żeby prowadzenie otworzyło obie osoby
                     if (!(await apply(partners.length || editing.groupId ? saveGroupAppointments(db, draft, partners, 1, editing) : [put('appointments', draft)]))) return;
@@ -205,13 +219,14 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
                 </button>
                 <button
                   type="button"
-                  className="btn btn-secondary"
+                  className={editing.date <= todayISO() && status === 'planned' ? 'btn btn-secondary' : 'btn btn-ghost'}
+                  title="Trening już się odbył: wpisz, co zostało zrobione"
                   onClick={async () => {
                     await apply([put('appointments', draft)]);
                     openModal({ kind: 'session', appt: draft, clientId, date });
                   }}
                 >
-                  Zapisz trening
+                  Wpisz wykonany trening
                 </button>
                 </>
               )
@@ -223,6 +238,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
       <div className="form-grid">
         <Field label="Podopieczny" wide>
           <ClientSelect
+            searchable
             value={clientId}
             onChange={(id) => {
               setClientId(id);
@@ -278,6 +294,63 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
         <Field label="Miejsce">
           <LocationSelect value={locationId} onChange={(v) => { setLocationId(v); setLocation(''); }} />
         </Field>
+        {!editing && free.length > 0 && (
+          <div className="field field-wide">
+            <span>Wolne terminy</span>
+            <div className="repeat-chips appt-free" role="group" aria-label="Wolne terminy">
+              {free.map((f) => (
+                <button
+                  key={f.date + f.slot.from}
+                  type="button"
+                  className={`chip-btn${date === f.date && time === hhmm(f.slot.from) ? ' active' : ''}`}
+                  onClick={() => {
+                    slotTouched.current = true;
+                    setDate(f.date);
+                    setTime(hhmm(f.slot.from));
+                  }}
+                >
+                  {f.date === todayISO() ? 'dziś' : f.date === addDays(todayISO(), 1) ? 'jutro' : `${dowShort(f.date)} ${fmtShort(f.date)}`} {hhmm(f.slot.from)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {linkOpts && !linkedSession && (
+          <Field label="Trening na tę wizytę" wide hint="Po „Prowadź trening” od razu otworzy się ten trening.">
+            <select className="input" value={eff} onChange={(e) => setLink(e.target.value)} aria-label="Trening na tę wizytę">
+              <option value="">{linkOpts.hasPlan ? 'Następny z planu (w dniu wizyty)' : 'Bez przypisanego treningu'}</option>
+              {linkOpts.fromPlans.map((g) =>
+                g.items.length ? (
+                  <optgroup key={g.label} label={`Z planu: ${g.label}`}>
+                    {g.items.map((o) => (
+                      <option key={o.v} value={o.v}>
+                        {o.t}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null,
+              )}
+              {linkOpts.assigned.length > 0 && (
+                <optgroup label="Zadane / poza planem">
+                  {linkOpts.assigned.map((o) => (
+                    <option key={o.v} value={o.v}>
+                      {o.t}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {linkOpts.repeats.length > 0 && (
+                <optgroup label="Powtórz zrobiony trening">
+                  {linkOpts.repeats.map((o) => (
+                    <option key={o.v} value={o.v}>
+                      {o.t}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          </Field>
+        )}
         {editing && canMove(editing) && (
           <div className="field field-wide appt-move">
             <span>Przesuń{group.length ? ' (razem z parą)' : ''}</span>
@@ -331,42 +404,6 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
         <Field label="Notatka" wide>
           <input className="input" value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
-        {linkOpts && !linkedSession && (
-          <Field label="Trening na tę wizytę" wide hint="Po „Prowadź trening” od razu otworzy się ten trening.">
-            <select className="input" value={eff} onChange={(e) => setLink(e.target.value)} aria-label="Trening na tę wizytę">
-              <option value="">{linkOpts.hasPlan ? 'Następny z planu (w dniu wizyty)' : 'Bez przypisanego treningu'}</option>
-              {linkOpts.fromPlans.map((g) =>
-                g.items.length ? (
-                  <optgroup key={g.label} label={`Z planu: ${g.label}`}>
-                    {g.items.map((o) => (
-                      <option key={o.v} value={o.v}>
-                        {o.t}
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null,
-              )}
-              {linkOpts.assigned.length > 0 && (
-                <optgroup label="Zadane / poza planem">
-                  {linkOpts.assigned.map((o) => (
-                    <option key={o.v} value={o.v}>
-                      {o.t}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {linkOpts.repeats.length > 0 && (
-                <optgroup label="Powtórz zrobiony trening">
-                  {linkOpts.repeats.map((o) => (
-                    <option key={o.v} value={o.v}>
-                      {o.t}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-          </Field>
-        )}
         {editing?.seriesId && <p className="muted small field-wide"><Icon name="repeat" size={14} /> Wizyta cykliczna (co tydzień). Zmianę godziny, czasu lub miejsca możesz zastosować do kolejnych wizyt z serii.</p>}
         {!editing && (
           <div className="field-wide check-row repeat-row">

@@ -195,7 +195,7 @@ export function LiveSession({
             onExit();
           }}
         >
-          <Icon name="chevL" size={16} /> Panel
+          <Icon name="chevL" size={16} /> Wróć do panelu <span className="muted small live-back-note">(trening trwa)</span>
         </button>
       </div>}
       {pair && <p className="pair-who">Prowadzisz: <b>{client.name}</b></p>}
@@ -481,7 +481,7 @@ export function PairLive({ people: initial, onExit }: { people: { clientId: stri
             onExit();
           }}
         >
-          <Icon name="chevL" size={16} /> Panel
+          <Icon name="chevL" size={16} /> Wróć do panelu <span className="muted small live-back-note">(trening trwa)</span>
         </button>
       </div>
       {people.map(({ clientId: id, appointmentId }) =>

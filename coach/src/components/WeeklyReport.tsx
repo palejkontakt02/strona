@@ -188,7 +188,7 @@ export function WeeklyReportCard({ client }: { client: Client }) {
 
 /* ---------- panel trenera ---------- */
 
-function ReportRow({ client, r, prev }: { client: Client; r: WeeklyReport; prev?: WeeklyReport }) {
+export function ReportRow({ client, r, prev }: { client: Client; r: WeeklyReport; prev?: WeeklyReport }) {
   const { apply } = useStore();
   const [note, setNote] = useState(r.coachNote ?? '');
   const [edit, setEdit] = useState(!r.coachNote);

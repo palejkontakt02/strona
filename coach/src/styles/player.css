@@ -335,3 +335,37 @@
 /* serie wstępne: przesuwanie i usuwanie w jednym rzędzie */
 .warm-tools { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; }
 .warm-tools .link { min-height: 36px; }
+
+/* Telefon: minutnik przerwy w jednym niskim pasku nad nawigacją, a przewijanie zostawia miejsce na pola następnej serii */
+@media (max-width: 720px) {
+  .restbar {
+    grid-template-rows: auto;
+    padding: 6px 8px 6px 14px;
+  }
+  .restbar > span {
+    display: none;
+  }
+  .restbar b {
+    grid-row: 1;
+    font-size: 1.6rem;
+  }
+  .restbar button {
+    grid-row: 1;
+    min-height: 40px;
+    min-width: 46px;
+  }
+  .player:has(.pnav) .restbar {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+  .player:has(.restbar) .pnav {
+    margin-top: 72px;
+  }
+  html:has(.restbar) {
+    scroll-padding-bottom: 170px;
+  }
+}
+@media (max-width: 420px) {
+  .live-back-note {
+    display: none;
+  }
+}

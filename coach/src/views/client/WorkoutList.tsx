@@ -128,11 +128,11 @@ export function WorkoutList({ client }: { client: Client }) {
                       {/* start od razu przy następnym (i dodatkowych); pozostałe — z podglądu */}
                       {n > 0 && (isNext || g.plan.extra) && (
                         <>
-                          <button className="btn btn-secondary btn-sm" onClick={() => startLive(client.id, undefined, undefined, { planId: g.plan.id, workoutId: k.id })}>
-                            <Icon name="play" size={14} /> Prowadź
+                          <button className="btn btn-secondary btn-sm" title="Prowadzisz trening 1:1 na swoim telefonie, seria po serii" onClick={() => startLive(client.id, undefined, undefined, { planId: g.plan.id, workoutId: k.id })}>
+                            <Icon name="play" size={14} /> Prowadź trening
                           </button>
-                          <button className="btn btn-ghost btn-sm" onClick={() => startAthlete(client.id, { planId: g.plan.id, workoutId: k.id })}>
-                            Jako zawodnik
+                          <button className="btn btn-ghost btn-sm" title="Tryb zawodnika: oddajesz telefon podopiecznemu, sam wpisuje serie" onClick={() => startAthlete(client.id, { planId: g.plan.id, workoutId: k.id })}>
+                            Daj podopiecznemu
                           </button>
                         </>
                       )}
@@ -177,11 +177,11 @@ export function WorkoutList({ client }: { client: Client }) {
                 <span className="wl-actions">
                   {s.exercises.length > 0 && (
                     <>
-                      <button className="btn btn-secondary btn-sm" onClick={() => startLive(client.id, undefined, undefined, { repeatSessionId: s.id })}>
-                        <Icon name="play" size={14} /> Prowadź
+                      <button className="btn btn-secondary btn-sm" title="Prowadzisz trening 1:1 na swoim telefonie, seria po serii" onClick={() => startLive(client.id, undefined, undefined, { repeatSessionId: s.id })}>
+                        <Icon name="play" size={14} /> Prowadź trening
                       </button>
-                      <button className="btn btn-ghost btn-sm" onClick={() => startAthlete(client.id, { repeatSessionId: s.id })}>
-                        Jako zawodnik
+                      <button className="btn btn-ghost btn-sm" title="Tryb zawodnika: oddajesz telefon podopiecznemu, sam wpisuje serie" onClick={() => startAthlete(client.id, { repeatSessionId: s.id })}>
+                        Daj podopiecznemu
                       </button>
                     </>
                   )}

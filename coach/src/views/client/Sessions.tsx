@@ -129,11 +129,11 @@ function NextCard({ client, sessions }: { client: Client; sessions: TrainingSess
       </div>
       {can && (
         <span className="sess-next-actions">
-          <button className="btn btn-secondary btn-sm" onClick={() => startLive(client.id, undefined, undefined, { planId: plan.id, workoutId: nx.workout.id })}>
-            <Icon name="play" size={14} /> Prowadź
+          <button className="btn btn-secondary btn-sm" title="Prowadzisz trening 1:1 na swoim telefonie, seria po serii" onClick={() => startLive(client.id, undefined, undefined, { planId: plan.id, workoutId: nx.workout.id })}>
+            <Icon name="play" size={14} /> Prowadź trening
           </button>
-          <button className="btn btn-ghost btn-sm" onClick={() => startAthlete(client.id, { planId: plan.id, workoutId: nx.workout.id })}>
-            Jako zawodnik
+          <button className="btn btn-ghost btn-sm" title="Tryb zawodnika: oddajesz telefon podopiecznemu, sam wpisuje serie" onClick={() => startAthlete(client.id, { planId: plan.id, workoutId: nx.workout.id })}>
+            Daj podopiecznemu
           </button>
         </span>
       )}

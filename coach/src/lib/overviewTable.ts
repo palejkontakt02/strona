@@ -36,9 +36,11 @@ export interface OverviewRow {
   habitsTone: Tone;
   /** Raport tygodniowy za ostatni pełny tydzień (wymagany od poniedziałku; raport za bieżący tydzień też się liczy). */
   report: 'sent' | 'missing' | 'off';
-  /** Aktywny plan: „tydz. 3/4 · do 15.11” / „zakończony” (bursztyn) / „—”. */
+  /** Aktywny plan: „tydz. 3/4 · do 15.11” / „po terminie · tydz. 3/4” / „zakończony” (bursztyn) / „—”. */
   plan: string;
   planEnded: boolean;
+  /** Po terminie, ale wciąż realizowany — bez „wymaga uwagi”. */
+  planLate: boolean;
   /** Koniec planu (sortowanie), null — brak planu. */
   planEnd: ISODate | null;
   unread: number;
@@ -120,7 +122,7 @@ export function overviewRow(c: Client, input: OverviewInput, today: ISODate): Ov
   const rw = requiredReportWeek(today);
   const report = reportExpected(c) ? (reportFor(c, rw) || reportFor(c, addDays(rw, 7)) ? 'sent' : 'missing') : 'off';
   const ap = activePlanOf(input.plans ?? [], c.id);
-  const pl = planLabel(ap, today);
+  const pl = planLabel(ap, today, sessions);
   const unread = trainerUnread(c);
   const attention = !!(lastTone || pkgTone || overdue > 0 || wt.drop || food.tone || habitsTone || unread > 0 || report === 'missing' || pl.ended);
   return {
@@ -142,6 +144,7 @@ export function overviewRow(c: Client, input: OverviewInput, today: ISODate): Ov
     report,
     plan: pl.text,
     planEnded: pl.ended,
+    planLate: !!pl.late,
     planEnd: ap ? (planProgress(ap, today).end ?? null) : null,
     unread,
     attention,

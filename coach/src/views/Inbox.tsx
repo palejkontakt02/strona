@@ -223,6 +223,9 @@ export function Inbox() {
 const KIND_TONE: Record<ReviewKind, Tone> = { pain: 'danger', wellness: 'warn', comment: 'neutral', video: 'neutral', report: 'neutral', food: 'warn', record: 'ok' };
 const KIND_ICON: Record<ReviewKind, string> = { pain: 'alert', wellness: 'heart', comment: 'chat', video: 'cam', report: 'clipboard', food: 'flame', record: 'trophy' };
 
+/** Rodzaje, które można zamknąć hurtem (bez odpowiedzi i bez skutków ubocznych). */
+const BULK_KINDS: ReviewKind[] = ['record', 'food', 'wellness'];
+
 function ReviewQueue({ items }: { items: ReviewItem[] }) {
   const { db, apply } = useStore();
   const { openClient, openModal } = useNav();
@@ -278,6 +281,22 @@ function ReviewQueue({ items }: { items: ReviewItem[] }) {
     }
   };
 
+  // podsumowanie rodzajów: skok do grupy, a drobne (rekordy, żywienie, samopoczucie) — jednym kliknięciem
+  const kinds = [...items.reduce((m, x) => m.set(x.kind, (m.get(x.kind) ?? 0) + 1), new Map<ReviewKind, number>())];
+  const markKind = async (k: ReviewKind) => {
+    const of = items.filter((x) => x.kind === k);
+    const changes = [...new Set(of.map((x) => x.clientId))].flatMap((cid) => {
+      const base = db.clients.find((x) => x.id === cid);
+      if (!base) return [];
+      const reviewed = of.filter((x) => x.clientId === cid).reduce((r, x) => withReviewed(r, x.key), base.reviewed);
+      return [put('clients', { ...base, reviewed })];
+    });
+    setBusy(true);
+    const ok = await apply(changes, `Przejrzane: ${REVIEW_LABEL[k].toLowerCase()} (${of.length}).`);
+    setBusy(false);
+    if (ok) goTo(0);
+  };
+
   const sendReply = async () => {
     const body = text.trim().slice(0, 2000);
     if (!body || busy) return;
@@ -316,6 +335,22 @@ function ReviewQueue({ items }: { items: ReviewItem[] }) {
           <Icon name="chevR" size={16} />
         </button>
       </div>
+      {kinds.length > 1 && (
+        <div className="review-kinds" role="group" aria-label="Rodzaje do przejrzenia">
+          {kinds.map(([k, n]) => (
+            <span key={k} className="review-kind">
+              <button type="button" className={`chip-btn${item.kind === k ? ' active' : ''}`} onClick={() => goTo(items.findIndex((x) => x.kind === k))}>
+                {REVIEW_LABEL[k]} · {n}
+              </button>
+              {BULK_KINDS.includes(k) && n > 1 && (
+                <button type="button" className="link small" disabled={busy} onClick={() => void markKind(k)}>
+                  przejrzane wszystkie
+                </button>
+              )}
+            </span>
+          ))}
+        </div>
+      )}
 
       <article className="card review-card" key={item.key}>
         <div className="review-main">

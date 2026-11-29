@@ -65,6 +65,15 @@ describe('plany', () => {
     expect(planLabel(plan('p', 'a', '2026-11-02', 4), '2026-10-30').text).toBe('od 2.11');
     expect(planLabel(null, '2026-10-30').text).toBe('—');
   });
+  it('plan po terminie, ale realizowany: „po terminie · tydz. 3/4” zamiast „zakończony”', () => {
+    const wk = (i: number) => ({ id: `w${i}`, name: `T${i + 1}`, workouts: [{ id: `k${i}`, name: `J${i + 1}`, day: 1, exercises: [{ id: `e${i}`, name: 'Przysiad', groups: [{ type: 'Robocze', sets: '3', reps: '5', load: '', rpe: '' }] }] }] });
+    const p = { ...plan('p', 'a', '2026-10-26', 4), weeks: [0, 1, 2, 3].map(wk) } as Plan;
+    const ses = (k: number, date: string) => ({ id: `s${k}`, clientId: 'a', date, planId: 'p', workoutId: `k${k}`, exercises: [{ name: 'Przysiad', sets: '3', reps: '5', load: '', setsLog: [{ reps: 5, load: 60 }] }] }) as never;
+    const done2 = [ses(0, '2026-10-26'), ses(1, '2026-11-20')];
+    expect(planLabel(p, '2026-11-25', done2)).toMatchObject({ text: 'po terminie · tydz. 3/4', ended: false, late: true });
+    // ponad 14 dni bez treningu z planu → naprawdę zakończony (wymaga uwagi)
+    expect(planLabel(p, '2026-12-10', done2)).toMatchObject({ text: 'zakończony', ended: true });
+  });
   it('do odnowienia: koniec w ≤ 7 dni albo po końcu; pomija przygotowany kolejny blok', () => {
     const b: Client = { ...base, id: 'b', name: 'Bartek' };
     const c: Client = { ...base, id: 'c', name: 'Celina' };

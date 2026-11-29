@@ -1,3 +1,4 @@
+import { planLate } from '../../lib/dashboard';
 import { downloadXlsx } from '../../lib/xlsxWrite';
 import { planWorkbook, xlsxName } from '../../lib/excelExport';
 import { fitowaWorkbook, templateWorkbook } from '../../lib/planTemplate';
@@ -181,6 +182,7 @@ export function ClientPlans({ client }: { client: Client }) {
           const nx = nextWorkout(p, sessions);
           const done = doneInPass(p, sessions);
           const st = p.active && !p.extra ? planStatus(p, today) : null;
+          let late: ReturnType<typeof planLate> = null;
           const nd = nx && p.active ? nextDate(p, nx, today) : undefined;
           const isOpen = openIds.has(p.id) || shift?.planId === p.id;
           return (
@@ -237,7 +239,12 @@ export function ClientPlans({ client }: { client: Client }) {
                 })())}
                 {!p.active && p.autoStart && p.startDate && ` · włączy się sam ${fmtDate(p.startDate)}`}
               </p>
-              {st?.ended && st.endDate && (
+              {st?.ended && st.endDate && (late = planLate(p, sessions, today)) && (
+                <p className="muted small pl-late" role="status">
+                  Plan po terminie (koniec był {fmtShort(st.endDate)}): podopieczny dalej go realizuje, teraz tydzień {late.week}/{late.total}.
+                </p>
+              )}
+              {st?.ended && st.endDate && !late && (
                 <div className="warn-box pl-ended" role="status">
                   <Icon name="alert" size={16} />
                   <span className="pl-ended-text">
@@ -375,11 +382,11 @@ export function ClientPlans({ client }: { client: Client }) {
                   </span>
                   {k.exercises.some((e) => e.name) ? (
                     <span className="plan-workout-actions">
-                      <button className="btn btn-secondary btn-sm" onClick={() => startLive(client.id, undefined, undefined, { planId: extra!.id, workoutId: k.id })}>
-                        <Icon name="play" size={14} /> Prowadź
+                      <button className="btn btn-secondary btn-sm" title="Prowadzisz trening 1:1 na swoim telefonie, seria po serii" onClick={() => startLive(client.id, undefined, undefined, { planId: extra!.id, workoutId: k.id })}>
+                        <Icon name="play" size={14} /> Prowadź trening
                       </button>
-                      <button className="btn btn-ghost btn-sm" onClick={() => startAthlete(client.id, { planId: extra!.id, workoutId: k.id })}>
-                        Jako zawodnik
+                      <button className="btn btn-ghost btn-sm" title="Tryb zawodnika: oddajesz telefon podopiecznemu, sam wpisuje serie" onClick={() => startAthlete(client.id, { planId: extra!.id, workoutId: k.id })}>
+                        Daj podopiecznemu
                       </button>
                     </span>
                   ) : (

@@ -7,6 +7,7 @@ import {
   Icon,
   IconBtn,
   Kpi,
+  Modal,
   Tag,
 } from "../components/ui";
 import {
@@ -41,6 +42,10 @@ import type { Appointment, Client } from "../domain";
 import { openInbox } from "./Inbox";
 import { REVIEW_LABEL, reviewQueue } from "../lib/reviewQueue";
 import { dm, dueBuckets, plansToRenew, weekReports } from "../lib/dashboard";
+import { ReportRow } from "../components/WeeklyReport";
+import { MoveApptBar } from "../components/MoveAppt";
+import { nextAppointment } from "../lib/moveAppt";
+import { reportsDesc } from "../lib/comms";
 import { weekSummary } from "../lib/freeSlots";
 import { useTrainerProfile } from "../data/trainerProfile";
 
@@ -164,6 +169,8 @@ export function Dashboard() {
   const [showAllAlerts, setShowAllAlerts] = useState(false);
   const [showAllToday, setShowAllToday] = useState(false);
   const [showAllRenew, setShowAllRenew] = useState(false);
+  // raport tygodniowy otwarty z pulpitu: od razu z odpowiedzią i „Przeczytany”
+  const [reportView, setReportView] = useState<{ cid: string; rid: string } | null>(null);
   const active = db.clients.filter((c) => c.status === "aktywny");
 
   const todayAppts = db.appointments
@@ -231,7 +238,7 @@ export function Dashboard() {
   const recent = [...db.sessions]
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 6);
-  const renew = plansToRenew(db.clients, db.plans, today);
+  const renew = plansToRenew(db.clients, db.plans, today, 7, db.sessions);
 
   const kpis = (
     <div className="kpi-grid kpi-strip">
@@ -356,13 +363,13 @@ export function Dashboard() {
                     aria-label="Prowadź trening"
                   >
                     <Icon name="play" size={14} />{" "}
-                    <span className="hide-xs">Prowadź</span>
+                    <span className="hide-xs">Prowadź trening</span>
                   </button>
                 )}
                 {(nearest || late) && (
                   <IconBtn
                     icon="edit"
-                    label="Zapisz trening po fakcie"
+                    label="Wpisz wykonany trening"
                     onClick={() =>
                       openModal({
                         kind: "session",
@@ -673,7 +680,7 @@ export function Dashboard() {
                     })
                   }
                 >
-                  Zapisz trening
+                  Wpisz jako odbyty
                 </button>
                 <IconBtn
                   icon="cal"
@@ -726,6 +733,13 @@ export function Dashboard() {
         Number(b.items.some((x) => x.level === "red")) -
         Number(a.items.some((x) => x.level === "red")),
     );
+  // przy sygnale: od razu „Napisz” i „Umów”, bez wchodzenia w kartę
+  const alertActs = (cid: string) => (
+    <span className="row-actions dash-alert-acts">
+      <IconBtn icon="mail" label="Napisz" onClick={() => openInbox(go, { clientId: cid })} />
+      <IconBtn icon="cal" label="Umów wizytę" onClick={() => openModal({ kind: "appt", clientId: cid })} />
+    </span>
+  );
   const alertList = (
     <>
       <ul className="rows">
@@ -746,6 +760,7 @@ export function Dashboard() {
                   {items.map((a) => a.text).join(" · ")}
                 </div>
               </div>
+              {alertActs(client.id)}
             </li>
           ),
         )}
@@ -805,6 +820,7 @@ export function Dashboard() {
                       {items.map((a) => a.text).join(" · ")}
                     </div>
                   </div>
+                  {alertActs(client.id)}
                 </li>
               ),
             )}
@@ -833,7 +849,7 @@ export function Dashboard() {
       title: `Plany do odnowienia (${renew.length})`,
       className: "dash-renew",
       badge: renew.some((r) => r.ended)
-        ? `${renew.filter((r) => r.ended).length} zakończonych`
+        ? (() => { const n = renew.filter((r) => r.ended).length; return `${n} ${plural(n, "zakończony", "zakończone", "zakończonych")}`; })()
         : `${renew.length}`,
       tone: renew.some((r) => r.ended) ? "warn" : undefined,
       body: (
@@ -852,7 +868,9 @@ export function Dashboard() {
                     className={`small ellipsis ${r.ended ? "dash-renew-ended" : "muted"}`}
                   >
                     {r.plan.name} ·{" "}
-                    {r.ended
+                    {r.late
+                      ? `po terminie, w toku · tydz. ${r.late.week}/${r.late.total}`
+                      : r.ended
                       ? `zakończony ${dm(r.end)}`
                       : r.daysLeft === 0
                         ? "kończy się dziś"
@@ -908,7 +926,7 @@ export function Dashboard() {
                     <Tag tone="warn">nowy</Tag>
                     <button
                       className="link grow ellipsis"
-                      onClick={() => openClient(c.id, "Przegląd")}
+                      onClick={() => setReportView({ cid: c.id, rid: r.id })}
                     >
                       {c.name}
                     </button>
@@ -949,7 +967,11 @@ export function Dashboard() {
                     {i > 0 && ", "}
                     <button
                       className="link"
-                      onClick={() => openClient(c.id, "Przegląd")}
+                      onClick={() => {
+                        const eu = rs.earlyUnread.find((x) => x.c.id === c.id);
+                        if (eu) setReportView({ cid: c.id, rid: eu.r.id });
+                        else openClient(c.id, "Przegląd");
+                      }}
                     >
                       {c.name}
                     </button>
@@ -1405,14 +1427,40 @@ export function Dashboard() {
           </div>
         </div>
       )}
+      {reportView && (() => {
+        const c = db.clients.find((x) => x.id === reportView.cid);
+        const reps = c ? reportsDesc(c) : [];
+        const i = reps.findIndex((x) => x.id === reportView.rid);
+        if (!c || i < 0) return null;
+        return (
+          <Modal
+            title={`Raport tygodniowy: ${c.name}`}
+            onClose={() => setReportView(null)}
+            extraActions={
+              <button type="button" className="btn btn-ghost" onClick={() => (setReportView(null), openClient(c.id, "Przegląd"))}>
+                Karta podopiecznego
+              </button>
+            }
+          >
+            <ul className="wr-list">
+              <ReportRow client={c} r={reps[i]} prev={reps[i + 1]} />
+            </ul>
+          </Modal>
+        );
+      })()}
     </div>
   );
 }
 
 /** Szybka odpowiedź z Pulpitu (bez wchodzenia w kartę podopiecznego) — oznacza jego wiadomości jako przeczytane. */
 function QuickReply({ client }: { client: Client }) {
+  const { db } = useStore();
   const send = useSendMessage(client, true);
   const [text, setText] = useState("");
+  // wizyta w ciągu 48 h — prośba „czy mogę o 18?” załatwiona od razu z pulpitu
+  const today = todayISO();
+  const na = nextAppointment(db.appointments, client.id, today);
+  const soon = !!na && na.date <= addDays(today, 2);
   const [busy, setBusy] = useState(false);
   const first = client.name.split(" ")[0];
   const submit = async () => {
@@ -1425,6 +1473,8 @@ function QuickReply({ client }: { client: Client }) {
     if (ok) setText("");
   };
   return (
+    <>
+    {soon && <MoveApptBar client={client} onReply={setText} />}
     <form
       className="quick-reply"
       onSubmit={(e) => {
@@ -1449,5 +1499,6 @@ function QuickReply({ client }: { client: Client }) {
         <Icon name="up" size={16} /> <span className="hide-xs">Wyślij</span>
       </button>
     </form>
+    </>
   );
 }

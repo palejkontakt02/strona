@@ -1085,3 +1085,25 @@
 .plan-card .pl-toggle > svg { flex: none; }
 .plan-card .pl-toggle:focus-visible { outline: 2px solid var(--color-text); outline-offset: 4px; }
 .plan-card.is-closed > .card-head + .muted.small { margin-bottom: 0; }
+
+/* Wyszukiwanie podopiecznego w oknie wizyty */
+.client-search {
+  display: grid;
+  gap: 6px;
+}
+.appt-free {
+  flex-wrap: wrap;
+}
+
+/* Do przejrzenia: rodzaje z liczbą, hurtowe „przejrzane” */
+.review-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 0 0 var(--space-3);
+}
+.review-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
