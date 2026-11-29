@@ -864,3 +864,43 @@ main:focus { outline: none; }
   .app-features { grid-template-columns: 1fr; }
   .rc-steps-3 { grid-template-columns: 1fr; }
 }
+
+/* PRZYCISKI SOCIAL MEDIA (test) */
+.social-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 56px; }
+.social-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 60px;
+  padding: 0 28px;
+  border: 1px solid var(--silver);
+  color: var(--paper);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+.social-btn span { font-weight: 500; letter-spacing: 0.04em; text-transform: none; font-size: 14px; }
+.social-btn:hover { background: var(--paper); border-color: var(--paper); color: var(--ink); }
+.social-btn-main { background: var(--silver); color: var(--ink); }
+.social-btn-main:hover { background: var(--paper); color: var(--ink); }
+.rc-paper .social-btn { border-color: var(--ink); color: var(--ink); }
+.rc-paper .social-btn:hover { background: var(--ink); color: var(--paper); }
+.rc-paper .social-btn-main { background: var(--ink); color: var(--paper); }
+.rc-paper .social-btn-main:hover { background: var(--silver); border-color: var(--silver); color: var(--ink); }
+.social-row + .footer { margin-top: 56px; }
+.footer { font-size: 13px; }
+.footer-links { gap: 0 24px; }
+.footer-links a { display: inline-block; padding: 10px 0; }
+@media (max-width: 640px) {
+  .social-btn { width: 100%; min-height: 64px; }
+}
+@media (max-width: 640px) {
+  .footer > div:first-child { white-space: normal; }
+}
+.social-row .social-btn { flex: 1 1 0; }
+@media (max-width: 640px) {
+  .social-row .social-btn { flex: 1 1 100%; }
+}
