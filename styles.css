@@ -714,7 +714,6 @@ body.contact-visible .contact-inner { opacity: 1; transform: translateY(0); }
   .about-content { padding: 64px var(--pad); }
   .gallery { grid-template-columns: 1fr; }
   .contact-row { grid-template-columns: 1fr; }
-  .nav-links { display: none; }
   .offer-category { padding: 28px 22px 32px; }
   .offer-category-head { flex-direction: column; align-items: flex-start; gap: 4px; }
   .price-range-figure { font-size: 44px; }
@@ -903,4 +902,57 @@ main:focus { outline: none; }
 .social-row .social-btn { flex: 1 1 0; }
 @media (max-width: 640px) {
   .social-row .social-btn { flex: 1 1 100%; }
+}
+
+/* MENU ROZWIJANE NA TELEFONIE */
+.nav-toggle { display: none; }
+@media (max-width: 900px) {
+  .nav { gap: 12px; }
+  .nav-logo { margin-right: auto; }
+  .nav-cta { padding: 10px 14px; font-size: 11px; }
+  .nav-toggle {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 46px;
+    height: 42px;
+    padding: 0;
+    background: transparent;
+    border: 1px solid var(--silver);
+    cursor: pointer;
+  }
+  .nav-toggle span { display: block; width: 20px; height: 2px; background: var(--paper); transition: transform 0.2s ease; }
+  .nav.open .nav-toggle span:first-child { transform: translateY(4px) rotate(45deg); }
+  .nav.open .nav-toggle span:last-child { transform: translateY(-4px) rotate(-45deg); }
+  .nav-links {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    gap: 0;
+    background: var(--ink);
+    border-bottom: 1px solid var(--silver);
+    padding: 8px var(--pad) 16px;
+  }
+  .nav.open .nav-links { display: flex; }
+  .nav-link {
+    font-family: var(--display);
+    font-size: 38px;
+    font-weight: 900;
+    letter-spacing: 0;
+    line-height: 1;
+    color: var(--paper);
+    padding: 16px 0 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .nav-link:last-child { border-bottom: none; }
+  .nav-link.active { color: var(--silver); }
+}
+@media (max-width: 380px) {
+  .nav-logo { font-size: 22px; }
+  .nav-cta { padding: 10px 11px; }
 }
