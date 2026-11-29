@@ -532,7 +532,7 @@ export function fitowaWorkbook(plans: Plan[], client: Pick<Client, 'name'>, sess
     if (isRunPlan(plan)) {
       const sh = runSheet(plan, client.name, sessions, taken);
       taken.push(sh.name);
-      out.push(sh);
+      out.push({ ...sh, planId: plan.id });
       continue;
     }
     // jeden plan = jedna zakładka: dni treningowe jeden pod drugim
@@ -541,7 +541,7 @@ export function fitowaWorkbook(plans: Plan[], client: Pick<Client, 'name'>, sess
     let sh: XSheet | null = null;
     for (const u of units(plan)) sh = unitSheet(plan, u, weeks, client.name, taken, 15, sessions, tab);
     if (!sh) continue;
-    const named = { ...sh, name: sheetName(plan.name || 'Plan', taken) };
+    const named = { ...sh, name: sheetName(plan.name || 'Plan', taken), planId: plan.id };
     taken.push(named.name);
     out.push(named);
   }
@@ -623,6 +623,8 @@ export function readTemplate(sheets: { name: string; rows: string[][] }[]): Temp
       // nazwa tygodnia: scalona komórka nad grupą (wartość w pierwszej kolumnie albo na lewo)
       let wn = '';
       for (let i = end - 1; i >= st && !wn; i--) wn = cell(wrow, i);
+      // arkusz aplikacji dopisuje do nazwy tygodnia datę zapisanego treningu („Tydzień 1 · 9.11 ✓”) — to nie część nazwy
+      wn = wn.replace(/\s*·\s*\d{1,2}\.\d{1,2}\s*✓\s*$/, '');
       return { name: wn || `Tydzień ${wi + 1}`, sets: st, reps: find(/^powt/), pct: find(/1 ?rm|^%$/), kg: find(/^kg$|^ciezar/), rpe: find(/^rpe/), notes: find(/^uwagi/) };
     });
     let cur: { name: string; label: string; type: string; rest: string; notes: string } | null = null;

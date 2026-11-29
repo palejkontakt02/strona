@@ -9,6 +9,7 @@ import { normalizeLayout, type LayoutResult } from '../lib/sheetLayouts';
 import { templateWorkbook } from '../lib/planTemplate';
 import { downloadXlsx } from '../lib/xlsxWrite';
 import { mergePlan } from '../lib/planMerge';
+import { alignToPlan } from '../lib/sheetSync';
 import { Field, Modal } from './ui';
 
 const SAMPLE = 'Tydzień\tDzień\tTrening\tĆwiczenie\tSerie\tPowt.\tCiężar\tRPE\n1\tpon\tA\tPrzysiad\t4\t6\t100\t8';
@@ -17,7 +18,8 @@ const SAMPLE = 'Tydzień\tDzień\tTrening\tĆwiczenie\tSerie\tPowt.\tCiężar\tR
  * Import planu z arkusza: wklejony zakres (Excel / Google Sheets) albo plik .csv / .xlsx →
  * przypisanie kolumn z podglądem → nowy plan w edytorze (do poprawy przed zapisem).
  */
-export function PlanImport({ clientId, active, onClose, onDone, target, initialRows, source }: { clientId: string; active: boolean; onClose: () => void; onDone: (plan: Plan) => void; target?: Plan; initialRows?: string[][]; source?: string }) {
+/** `align` — arkusz Fitowa z aplikacji: uwagi techniczne, przerwa, kolejność i superserie jak w planie, gdy w arkuszu bez zmian. */
+export function PlanImport({ clientId, active, onClose, onDone, target, initialRows, source, align }: { clientId: string; active: boolean; onClose: () => void; onDone: (plan: Plan) => void; target?: Plan; initialRows?: string[][]; source?: string; align?: boolean }) {
   const [text, setText] = useState('');
   const [fileRows, setFileRows] = useState<string[][] | null>(initialRows ?? null);
   const [fileName, setFileName] = useState(source ?? '');
@@ -44,7 +46,7 @@ export function PlanImport({ clientId, active, onClose, onDone, target, initialR
   const headerRow = header ?? guess?.headerRow ?? -1;
   const result = useMemo(() => (rows && cols.includes('exercise') ? sheetToPlan(rows, cols, headerRow, { clientId, name: name || undefined, startDate: start, today: todayISO() }) : null), [rows, cols, headerRow, clientId, name, start]);
   // tryb „wczytaj zmiany do tego planu”: ten sam plan (id, nazwa, start), dopasowane ćwiczenia zachowują id
-  const merged = useMemo(() => (target && result && result.stats.exercises ? mergePlan(target, result.plan) : null), [target, result]);
+  const merged = useMemo(() => (target && result && result.stats.exercises ? mergePlan(target, align ? alignToPlan(target, result.plan) : result.plan) : null), [target, result, align]);
   const reset = () => {
     setMap(null);
     setHeader(null);

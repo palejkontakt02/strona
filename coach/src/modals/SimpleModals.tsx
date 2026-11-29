@@ -1,3 +1,4 @@
+import { GoogleSheetsSettings } from '../components/GoogleSheets';
 import { AccountsPanel } from '../components/accounts';
 import { useEffect, useRef, useState } from 'react';
 import { Field, Modal } from '../components/ui';
@@ -552,6 +553,8 @@ export function DataModal() {
       <h4 className="form-section">Kolory</h4>
       <PalettePicker />
       <PushSettings role="trainer" />
+      <h4 className="form-section">Arkusze Google</h4>
+      <GoogleSheetsSettings />
       <h4 className="form-section">Konta w aplikacji</h4>
       <AccountsPanel />
       <h4 className="form-section">Miejsca treningów</h4>

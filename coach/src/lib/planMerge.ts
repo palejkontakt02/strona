@@ -36,7 +36,7 @@ const restNorm = (r?: string) => {
   return /^\d+$/.test(t) ? `${Math.floor(Number(t) / 60)}:${String(Number(t) % 60).padStart(2, '0')}` : t;
 };
 /** Do porównania: przerwa serii albo ćwiczenia (cardio trzyma ją przy odcinku, inne przy ćwiczeniu — to samo). */
-const exKey = (e: PlanExercise) =>
+export const exKey = (e: PlanExercise) =>
   JSON.stringify([groupsText(e.groups.map((g) => ({ ...g, rest: restNorm(g.rest || e.rest) || undefined }))), (e.notes ?? '').trim(), !!e.perSide, !!e.linked]);
 
 function mergeExercise(old: PlanExercise, imp: PlanExercise): PlanExercise {
@@ -99,7 +99,9 @@ export function mergePlan(old: Plan, imp: Plan): { plan: Plan; diff: PlanDiff } 
   // na kolejne tygodnie); po kolejności tylko wtedy, gdy nazwy się nie zgadzają
   const left = [...old.weeks];
   const pairs = imp.weeks.map((w) => {
-    const i = left.findIndex((o) => weekKey(o.name) === weekKey(w.name));
+    // najpierw ta sama nazwa (plan może mieć „Tydzień 1” i „T1 · 23.11–29.11”), potem numer
+    let i = left.findIndex((o) => norm(o.name) === norm(w.name));
+    if (i < 0) i = left.findIndex((o) => weekKey(o.name) === weekKey(w.name) && !imp.weeks.some((x) => norm(x.name) === norm(o.name)));
     return i >= 0 ? left.splice(i, 1)[0] : undefined;
   });
   imp.weeks.forEach((_w, wi) => {

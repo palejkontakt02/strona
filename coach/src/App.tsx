@@ -1,3 +1,4 @@
+import { useSheetSync } from './data/sheetSyncEngine';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { plural } from './format';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -54,7 +55,9 @@ export function App() {
   const [athlete, setAthlete] = useState<{ id: string; start?: RunStart } | null>(null);
   const [live, setLive] = useState<{ clientId: string; appointmentId?: string; editSessionId?: string; start?: RunStart; pair?: { clientId: string; appointmentId?: string }[] } | null>(null);
   const [bannerOpen, setBannerOpen] = useState(false);
-  const { db, apply, ask } = useStore();
+  const { db, apply, ask, cloud } = useStore();
+  // arkusze Google podopiecznych: synchronizacja w tle (po połączeniu konta Google w Ustawieniach)
+  useSheetSync(cloud);
   // trening prowadzony na żywo jest tylko w pamięci telefonu trenera — znacznik w danych klienta
   // pokazuje podopiecznemu, że trening trwa (inaczej mógłby zacząć drugi zapis u siebie)
   const dbRef = useRef(db);

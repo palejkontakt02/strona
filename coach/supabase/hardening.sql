@@ -2337,3 +2337,43 @@ begin
     execute d;
   end if;
 end $$;
+
+-- ============================================================================================
+-- 37. Połączenie z Google (Arkusze Google ↔ plany): zaszyfrowany klucz odświeżania konta Google trenera.
+--     Szyfruje i odszyfrowuje funkcja Edge „google-sheets” (sekret GOOGLE_CLIENT_SECRET) — w bazie jest tylko szyfrogram.
+--     Tabela bez polityk RLS: odczyt i zapis wyłącznie przez funkcje poniżej, tylko konto trenera.
+-- ============================================================================================
+create table if not exists public.google_link (
+  id int primary key default 1 check (id = 1),
+  enc_refresh text not null,
+  email text,
+  updated_at timestamptz not null default now()
+);
+alter table public.google_link enable row level security;
+revoke all on public.google_link from anon, authenticated;
+
+create or replace function public.google_link_save(p_enc text, p_email text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not is_trainer() then raise exception 'Brak dostępu'; end if;
+  if length(coalesce(p_enc, '')) < 20 or length(p_enc) > 4000 then raise exception 'Zły klucz'; end if;
+  insert into google_link (id, enc_refresh, email, updated_at) values (1, p_enc, left(p_email, 200), now())
+  on conflict (id) do update set enc_refresh = excluded.enc_refresh, email = excluded.email, updated_at = now();
+end $$;
+
+create or replace function public.google_link_get() returns table (enc_refresh text, email text)
+language plpgsql security definer set search_path = public as $$
+begin
+  if not is_trainer() then raise exception 'Brak dostępu'; end if;
+  return query select g.enc_refresh, g.email from google_link g where g.id = 1;
+end $$;
+
+create or replace function public.google_link_clear() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not is_trainer() then raise exception 'Brak dostępu'; end if;
+  delete from google_link where id = 1;
+end $$;
+
+revoke all on function public.google_link_save(text, text), public.google_link_get(), public.google_link_clear() from public, anon;
+grant execute on function public.google_link_save(text, text), public.google_link_get(), public.google_link_clear() to authenticated;

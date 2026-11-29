@@ -19,8 +19,7 @@ import { useNav } from '../../nav';
 import { PlanTable, WorkoutTable } from '../../components/PlanTable';
 import { AbsenceNotice, LoadSuggestPanel, QuickShift, ShiftPanel } from '../../components/PlanTools';
 import { PlanImport } from '../../components/PlanImport';
-import { PlanSheetSync } from '../../components/PlanSheetSync';
-import { gsheetsEnabled } from '../../lib/gsheets';
+import { sheetUrl } from '../../lib/gsheets';
 import { nextBlock, nextBlockName, planDates, shiftPlanFrom } from '../../lib/planShift';
 import { csvFileName, planToCsv } from '../../lib/sheetImport';
 
@@ -95,8 +94,6 @@ export function ClientPlans({ client }: { client: Client }) {
   /** Plan, do którego wczytujemy zmiany z arkusza. */
   const [syncing, setSyncing] = useState<Plan | null>(null);
   /** Plan w oknie „Arkusz Google”. */
-  const [gsPlan, setGsPlan] = useState<string | null>(null);
-  const gs = gsheetsEnabled();
   const doneDated = extraWorkouts.filter((k) => states.get(k.id)!.state === 'done');
   const visibleExtra = extraWorkouts
     .filter((k) => showDone || states.get(k.id)!.state !== 'done')
@@ -156,7 +153,7 @@ export function ClientPlans({ client }: { client: Client }) {
     { icon: 'download', text: 'Arkusz Fitowa (.xlsx)', hint: 'wzór Fitowa z wykonaniem, bieganie i zakładka Monitoring', run: () => void downloadXlsx(xlsxName('plan', p.name, 'fitowa'), fitowaWorkbook([p], client, sessions, { monitoring: client })) },
     { icon: 'download', text: 'Do edycji (szablon .xlsx)', hint: 'zmień w arkuszu i wczytaj z powrotem', run: () => void downloadXlsx(xlsxName('plan', p.name, 'do-edycji'), templateWorkbook(p, client)) },
     { icon: 'download', text: 'CSV', run: () => downloadCsv(csvFileName(p), planToCsv(p)) },
-    ...(gs ? [{ icon: 'link', text: p.gsheet ? 'Arkusz Google' : 'Do Arkuszy Google', run: () => setGsPlan(p.id) }] : []),
+    ...(client.sheet ? [{ icon: 'link', text: 'Otwórz arkusz Google', hint: 'synchronizowany automatycznie', run: () => void window.open(sheetUrl(client.sheet!.id), '_blank', 'noopener') }] : []),
     { icon: 'up', text: 'Wczytaj zmiany z arkusza', hint: 'Excel albo CSV tego planu, z podglądem', run: () => setSyncing(p) },
   ];
   // rzadkie akcje pod „⋯”
@@ -331,7 +328,6 @@ export function ClientPlans({ client }: { client: Client }) {
           onImport={() => (setStarting(false), setImporting(true))}
         />
       )}
-      {gsPlan && plans.some((x) => x.id === gsPlan) && <PlanSheetSync plan={plans.find((x) => x.id === gsPlan)!} client={client} onClose={() => setGsPlan(null)} />}
       {syncing && (
         <PlanImport
           clientId={client.id}
