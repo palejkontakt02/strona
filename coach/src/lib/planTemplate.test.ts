@@ -139,6 +139,13 @@ describe('arkusz Fitowa z wykonaniem (prowadzony automatycznie)', () => {
     const { plan: out } = await back(wb);
     expect(mergePlan(plan, out).diff.lines).toEqual([]);
   });
+  it('jeden plan = jedna zakładka (dni jeden pod drugim, z paskiem dnia)', () => {
+    const plan = strength.find((p) => p.weeks[0].workouts.length >= 2)!;
+    const wb = fitowaWorkbook([plan], { name: 'Jan' }, []);
+    expect(wb).toHaveLength(1);
+    const bars = wb[0].rows.filter((r) => { const x = r[0]; return !!x && typeof x === 'object' && String(x.v ?? '').startsWith('■'); });
+    expect(bars.length).toBe(new Set(plan.weeks.flatMap((w) => w.workouts.map((k) => k.name))).size);
+  });
   it('plan biegowy: osobna zakładka „Bieganie”', () => {
     const run = db.plans.find((p) => isRunPlan(p));
     if (!run) return;
