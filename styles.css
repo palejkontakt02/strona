@@ -220,7 +220,7 @@ body.ready .hero-line { opacity: 1; transform: translateY(0); }
 /* STATS */
 .stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   border-bottom: 1px solid rgba(237,237,237,0.08);
 }
 .stat {
@@ -447,6 +447,9 @@ body.reviews-visible .reviews-inner { opacity: 1; transform: translateY(0); }
 .contact-inner { opacity: 0; transform: translateY(24px); transition: opacity 0.8s ease, transform 0.8s ease; }
 body.contact-visible .contact-inner { opacity: 1; transform: translateY(0); }
 .contact-desc { font-size: 17px; color: rgba(237,237,237,0.6); margin: 0 0 40px; }
+.contact-direct { font-size: 15px; color: rgba(237,237,237,0.6); margin: -24px 0 32px; }
+.contact-direct a { color: rgba(237,237,237,0.85); text-decoration: underline; text-underline-offset: 3px; }
+.contact-direct a:hover { color: #F0F0F0; }
 .contact-form { display: flex; flex-direction: column; gap: 18px; }
 .contact-row { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 .contact-form input, .contact-form textarea, .contact-form select {
@@ -755,6 +758,7 @@ body.contact-visible .contact-inner { opacity: 1; transform: translateY(0); }
 @media (max-width: 640px) {
   .app-cta { padding: 20px; }
   .app-cta-go { width: 100%; text-align: center; }
+}
 
 @media (max-width: 520px) {
   .stats { grid-template-columns: 1fr; }

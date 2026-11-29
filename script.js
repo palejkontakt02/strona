@@ -276,10 +276,8 @@
     restartAutoplay();
   }
 
-  /* CONTACT FORM — submits via FormSubmit.co (no backend needed, works on GitHub Pages).
-     First real submission triggers a one-time "confirm this form" email to
-     kontakt@sebastianpalej.com — click the activation link there once, then
-     every future submission is delivered automatically. */
+  /* CONTACT FORM — wysyłka do skryptu Google Apps Script (Gmail + arkusz Google), patrz apps-script/README.md. */
+  var FORM_ENDPOINT = 'https://script.google.com/macros/s/AKfycby_h8HNtazMxGJG6s1aeZipsh9MyQ0-s3TrrgJUFI7cJvY3lwoWbsebgM8mqoV6zHQ/exec';
   var form = document.getElementById('contact-form');
   if (form) {
 
@@ -299,26 +297,19 @@
       btn.disabled = true;
       btn.textContent = 'Wysyłanie...';
 
-      var payload = {};
-      new FormData(form).forEach(function (value, key) { payload[key] = value; });
-
-      fetch('https://formsubmit.co/ajax/kontakt@sebastianpalej.com', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify(payload)
-      })
+      fetch(FORM_ENDPOINT, { method: 'POST', body: new URLSearchParams(new FormData(form)) })
         .then(function (res) {
           if (!res.ok) throw new Error('bad status');
           return res.json();
         })
         .then(function (data) {
-          if (!data || data.success === false) throw new Error('formsubmit error');
+          if (!data || data.ok !== true) throw new Error('script error');
           btn.textContent = 'Zgłoszenie wysłane ✓';
           showFormMessage('form-note', 'Dziękuję! Oddzwonię w ciągu 24 godzin.');
           form.reset();
         })
         .catch(function () {
-          showFormMessage('form-error', 'Coś poszło nie tak. Spróbuj ponownie albo napisz bezpośrednio na kontakt@sebastianpalej.com.');
+          showFormMessage('form-error', 'Coś poszło nie tak. Spróbuj ponownie albo napisz bezpośrednio na kontakt@sebastianpalej.pl.');
         })
         .finally(function () {
           setTimeout(function () {
