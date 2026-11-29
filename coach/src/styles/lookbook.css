@@ -1,0 +1,142 @@
+/*
+  Lookbook marki Sebastian Palej w aplikacji (ten sam co na sebastianpalej.pl), kolory aplikacji bez zmian:
+  - Sofia Sans Extra Condensed: hasła, tytuły ekranów i liczby, WERSALIKI, gruby krój;
+  - Inter: cały tekst i interfejs;
+  - proste krawędzie (bez zaokrągleń; koła zostają kołami: awatary, kropki statusu);
+  - etykiety jak na postach: drobne wersaliki z rozstrzeleniem, w ramce;
+  - główne przyciski: wersaliki 800 z rozstrzeleniem.
+  Plik ładowany na końcu (main.tsx) — nadpisuje tylko typografię i kształty.
+*/
+:root {
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Sofia Sans Extra Condensed', 'Arial Narrow', 'Roboto Condensed', system-ui, sans-serif;
+  --font-heading-weight: 800;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-pill: 0px;
+}
+
+/* ---------- tytuły ekranów: Sofia Sans Extra Condensed, wersaliki ---------- */
+h1,
+h2,
+.page-head h2,
+.ath .ath-page-title,
+.player-head h1,
+.run-ex-head h2 {
+  font-family: var(--font-display);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.005em;
+  line-height: 0.92;
+}
+h1,
+.page-head h2,
+.ath .ath-page-title {
+  font-weight: 900;
+}
+/* krój jest bardzo wąski — tytuły ekranów trochę większe, żeby zachować czytelność */
+.page-head h2,
+.ath .ath-page-title {
+  font-size: calc(var(--fs-2xl) + 6px);
+}
+
+/* liczby (KPI, minutnik, kalendarz) — ten sam krój, bez wersalików */
+.kpi-value,
+.big,
+.restbar b,
+.tbig .n,
+.month-num,
+.sgrid .sn {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+/* tytuły kart — Inter, wyraźniej */
+.toolbar h3,
+.card-head h4,
+.acard h3 {
+  font-family: var(--font-body);
+  font-weight: 700;
+  letter-spacing: -0.005em;
+}
+
+/* ---------- etykiety (jak na postach) ---------- */
+.form-section,
+.sub-title,
+.notes-head,
+.dash-due-h,
+.nt-title,
+.mydata-sub,
+.ath .ath-sec {
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.eyebrow,
+.ath .eyebrow,
+.sheet .eyebrow {
+  display: inline-block;
+  align-self: flex-start;
+  width: auto;
+  padding: 4px 9px;
+  border: 1px solid currentColor;
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1.3;
+}
+.ath .eyebrow.first-cap::first-letter,
+.sheet .eyebrow.first-cap::first-letter {
+  text-transform: none;
+}
+
+/* ---------- przyciski: wersaliki 800 z rozstrzeleniem (główne i drugie) ---------- */
+.btn-primary,
+.btn-secondary,
+.btn-danger {
+  font-family: var(--font-body);
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.btn-lg.btn-primary,
+.btn-lg.btn-secondary {
+  font-size: 13px;
+}
+.btn-ghost,
+.link {
+  font-family: var(--font-body);
+}
+
+/* ---------- menu: podpisy jak etykiety ---------- */
+.topbar .nav-links button {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 12px;
+}
+.topbar .logo {
+  font-family: var(--font-display);
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+
+/* ---------- koła zostają kołami ---------- */
+.avatar,
+.dot,
+.live-dot,
+.offline-badge i,
+.ring,
+.pain-dot,
+.icon-btn.round {
+  border-radius: 50%;
+}

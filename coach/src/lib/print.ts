@@ -17,7 +17,7 @@ const fmtD = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('pl
 const CSS = `
   *{box-sizing:border-box} html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   body{font:11.5px/1.45 Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:black;margin:16mm 14mm;background:white}
-  .num,h1,h2{font-family:'Barlow Condensed','Arial Narrow','Roboto Condensed',sans-serif}
+  .num,h1,h2{font-family:'Sofia Sans Extra Condensed','Arial Narrow','Roboto Condensed',sans-serif}
   h1{font-size:30px;line-height:1.05;font-weight:600;margin:0 0 4px;letter-spacing:0}
   h2{font-size:19px;font-weight:600;margin:20px 0 6px;padding-bottom:3px;border-bottom:1.5px solid black;letter-spacing:0}
   h3{font-size:13px;margin:12px 0 4px} .muted{color:rgb(0 0 0 / 60%)} .note{font-size:10.5px;color:rgb(0 0 0 / 68%)}
@@ -27,13 +27,13 @@ const CSS = `
   .lbl{font-weight:700;width:34px} .box{border:1px solid rgb(0 0 0 / 22%);border-left:3px solid black;padding:6px 10px;margin:8px 0;border-radius:2px}
   .done{display:inline-block;width:10px;height:10px;border:1.2px solid rgb(0 0 0 / 75%);border-radius:2px;margin-right:5px;vertical-align:-1px}
   .doc-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding-bottom:8px;border-bottom:3px solid black;margin-bottom:10px}
-  .doc-brand{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-size:13px;font-weight:600;color:rgb(0 0 0 / 60%);white-space:nowrap}
+  .doc-brand{font-family:'Sofia Sans Extra Condensed','Arial Narrow',sans-serif;font-size:13px;font-weight:600;color:rgb(0 0 0 / 60%);white-space:nowrap}
   @page{size:A4;margin:0} @media print{.noprint{display:none}}
 `;
 
 /** Otwiera stronę do druku / zapisu PDF (systemowe „Drukuj → Zapisz jako PDF”). */
 function openPrint(title: string, body: string) {
-  const html = `<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>${esc(title)}</title><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap"><style>${CSS}</style></head><body>${body}
+  const html = `<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>${esc(title)}</title><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@600;700;800;900&family=Inter:wght@400;500;600;700&display=swap"><style>${CSS}</style></head><body>${body}
     <p class="noprint muted" style="margin-top:20px">Drukuj albo zapisz jako PDF (Udostępnij → Drukuj → rozsuń podgląd, by zapisać PDF na iPhonie).</p>
     <script>(document.fonts&&document.fonts.ready?Promise.race([document.fonts.ready,new Promise(function(r){setTimeout(r,1500)})]):Promise.resolve()).then(function(){setTimeout(function(){window.print()},200)})</script></body></html>`;
   const w = window.open('', '_blank');
@@ -85,14 +85,14 @@ const GRID_CSS = (wide: boolean) => `<style>@page{size:A4 ${wide ? 'landscape' :
       table.grid{font-size:11px;border:1.5px solid black;margin-top:6px}
       table.grid td,table.grid th{padding:3px 6px;white-space:nowrap;border-color:rgb(0 0 0 / 18%);vertical-align:middle}
       table.grid thead th{background:white;font-size:10px;font-weight:600;color:rgb(0 0 0 / 75%);vertical-align:bottom}
-      table.grid thead th.band{background:black;color:white;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-size:14.5px;line-height:1.1;text-align:center;padding:5px 6px 4px;border-bottom:1px solid black}
+      table.grid thead th.band{background:black;color:white;font-family:'Sofia Sans Extra Condensed','Arial Narrow',sans-serif;font-size:14.5px;line-height:1.1;text-align:center;padding:5px 6px 4px;border-bottom:1px solid black}
       table.grid thead th.sub{background:rgb(0 0 0 / 8%);font-weight:500;color:rgb(0 0 0 / 75%);text-align:center;font-size:9.5px;padding:2px 4px;border-bottom:1.5px solid black}
       table.grid thead th.ex,table.grid thead th.no{border-bottom:1.5px solid black}
       .date{display:block;font-family:Inter,system-ui,sans-serif;font-size:9px;font-weight:500;opacity:.8;margin-top:1px}
       table.grid td.ex{white-space:normal;min-width:120px;max-width:210px;font-weight:600;vertical-align:top;padding-top:5px;background:white;border-right:1px solid rgb(0 0 0 / 40%)}
       table.grid .lab{display:inline-block;min-width:18px;padding:0 3px;margin-right:5px;border:1px solid rgb(0 0 0 / 75%);border-radius:3px;font-size:9.5px;text-align:center;font-weight:700;line-height:13px}
       table.grid .note{font-weight:400;margin-top:1px} table.grid tr.wnotes td{font-style:italic;font-size:10px;color:rgb(0 0 0 / 68%);background:#f5f5f5;text-align:left;vertical-align:top}
-      table.grid .num{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-size:13.5px;font-weight:500;font-variant-numeric:tabular-nums}
+      table.grid .num{font-family:'Sofia Sans Extra Condensed','Arial Narrow',sans-serif;font-size:13.5px;font-weight:500;font-variant-numeric:tabular-nums}
       table.grid .no{text-align:center;color:rgb(0 0 0 / 60%);width:1%} table.grid td.rest{vertical-align:top;padding-top:5px}
       table.grid .wk{border-left:1.5px solid black} table.grid td.reps{text-align:left} table.grid td.load{text-align:right;min-width:42px} table.grid td.rpe,table.grid th.rpe{text-align:center;width:1%}
       table.grid tr.z td:not(.ex):not(.rest){background:rgb(0 0 0 / 4%)}

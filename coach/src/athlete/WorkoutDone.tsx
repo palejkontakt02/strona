@@ -172,7 +172,7 @@ export async function shareImage(info: DoneInfo): Promise<Blob | null> {
   c.height = H;
   const g = c.getContext('2d');
   if (!g) return null;
-  const DISP = '"Barlow Condensed", "Arial Narrow", sans-serif';
+  const DISP = '"Sofia Sans Extra Condensed", "Arial Narrow", sans-serif';
   const BODY = 'Inter, system-ui, sans-serif';
   try {
     await Promise.all([document.fonts?.load(`700 300px ${DISP}`), document.fonts?.load(`600 60px ${DISP}`), document.fonts?.load(`500 40px ${BODY}`)]);

@@ -30,6 +30,7 @@ import './styles/r7-kalpulpit.css';
 import './styles/r7-podopieczny.css';
 import './styles/trainer-r8.css';
 import './styles/athlete-r8.css';
+import './styles/lookbook.css';
 import { applyPalette, getPalette, hasOwnPalette, systemPalette } from './theme';
 
 applyPalette(getPalette());
