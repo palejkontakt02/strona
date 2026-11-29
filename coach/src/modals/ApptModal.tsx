@@ -314,6 +314,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
               {(Object.keys(APPT_STATUS) as AppointmentStatus[]).map((s) => (
                 <option key={s} value={s}>
                   {APPT_STATUS[s].label}
+                  {s === 'done' ? ' (rozliczenie przy zapisie treningu)' : s === 'cancel' || s === 'noshow' ? ' (nie schodzi z pakietu, chyba że zaznaczysz niżej)' : ''}
                 </option>
               ))}
             </select>

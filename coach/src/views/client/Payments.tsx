@@ -3,7 +3,9 @@ import { Card, Empty, IconBtn, Tag } from '../../components/ui';
 import type { Client } from '../../domain';
 import { put } from '../../data/db';
 import { paymentLabel, sessionsOf, setPaymentStatus } from '../../data/ops';
-import { markPaid } from '../../data/payActions';
+import { markPaid, PAID_QUICK } from '../../data/payActions';
+import { PAY_METHOD_LABEL } from '../../lib/paymentsReport';
+import { MenuButton } from '../../components/MenuButton';
 import { useStore } from '../../data/store';
 import { fmtDate, plural, pln } from '../../format';
 import { isOverdue, overPackage, packageStatus } from '../../lib/billing';
@@ -137,13 +139,15 @@ export function ClientPayments({ client }: { client: Client }) {
                   <td>{p.status === 'paid' ? <Tag tone="ok">Opłacone</Tag> : isOverdue(p, today) ? <Tag tone="danger">Zaległe</Tag> : <Tag>Do zapłaty</Tag>}</td>
                   <td className="actions">
                     {p.status === 'paid' ? (
-                      <button className="btn btn-ghost btn-sm" onClick={() => apply([setPaymentStatus(client, p.id, false, today)])}>
-                        Cofnij
-                      </button>
+                      <MenuButton label={`Więcej: ${paymentLabel(p)}`} className="icon-btn" items={[{ icon: 'repeat', text: 'Cofnij opłacenie', run: () => void apply([setPaymentStatus(client, p.id, false, today)], 'Cofnięto. Znowu do zapłaty.') }]} />
                     ) : (
-                      <button className="btn btn-secondary btn-sm" onClick={() => void markPaid({ apply, toast }, client, p.id, today)}>
-                        Oznacz opłacone
-                      </button>
+                      <MenuButton
+                        label={`Oznacz opłacone: ${paymentLabel(p)}`}
+                        className="btn btn-secondary btn-sm"
+                        items={PAID_QUICK.map((m) => ({ icon: 'check', text: PAY_METHOD_LABEL[m], hint: m === 'gotówka' ? 'bez zwolnienia z kasy' : undefined, run: () => void markPaid({ apply, toast }, client, p.id, today, m) }))}
+                      >
+                        Opłacone ▾
+                      </MenuButton>
                     )}
                     <RemindButton client={client} p={p} onOpen={setRemind} />
                     <IconBtn icon="edit" label="Edytuj płatność" onClick={() => openModal({ kind: 'payment', clientId: client.id, type: p.type, payment: p })} />

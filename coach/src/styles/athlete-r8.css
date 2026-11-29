@@ -571,3 +571,28 @@
 /* linki-akcje jako prawdziwe przyciski (min. 44 px) */
 .ath .absence-link .link, .ath .move-link { min-height: 44px; padding: 8px 4px; display: inline-flex; align-items: center; }
 .ath .ath-move-btn { min-height: 44px; padding: 8px 4px; display: inline-flex; align-items: center; }
+
+/* Prowadzenie treningu na telefonie: urazy, ból i ostatnie wyniki pod przyciskiem */
+.player .live-ctx-chip { display: inline-flex; margin: 0 0 8px; min-height: 44px; }
+.player .live-ctx-chip.warn { border-color: var(--st-warn, #b7791f); }
+.player .live-ctx-close { display: none; }
+@media (max-width: 999px) {
+  .player .live-ctx.is-open {
+    display: block;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-height: 75dvh;
+    overflow-y: auto;
+    z-index: 60;
+    padding: 16px;
+    background: var(--color-surface, #fff);
+    border-top: 1px solid var(--color-divider);
+    box-shadow: 0 -8px 24px rgb(0 0 0 / 0.15);
+  }
+  .player .live-ctx.is-open .live-ctx-close { display: inline-flex; float: right; min-height: 44px; }
+}
+@media (min-width: 1000px) {
+  .player .live-ctx-chip { display: none; }
+}

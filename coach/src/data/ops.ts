@@ -582,11 +582,11 @@ export function progressGroup(g: SetGroup, mode: Progression, ex?: Pick<PlanExer
 
 /* ---------- płatności ---------- */
 
-export function setPaymentStatus(client: Client, paymentId: string, paid: boolean, today: string): Change {
+export function setPaymentStatus(client: Client, paymentId: string, paid: boolean, today: string, method?: Payment['method']): Change {
   return put('clients', {
     ...client,
     payments: client.payments.map((p) =>
-      p.id === paymentId ? { ...p, status: paid ? 'paid' : 'due', paidDate: paid ? today : undefined } : p,
+      p.id === paymentId ? { ...p, status: paid ? 'paid' : 'due', paidDate: paid ? today : undefined, ...(paid && method ? { method } : {}) } : p,
     ),
   });
 }

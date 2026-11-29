@@ -978,3 +978,4 @@ button.start-tile:hover:not(:disabled),
 .pm-dot.pm-green { background: var(--st-ok, #2f855a); }
 .pm-dot.pm-yellow { background: var(--st-warn, #b7791f); }
 .pm-dot.pm-red { background: var(--st-danger, #c53030); }
+.danger-zone { margin-top: 16px; border: 1px solid var(--color-divider); border-radius: 10px; padding: 8px 12px; } .danger-zone summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; color: var(--st-danger, #c53030); }

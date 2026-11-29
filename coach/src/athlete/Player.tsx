@@ -179,6 +179,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   const [srpeHint, setSrpeHint] = useState<string | null>(null);
   /** Brakujące pole przy zapisie (obrys i przewinięcie do niego). */
   const [missing, setMissing] = useState<'srpe' | 'where' | null>(null);
+  /** Telefon: panel urazów / bólu / ostatnich wyników otwarty. */
+  const [ctxOpen, setCtxOpen] = useState(false);
   const [sound, setSound] = useState(restSoundOn);
   // ćwiczenia bez ciężaru, przy których ktoś jednak chce wpisać kg
   const [kgOn, setKgOn] = useState<Set<number>>(new Set());
@@ -1301,7 +1303,10 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     const pains = past.filter((x) => (x.pain ?? 0) > 0).slice(0, 3);
     const cur = block.map((k) => run.ex[k]).filter((x) => !x.cardio);
     return (
-      <aside className="live-ctx" aria-label={`Kontekst: ${client.name}`}>
+      <aside className={`live-ctx ${ctxOpen ? 'is-open' : ''}`} aria-label={`Kontekst: ${client.name}`}>
+        <button type="button" className="btn btn-ghost btn-sm live-ctx-close" onClick={() => setCtxOpen(false)}>
+          Zamknij
+        </button>
         {(injuries.length > 0 || health.length > 0 || client.injuries) && (
           <section className="live-ctx-sec live-ctx-warn">
             <h3>Urazy i ograniczenia</h3>
@@ -1404,6 +1409,18 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     <div className={`player fade ${trainer ? 'player-live' : ''}`} onPointerDownCapture={primeRestAudio}>
       {trainer && liveRail()}
       <div className="live-center">
+      {trainer &&
+        (() => {
+          // telefon / tablet: kontekst (urazy, ostatni ból, ostatnie wyniki) pod przyciskiem — na komputerze w prawej kolumnie
+          const n = (client.injuryLog ?? []).filter((x) => x.status !== 'wyleczony').length + (client.injuries ? 1 : 0);
+          const lastPain = history().filter((x) => (x.pain ?? 0) > 0).sort((a, b) => b.date.localeCompare(a.date))[0];
+          return (
+            <button type="button" className={`btn btn-sm live-ctx-chip ${n || lastPain ? 'warn' : ''}`} onClick={() => setCtxOpen(true)}>
+              {n ? `⚠ Urazy (${n})` : 'Kontekst'}
+              {lastPain ? ` · ból ${lastPain.pain}/10` : ''} · ostatnio
+            </button>
+          );
+        })()}
       {trainer &&
         (() => {
           // trener prowadzi trening: przeciwwskazania i ograniczenia z wywiadu (podopieczny tego nie widzi)

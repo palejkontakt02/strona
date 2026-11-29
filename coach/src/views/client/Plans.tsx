@@ -55,10 +55,13 @@ export function ClientPlans({ client }: { client: Client }) {
   // plany zwinięte do nagłówka; rozwinięte zapamiętane na tym urządzeniu
   const openKey = `fitowa-plans-open-${client.id}`;
   const [openIds, setOpenIds] = useState<Set<string>>(() => {
+    // domyślnie (zanim trener coś zwinie / rozwinie) — rozwinięty aktywny plan główny
+    const def = () => new Set(plans.filter((p) => p.active && !p.parallel).map((p) => p.id));
     try {
-      return new Set(JSON.parse(localStorage.getItem(openKey) ?? '[]') as string[]);
+      const v = localStorage.getItem(openKey);
+      return v == null ? def() : new Set(JSON.parse(v) as string[]);
     } catch {
-      return new Set();
+      return def();
     }
   });
   const setOpen = (id: string, on: boolean) =>

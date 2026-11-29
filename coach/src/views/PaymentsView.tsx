@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { Empty, Icon, Kpi, Seg, Tag } from '../components/ui';
 import { allPayments, paymentLabel, setPaymentStatus } from '../data/ops';
-import { markPaid } from '../data/payActions';
+import { markPaid, PAID_QUICK } from '../data/payActions';
+import { PAY_METHOD_LABEL } from '../lib/paymentsReport';
 import { useStore } from '../data/store';
 import { fmtDate, normalize, plural, pln } from '../format';
 import { isOverdue } from '../lib/billing';
@@ -140,10 +141,14 @@ export function PaymentsView() {
                   </td>
                   <td className="pay-status-cell">{p.status === 'paid' ? <Tag tone="ok">Opłacone</Tag> : isOverdue(p, today) ? <Tag tone="danger">Zaległe</Tag> : <Tag>Do zapłaty</Tag>}</td>
                   <td className="actions">
-                    {isOverdue(p, today) && (
-                      <button className="btn btn-secondary btn-sm" onClick={() => void markPaid({ apply, toast }, p.client, p.id, today)}>
-                        Oznacz opłacone
-                      </button>
+                    {p.status !== 'paid' && (
+                      <MenuButton
+                        label={`Oznacz opłacone: ${p.client.name}, ${paymentLabel(p)}`}
+                        className={`btn btn-sm ${isOverdue(p, today) ? 'btn-secondary' : 'btn-ghost'}`}
+                        items={PAID_QUICK.map((m) => ({ icon: 'check', text: PAY_METHOD_LABEL[m], hint: m === 'gotówka' ? 'bez zwolnienia z kasy' : undefined, run: () => void markPaid({ apply, toast }, p.client, p.id, today, m) }))}
+                      >
+                        Opłacone ▾
+                      </MenuButton>
                     )}
                     <MenuButton
                       label={`Więcej: ${p.client.name}, ${paymentLabel(p)}`}
@@ -153,7 +158,6 @@ export function PaymentsView() {
                         p.status === 'paid'
                           ? [{ icon: 'repeat', text: 'Cofnij opłacenie', run: () => void apply([setPaymentStatus(p.client, p.id, false, today)]) }]
                           : [
-                              ...(isOverdue(p, today) ? [] : [{ icon: 'check', text: 'Oznacz opłacone', run: () => void markPaid({ apply, toast }, p.client, p.id, today) }]),
                               { icon: 'mail', text: 'Przypomnij', run: () => setRemind({ clientId: p.client.id, paymentId: p.id }) },
                               { icon: 'user', text: 'Karta podopiecznego', run: () => openClient(p.client.id, 'Płatności') },
                             ]

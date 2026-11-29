@@ -62,14 +62,17 @@ export function App() {
   const syncing = useRef(false);
   // przygotowany kolejny blok („Duplikuj plan”) włącza się sam w dniu startu — zapis w danych (stary plan nieaktywny)
   const activating = useRef(false);
+  // każdy blok próbujemy włączyć raz na uruchomienie aplikacji — odrzucony zapis (cofnięcie) nie zapętla prób
+  const autoTried = useRef(new Set<string>());
   useEffect(() => {
     if (activating.current) return;
     const today = todayISO();
     const due = [...new Set(db.plans.filter((p) => p.autoStart && !p.active).map((p) => p.clientId))]
       .map((cid) => dueBlock(db.plans.filter((p) => p.clientId === cid && !p.parallel), today))
-      .filter((b): b is Plan => !!b);
+      .filter((b): b is Plan => !!b && !autoTried.current.has(b.id));
     if (!due.length) return;
     activating.current = true;
+    due.forEach((b) => autoTried.current.add(b.id));
     let cur = db;
     const changes = due.flatMap((b) => {
       const ch = savePlan(cur, { ...b, active: true });

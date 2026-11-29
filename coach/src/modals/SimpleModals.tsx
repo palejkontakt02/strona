@@ -336,6 +336,7 @@ export function PaymentModal({ m }: { m: Extract<ModalState, { kind: 'payment' }
             ))}
           </select>
         </Field>
+        {method === 'gotówka' && <p className="muted small field-wide">Gotówka: ta usługa nie korzysta ze zwolnienia z kasy fiskalnej (przelew / BLIK tak) i liczy się do limitu 20 000 zł sprzedaży osobom prywatnym w roku.</p>}
         <Field label="Dokument (opcjonalnie)">
           <input className="input" value={docNo} maxLength={60} onChange={(e) => setDocNo(e.target.value)} placeholder="nr paragonu / faktury" />
         </Field>
@@ -543,6 +544,18 @@ export function DataModal() {
           Wczytaj kopię z pliku…
         </button>
         <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onImport(e.target.files[0])} />
+
+        {signOut && (
+          <button type="button" className="btn btn-ghost" onClick={signOut}>
+            Wyloguj
+          </button>
+        )}
+      </div>
+      {/* osobno i zwinięte — z dala od kopii zapasowej, żeby nie kliknąć przez pomyłkę */}
+      <details className="danger-zone">
+        <summary>Strefa niebezpieczna</summary>
+        <p className="muted small">Te przyciski zastępują albo usuwają dane{cloud ? ' w chmurze, także u podopiecznych' : ''}. Najpierw pobierz kopię zapasową.</p>
+        <div className="stack-sm">
         <button
           type="button"
           className="btn btn-ghost"
@@ -569,12 +582,8 @@ export function DataModal() {
         >
           Wyczyść dane i zacznij od zera
         </button>
-        {signOut && (
-          <button type="button" className="btn btn-ghost" onClick={signOut}>
-            Wyloguj
-          </button>
-        )}
-      </div>
+        </div>
+      </details>
     </Modal>
   );
 }
