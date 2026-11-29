@@ -59,7 +59,7 @@ function clean<T>(v: T): T {
 async function rows(ctx: Ctx, table: string): Promise<Record<string, any>[]> {
   const out: Record<string, any>[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await ctx.db.from(table).select('data').in('client_id', ctx.clientIds).range(from, from + 999);
+    const { data, error } = await ctx.db.from(table).select('data').in('client_id', ctx.clientIds).order('id').range(from, from + 999);
     if (error) throw new Error(error.message);
     out.push(...(data ?? []).map((r: { data: Record<string, any> }) => r.data));
     if (!data || data.length < 1000) return out;

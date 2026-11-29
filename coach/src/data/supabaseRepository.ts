@@ -23,7 +23,8 @@ function toRow(col: Collection, item: { id: string } & Record<string, unknown>):
 async function selectAll(table: Collection): Promise<unknown[]> {
   const out: unknown[] = [];
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await supabase.from(table).select('data').range(from, from + PAGE - 1);
+    // stała kolejność — bez niej strony po 1000 wierszy mogą pominąć albo zdublować wiersze
+    const { data, error } = await supabase.from(table).select('data').order('id').range(from, from + PAGE - 1);
     if (error && OPTIONAL.includes(table)) return out;
     if (error) throw error;
     out.push(...(data ?? []).map((r) => (r as { data: unknown }).data));

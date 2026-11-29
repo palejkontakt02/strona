@@ -68,7 +68,8 @@ export function errorText(e: unknown): string {
 }
 
 /** Pusta baza trenera przy pierwszym uruchomieniu: biblioteka ćwiczeń i jedno miejsce. */
-const seedEmpty = (db: Db) => (db.library.length || db.clients.length ? null : createEmpty());
+// tylko gdy w bazie nie ma NIC (replaceAll czyści tabele) — inaczej istniejące plany, treningi i wizyty by zniknęły
+const seedEmpty = (db: Db) => (Object.values(db).some((v) => Array.isArray(v) && v.length > 0) ? null : createEmpty());
 
 function RoleGate({ email }: { email: string }) {
   const [role, setRole] = useState<Role>({ kind: 'loading' });
