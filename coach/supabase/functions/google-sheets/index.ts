@@ -91,6 +91,8 @@ Deno.serve(async (req) => {
     const r = await googleToken({ code: body.code, grant_type: 'authorization_code', redirect_uri: 'postmessage' });
     if (!r.access_token) return json(400, { error: 'google', message: String(r.error_description ?? r.error ?? 'Google odrzucił logowanie.') });
     const email = emailOf(r.id_token);
+    // okno Google pozwala odznaczyć uprawnienie — bez dostępu do plików arkusze nie zadziałają
+    if (!String(r.scope ?? '').includes('drive.file')) return json(400, { error: 'scope', message: 'W oknie Google nie zaznaczono dostępu do plików na Dysku. Połącz ponownie i zaznacz wszystkie pola.' });
     if (r.refresh_token) {
       const s = await db.rpc('google_link_save', { p_enc: await seal(String(r.refresh_token)), p_email: email });
       if (s.error) return json(500, { error: 'db', message: s.error.message });

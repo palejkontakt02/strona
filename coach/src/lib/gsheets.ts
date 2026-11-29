@@ -115,7 +115,8 @@ async function api<T>(url: string, init: RequestInit = {}, retry = true): Promis
     } catch {
       // bez treści
     }
-    if (res.status === 403 && /has not been used|disabled/i.test(detail)) throw new Error('W Google Cloud nie jest włączone Google Sheets API albo Google Drive API.');
+    if (res.status === 403 && /has not been used|disabled/i.test(detail)) throw new Error(`W Google Cloud nie jest włączone ${/drive/i.test(detail) ? 'Google Drive API' : 'Google Sheets API'} (w projekcie, w którym jest klient „Fitowa”).`);
+    if (res.status === 403 && /insufficient|scope/i.test(detail)) throw new Error('Przy łączeniu z Google nie zaznaczono dostępu do plików na Dysku. Odłącz konto Google i połącz ponownie, zaznaczając wszystkie pola w oknie Google.');
     throw new Error(`Arkusze Google: błąd ${res.status}${detail ? ` (${detail.slice(0, 160)})` : ''}.`);
   }
   return (await res.json()) as T;
