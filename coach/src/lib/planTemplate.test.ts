@@ -111,12 +111,13 @@ describe('arkusz Fitowa z wykonaniem (prowadzony automatycznie)', () => {
     const wb = fitowaWorkbook([plan], { name: 'Jan' }, [s]);
     const flat = wb.flatMap((sh) => sh.rows.flat()).map((x) => (x && typeof x === 'object' && 'v' in x ? String(x.v ?? '') : ''));
     expect(flat.some((v) => v.includes('✓'))).toBe(true);
-    // wykonanie w osobnych kolumnach: Seria | Powt. | Kg | RPE
+    // każda seria w osobnym wierszu: numer serii i plan, obok w tym samym wierszu wykonanie (Powt. | Kg | RPE)
     const sh = wb[0];
-    const head = sh.rows.find((r) => r.some((x) => x && typeof x === 'object' && x.v === 'Seria'))!;
-    const di = head.findIndex((x) => x && typeof x === 'object' && x.v === 'Seria');
-    const row = sh.rows.find((r) => { const x = r[di]; return !!x && typeof x === 'object' && x.v === 1; })!;
-    expect([row[di + 1], row[di + 2], row[di + 3]].map((x) => (x && typeof x === 'object' ? x.v : null))).toEqual([6, 50, 7]);
+    const v = (x: unknown) => (x && typeof x === 'object' && 'v' in x ? (x as { v: unknown }).v : null);
+    const head = sh.rows.find((r) => r.some((x) => v(x) === 'Seria'))!;
+    expect(head.filter((x) => v(x) === 'Seria').length).toBe(sh.rows.find((r) => r.some((x) => typeof v(x) === 'string' && String(v(x)).startsWith('Tydzień')))!.filter((x) => v(x) != null).length);
+    const hit = sh.rows.some((r) => r.some((_x, i) => v(r[i]) === 6 && v(r[i + 1]) === 50 && v(r[i + 2]) === 7));
+    expect(hit).toBe(true);
   });
   it('więcej zrobionych serii niż wierszy planu — plan wczytuje się bez zmian', async () => {
     const plan = strength[0];
