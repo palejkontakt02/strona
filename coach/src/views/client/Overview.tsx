@@ -1,5 +1,5 @@
 import { printReport } from '../../lib/print';
-import { ClientHabits, ClientInbox, ClientTargets } from './Habits';
+import { ClientInbox } from './Habits';
 import { CoachReports } from '../../components/WeeklyReport';
 import { CoachPhotos } from '../../components/ProgressPhotos';
 import { Card, Dot, Empty, Icon, Kpi, Tag } from '../../components/ui';
@@ -189,10 +189,6 @@ export function ClientOverview({ client }: { client: Client }) {
           <CoachPhotos client={client} />
         </Card>
       </div>
-      <div className="section-gap-sm" />
-      <ClientHabits client={client} />
-      <div className="section-gap-sm" />
-      <ClientTargets client={client} />
     </div>
   );
 }

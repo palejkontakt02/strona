@@ -241,15 +241,19 @@ export function App() {
         <button className="btn btn-primary btn-sm hide-mobile" onClick={() => setModal({ kind: 'appt', clientId: section === 'Klienci' ? (clientId ?? undefined) : undefined })}>
           <Icon name="plus" size={16} /> Dodaj wizytę
         </button>
-        <button className={`icon-btn show-mobile nav-msg-btn${section === 'Wiadomości' ? ' active' : ''}`} aria-label="Wiadomości" title="Wiadomości" aria-current={section === 'Wiadomości' ? 'page' : undefined} onClick={() => go('Wiadomości')}>
-          <Icon name="chat" />
-          <UnreadBadge n={unreadAll} />
+        {/* telefon: Wiadomości są w dolnym pasku, tu rzadziej używane — z podpisami */}
+        <button className={`icon-btn icon-lbl-btn show-mobile${section === 'Płatności' ? ' active' : ''}`} aria-current={section === 'Płatności' ? 'page' : undefined} onClick={() => go('Płatności')}>
+          <Icon name="money" />
+          <span className="icon-lbl">Płatności</span>
         </button>
-        <button className="icon-btn show-mobile" aria-label="Ćwiczenia" title="Ćwiczenia" onClick={() => go('Ćwiczenia')}>
+        <button className={`icon-btn icon-lbl-btn show-mobile${section === 'Ćwiczenia' ? ' active' : ''}`} aria-current={section === 'Ćwiczenia' ? 'page' : undefined} onClick={() => go('Ćwiczenia')}>
           <Icon name="lib" />
+          <span className="icon-lbl">Ćwiczenia</span>
         </button>
-        <button className="icon-btn" aria-label="Dane i ustawienia" title="Dane i ustawienia" onClick={() => setModal({ kind: 'data' })}>
+        <button className="icon-btn icon-lbl-btn" title="Dane i ustawienia" onClick={() => setModal({ kind: 'data' })}>
           <Icon name="settings" />
+          <span className="icon-lbl show-mobile">Ustawienia</span>
+          <span className="sr-only hide-mobile">Dane i ustawienia</span>
         </button>
       </nav>
 
@@ -309,10 +313,11 @@ export function App() {
         <button className="fab" aria-label="Dodaj wizytę" onClick={() => setModal({ kind: 'appt', clientId: section === 'Klienci' ? (clientId ?? undefined) : undefined })}>
           <Icon name="plus" size={26} />
         </button>
-        {SECTIONS.slice(2, 4).map((s) => (
-          <button key={s} className={section === s ? 'active' : ''} aria-current={section === s ? 'page' : undefined} onClick={() => go(s)}>
+        {(['Klienci', 'Wiadomości'] as const).map((s) => (
+          <button key={s} className={`${section === s ? 'active' : ''} bb-${s === 'Wiadomości' ? 'msg' : 'cl'}`} aria-current={section === s ? 'page' : undefined} onClick={() => go(s)}>
             <Icon name={ICON[s]} size={20} />
             <span>{s}</span>
+            {s === 'Wiadomości' && <UnreadBadge n={unreadAll} />}
           </button>
         ))}
       </nav>

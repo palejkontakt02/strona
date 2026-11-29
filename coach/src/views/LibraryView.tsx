@@ -29,6 +29,16 @@ export function LibraryView() {
   const list = db.library
     .filter((e) => (!cat || e.cat === cat) && normalize(e.name).includes(normalize(q.trim())))
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+  // ćwiczenia z aktywnych planów bez filmu i bez wskazówek — podopieczny nie ma podpowiedzi „Jak wykonać”
+  const noHelp = (() => {
+    const lib = new Map(db.library.map((e) => [e.name.trim().toLowerCase(), e]));
+    const names = new Map<string, string>();
+    for (const p of db.plans)
+      if (p.active && !p.template)
+        for (const w of p.weeks) for (const k of w.workouts) for (const e of k.exercises) if (e.name.trim() && !e.cardio) names.set(e.name.trim().toLowerCase(), e.name.trim());
+    return [...names].filter(([key]) => { const l = lib.get(key); return !l?.video && !l?.cues; }).map(([, n]) => n).sort((a, b) => a.localeCompare(b, 'pl'));
+  })();
+  const [showNoHelp, setShowNoHelp] = useState(false);
   const grouped = EXERCISE_CATEGORIES.map((c) => ({ c, items: list.filter((e) => e.cat === c) })).filter((g) => g.items.length);
 
   return (
@@ -53,6 +63,28 @@ export function LibraryView() {
           </button>
         </div>
       </div>
+      {noHelp.length > 0 && (
+        <div className="card lib-nohelp">
+          <button type="button" className="link" aria-expanded={showNoHelp} onClick={() => setShowNoHelp(!showNoHelp)}>
+            {noHelp.length} {plural(noHelp.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} z aktywnych planów bez filmu i wskazówek
+          </button>
+          <span className="muted small"> · podopieczni nie mają przy nich podpowiedzi „Jak wykonać”</span>
+          {showNoHelp && (
+            <ul className="lib-nohelp-list">
+              {noHelp.slice(0, 40).map((n) => {
+                const ex = db.library.find((e) => e.name.trim().toLowerCase() === n.toLowerCase());
+                return (
+                  <li key={n}>
+                    <button type="button" className="chip-btn" onClick={() => openModal(ex ? { kind: 'exercise', exercise: ex } : { kind: 'exercise', name: n })}>
+                      {n} {ex ? '· uzupełnij' : '· dodaj do biblioteki'}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
       <PlanTemplates />
       <div className="filters">
         <input className="input input-sm" type="search" placeholder="Szukaj ćwiczenia…" value={q} onChange={(e) => setQ(e.target.value)} />

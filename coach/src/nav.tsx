@@ -5,7 +5,7 @@ import type { Appointment, Client, LibraryExercise, Location, Measurement, Payme
 export const SECTIONS = ['Pulpit', 'Kalendarz', 'Klienci', 'Płatności', 'Ćwiczenia', 'Wiadomości'] as const;
 export type Section = (typeof SECTIONS)[number];
 
-export const CLIENT_TABS = ['Przegląd', 'Plan', 'Treningi', 'Monitoring', 'Pomiary i testy', 'Płatności', 'Profil'] as const;
+export const CLIENT_TABS = ['Przegląd', 'Plan', 'Treningi', 'Monitoring', 'Nawyki i żywienie', 'Pomiary i testy', 'Płatności', 'Profil'] as const;
 export type ClientTab = (typeof CLIENT_TABS)[number];
 
 export type ModalState =
@@ -16,7 +16,7 @@ export type ModalState =
   | { kind: 'test'; clientId: string; name?: string }
   | { kind: 'payment'; clientId?: string; type: PaymentType; payment?: Payment }
   | { kind: 'injury'; clientId: string; injury?: Client['injuryLog'][number] }
-  | { kind: 'exercise'; exercise?: LibraryExercise }
+  | { kind: 'exercise'; exercise?: LibraryExercise; name?: string }
   | { kind: 'plan'; plan: Plan; isNew?: boolean; /** Rozwiń tydzień z tą jednostką. */ focusWorkoutId?: string }
   | { kind: 'review'; sessionId: string; /** Ćwiczenie, którego dotyczy komentarz (wyróżnione). */ exIndex?: number }
   /** Trening poza planem na wybrany dzień (albo bez terminu). */

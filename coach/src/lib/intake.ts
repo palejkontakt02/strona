@@ -18,8 +18,8 @@ export type IntakeSection = { id: string; title: string; intro?: string; fields:
 export const INTAKE: IntakeSection[] = [
   {
     id: 'health',
-    title: 'Zdrowie',
-    intro: 'Odpowiedz szczerze, to dla Twojego bezpieczeństwa. Widzi to tylko Twój trener.',
+    title: 'Bezpieczeństwo',
+    intro: '7 krótkich pytań tak / nie (kwestionariusz PAR-Q). Odpowiedz szczerze, to dla Twojego bezpieczeństwa. Widzi to tylko Twój trener.',
     fields: [
       { key: 'parq_heart', label: 'Czy lekarz stwierdził u Ciebie chorobę serca lub nadciśnienie?', type: 'yesno' },
       { key: 'parq_chest', label: 'Czy odczuwasz ból w klatce piersiowej w spoczynku, w codziennych czynnościach lub przy wysiłku?', type: 'yesno' },
@@ -30,9 +30,16 @@ export const INTAKE: IntakeSection[] = [
       { key: 'meds_what', label: 'Jakie leki?', type: 'text', ifYes: 'parq_meds' },
       { key: 'parq_joints', label: 'Czy masz problem z kośćmi, stawami lub mięśniami, który może się nasilić przy wysiłku?', type: 'yesno' },
       { key: 'parq_supervised', label: 'Czy lekarz zalecił Ci aktywność tylko pod nadzorem medycznym?', type: 'yesno' },
+    ],
+  },
+  {
+    id: 'injury',
+    title: 'Urazy i ból',
+    intro: 'Krótko, własnymi słowami. Trener dobierze ćwiczenia tak, żeby nie drażnić tych miejsc.',
+    fields: [
       { key: 'injuries', label: 'Przebyte urazy, operacje, złamania', type: 'textarea', placeholder: 'np. 2019 skręcenie kostki P, 2022 artroskopia kolana L' },
       { key: 'pain_now', label: 'Czy coś Cię teraz boli? Gdzie i jak mocno (0–10)?', type: 'textarea', placeholder: 'np. dolny odcinek pleców 3/10 po długim siedzeniu' },
-      { key: 'pregnancy', label: 'Ciąża lub okres do 6 mies. po porodzie', type: 'select', options: ['nie dotyczy', 'nie', 'tak — ciąża', 'tak — po porodzie'] },
+      { key: 'pregnancy', label: 'Ciąża lub do 6 miesięcy po porodzie (jeśli dotyczy)', type: 'select', options: ['nie dotyczy', 'nie', 'tak — ciąża', 'tak — po porodzie'] },
       { key: 'other_health', label: 'Coś jeszcze, o czym trener powinien wiedzieć?', type: 'textarea', placeholder: 'np. alergie, migreny, problemy z ciśnieniem' },
     ],
   },

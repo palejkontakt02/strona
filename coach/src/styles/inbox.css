@@ -606,3 +606,47 @@ th[aria-sort] .ov-sort {
 .dash-review p {
   margin: 0;
 }
+
+/* Telefon trenera: ikony w górnym pasku z podpisami; Wiadomości z licznikiem w dolnym pasku */
+.icon-lbl-btn .icon-lbl {
+  display: none;
+}
+.icon-lbl-btn .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .icon-lbl-btn {
+    flex-direction: column;
+    gap: 1px;
+    width: auto;
+    min-width: 48px;
+    padding: 2px 4px;
+  }
+  .icon-lbl-btn .icon-lbl {
+    display: block;
+    font-size: 10px;
+    line-height: 1.1;
+    color: var(--color-neutral-400);
+  }
+  .icon-lbl-btn.active .icon-lbl {
+    color: var(--color-text);
+  }
+  .icon-lbl-btn .sr-only.hide-mobile {
+    display: none;
+  }
+  .bottombar > button.bb-msg {
+    position: relative;
+  }
+  .bottombar > button.bb-msg .nav-badge {
+    position: absolute;
+    top: 2px;
+    left: calc(50% + 10px);
+    margin: 0;
+    box-shadow: 0 0 0 2px var(--color-surface);
+  }
+}

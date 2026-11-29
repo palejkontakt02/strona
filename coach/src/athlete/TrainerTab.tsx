@@ -216,9 +216,21 @@ export function TrainerTab({ client, mode }: { client: Client; mode: 'client' | 
     <div className="trainer-tab">
       <TrainerCard />
       <VacationBanner profile={profile} />
+      {/* rozmowa to główny powód wejścia — skrót na samej górze (płatności i wizyty niżej) */}
+      <button
+        type="button"
+        className="btn btn-primary btn-block trainer-chat-jump"
+        onClick={() => {
+          const el = document.getElementById('trainer-chat');
+          el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          window.setTimeout(() => el?.querySelector<HTMLTextAreaElement>('textarea')?.focus({ preventScroll: true }), 400);
+        }}
+      >
+        <Icon name="chat" size={16} /> {preview ? 'Rozmowa' : 'Napisz do trenera'}
+      </button>
       <AthletePayments client={client} preview={preview} />
       <Visits client={client} preview={preview} />
-      <section className="trainer-chat" aria-label={preview ? `Rozmowa: ${client.name}` : 'Rozmowa z trenerem'}>
+      <section id="trainer-chat" className="trainer-chat" aria-label={preview ? `Rozmowa: ${client.name}` : 'Rozmowa z trenerem'}>
         <h2 className="trainer-chat-title">{preview ? `Rozmowa: ${client.name}` : 'Rozmowa z trenerem'}</h2>
         <Chat client={client} side="client" asTrainer={preview} full />
       </section>

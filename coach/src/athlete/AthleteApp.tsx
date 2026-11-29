@@ -1747,8 +1747,6 @@ function ProgressTab({
       <h1 className="ath-page-title">Postępy</h1>
       {client.monitoring && <Seg options={PROGRESS_VIEWS} value={view} onChange={setView} label="Widok" />}
       <ProgressExtra client={client} />
-      <h2 className="ath-sec">Siła i wysiłek</h2>
-      <Progress clientId={client.id} />
       {recs.length > 0 && (
         <>
           <h2 className="ath-sec">Ostatnie rekordy</h2>
@@ -1778,6 +1776,12 @@ function ProgressTab({
       {hasConsent(client, "media") && <AthletePhotos client={client} />}
       {runner && <h2 className="ath-sec">Bieganie</h2>}
       <AthleteRunCards client={client} canImport={canImport} />
+      {/* wykresy siły, e1RM i serie na partię — dla chętnych, zwinięte */}
+      <details className="ath-adv">
+        <summary className="ath-sec">Dla zaawansowanych: siła, e1RM, serie na partię</summary>
+        <ProgressExtra client={client} part="advanced" />
+        <Progress clientId={client.id} />
+      </details>
     </div>
   );
 }

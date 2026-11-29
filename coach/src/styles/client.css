@@ -1107,3 +1107,19 @@
   align-items: center;
   gap: 6px;
 }
+
+/* Biblioteka: ćwiczenia z planów bez filmu i wskazówek */
+.lib-nohelp {
+  margin-bottom: var(--space-4);
+}
+.lib-nohelp-list {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lib-muscles {
+  flex-wrap: wrap;
+}

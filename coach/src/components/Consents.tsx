@@ -12,7 +12,7 @@ const fmtWhen = (iso?: string) =>
 
 /** Wiadomość do trenera przy wycofaniu zgody — trener ma obowiązek przestać przetwarzać i usunąć te dane. */
 const WITHDRAW_NOTE: Record<ConsentKind, string> = {
-  health: 'Wycofuję zgodę na przetwarzanie danych o moim zdrowiu (RODO art. 9). Proszę o usunięcie tych danych z mojego profilu.',
+  health: 'Wycofuję zgodę na przetwarzanie danych o moim zdrowiu (dane szczególnie chronione). Proszę o usunięcie tych danych z mojego profilu.',
   media: 'Wycofuję zgodę na zdjęcia sylwetki i nagrania techniki. Proszę o usunięcie moich zdjęć i nagrań.',
 };
 
@@ -113,7 +113,7 @@ function ConsentPrompt({
               <span>
                 <b>Zgadzam się: {CONSENT_TEXT[k].title.toLowerCase()}</b>
                 <span className="muted small">{CONSENT_TEXT[k].short}</span>
-                {k === 'health' && <span className="muted small">Podstawa: Twoja wyraźna zgoda (art. 9 ust. 2 lit. a RODO).</span>}
+                {k === 'health' && <span className="muted small">Możesz ją wycofać w każdej chwili w Moje dane.</span>}
                 {k === 'health' && only.length > 1 && (
                   <span className="small consent-why">Bez tej zgody trener nie pozna Twoich urazów i chorób. Włączysz ją później w Ustawieniach (Moje dane).</span>
                 )}
@@ -233,7 +233,7 @@ export function ClauseSheet({ onClose }: { onClose: () => void }) {
         <h4>Cel i podstawa prawna</h4>
         <ul>
           <li>Prowadzenie treningów personalnych, plan, historia treningów, kontakt z trenerem i wizyty: wykonanie umowy (art. 6 ust. 1 lit. b RODO).</li>
-          <li>Dane o zdrowiu (urazy, choroby, ból, ankieta PAR-Q, samopoczucie): Twoja wyraźna zgoda (art. 9 ust. 2 lit. a RODO), żeby bezpiecznie dobrać ćwiczenia i obciążenia.</li>
+          <li>Dane o zdrowiu (urazy, choroby, ból, ankieta PAR-Q, samopoczucie): Twoja wyraźna zgoda, żeby bezpiecznie dobrać ćwiczenia i obciążenia.</li>
           <li>Zdjęcia sylwetki i nagrania techniki: Twoja zgoda (art. 6 ust. 1 lit. a RODO).</li>
           <li>Rozliczenia (płatności): obowiązki podatkowe i rachunkowe (art. 6 ust. 1 lit. c RODO).</li>
         </ul>

@@ -596,3 +596,14 @@
 @media (min-width: 1000px) {
   .player .live-ctx-chip { display: none; }
 }
+
+/* Postępy: zwinięta sekcja dla zaawansowanych */
+.ath-adv {
+  margin-top: var(--space-5);
+}
+.ath-adv > summary {
+  cursor: pointer;
+  list-style: revert;
+  min-height: 44px;
+  display: list-item;
+}

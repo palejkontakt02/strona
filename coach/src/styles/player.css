@@ -369,3 +369,17 @@
     display: none;
   }
 }
+
+/* „Jak wykonać”: wskazówki trenera pod ćwiczeniem */
+.ex-cues {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-accent) 8%, var(--color-surface));
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+.ex-cues p {
+  margin: 0;
+}

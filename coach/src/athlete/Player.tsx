@@ -1,4 +1,5 @@
 import { safeUrl } from '../format';
+import { MenuButton } from '../components/MenuButton';
 import { todayISO } from '../lib/dates';
 import { currentPlan, nextWorkout } from '../lib/plan';
 import { runTotals } from '../lib/running';
@@ -161,6 +162,19 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   const [layoutOpen, setLayoutOpen] = useState(false);
   // ćwiczenia z rozwiniętym wyborem typu (cardio / na czas / na stronę)
   const [optsOpen, setOptsOpen] = useState<Set<number>>(new Set());
+  // „Jak wykonać”: wskazówki trenera z biblioteki rozwinięte pod ćwiczeniem
+  const [cuesOpen, setCuesOpen] = useState<Set<number>>(new Set());
+  const libOf = (name: string) => db.library.find((l) => l.name.trim().toLowerCase() === name.trim().toLowerCase());
+  /** Zamiennik na ten trening (sprzęt zajęty): nowa nazwa, serie bez podpowiedzi z poprzedniego ćwiczenia. */
+  const swapEx = (k: number, alt: string) =>
+    update((r) => {
+      const x = r.ex[k];
+      const from = x.name;
+      x.name = alt;
+      x.video = libOf(alt)?.video;
+      x.notes = [`Zamiennik za „${from}”`, x.notes].filter(Boolean).join('. ');
+      x.sets = x.sets.map((st) => (st.done ? st : { ...st, load: '', sug: '', edited: false, entered: false }));
+    });
   // rozwinięta linia meta ćwiczenia (długa wskazówka z planu)
   const [metaOpen, setMetaOpen] = useState<Set<number>>(new Set());
   const trainer = mode === 'trainer';
@@ -369,6 +383,11 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         row?.scrollIntoView({ behavior: smoothScroll(), block: 'center' });
         row?.querySelector<HTMLButtonElement>('button.ok')?.focus({ preventScroll: true });
       }, 60);
+    } else if (!s.warmup && window.matchMedia?.('(max-width: 720px)').matches) {
+      // telefon: następna niezrobiona seria tego ćwiczenia na widoku (nie pod minutnikiem)
+      const ni = next.ex[k].sets.findIndex((x, j) => j > i && !x.done);
+      if (ni >= 0)
+        window.setTimeout(() => document.querySelector<HTMLElement>(`[data-set="${k}-${ni}"]`)?.scrollIntoView({ behavior: smoothScroll(), block: 'center' }), 60);
     }
     const roundClosed = ns && br.next == null;
     // po ostatniej serii całego treningu nie ma już przerwy — tylko „Zakończ”
@@ -996,6 +1015,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     // jedna linia meta: rodzaj, przerwa, tempo, wskazówka z planu
     const meta = [!trainer && kind, rest && `przerwa ${fmtRest(rest)}`, e.tempo && `tempo ${e.tempoStr}`].filter(Boolean).join(' · ');
     const cam = bare && camAt >= 0 && !e.cardio;
+    const lib = libOf(e.name);
+    const alts = !e.sets.some((x) => x.done) ? (lib?.alts ?? []) : [];
     return (
       <div key={`h${k}`} className="run-ex-head">
         <h2>
@@ -1016,7 +1037,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
           </p>
         )}
         {/* rząd narzędzi ćwiczenia — jeden wzór: przycisk z ikoną i etykietą */}
-        {(!trainer || e.video || cam || (bare && !e.cardio)) && (
+        {(!trainer || e.video || cam || (bare && !e.cardio) || lib?.cues || alts.length > 0) && (
           <div className="ex-tools">
             {!trainer && (
               <button type="button" className={`btn btn-ghost btn-sm ex-tool exnote-btn ${note ? 'has-note' : ''}`} aria-label={`${note ? 'Twoja notatka' : 'Dodaj notatkę'}: ${e.name}`} title="Twoja notatka do ćwiczenia (np. ustawienie maszyny)" onClick={() => setNoteFor(k)}>
@@ -1034,7 +1055,16 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
                 <Icon name="plus" size={16} /> kg
               </button>
             )}
-            {safeUrl(e.video) ? (
+            {alts.length > 0 && (
+              <MenuButton label={`Zamiennik: ${e.name}`} title="Zamiennik na ten trening" className="btn btn-ghost btn-sm ex-tool" items={alts.map((a) => ({ text: a, hint: 'tylko na ten trening', run: () => swapEx(k, a) }))}>
+                <Icon name="repeat" size={16} /> Zamiennik
+              </MenuButton>
+            )}
+            {lib?.cues ? (
+              <button type="button" className={`btn btn-ghost btn-sm ex-tool${cuesOpen.has(k) ? ' is-on' : ''}`} aria-expanded={cuesOpen.has(k)} onClick={() => setCuesOpen((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; })}>
+                ⓘ Jak wykonać
+              </button>
+            ) : safeUrl(e.video) ? (
               <a className="btn btn-ghost btn-sm ex-tool" href={safeUrl(e.video)} target="_blank" rel="noreferrer">
                 <Icon name="play" size={16} /> Jak wykonać
               </a>
@@ -1051,6 +1081,16 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
                   ⓘ Jak wykonać
                 </button>
               )
+            )}
+          </div>
+        )}
+        {lib?.cues && cuesOpen.has(k) && (
+          <div className="ex-cues" role="note">
+            <p className="pre small">{lib.cues}</p>
+            {safeUrl(e.video) && (
+              <a className="btn btn-ghost btn-sm" href={safeUrl(e.video)} target="_blank" rel="noreferrer">
+                <Icon name="play" size={16} /> Film
+              </a>
             )}
           </div>
         )}

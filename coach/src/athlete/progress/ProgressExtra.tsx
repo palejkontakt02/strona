@@ -22,16 +22,22 @@ import { dailyWellness, wellnessChange, wellnessWeeks, type WellnessWeek, type W
 const NF0 = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 0 });
 const NF1 = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 1 });
 
-export function ProgressExtra({ client }: { client: Client }) {
+/** `part="top"` — na górze (kamienie milowe, miesiąc, samopoczucie); `"advanced"` — serie na partię. */
+export function ProgressExtra({ client, part = 'top' }: { client: Client; part?: 'top' | 'advanced' }) {
   const { db } = useStore();
   const sessions = sessionsOf(db, client.id);
   const today = todayISO();
+  if (part === 'advanced')
+    return (
+      <div className="pg">
+        <MuscleCard sessions={sessions} today={today} />
+      </div>
+    );
   return (
     <div className="pg">
-      <MonthCard sessions={sessions} today={today} />
-      <MuscleCard sessions={sessions} today={today} />
-      <WellnessCard client={client} sessions={sessions} today={today} />
       <MilestonesCard sessions={sessions} today={today} absences={client.absences} />
+      <MonthCard sessions={sessions} today={today} />
+      <WellnessCard client={client} sessions={sessions} today={today} />
     </div>
   );
 }

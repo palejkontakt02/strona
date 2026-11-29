@@ -1,7 +1,7 @@
 import { AccountsPanel } from '../components/accounts';
 import { useEffect, useRef, useState } from 'react';
 import { Field, Modal } from '../components/ui';
-import { EXERCISE_CATEGORIES, type Client, type ExerciseCategory, type Injury, type Measurement, type Payment, type TestResult } from '../domain';
+import { EXERCISE_CATEGORIES, MUSCLE_GROUPS, type Client, type ExerciseCategory, type Injury, type Measurement, type Payment, type TestResult } from '../domain';
 import { del, normalizeDb, put, type Db } from '../data/db';
 import { clientById } from '../data/ops';
 import { isTemplate } from '../lib/analytics';
@@ -420,9 +420,14 @@ export function ExerciseModal({ m }: { m: Extract<ModalState, { kind: 'exercise'
   const { apply, ask, db } = useStore();
   const { closeModal } = useNav();
   const e = m.exercise;
-  const [name, setName] = useState(e?.name ?? '');
+  const [name, setName] = useState(e?.name ?? m.name ?? '');
   const [cat, setCat] = useState<ExerciseCategory>(e?.cat ?? 'Dół ciała');
   const [video, setVideo] = useState(e?.video ?? '');
+  const [cues, setCues] = useState(e?.cues ?? '');
+  const [muscles, setMuscles] = useState<string[]>(e?.muscles ?? []);
+  const [perSide, setPerSide] = useState(!!e?.perSide);
+  const [timed, setTimed] = useState(!!e?.timed);
+  const [alts, setAlts] = useState((e?.alts ?? []).join(', '));
   return (
     <Modal
       title={e ? 'Ćwiczenie' : 'Nowe ćwiczenie'}
@@ -444,7 +449,18 @@ export function ExerciseModal({ m }: { m: Extract<ModalState, { kind: 'exercise'
       }
       onSubmit={async () => {
         if (!name.trim()) return;
-        const item = put('library', { id: e?.id ?? uid(), name: name.trim(), cat, video: video.trim() || undefined });
+        const altList = [...new Set(alts.split(/[,;\n]/).map((x) => x.trim()).filter((x) => x && x.toLowerCase() !== name.trim().toLowerCase()))].slice(0, 6);
+        const item = put('library', {
+          id: e?.id ?? uid(),
+          name: name.trim(),
+          cat,
+          video: video.trim() || undefined,
+          cues: cues.trim().slice(0, 600) || undefined,
+          muscles: muscles.length ? muscles : undefined,
+          perSide: perSide || undefined,
+          timed: timed || undefined,
+          alts: altList.length ? altList : undefined,
+        });
         // zmiana nazwy: ta sama nazwa w planach i historii — inaczej rozetnie historię i rekordy ćwiczenia
         const n = e && e.name.trim() !== name.trim() ? renameCounts(db.plans, db.sessions, e.name) : null;
         if (e && n && (n.plans || n.sessions)) {
@@ -470,6 +486,31 @@ export function ExerciseModal({ m }: { m: Extract<ModalState, { kind: 'exercise'
         </Field>
         <Field label="Link do wideo" wide>
           <input className="input" type="url" value={video} onChange={(ev) => setVideo(ev.target.value)} placeholder="https://…" />
+        </Field>
+        <Field label="Wskazówki techniczne" wide hint="Podopieczny zobaczy je pod „Jak wykonać”. Krótko, 2–4 punkty.">
+          <textarea className="input" rows={3} maxLength={600} value={cues} onChange={(ev) => setCues(ev.target.value)} placeholder="np. Łopatki ściągnięte, kolana nad stopami, opuszczanie 3 s" />
+        </Field>
+        <div className="field field-wide">
+          <span>Partie mięśniowe</span>
+          <div className="repeat-chips lib-muscles" role="group" aria-label="Partie mięśniowe">
+            {MUSCLE_GROUPS.map((g) => (
+              <button key={g} type="button" className={`chip-btn${muscles.includes(g) ? ' active' : ''}`} aria-pressed={muscles.includes(g)} onClick={() => setMuscles(muscles.includes(g) ? muscles.filter((x) => x !== g) : [...muscles, g])}>
+                {g}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="field field-wide">
+          <span>Domyślnie w planie</span>
+          <label className="check">
+            <input type="checkbox" checked={perSide} onChange={(ev) => setPerSide(ev.target.checked)} /> na stronę (jednostronne)
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={timed} onChange={(ev) => setTimed(ev.target.checked)} /> na czas (np. deska)
+          </label>
+        </div>
+        <Field label="Zamienniki" wide hint="Po przecinku. Podopieczny wybierze zamiennik na jeden trening, gdy sprzęt jest zajęty.">
+          <input className="input" list="lib-exercises" value={alts} onChange={(ev) => setAlts(ev.target.value)} placeholder="np. Wyciskanie hantli, Pompki" />
         </Field>
       </div>
     </Modal>

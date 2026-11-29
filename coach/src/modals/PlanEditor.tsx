@@ -338,6 +338,10 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
                       <input className="input" list="lib-exercises" value={e.name} placeholder="Ćwiczenie" onChange={(ev) => setEx((x) => {
                         x.name = ev.target.value;
                         if (x.cardio == null && cardioByName(x.name) && x.rest === '2:00') x.rest = '';
+                        // ćwiczenie z biblioteki: domyślny typ (na stronę / na czas), o ile trener go jeszcze nie ustawił
+                        const lib = db.library.find((l) => l.name.toLowerCase() === x.name.trim().toLowerCase());
+                        if (lib?.perSide && x.perSide == null) x.perSide = true;
+                        if (lib?.timed && x.timed == null) x.timed = true;
                       })} aria-label="Ćwiczenie" />
                       {!(e.cardio ?? cardioByName(e.name)) || e.rest ? <><span className="muted small pe-rest-lbl">przerwa</span>
                       <input

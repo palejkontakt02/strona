@@ -617,7 +617,18 @@ export interface LibraryExercise {
   name: string;
   cat: ExerciseCategory;
   video?: string;
+  /** Wskazówki techniczne (pokazywane podopiecznemu pod „Jak wykonać”). */
+  cues?: string;
+  /** Partie mięśniowe (statystyki serii na partię). */
+  muscles?: string[];
+  /** Domyślny typ przy dodaniu do planu. */
+  perSide?: boolean;
+  timed?: boolean;
+  /** Zamienniki „gdy maszyna zajęta” — podopieczny wybiera na jeden trening. */
+  alts?: string[];
 }
+
+export const MUSCLE_GROUPS = ['Klatka', 'Plecy', 'Barki', 'Biceps', 'Triceps', 'Czworogłowe', 'Dwugłowe uda', 'Pośladki', 'Łydki', 'Brzuch', 'Przedramiona'] as const;
 
 /* ---------- Miejsca treningów i kluby ---------- */
 

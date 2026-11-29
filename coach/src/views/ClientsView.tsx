@@ -13,6 +13,7 @@ import { clientAlerts } from '../lib/alerts';
 import { healthFlags, trainerNotesOf } from './client/Health';
 import { todayISO } from '../lib/dates';
 import { CLIENT_TABS, useNav } from '../nav';
+import { ClientHabits, ClientTargets } from './client/Habits';
 import { ClientOverview } from './client/Overview';
 import { ClientPlans } from './client/Plans';
 import { ClientSessions } from './client/Sessions';
@@ -197,6 +198,12 @@ export function ClientsView() {
               {clientTab === 'Plan' && <ClientPlans client={selected} />}
               {clientTab === 'Treningi' && <ClientSessions client={selected} />}
               {clientTab === 'Monitoring' && <ClientMonitoring client={selected} />}
+              {clientTab === 'Nawyki i żywienie' && (
+                <div className="stack">
+                  <ClientHabits client={selected} />
+                  <ClientTargets client={selected} />
+                </div>
+              )}
               {clientTab === 'Pomiary i testy' && <ClientMeasurements client={selected} />}
               {clientTab === 'Płatności' && <ClientPayments client={selected} />}
               {clientTab === 'Profil' && <ClientProfile client={selected} />}
