@@ -875,3 +875,25 @@ main:focus { outline: none; }
   .story-steps li { padding: 28px 0 24px; border-right: none; border-bottom: 1px solid rgba(13, 13, 13, 0.25); }
   .story-steps li:last-child { border-bottom: none; }
 }
+
+/* PODSTRONA: APLIKACJA FITOWA */
+.app-hero-icon { background: #0b0b0b; display: flex; align-items: center; justify-content: center; min-height: 420px; }
+.app-hero-icon img { position: static; width: min(70%, 420px); height: auto; object-fit: contain; }
+.app-features { list-style: none; padding: 0; margin: 40px 0 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 56px; border-top: 1px solid rgba(13, 13, 13, 0.25); }
+.app-features li { padding: 24px 0 22px; border-bottom: 1px solid rgba(13, 13, 13, 0.25); }
+.app-features h3 { font-family: var(--display); font-weight: 800; text-transform: uppercase; font-size: 34px; line-height: 0.95; margin: 0 0 8px; }
+.app-features p { margin: 0; font-size: 16px; line-height: 1.65; color: rgba(13, 13, 13, 0.8); max-width: 46ch; }
+.rc-steps-3 { grid-template-columns: repeat(3, 1fr); }
+.app-help { margin: 40px 0 0; font-size: 16px; }
+.app-lead-dark { color: rgba(13, 13, 13, 0.82); }
+.rc-cta-paper .section-title { max-width: 12ch; }
+.app-ghost-dark { border-color: var(--ink); color: var(--ink); }
+.app-ghost-dark:hover { background: var(--ink); color: var(--paper); }
+.app-footer-dark { border-top-color: rgba(13, 13, 13, 0.25); color: rgba(13, 13, 13, 0.6); margin-top: 72px; }
+.app-footer-dark a { color: rgba(13, 13, 13, 0.6); }
+.app-footer-dark a:hover { color: var(--ink); }
+@media (max-width: 900px) {
+  .app-hero-icon { order: -1; min-height: 300px; }
+  .app-features { grid-template-columns: 1fr; }
+  .rc-steps-3 { grid-template-columns: 1fr; }
+}
