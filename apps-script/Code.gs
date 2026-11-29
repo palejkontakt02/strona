@@ -26,7 +26,8 @@ var CONFIG = {
 var NAGLOWKI = [
   'Data zgłoszenia',
   'Imię i nazwisko',
-  'Telefon lub e-mail',
+  'Telefon',
+  'E-mail',
   'Cel treningu',
   'Poziom zaawansowania',
   'Forma współpracy',
@@ -34,7 +35,8 @@ var NAGLOWKI = [
   'Zgoda RODO',
   'Zgoda obejmuje dane o zdrowiu',
   'Status',
-  'Moje notatki'
+  'Moje notatki',
+  'Skontaktowałem się?'
 ];
 
 function doGet() {
@@ -50,9 +52,18 @@ function doPost(e) {
     // pole-pułapka: ludzie go nie widzą, boty wypełniają — udajemy sukces i nic nie zapisujemy
     if (tekst_(p._honey)) return json_({ ok: true });
 
+    // telefon i e-mail osobno; stary formularz wysyłał jedno pole „contact” — nadal je rozumiemy
+    var email = tekst_(p.email);
+    var telefon = tekst_(p.telefon);
+    var stary = tekst_(p.contact);
+    if (!email && !telefon && stary) {
+      if (stary.indexOf('@') !== -1) email = stary; else telefon = stary;
+    }
+
     var dane = {
       imie: tekst_(p.name),
-      kontakt: tekst_(p.contact),
+      telefon: telefon,
+      email: email,
       cel: tekst_(p.cel_treningu),
       poziom: tekst_(p.poziom_zaawansowania),
       forma: tekst_(p.forma_wspolpracy),
@@ -60,7 +71,9 @@ function doPost(e) {
       zgoda: !!tekst_(p.zgoda_rodo)
     };
 
-    if (!dane.imie || !dane.kontakt) return json_({ ok: false, error: 'brak-danych' });
+    if (!dane.imie || (!dane.telefon && !dane.email)) return json_({ ok: false, error: 'brak-danych' });
+    if (dane.email && !emailOk_(dane.email)) return json_({ ok: false, error: 'zly-email' });
+    if (dane.telefon && dane.telefon.replace(/\D/g, '').length < 7) return json_({ ok: false, error: 'zly-telefon' });
     if (!dane.zgoda) return json_({ ok: false, error: 'brak-zgody' });
     if (!limitOk_()) return json_({ ok: false, error: 'limit' });
 
@@ -71,10 +84,11 @@ function doPost(e) {
 
     try {
       var sh = arkusz_();
-      sh.appendRow([
+      dopiszWiersz_(sh, [
         teraz,
         dane.imie,
-        dane.kontakt,
+        dane.telefon,
+        dane.email,
         dane.cel,
         dane.poziom,
         dane.forma,
@@ -112,7 +126,8 @@ function doPost(e) {
 function wyslijMaila_(d, kiedy, linkArkusza) {
   var wiersze = [
     ['Imię i nazwisko', d.imie],
-    ['Telefon lub e-mail', d.kontakt],
+    ['Telefon', d.telefon || '—'],
+    ['E-mail', d.email || '—'],
     ['Cel treningu', d.cel],
     ['Poziom zaawansowania', d.poziom],
     ['Forma współpracy', d.forma],
@@ -135,7 +150,7 @@ function wyslijMaila_(d, kiedy, linkArkusza) {
     name: 'Formularz sebastianpalej.pl'
   };
   // „Odpowiedz” w Gmailu pisze od razu do klienta, jeśli podał adres e-mail
-  if (/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(d.kontakt)) opcje.replyTo = d.kontakt;
+  if (d.email && emailOk_(d.email)) opcje.replyTo = d.email;
   MailApp.sendEmail(opcje);
 }
 
@@ -164,6 +179,23 @@ function arkusz_() {
     sh.getRange(2, 1, sh.getMaxRows() - 1, 1).setNumberFormat('dd.MM.yyyy HH:mm');
   }
   return sh;
+}
+
+/**
+ * Wstawia wiersz pod ostatnim zgłoszeniem (ostatni niepusty wiersz w kolumnie A).
+ * appendRow nie nadaje się: pola wyboru w ostatniej kolumnie wypełniają arkusz do dołu,
+ * więc appendRow dopisywałby zgłoszenia dopiero pod nimi.
+ */
+function dopiszWiersz_(sh, wiersz) {
+  var daty = sh.getRange(1, 1, sh.getMaxRows(), 1).getValues();
+  var ostatni = 1;
+  for (var i = daty.length - 1; i >= 1; i--) {
+    if (daty[i][0] !== '' && daty[i][0] != null) { ostatni = i + 1; break; }
+  }
+  if (ostatni + 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 1);
+  // kolumny tekstowe jako zwykły tekst: numer zaczynający się od „+” albo wpis od „=” nie zostanie wzięty za formułę
+  sh.getRange(ostatni + 1, 2, 1, wiersz.length - 1).setNumberFormat('@');
+  sh.getRange(ostatni + 1, 1, 1, wiersz.length).setValues([wiersz]);
 }
 
 /** Usuwa zgłoszenia starsze niż CONFIG.PRZECHOWYWANIE_MIESIECY miesięcy. Uruchamia się samo co miesiąc. */
@@ -200,7 +232,8 @@ function testuj() {
   var wynik = doPost({
     parameter: {
       name: 'TEST — Jan Testowy',
-      contact: CONFIG.EMAIL_DO,
+      telefon: '500 100 200',
+      email: CONFIG.EMAIL_DO,
       cel_treningu: 'Ogólna sprawność i zdrowie',
       poziom_zaawansowania: 'Początkujący/a',
       forma_wspolpracy: 'Online',
@@ -222,6 +255,10 @@ function limitOk_() {
 
 function tekst_(v) {
   return String(v == null ? '' : v).trim().slice(0, CONFIG.MAX_DLUGOSC);
+}
+
+function emailOk_(s) {
+  return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(s);
 }
 
 function esc_(s) {

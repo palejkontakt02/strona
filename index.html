@@ -54,7 +54,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261130">
+<link rel="stylesheet" href="styles.css?v=20261201">
 </head>
 <body>
   <div id="cookie-banner" class="cookie-banner" role="dialog" aria-label="Zgoda na pliki cookies">
@@ -205,8 +205,9 @@
         <p class="hp-field" aria-hidden="true"><label>Firma <input name="_honey" tabindex="-1" autocomplete="off" /></label></p>
         <div class="contact-row">
           <input type="text" name="name" placeholder="Imię i nazwisko" aria-label="Imię i nazwisko" autocomplete="name" required />
-          <input type="text" name="contact" placeholder="Telefon lub e-mail" aria-label="Telefon lub e-mail" required />
+          <input type="tel" name="telefon" placeholder="Telefon" aria-label="Telefon" autocomplete="tel" inputmode="tel" required />
         </div>
+        <input type="email" name="email" placeholder="E-mail" aria-label="E-mail" autocomplete="email" required />
         <div class="contact-row">
           <select name="cel_treningu" aria-label="Cel treningu" required>
             <option value="" disabled selected>Cel treningu</option>
@@ -257,6 +258,6 @@
   </div>
   </main>
 
-<script src="script.js?v=20261130"></script>
+<script src="script.js?v=20261201"></script>
 </body>
 </html>
