@@ -37,9 +37,23 @@ export function OAuthConsent({ authorizationId, onDone }: { authorizationId: str
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // strona zgody nie może działać w ramce obcej strony (clickjacking)
+  const framed = (() => {
+    try {
+      return window.top !== window.self;
+    } catch {
+      return true;
+    }
+  })();
   useEffect(() => {
     let live = true;
-    void supabase.auth.oauth.getAuthorizationDetails(authorizationId).then(({ data, error: e }) => {
+    if (framed) return;
+    void (async () => {
+      // łącznik jest dla podopiecznych — konto trenera (dostęp do wszystkich klientów) nie udziela zgody
+      const t = await supabase.rpc('is_trainer');
+      if (!live) return;
+      if (t.data === true) return setError('Konta trenera nie można podłączyć do zewnętrznej aplikacji: miałaby dostęp do danych wszystkich podopiecznych. Łącznik jest dla kont podopiecznych.');
+      const { data, error: e } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
       if (!live) return;
       if (e || !data) return setError(e ? errorText(e) : 'Nie znaleziono prośby o połączenie.');
       if (!('authorization_id' in data)) {
@@ -48,11 +62,11 @@ export function OAuthConsent({ authorizationId, onDone }: { authorizationId: str
         return;
       }
       setDetails(data as Details);
-    });
+    })();
     return () => {
       live = false;
     };
-  }, [authorizationId]);
+  }, [authorizationId, framed]);
 
   const decide = async (ok: boolean) => {
     setBusy(true);
@@ -67,6 +81,7 @@ export function OAuthConsent({ authorizationId, onDone }: { authorizationId: str
     location.assign(r.data.redirect_url);
   };
 
+  if (framed) return <div className="center-screen muted">Otwórz tę stronę bezpośrednio w przeglądarce.</div>;
   if (error)
     return (
       <Screen title="Połączenie nie wyszło">

@@ -2289,3 +2289,31 @@ create policy oauth_no_update on storage.objects as restrictive for update to au
   using (not (coalesce(auth.jwt(), '{}'::jsonb) ? 'client_id'));
 create policy oauth_no_delete on storage.objects as restrictive for delete to authenticated
   using (not (coalesce(auth.jwt(), '{}'::jsonb) ? 'client_id'));
+
+-- 34. Trening zapisany przez podopiecznego: lista partnerów („withIds”) jak komentarz trenera — ustawia tylko trener
+--     (aktualna wersja guard_client_session; zamraża też reviewedAt i coachNote).
+create or replace function public.guard_client_session() returns trigger
+language plpgsql security definer set search_path to 'public' as $function$
+declare k text;
+begin
+  if is_trainer() then return new; end if;
+  if tg_op = 'INSERT' then
+    new.data := (new.data - 'clubRate' - 'paymentId' - 'reviewedAt' - 'coachNote' - 'withIds') || jsonb_build_object('charge', 'brak');
+  else
+    foreach k in array array['charge', 'date', 'locationId', 'clubRate', 'paymentId', 'clientId', 'id', 'reviewedAt', 'coachNote', 'withIds'] loop
+      if old.data ? k then
+        new.data := jsonb_set(new.data, array[k], old.data -> k);
+      else
+        new.data := new.data - k;
+      end if;
+    end loop;
+    new.id := old.id;
+    new.client_id := old.client_id;
+  end if;
+  return new;
+end $function$;
+
+-- 35. Pliki w folderze podopiecznego: podopieczny usuwa tylko te, które sam dodał (nie pliki trenera).
+drop policy if exists client_files_client_delete on storage.objects;
+create policy client_files_client_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'client-files' and (storage.foldername(name))[1] in (select public.my_client_ids()) and owner = auth.uid());

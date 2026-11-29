@@ -61,8 +61,10 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
     async apply(changes: Change[]) {
       for (const ch of changes) {
         if (ch.op === 'del') {
-          const { error } = await supabase.from(ch.col).delete().eq('id', ch.id);
+          const { data, error } = await supabase.from(ch.col).delete().eq('id', ch.id).select('id');
           if (error) throw error;
+          // podopieczny: baza po cichu nie usunęła (brak uprawnień) — błąd zamiast udawanego sukcesu
+          if (role === 'client' && !data?.length) throw Object.assign(new Error('Nie udało się usunąć. Zapytaj trenera.'), { code: '42501' });
           continue;
         }
         const row = toRow(ch.col, ch.item as unknown as { id: string } & Record<string, unknown>);

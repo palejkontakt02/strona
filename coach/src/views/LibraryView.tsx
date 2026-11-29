@@ -1,3 +1,4 @@
+import { safeUrl } from '../format';
 import { useState } from 'react';
 import { Empty, IconBtn } from '../components/ui';
 import { EXERCISE_CATEGORIES } from '../domain';
@@ -74,8 +75,8 @@ export function LibraryView() {
               {items.map((e) => (
                 <li key={e.id} className="row lib-row" onClick={(ev) => !(ev.target as HTMLElement).closest('a,button') && openModal({ kind: 'exercise', exercise: e })}>
                   <span className="grow">{e.name}</span>
-                  {e.video && (
-                    <a href={e.video} target="_blank" rel="noreferrer" className="small" onClick={(ev) => ev.stopPropagation()}>
+                  {safeUrl(e.video) && (
+                    <a href={safeUrl(e.video)} target="_blank" rel="noreferrer" className="small" onClick={(ev) => ev.stopPropagation()}>
                       wideo ↗
                     </a>
                   )}

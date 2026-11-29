@@ -52,7 +52,11 @@ describe('kolejka offline', () => {
     expect(isNetworkError(rlsErr(), true)).toBe(false);
     expect(isNetworkError(rlsErr(), false)).toBe(false);
     expect(isNetworkError({ message: 'cokolwiek' }, false)).toBe(true);
-    expect(isNetworkError({ message: 'JWT expired', code: 'PGRST301' }, true)).toBe(false);
+    // wygasłe logowanie, limit zapytań, awaria serwera — zostają w kolejce (spróbuj później)
+    expect(isNetworkError({ message: 'JWT expired', code: 'PGRST301' }, true)).toBe(true);
+    expect(isNetworkError({ message: 'Too Many Requests', status: 429 }, true)).toBe(true);
+    expect(isNetworkError({ message: 'Bad gateway', status: 502 }, true)).toBe(true);
+    expect(isNetworkError({ message: 'violates check', code: '23514', status: 400 }, true)).toBe(false);
   });
 
   it('bez sieci: zapis trafia do kolejki (także po przeładowaniu), po powrocie sieci wysyła po kolei', async () => {

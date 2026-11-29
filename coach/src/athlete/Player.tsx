@@ -1,3 +1,4 @@
+import { safeUrl } from '../format';
 import { todayISO } from '../lib/dates';
 import { currentPlan, nextWorkout } from '../lib/plan';
 import { runTotals } from '../lib/running';
@@ -1016,8 +1017,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
                 <Icon name="plus" size={16} /> kg
               </button>
             )}
-            {e.video && (
-              <a className="btn btn-ghost btn-sm ex-tool" href={e.video} target="_blank" rel="noreferrer">
+            {safeUrl(e.video) && (
+              <a className="btn btn-ghost btn-sm ex-tool" href={safeUrl(e.video)} target="_blank" rel="noreferrer">
                 <Icon name="play" size={16} /> Wideo
               </a>
             )}

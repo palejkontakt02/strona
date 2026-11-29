@@ -36,11 +36,15 @@ export function enqueue(box: readonly Change[], changes: readonly Change[]): Cha
   return out;
 }
 
-/** Błąd sieci (brak internetu, zerwane połączenie) — a nie odmowa bazy (RLS, walidacja), której ponawianie nic nie da. */
+/** Błąd do ponowienia (brak internetu, zerwane połączenie, wygasłe logowanie, 429, 5xx) — a nie odmowa bazy (RLS, walidacja), której ponawianie nic nie da. */
 export function isNetworkError(e: unknown, online: boolean = typeof navigator === 'undefined' ? true : navigator.onLine !== false): boolean {
   const err = (e ?? {}) as { message?: unknown; code?: unknown; status?: unknown; name?: unknown };
   const code = typeof err.code === 'string' ? err.code : '';
-  // kod z bazy / PostgREST (np. 42501, 23514, PGRST301) = serwer odpowiedział
+  const text = typeof err.message === 'string' ? err.message : String(e);
+  // chwilowe: wygasłe logowanie (odświeży się samo), limit zapytań, przeciążenie / awaria serwera — spróbuj później
+  if (code === 'PGRST301' || code === 'PGRST303' || /jwt expired|token.*expired|too many requests|rate limit/i.test(text)) return true;
+  if (typeof err.status === 'number' && (err.status === 401 || err.status === 408 || err.status === 429 || err.status >= 500)) return true;
+  // kod z bazy / PostgREST (np. 42501, 23514) = serwer odpowiedział odmową — ponawianie nic nie da
   if (/^(\d{5}|[A-Z]{5}|PGRST\d+)$/.test(code)) return false;
   if (typeof err.status === 'number' && err.status >= 400 && err.status < 500) return false;
   if (!online) return true;

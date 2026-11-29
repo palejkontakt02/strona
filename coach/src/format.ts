@@ -82,3 +82,6 @@ export function fmtRest(r?: string): string {
 /** „1 ćwiczenie”, „3 ćwiczenia”, „5 ćwiczeń”. */
 export const nEx = (n: number) => `${n} ${plural(n, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}`;
 export const nSets = (n: number) => `${n} ${plural(n, 'seria', 'serie', 'serii')}`;
+
+/** Link zewnętrzny tylko http(s) — bez „javascript:” itp. (np. wideo ćwiczenia z biblioteki). */
+export const safeUrl = (u?: string): string | undefined => (u && /^https?:\/\//i.test(u.trim()) ? u.trim() : undefined);

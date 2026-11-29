@@ -1,6 +1,6 @@
 // Service worker aplikacji: działa offline po pierwszym wejściu.
 // Pliki z hashem w nazwie (assets/) i fonty — z pamięci podręcznej; strona główna — najpierw sieć.
-const CACHE = 'fitowa-coach-v3';
+const CACHE = 'fitowa-coach-v4';
 const FONTS = 'fitowa-fonts-v1';
 const SHELL = ['/app/', '/app/manifest.webmanifest', '/app/icon-192.png'];
 
@@ -26,14 +26,21 @@ const keep = (cacheName, req, res) => {
   return res;
 };
 
-/** Po nowym wdrożeniu usuwa z pamięci paczki, których nie ma już w aktualnej stronie. */
+/**
+ * Po nowym wdrożeniu usuwa z pamięci paczki, których nie ma już w aktualnej stronie. Paczki ładowane później
+ * (np. import aktywności) są wskazane w głównym skrypcie, a nie w HTML — też zostają.
+ */
 const pruneAssets = (html) =>
-  caches.open(CACHE).then((c) =>
-    c.keys().then((reqs) => {
-      const live = new Set((html.match(/\/app\/assets\/[^"']+/g) || []).map((p) => new URL(p, location.origin).pathname));
-      return Promise.all(reqs.filter((r) => new URL(r.url).pathname.startsWith('/app/assets/') && !live.has(new URL(r.url).pathname)).map((r) => c.delete(r)));
-    }),
-  );
+  caches.open(CACHE).then(async (c) => {
+    const live = new Set((html.match(/\/app\/assets\/[^"']+/g) || []).map((p) => new URL(p, location.origin).pathname));
+    for (const p of [...live].filter((x) => x.endsWith('.js'))) {
+      const res = (await c.match(p)) || (await fetch(p).catch(() => null));
+      const js = res ? await res.clone().text().catch(() => '') : '';
+      for (const m of js.match(/assets\/[A-Za-z0-9_.-]+\.(?:js|css)/g) || []) live.add('/app/' + m);
+    }
+    const reqs = await c.keys();
+    await Promise.all(reqs.filter((r) => new URL(r.url).pathname.startsWith('/app/assets/') && !live.has(new URL(r.url).pathname)).map((r) => c.delete(r)));
+  });
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
@@ -53,7 +60,8 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     (isPage ? fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(e.request))
       .then((res) => {
-        keep(CACHE, e.request, res);
+        // strona zawsze pod jednym kluczem /app/ — bez parametrów (np. kodu OAuth) i bez rosnącej pamięci
+        keep(CACHE, isPage ? '/app/' : e.request, res);
         if (res.ok && (url.pathname === '/app/' || url.pathname === '/app/index.html')) res.clone().text().then(pruneAssets).catch(() => undefined);
         return res;
       })
