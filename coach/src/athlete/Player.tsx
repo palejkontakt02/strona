@@ -134,6 +134,9 @@ function painOf(f: Finish): PainSpot[] | undefined {
 const smoothScroll = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 
 /** Czas od startu; po kilku godzinach (trening wznowiony następnego dnia) zostawia pole puste do wpisania. */
+/** Skala Borga CR-10 (sRPE, Foster) — słowo przy każdej liczbie. */
+const SRPE_WORDS = ['odpoczynek', 'bardzo, bardzo lekko', 'bardzo lekko', 'lekko', 'umiarkowanie', 'trochę ciężko', 'ciężko', 'ciężko+', 'bardzo ciężko', 'bardzo, bardzo ciężko', 'maksimum'];
+
 function elapsedMinutes(startedAt: number): string {
   const m = Math.round((Date.now() - startedAt) / 60000);
   // kilka minut = trening uzupełniany po fakcie — puste pole zamiast zaniżonego czasu (i obciążenia)
@@ -174,6 +177,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   const [moreOpen, setMoreOpen] = useState(false);
   // wysiłek podpowiedziany z RPE serii (żeby opisać, skąd domyślna wartość)
   const [srpeHint, setSrpeHint] = useState<string | null>(null);
+  /** Brakujące pole przy zapisie (obrys i przewinięcie do niego). */
+  const [missing, setMissing] = useState<'srpe' | 'where' | null>(null);
   const [sound, setSound] = useState(restSoundOn);
   // ćwiczenia bez ciężaru, przy których ktoś jednak chce wpisać kg
   const [kgOn, setKgOn] = useState<Set<number>>(new Set());
@@ -414,8 +419,15 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   const doSave = async () => {
     if (!finish) return;
     if (finish.srpe === '') {
+      setMissing('srpe');
       document.querySelector('.sheet .scale-11')?.scrollIntoView({ behavior: smoothScroll(), block: 'center' });
       return toast('Zaznacz, jak ciężki był cały trening (0–10), żeby zapisać.');
+    }
+    // ból ≥3 bez miejsca — pytamy raz, gdzie boli (trener dostaje wtedy konkret, nie samo „3/10”)
+    if (Number(finish.pain) >= 3 && !finish.painMap?.length && missing !== 'where') {
+      setMissing('where');
+      document.querySelector('.sheet .pain-where')?.scrollIntoView({ behavior: smoothScroll(), block: 'center' });
+      return toast('Zaznacz na sylwetce, gdzie boli. Możesz też zapisać jeszcze raz bez miejsca.');
     }
     if (trainer && !editing && finish.charge === 'pojedyncza' && numIn(finish.amount, 0.01, 1_000_000) == null) return toast('Wpisz kwotę za sesję (zł) albo zmień rozliczenie.');
     if (finish.duration.trim() && numIn(finish.duration, 1, 600) == null) return toast('Czas trwania: od 1 do 600 minut.');
@@ -1017,10 +1029,23 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
                 <Icon name="plus" size={16} /> kg
               </button>
             )}
-            {safeUrl(e.video) && (
+            {safeUrl(e.video) ? (
               <a className="btn btn-ghost btn-sm ex-tool" href={safeUrl(e.video)} target="_blank" rel="noreferrer">
-                <Icon name="play" size={16} /> Wideo
+                <Icon name="play" size={16} /> Jak wykonać
               </a>
+            ) : (
+              !trainer && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm ex-tool"
+                  onClick={async () => {
+                    if (!(await ask(`Nie ma jeszcze filmu do „${e.name}”. Wysłać trenerowi pytanie o technikę? Odpisze w czacie, a Ty rób ostrożnie, z lżejszym ciężarem.`, { confirm: 'Zapytaj trenera', danger: false }))) return;
+                    if (await sendClientNote(client.id, `Pytanie o technikę: „${e.name}” (trening „${run.name}”). Jak to poprawnie wykonać?`)) toast('Wysłane. Trener odpisze w zakładce Trener.');
+                  }}
+                >
+                  ⓘ Jak wykonać
+                </button>
+              )
             )}
           </div>
         )}
@@ -1732,13 +1757,14 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
               <span>Jak ciężki był cały trening? (wymagane)</span>
               <span className="muted small">0 = odpoczynek · 10 = maksimum{!trainer && !editing && finish.srpe !== '' && srpeHint === finish.srpe ? ' · podpowiedź ze średniego RPE serii' : ''}</span>
             </div>
-            <div className="scale scale-11 scale-fit">
+            <div className={`scale scale-11 scale-fit ${missing === 'srpe' && finish.srpe === '' ? 'scale-missing' : ''}`}>
               {Array.from({ length: 11 }, (_, v) => String(v)).map((v) => (
-                <button key={v} className={finish.srpe === v ? 'active' : ''} onClick={() => setFinish({ ...finish, srpe: v })}>
+                <button key={v} className={finish.srpe === v ? 'active' : ''} aria-label={`${v}: ${SRPE_WORDS[Number(v)]}`} onClick={() => setFinish({ ...finish, srpe: v })}>
                   {v}
                 </button>
               ))}
             </div>
+            {finish.srpe !== '' && <p className="srpe-word small">{finish.srpe}: {SRPE_WORDS[Number(finish.srpe)]}</p>}
             <div className="scale-h">
               <span>Ból / dyskomfort</span>
               <span className="muted small">0 = brak · 10 = bardzo silny</span>
@@ -1751,11 +1777,12 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
               ))}
             </div>
             {Number(finish.pain) > 0 && (
-              <div className="field pain-where">
+              <div className={`field pain-where ${missing === 'where' && !finish.painMap?.length ? 'scale-missing' : ''}`}>
                 <span>Gdzie boli?</span>
                 <PainMap spots={finish.painMap} onChange={(painMap) => setFinish({ ...finish, painMap })} />
               </div>
             )}
+            {(trainer || editing || db.appointments.some((a) => a.clientId === client.id && a.date === run.date && a.status !== 'cancel')) && (
             <div className="field">
               <span>Z kim był trening?</span>
               <div className="seg" role="radiogroup" aria-label="Z kim był trening">
@@ -1766,6 +1793,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
                 ))}
               </div>
             </div>
+            )}
             <label className="field">
               <span>Czas treningu (min)</span>
               <input className="input" inputMode="numeric" value={finish.duration} placeholder="np. 60" onChange={(ev) => setFinish({ ...finish, duration: ev.target.value })} />

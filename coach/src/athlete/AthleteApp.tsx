@@ -66,7 +66,7 @@ import { fmtDur, fmtKm, planRunTotals, runVolume } from "../lib/running";
 import { e1Series, exerciseE1, records } from "../lib/strength";
 import { activeAbsence, streakWithAbsences } from "../lib/absence";
 import { AbsenceLink, AbsenceSheet, AbsenceToday } from "./Absence";
-import { readiness, readinessNorm, WELLNESS_ITEMS } from "../lib/wellness";
+import { readiness, readinessNorm, WELLNESS_ENDS, WELLNESS_ITEMS } from "../lib/wellness";
 import { hasConsent } from "../lib/rodo";
 import { painMorningDue } from "../lib/painModel";
 import {
@@ -211,13 +211,13 @@ function LateWorkoutSheet({
   return (
     <Sheet label="Zaległy trening" onClose={onClose}>
       <SheetTop title="Zaległy trening" onClose={onClose} />
-      <p className="muted small">Trening, którego nie zapisałeś w dniu, w którym go zrobiłeś. Zapisze się z wybraną datą, a plan przesunie się dalej.</p>
+      <p className="muted small">Trening, który się odbył, ale nie został zapisany tego dnia. Zapisze się z wybraną datą, a plan przesunie się dalej.</p>
       <label className="field">
         <span>Kiedy był trening</span>
         <input className="input" type="date" value={date} min={addDays(today, -60)} max={today} onChange={(e) => setDate(e.target.value)} />
       </label>
       <label className="field">
-        <span>Co robiłeś</span>
+        <span>Jaki to był trening</span>
         <select className="input" value={pick} onChange={(e) => setPick(e.target.value)}>
           {[...new Set(opts.map((o) => o.group))].map((g) => (
             <optgroup key={g} label={g}>
@@ -1018,6 +1018,8 @@ function TodayTab({
       </header>
       <VacationBanner profile={profile} />
       {!run && <PainMorningCard sessions={sessions} />}
+      {/* raport tygodnia (pt–pn) i odpowiedź trenera — na Dziś, nie na dole Postępów */}
+      {!run && <WeeklyReportCard client={client} />}
 
       {liveMarkActive(client.liveBy) && (
         <div className="live-by-trainer" role="status">
@@ -1579,12 +1581,15 @@ function CheckinScales({
 }) {
   return (
     <div className="ci-compact">
-      <p className="ci-legend muted small">
-        1 = źle · 5 = świetnie (przy stresie 5 = spokój)
-      </p>
+      <p className="ci-legend muted small">1 = źle · 5 = świetnie</p>
       {WELLNESS_ITEMS.map(([k, label]) => (
         <div key={k} className="checkin-row ci-row">
-          <span className="ci-label">{label}</span>
+          <span className="ci-label">
+            {label}
+            <span className="muted small ci-ends">
+              1 {WELLNESS_ENDS[k][0]} · 5 {WELLNESS_ENDS[k][1]}
+            </span>
+          </span>
           <div className="scale scale-5" role="radiogroup" aria-label={label}>
             {[1, 2, 3, 4, 5].map((v) => (
               <button
@@ -1773,7 +1778,6 @@ function ProgressTab({
       {hasConsent(client, "media") && <AthletePhotos client={client} />}
       {runner && <h2 className="ath-sec">Bieganie</h2>}
       <AthleteRunCards client={client} canImport={canImport} />
-      <WeeklyReportCard client={client} />
     </div>
   );
 }
@@ -2474,7 +2478,7 @@ function Workouts({
               planWorkbook(plan, undefined, sessions),
             )
           }
-          title="Plan do Excela: każdy trening z tygodniami obok siebie, plan i to, co już zrobiłeś"
+          title="Plan do Excela: każdy trening z tygodniami obok siebie, plan i to, co już zrobione"
         >
           <Icon name="download" size={16} /> Pobierz plan (Excel)
         </button>

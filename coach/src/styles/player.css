@@ -209,10 +209,23 @@
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 560px) {
-  /* telefon: nadal jeden rząd 0–10 (11 kolumn), węższe odstępy */
+  /* telefon: dwa rzędy (0–5, 6–10), przyciski min. 44 px — łatwiej trafić kciukiem */
   .sheet .scale-fit {
-    gap: 3px;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
   }
+  .sheet .scale-fit button {
+    height: 44px;
+  }
+}
+.sheet .scale-missing {
+  outline: 2px solid var(--st-danger, #c53030);
+  outline-offset: 4px;
+  border-radius: 10px;
+}
+.sheet .srpe-word {
+  margin: 4px 0 0;
+  font-weight: 600;
 }
 
 /* ================= TRENING ZAKOŃCZONY ================= */

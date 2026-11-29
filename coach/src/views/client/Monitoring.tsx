@@ -152,8 +152,8 @@ function Basic({ client, sessions, today, athlete }: P) {
         <Kpi label="Treningi w tym tygodniu" value={String(thisWeek)} sub={`średnio ${fx(prev4, 1)} / tydz. (4 tyg.)`} />
         <Kpi
           label="Obciążenie 7 dni"
-          hint="Obciążenie = ocena trudności treningu (sRPE 1–10) × minuty. Porównanie z własną średnią z 4 poprzednich tygodni. To opis zmiany, nie prognoza kontuzji."
-          value={`${fnum(lb.week, 0)} AU`}
+          hint={athlete ? 'Punkty wysiłku = jak ciężki był trening (1–10) × minuty. Porównanie z Twoją średnią z 4 poprzednich tygodni.' : 'Obciążenie = ocena trudności treningu (sRPE 1–10) × minuty. Porównanie z własną średnią z 4 poprzednich tygodni. To opis zmiany, nie prognoza kontuzji.'}
+          value={`${fnum(lb.week, 0)} ${athlete ? 'pkt' : 'AU'}`}
           sub={lb.pct != null ? `${pctText(lb.pct)} wobec średniej` : 'zbieram dane (3 tygodnie)'}
           tone={lb.pct != null && lb.pct >= 0.5 ? 'warn' : undefined}
         />
@@ -164,13 +164,17 @@ function Basic({ client, sessions, today, athlete }: P) {
           sub={lastR ? (norm != null ? `norma ${fx(norm, 1)} · ${fmtShort(lastR.d)}` : `zbieram dane · ${fmtShort(lastR.d)}`) : 'brak ankiet'}
           tone={lastR && norm != null && lastR.v < norm - 0.5 ? 'warn' : undefined}
         />
-        <Kpi label="Ból (7 dni)" hint="Najwyższy zgłoszony ból 0–10. 0–2 bezpiecznie, 3–5 akceptowalnie, jeśli ustępuje do rana, powyżej 5 — zmień plan." value={painMax != null ? `${painMax}/10` : '—'} sub={painMax == null ? 'bez zgłoszeń' : painMax > 5 ? 'zmień obciążenie' : painMax >= 3 ? 'obserwuj do rana' : 'bezpiecznie'} tone={painTone(painMax)} />
+        <Kpi label="Ból (7 dni)" hint="Najwyższy zgłoszony ból 0–10. 0–2 bezpiecznie, 3–5 akceptowalnie, jeśli ustępuje do rana, powyżej 5 — zmień plan." value={painMax != null ? `${painMax}/10` : '—'} sub={painMax == null ? 'bez zgłoszeń' : painMax > 5 ? (athlete ? 'napisz do trenera' : 'zmień obciążenie') : painMax >= 3 ? 'obserwuj do rana' : 'bezpiecznie'} tone={painTone(painMax)} />
       </div>
 
       <div className="two-col">
         <Card title="Obciążenie tygodniowe">
           <LoadWeeks sessions={sessions} today={today} />
-          <p className="muted small">Słupki: suma sRPE × minuty w tygodniu. Linia: średnia z 4 poprzednich tygodni. Duży skok ponad linię to sygnał do sprawdzenia, jak {athlete ? 'organizm to znosi' : 'podopieczny to znosi'}.</p>
+          <p className="muted small">
+            {athlete
+              ? 'Słupki: punkty wysiłku w tygodniu. Linia: Twoja średnia z 4 poprzednich tygodni. Gdy słupek mocno wystaje ponad linię, daj znać trenerowi, jak się czujesz.'
+              : 'Słupki: suma sRPE × minuty w tygodniu. Linia: średnia z 4 poprzednich tygodni. Duży skok ponad linię to sygnał do sprawdzenia, jak podopieczny to znosi.'}
+          </p>
         </Card>
         <Card title={`Samopoczucie (1–5)${norm != null ? ` · norma ${fx(norm, 1)}` : ''}`}>
           {wellPts.length + checkPts.length < 2 ? (
@@ -217,7 +221,11 @@ function Basic({ client, sessions, today, athlete }: P) {
               })}
             </ul>
           )}
-          <p className="muted small">Do 2: bezpiecznie. 3–5: w porządku, jeśli rano wraca do normy (podopieczny dostaje pytanie rano). Powyżej 5, nie ustępuje do rana albo rośnie z tygodnia na tydzień: zmień obciążenie.</p>
+          <p className="muted small">
+            {athlete
+              ? 'Do 2: w porządku. 3–5: w porządku, jeśli rano wraca do normy (rano zapytamy). Powyżej 5, gdy nie mija do rana albo rośnie z tygodnia na tydzień: napisz do trenera.'
+              : 'Do 2: bezpiecznie. 3–5: w porządku, jeśli rano wraca do normy (podopieczny dostaje pytanie rano). Powyżej 5, nie ustępuje do rana albo rośnie z tygodnia na tydzień: zmień obciążenie.'}
+          </p>
         </Card>
         {hasRun && (
           <Card title="Bieganie: kilometraż tygodniowy">
@@ -246,7 +254,7 @@ function Basic({ client, sessions, today, athlete }: P) {
                   {String(r.reps)} × {fnum(num(r.load))} kg
                 </span>
                 <span className="tag tag-ok">
-                  e1RM {fnum(r.e1, 1)} (+{fnum(r.gain, 1)})
+                  {athlete ? 'szac. max' : 'e1RM'} {fnum(r.e1, 1)} (+{fnum(r.gain, 1)})
                 </span>
               </li>
             ))}

@@ -1,11 +1,21 @@
 import type { Checkin, ISODate, TrainingSession, Wellness } from '../domain';
 import { addDays, todayISO } from './dates';
 
+/** Opisy końców skali 1–5 przy każdym pytaniu (żeby nikt nie zaznaczył 5 przy dużym stresie). */
+export const WELLNESS_ENDS: Record<keyof Wellness, [string, string]> = {
+  sleep: ['źle spałem', 'świetnie'],
+  energy: ['brak sił', 'pełno energii'],
+  muscle: ['bardzo obolałe', 'świeże'],
+  stress: ['duży stres', 'spokój'],
+  mood: ['zły', 'świetny'],
+};
+
 export const WELLNESS_ITEMS: [keyof Wellness, string][] = [
   ['sleep', 'Sen'],
   ['energy', 'Energia'],
   ['muscle', 'Mięśnie'],
-  ['stress', 'Stres'],
+  // skala odwrócona względem nazwy „stres”: 5 = spokój — dlatego pytanie brzmi „Spokój”
+  ['stress', 'Spokój'],
   ['mood', 'Nastrój'],
 ];
 

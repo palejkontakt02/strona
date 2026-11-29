@@ -105,7 +105,7 @@ export function WorkoutDone({ info, onDone }: { info: DoneInfo; onDone: () => vo
           </div>
         ) : stats.tonnage ? (
           <div>
-            <dt>Tonaż</dt>
+            <dt>Podniesione łącznie</dt>
             <dd>
               {nf.format(stats.tonnage)}
               <small> kg</small>
@@ -116,16 +116,18 @@ export function WorkoutDone({ info, onDone }: { info: DoneInfo; onDone: () => vo
           <dt>Serie</dt>
           <dd>{stats.sets}</dd>
         </div>
-        <div>
-          <dt>Rekordy</dt>
-          <dd className={info.records.length ? 'is-pr' : undefined}>{info.records.length}</dd>
-        </div>
+        {info.records.length > 0 && (
+          <div>
+            <dt>Rekordy</dt>
+            <dd className="is-pr">{info.records.length}</dd>
+          </div>
+        )}
       </dl>
       {info.stoppedForPain ? null : diff ? (
         <div className="wdone-cmp">
           <span className="eyebrow">W porównaniu z poprzednim razem ({new Date(`${diff.date}T12:00:00`).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' })})</span>
           <p>
-            Tonaż <b>{diff.tonnage ? signed(diff.tonnage, 'kg') : 'bez zmian'}</b> · serie <b>{diff.sets ? signed(diff.sets) : 'bez zmian'}</b>
+            Podniesione łącznie <b>{diff.tonnage ? signed(diff.tonnage, 'kg') : 'bez zmian'}</b> · serie <b>{diff.sets ? signed(diff.sets) : 'bez zmian'}</b>
           </p>
         </div>
       ) : (
@@ -191,7 +193,7 @@ export async function shareImage(info: DoneInfo): Promise<Blob | null> {
   wrap(g, info.name, M, 310, W - 2 * M, 112, 2);
   // liczby
   const rows: [string, string, string][] = [
-    !info.stats.tonnage && info.km ? ['Dystans', nf.format(info.km), 'km'] : ['Tonaż', info.stats.tonnage ? nf.format(info.stats.tonnage) : '—', info.stats.tonnage ? 'kg' : ''],
+    !info.stats.tonnage && info.km ? ['Dystans', nf.format(info.km), 'km'] : ['Podniesione łącznie', info.stats.tonnage ? nf.format(info.stats.tonnage) : '—', info.stats.tonnage ? 'kg' : ''],
     ['Serie', String(info.stats.sets), ''],
     ...(info.duration != null ? [['Czas', String(info.duration), 'min'] as [string, string, string]] : []),
     ...(info.records.length ? [['Rekordy', String(info.records.length), plural(info.records.length, 'nowy', 'nowe', 'nowych')] as [string, string, string]] : []),

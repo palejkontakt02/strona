@@ -290,9 +290,7 @@ export function NutritionCard({ client }: { client: Client }) {
           </label>
           <p className="muted small nu-ocr-privacy">Zrzut jest wysyłany do odczytu przez AI (Anthropic) i nie jest tam zapisywany.</p>
         </div>
-      ) : (
-        <p className="muted small nu-ocr-privacy">Odczyt liczb ze zrzutu przez AI działa w aplikacji online (po zalogowaniu).</p>
-      )}
+      ) : null}
 
       {ocr && ocr.forDay === day && (
         <div className={ocr.confidence === 'low' || (ocr.date && ocr.date !== day) ? 'warn-box small nu-ocr-note' : 'nu-ocr-note nu-ocr-ok small'} role="status">

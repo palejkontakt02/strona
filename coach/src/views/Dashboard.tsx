@@ -833,7 +833,7 @@ export function Dashboard() {
       title: `Plany do odnowienia (${renew.length})`,
       className: "dash-renew",
       badge: renew.some((r) => r.ended)
-        ? `${renew.filter((r) => r.ended).length} zakończ.`
+        ? `${renew.filter((r) => r.ended).length} zakończonych`
         : `${renew.length}`,
       tone: renew.some((r) => r.ended) ? "warn" : undefined,
       body: (

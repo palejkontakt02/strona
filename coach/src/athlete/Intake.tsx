@@ -97,6 +97,7 @@ export function IntakeWizard({ client, onClose, first, asTrainer }: { client: Cl
       window.scrollTo(0, 0);
       return;
     }
+    if (!asTrainer && !client.intake?.completedAt) toast('Gotowe. Trener przejrzy ankietę i dopasuje plan.');
     onClose();
   };
 
@@ -177,7 +178,7 @@ export function IntakeWizard({ client, onClose, first, asTrainer }: { client: Cl
       ) : (
         <section className="acard">
           <p>
-            Odpowiedziano na <b>{prog.done}</b> z {prog.total} pytań{files.length ? `, dołączone pliki: ${files.length}` : ''}. Puste pola możesz uzupełnić później w „Moja ankieta”.
+            {prog.done >= Math.min(8, prog.total) ? 'Najważniejsze odpowiedzi są' : `Odpowiedzi: ${prog.done}`}{files.length ? `, dołączone pliki: ${files.length}` : ''}. Resztę możesz uzupełnić później w „Moja ankieta”.
           </p>
           {!asTrainer && consent && (
             <p className="muted small intake-consent">Zgoda na przetwarzanie danych o zdrowiu: udzielona. Wycofasz ją w Ustawieniach (Moje dane).</p>

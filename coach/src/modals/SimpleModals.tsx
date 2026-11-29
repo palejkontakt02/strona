@@ -64,7 +64,7 @@ export function ClientModal({ m }: { m: Extract<ModalState, { kind: 'client' }> 
       }}
     >
       <ClientFields d={d} set={set} compact />
-      {!m.client && profile.prices && <p className="muted small">Stawki z cennika: {pricesLine(profile)}.</p>}
+      {!m.client && profile.prices && <p className="muted small">Stawki z cennika: {pricesLine(profile).replace(/\.$/, '')}.</p>}
       {!m.client && <p className="muted small">Pozostałe dane (data urodzenia, staż, urazy…) uzupełnisz w zakładce Profil.</p>}
     </Modal>
   );
