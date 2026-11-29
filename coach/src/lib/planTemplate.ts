@@ -45,6 +45,12 @@ const S = {
   done: box('F4FAF1', { align: 'left', wrap: true, size: 9 }),
   doneNum: box('EAF4E4'),
   extraHead: { bold: true, italic: true, align: 'left', color: '274E13' } as XStyle,
+  // arkusz aplikacji: wiersz nagłówka ćwiczenia przez całą szerokość, gruba linia nad nim
+  exHeadFixed: box('DDEBF7', { align: 'left', indent: 1, wrap: true, border: { l: 'thin', r: 'thin', t: 'medium', b: 'thin' } }),
+  exHeadName: box('DDEBF7', { align: 'left', indent: 1, bold: true, size: 11, wrap: true, border: { l: 'thin', r: 'thin', t: 'medium', b: 'thin' } }),
+  exHeadLabel: box('DDEBF7', { bold: true, size: 11, border: { l: 'thin', r: 'thin', t: 'medium', b: 'thin' } }),
+  exHeadNote: box('DDEBF7', { align: 'left', wrap: true, size: 9, border: { l: 'thin', r: 'thin', t: 'medium', b: 'thin' } }),
+  exHeadCell: box('DDEBF7', { size: 9, border: { l: 'thin', r: 'thin', t: 'medium', b: 'thin' } }),
 };
 const c = (v: string | number | null | undefined, st: XStyle): XCell => ({ v: v === '' ? null : v, st });
 
@@ -245,24 +251,35 @@ function unitSheet(plan: Plan | null, unit: Unit | null, weeks: string[], client
       const present = notes.filter((x): x is string => x != null);
       const same = present.length > 0 && present.every((x) => x === present[0]);
       const first = per.find(Boolean)!;
+      if (withDone) {
+        // nagłówek ćwiczenia: osobny wiersz (oznaczenie, nazwa, przerwa, uwagi), serie zaczynają się wiersz niżej
+        const hr: XCell[] = [c(ex.label, S.exHeadLabel), c(ex.name, S.exHeadName), c(null, S.exHeadFixed), c(first.rest ?? '', S.exHeadFixed), c(same ? present[0] : null, S.exHeadNote)];
+        weeks.forEach((_w, wi) => {
+          const cells: XCell[] = COLS.map(() => c(null, S.exHeadCell));
+          if (!same && notes[wi]) cells[COLS.indexOf('note')] = c(notes[wi], S.exHeadNote);
+          // zrobiony trening, a ćwiczenia nie ma w zapisie — „—” w wykonaniu
+          if (done[wi] && per[wi] && !dsets[wi].length) cells[COLS.indexOf('dreps')] = c('—', S.exHeadCell);
+          hr.push(...cells);
+        });
+        rows.push(hr);
+      }
       for (let gi = 0; gi < n; gi++) {
         const type = groups.map((g) => g[gi]?.type).find(Boolean);
         const prevType = gi > 0 ? groups.map((g) => g[gi - 1]?.type).find(Boolean) : undefined;
+        const head = gi === 0 && !withDone;
         const r: XCell[] = [
-          c(gi === 0 ? ex.label : null, S.fixed),
-          c(gi === 0 ? ex.name : null, S.ex),
+          c(head ? ex.label : null, S.fixed),
+          c(head ? ex.name : null, S.ex),
           // typ serii raz, na początku bloku (np. „Rozgrzewka”, „Top set”, „Back-off”)
           // (po rozgrzewce „Robocze” też wpisane — inaczej wczytanie przeniosłoby typ z wiersza wyżej)
           c(type && (withDone ? type !== prevType && (type !== 'Robocze' || !!prevType) : type !== 'Robocze') ? type : null, S.fixed),
-          c(gi === 0 ? (first.rest ?? '') : null, S.fixed),
-          c(gi === 0 && same ? present[0] : null, S.note),
+          c(head ? (first.rest ?? '') : null, S.fixed),
+          c(head && same ? present[0] : null, S.note),
         ];
         weeks.forEach((_w, wi) => {
           const cells = weekCells(groups[wi][gi], per[wi], gi === 0, wi, withDone ? doneAt[wi][gi] : dsets[wi][gi], gi + 1);
           const NI = COLS.indexOf('note');
-          if (gi === 0 && !same && notes[wi]) cells[NI] = c(notes[wi], S.note);
-          // zrobiony trening, a ćwiczenia nie ma w zapisie — „—” w pierwszym wierszu wykonania
-          if (gi === 0 && withDone && done[wi] && per[wi] && !dsets[wi].length) cells[COLS.indexOf('dreps')] = c('—', S.doneNum);
+          if (head && !same && notes[wi]) cells[NI] = c(notes[wi], S.note);
           r.push(...cells);
         });
         rows.push(r);
@@ -548,6 +565,9 @@ export function readTemplate(sheets: { name: string; rows: string[][] }[]): Temp
     let lastType = '';
     // ostatni wiersz każdego tygodnia — kolejne identyczne serie łączą się w „3 × 5”
     const prev = new Map<string, string[]>();
+    // tygodnie, w których nie było jeszcze serii bieżącego ćwiczenia (pierwsza niesie przerwę i uwagi ćwiczenia)
+    const fresh = new Set<string>();
+    const weekNote = new Map<string, string>();
     for (const r of rows.slice(hi + 1)) {
       const exn = cell(r, eI);
       // pod tabelą planu: wykonane poza planem i podsumowanie (arkusz prowadzony przez aplikację) — to nie plan
@@ -556,6 +576,11 @@ export function readTemplate(sheets: { name: string; rows: string[][] }[]): Temp
         cur = { name: exn, label: cell(r, oI), type: '', rest: restText(cell(r, pI)), notes: cell(r, nI) };
         lastType = '';
         prev.clear();
+        fresh.clear();
+        weeks.forEach((w) => fresh.add(w.name));
+        // uwagi tygodnia z wiersza nagłówka ćwiczenia (arkusz aplikacji) — do pierwszej serii tego tygodnia
+        weekNote.clear();
+        weeks.forEach((w) => cell(r, w.notes) && weekNote.set(w.name, cell(r, w.notes)));
       }
       if (!cur) continue;
       // arkusz aplikacji wpisuje typ serii raz, na początku bloku — dotyczy też kolejnych wierszy
@@ -569,10 +594,12 @@ export function readTemplate(sheets: { name: string; rows: string[][] }[]): Temp
         const pctN = pctRaw && /^\d+(\.\d+)?$/.test(pctRaw) ? Number(pctRaw) : null;
         const pct = pctN == null ? '' : String(Math.round((pctN <= 3 && !cell(r, w.pct).includes('%') ? pctN * 100 : pctN) * 10) / 10);
         const kg = cell(r, w.kg);
-        const notes = exn ? [pct && kg ? `${pct}% 1RM` : '', cur.notes, cell(r, w.notes)].filter(Boolean).join('. ') : cell(r, w.notes);
+        const isFirst = !!exn || fresh.has(w.name);
+        const notes = isFirst ? [pct && kg ? `${pct}% 1RM` : '', cur.notes, cell(r, w.notes) || weekNote.get(w.name) || ''].filter(Boolean).join('. ') : cell(r, w.notes);
         const label = /^[A-Z]\d$/.test(cur.label) ? `${cur.label} ` : '';
-        const out = [w.name, day, unit, `${label}${cur.name}`, sets || '1', reps, kg || (pct ? `${pct}%` : ''), cell(r, w.rpe), exn ? cur.rest : '', notes, type];
-        const p = perSet && !exn ? prev.get(w.name) : undefined;
+        const out = [w.name, day, unit, `${label}${cur.name}`, sets || '1', reps, kg || (pct ? `${pct}%` : ''), cell(r, w.rpe), isFirst ? cur.rest : '', notes, type];
+        fresh.delete(w.name);
+        const p = perSet && !isFirst ? prev.get(w.name) : undefined;
         // ta sama seria co wiersz wyżej (powt., ciężar, RPE, typ, bez uwag) — „+1 seria” zamiast nowej grupy
         if (p && p[5] === out[5] && p[6] === out[6] && p[7] === out[7] && p[10] === out[10] && !out[9]) {
           p[4] = String((Number(p[4]) || 1) + 1);
