@@ -956,3 +956,4 @@ main:focus { outline: none; }
   .nav-logo { font-size: 22px; }
   .nav-cta { padding: 10px 11px; }
 }
+.nav-toggle { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
