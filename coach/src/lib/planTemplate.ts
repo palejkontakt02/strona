@@ -345,6 +345,8 @@ function unitSheet(plan: Plan | null, unit: Unit | null, weeks: string[], client
       }
     }
   }
+  // wolne wiersze na dopisanie ćwiczeń — w tabeli planu, nad „Poza planem” i podsumowaniem (tam import kończy dzień)
+  for (let i = 0; i < (unit?.ex.length ? 3 : emptyRows); i++) rows.push([...TEMPLATE_FIXED.map((_h, j) => c(null, j === 1 ? S.ex : S.fixed)), ...weeks.flatMap((_w, wi) => weekCells(undefined, undefined, false, wi))]);
   if (withDone && done.some(Boolean)) {
     // ćwiczenia zrobione w treningu, których nie ma w planie tego dnia (dodane w trakcie) — pod tabelą, tylko wykonanie
     const extra: { key: string; name: string; perWeek: DoneSet[][] }[] = [];
@@ -388,7 +390,6 @@ function unitSheet(plan: Plan | null, unit: Unit | null, weeks: string[], client
     });
     rows.push(r);
   }
-  for (let i = 0; i < (unit?.ex.length ? 3 : emptyRows); i++) rows.push([...TEMPLATE_FIXED.map((_h, j) => c(null, j === 1 ? S.ex : S.fixed)), ...weeks.flatMap((_w, wi) => weekCells(undefined, undefined, false, wi))]);
   return {
     name: sheetName(name, taken),
     rows,

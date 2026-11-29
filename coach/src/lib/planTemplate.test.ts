@@ -146,6 +146,23 @@ describe('arkusz Fitowa z wykonaniem (prowadzony automatycznie)', () => {
     const bars = wb[0].rows.filter((r) => { const x = r[0]; return !!x && typeof x === 'object' && String(x.v ?? '').startsWith('■'); });
     expect(bars.length).toBe(new Set(plan.weeks.flatMap((w) => w.workouts.map((k) => k.name))).size);
   });
+  it('ćwiczenie dopisane w wolnym wierszu arkusza trafia do planu przy wczytaniu zmian', async () => {
+    const plan = strength.find((p) => p.weeks[0].workouts.length >= 2)!;
+    const sessions = db.sessions.filter((x) => x.planId === plan.id);
+    const wb = fitowaWorkbook([plan], { name: 'Jan' }, sessions);
+    const rows = wb[0].rows;
+    const v = (x: unknown) => (x && typeof x === 'object' && 'v' in x ? (x as { v: unknown }).v : x ?? null);
+    const hi = rows.findIndex((r) => r.some((x) => v(x) === 'Seria'));
+    const free = rows.findIndex((r, i) => i > hi && r.length > 5 && r.every((x) => v(x) == null));
+    const head = rows[hi];
+    const si = head.findIndex((x) => v(x) === 'Seria');
+    rows[free] = rows[free].map((x, i) => (i === 1 ? 'Plank boczny' : x));
+    rows[free + 1] = rows[free + 1].map((x, i) => (i === si ? 1 : i === si + 1 ? '30 s' : x));
+    rows[free + 2] = rows[free + 2].map((x, i) => (i === si ? 2 : i === si + 1 ? '30 s' : x));
+    const { plan: out } = await back(wb);
+    const lines = mergePlan(plan, out).diff.lines.join(' | ');
+    expect(lines).toContain('Plank boczny');
+  });
   it('plan biegowy: osobna zakładka „Bieganie”', () => {
     const run = db.plans.find((p) => isRunPlan(p));
     if (!run) return;
