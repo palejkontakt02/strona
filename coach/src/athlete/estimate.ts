@@ -9,19 +9,27 @@ const SET_WORK_SEC = 40;
 const DEFAULT_REST_SEC = 90;
 /** Zmiana ćwiczenia: ustawienie sprzętu, przejście (s). */
 const SWITCH_SEC = 60;
+/** Krótszy zapis (np. przerwany albo wpisany „na szybko”) nie mówi, ile trwa ta jednostka. */
+const MIN_REAL_MIN = 15;
 
 /**
  * Szacowany czas jednostki w minutach (zaokrąglony do 5) na ekran Dziś:
- * ostatni zapisany czas tej jednostki, a bez niego z serii i przerw z planu (bieg: z odcinków).
+ * mediana z 3 ostatnich pełnych zapisów tej jednostki, a bez nich z serii i przerw z planu (bieg: z odcinków).
  * Null, gdy jednostka nie ma ćwiczeń.
  */
 export function workoutMinutes(
   k: Pick<PlanWorkout, 'id' | 'exercises'>,
-  sessions: { workoutId?: string; duration?: number; date: string }[],
+  sessions: { workoutId?: string; duration?: number; date: string; stoppedForPain?: unknown }[],
   run?: RunProfile,
 ): number | null {
-  const last = sessions.filter((s) => s.workoutId === k.id && s.duration && s.duration > 0).sort((a, b) => b.date.localeCompare(a.date))[0];
-  if (last?.duration) return round5(last.duration);
+  // mediana z 3 ostatnich pełnych treningów tej jednostki (bez przerwanych i bardzo krótkich wpisów)
+  const recent = sessions
+    .filter((s) => s.workoutId === k.id && (s.duration ?? 0) >= MIN_REAL_MIN && !s.stoppedForPain)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 3)
+    .map((s) => s.duration!)
+    .sort((a, b) => a - b);
+  if (recent.length) return round5(recent[Math.floor((recent.length - 1) / 2)]);
   const ex = k.exercises.filter((e) => e.name.trim());
   if (!ex.length) return null;
   let sec = 0;

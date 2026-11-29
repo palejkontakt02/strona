@@ -27,7 +27,7 @@ const keep = (cacheName, req, res) => {
 };
 
 /**
- * Po nowym wdrożeniu usuwa z pamięci paczki, których nie ma już w aktualnej stronie. Paczki ładowane później
+ * Po nowym wdrożeniu zapisuje w pamięci wszystkie paczki aktualnej strony i usuwa te, których już w niej nie ma, których nie ma już w aktualnej stronie. Paczki ładowane później
  * (np. import aktywności) są wskazane w głównym skrypcie, a nie w HTML — też zostają.
  */
 const pruneAssets = (html) =>
@@ -38,6 +38,8 @@ const pruneAssets = (html) =>
       const js = res ? await res.clone().text().catch(() => '') : '';
       for (const m of js.match(/assets\/[A-Za-z0-9_.-]+\.(?:js|css)/g) || []) live.add('/app/' + m);
     }
+    // wszystkie moduły aktualnej wersji od razu do pamięci (też te ładowane później, np. import z zegarka) — działają offline
+    for (const p of live) if (!(await c.match(p))) await fetch(p).then((res) => res.ok && c.put(p, res)).catch(() => undefined);
     const reqs = await c.keys();
     await Promise.all(reqs.filter((r) => new URL(r.url).pathname.startsWith('/app/assets/') && !live.has(new URL(r.url).pathname)).map((r) => c.delete(r)));
   });

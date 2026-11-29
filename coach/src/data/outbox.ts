@@ -91,6 +91,8 @@ export interface FlushResult {
 export class Outbox {
   items: Change[];
   private running: Promise<FlushResult> | null = null;
+  /** Zmiana odrzucona przez bazę przy wysyłce z kolejki — trafia na listę „Niewysłane” (nie znika po cichu). */
+  onFailed?: (ch: Change, e: unknown) => void;
 
   constructor(
     private repo: Pick<Repository, 'apply'>,
@@ -155,6 +157,7 @@ export class Outbox {
             break;
           }
           res.failed.push(ch);
+          this.onFailed?.(ch, e);
         }
         // nowsza wersja tego rekordu (zapisana w trakcie wysyłki) zostaje w kolejce
         this.set(this.items.filter((x) => x !== ch));

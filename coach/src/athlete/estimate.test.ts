@@ -23,3 +23,17 @@ describe('szacowany czas jednostki', () => {
     expect(workoutMinutes({ id: 'w4', exercises: [] }, [])).toBeNull();
   });
 });
+
+describe('szacowany czas z historii', () => {
+  it('mediana 3 ostatnich pełnych treningów, bez przerwanych i krótkich wpisów', () => {
+    const k = { id: 'w', exercises: [{ id: 'e', name: 'Przysiad', groups: [{ id: 'g', sets: '3', reps: '8', load: '' }] }] } as never;
+    const s = [
+      { workoutId: 'w', date: '2026-11-01', duration: 70 },
+      { workoutId: 'w', date: '2026-11-08', duration: 65 },
+      { workoutId: 'w', date: '2026-11-15', duration: 74 },
+      { workoutId: 'w', date: '2026-11-22', duration: 10 },
+      { workoutId: 'w', date: '2026-11-25', duration: 30, stoppedForPain: { level: 6 } },
+    ];
+    expect(workoutMinutes(k, s)).toBe(70);
+  });
+});

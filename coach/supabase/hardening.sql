@@ -2317,3 +2317,23 @@ end $function$;
 drop policy if exists client_files_client_delete on storage.objects;
 create policy client_files_client_delete on storage.objects for delete to authenticated
   using (bucket_id = 'client-files' and (storage.foldername(name))[1] in (select public.my_client_ids()) and owner = auth.uid());
+
+-- ============================================================================================
+-- 36. Ponowna wysyłka z kolejki offline bez dublowania: wiadomość (inbox) i pomiar podopiecznego
+--     o tym samym id zapisują się tylko raz (telefon mógł wysłać, ale nie dostać odpowiedzi).
+--     Dopisuje warunek do aktualnych wersji funkcji (bez przepisywania ich treści); można uruchomić ponownie.
+-- ============================================================================================
+do $$
+declare d text;
+begin
+  d := pg_get_functiondef('public.add_client_note(text, jsonb)'::regprocedure);
+  if position('fitowa-dedupe' in d) = 0 then
+    d := replace(d, E'\n  update clients', E'\n  -- fitowa-dedupe: ta sama wiadomość wysłana ponownie\n  if coalesce(p_note ->> ''id'', '''') <> '''' and exists (select 1 from clients c, jsonb_array_elements(coalesce(c.data -> ''inbox'', ''[]''::jsonb)) n where c.id = p_client_id and n ->> ''id'' = left(p_note ->> ''id'', 40)) then return; end if;\n  update clients');
+    execute d;
+  end if;
+  d := pg_get_functiondef('public.add_measurement(text, jsonb)'::regprocedure);
+  if position('fitowa-dedupe' in d) = 0 then
+    d := replace(d, E'\n  update clients', E'\n  -- fitowa-dedupe: ten sam pomiar wysłany ponownie\n  if coalesce(p_meas ->> ''id'', '''') <> '''' and exists (select 1 from clients c, jsonb_array_elements(coalesce(c.data -> ''selfMeasurements'', ''[]''::jsonb)) x where c.id = p_client_id and x ->> ''id'' = left(p_meas ->> ''id'', 40)) then return; end if;\n  update clients');
+    execute d;
+  end if;
+end $$;
