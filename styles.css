@@ -853,3 +853,47 @@ main:focus { outline: none; }
 @media (max-width: 520px) {
   .rc-steps { grid-template-columns: 1fr; }
 }
+
+/* SEKCJA: MOJA DROGA (strona papierowa) */
+.story { background: var(--paper); color: var(--ink); padding: 96px var(--pad); }
+.story-wrap { max-width: 1100px; margin: 0 auto; }
+.story .eyebrow { color: var(--ink); }
+.story-steps { list-style: none; padding: 0; margin: 44px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid rgba(13, 13, 13, 0.25); }
+.story-steps li { padding: 32px 28px 8px; border-right: 1px solid rgba(13, 13, 13, 0.25); }
+.story-steps li:first-child { padding-left: 0; }
+.story-steps li:last-child { border-right: none; padding-right: 0; }
+.story-big { display: block; font-family: var(--display); font-weight: 900; font-size: clamp(88px, 11vw, 156px); line-height: 0.8; letter-spacing: -0.02em; margin-bottom: 18px; }
+.story-chip { display: inline-block; background: var(--silver); color: var(--ink); font-size: 11px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; padding: 6px 10px; margin-bottom: 22px; }
+.story-steps h3 { font-family: var(--display); font-weight: 800; text-transform: uppercase; font-size: 34px; line-height: 0.95; margin: 0 0 12px; }
+.story-steps p { font-size: 16px; line-height: 1.7; margin: 0; color: rgba(13, 13, 13, 0.82); max-width: 36ch; }
+.story-close { margin: 48px 0 0; font-size: 19px; line-height: 1.7; max-width: 60ch; padding-top: 28px; border-top: 1px solid rgba(13, 13, 13, 0.25); }
+.story :focus-visible { outline-color: var(--ink); }
+
+@media (max-width: 900px) {
+  .story { padding: 64px var(--pad); }
+  .story-steps { grid-template-columns: 1fr; }
+  .story-steps li { padding: 28px 0 24px; border-right: none; border-bottom: 1px solid rgba(13, 13, 13, 0.25); }
+  .story-steps li:last-child { border-bottom: none; }
+}
+
+/* PODSTRONA: APLIKACJA FITOWA */
+.app-hero-icon { background: #0b0b0b; display: flex; align-items: center; justify-content: center; min-height: 420px; }
+.app-hero-icon img { position: static; width: min(70%, 420px); height: auto; object-fit: contain; }
+.app-features { list-style: none; padding: 0; margin: 40px 0 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 56px; border-top: 1px solid rgba(13, 13, 13, 0.25); }
+.app-features li { padding: 24px 0 22px; border-bottom: 1px solid rgba(13, 13, 13, 0.25); }
+.app-features h3 { font-family: var(--display); font-weight: 800; text-transform: uppercase; font-size: 34px; line-height: 0.95; margin: 0 0 8px; }
+.app-features p { margin: 0; font-size: 16px; line-height: 1.65; color: rgba(13, 13, 13, 0.8); max-width: 46ch; }
+.rc-steps-3 { grid-template-columns: repeat(3, 1fr); }
+.app-help { margin: 40px 0 0; font-size: 16px; }
+.app-lead-dark { color: rgba(13, 13, 13, 0.82); }
+.rc-cta-paper .section-title { max-width: 12ch; }
+.app-ghost-dark { border-color: var(--ink); color: var(--ink); }
+.app-ghost-dark:hover { background: var(--ink); color: var(--paper); }
+.app-footer-dark { border-top-color: rgba(13, 13, 13, 0.25); color: rgba(13, 13, 13, 0.6); margin-top: 72px; }
+.app-footer-dark a { color: rgba(13, 13, 13, 0.6); }
+.app-footer-dark a:hover { color: var(--ink); }
+@media (max-width: 900px) {
+  .app-hero-icon { order: -1; min-height: 300px; }
+  .app-features { grid-template-columns: 1fr; }
+  .rc-steps-3 { grid-template-columns: 1fr; }
+}
