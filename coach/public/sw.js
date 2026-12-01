@@ -1,11 +1,21 @@
 // Service worker aplikacji: działa offline po pierwszym wejściu.
 // Pliki z hashem w nazwie (assets/) i fonty — z pamięci podręcznej; strona główna — najpierw sieć.
-const CACHE = 'fitowa-coach-v4';
+const CACHE = 'fitowa-coach-v5';
 const FONTS = 'fitowa-fonts-v1';
 const SHELL = ['/app/', '/app/manifest.webmanifest', '/app/icon-192.png'];
 
+// instalacja: strona i WSZYSTKIE paczki aktualnej wersji od razu w pamięci — offline działa już po pierwszym wejściu
+// (wcześniej skrypty trafiały do pamięci dopiero przy kolejnym otwarciu i offline była biała strona)
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches
+      .open(CACHE)
+      .then((c) => c.addAll(SHELL).then(() => c.match('/app/')))
+      .then((res) => (res ? res.text() : ''))
+      .then((html) => (html ? pruneAssets(html) : undefined))
+      .catch(() => undefined)
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener('activate', (e) => {
@@ -59,15 +69,40 @@ self.addEventListener('fetch', (e) => {
   }
   // strona główna: zawsze świeża z serwera (z pominięciem pamięci przeglądarki — po wdrożeniu nowa wersja od razu)
   const isPage = e.request.mode === 'navigate' || url.pathname === '/app/' || url.pathname === '/app/index.html';
+  const net = (isPage ? fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(e.request)).then((res) => {
+    // strona zawsze pod jednym kluczem /app/ — bez parametrów (np. kodu OAuth) i bez rosnącej pamięci
+    keep(CACHE, isPage ? '/app/' : e.request, res);
+    if (res.ok && isPage) res.clone().text().then(pruneAssets).catch(() => undefined);
+    return res;
+  });
+  const cached = () => caches.match(isPage ? '/app/' : e.request).then((hit) => hit || caches.match('/app/'));
+  if (!isPage) {
+    e.respondWith(net.catch(cached));
+    return;
+  }
+  // słaby zasięg: po 3 s strona z pamięci (zamiast pustego ekranu do pół minuty); sieć dalej odświeża pamięć w tle
+  e.waitUntil(net.catch(() => undefined));
   e.respondWith(
-    (isPage ? fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(e.request))
-      .then((res) => {
-        // strona zawsze pod jednym kluczem /app/ — bez parametrów (np. kodu OAuth) i bez rosnącej pamięci
-        keep(CACHE, isPage ? '/app/' : e.request, res);
-        if (res.ok && (url.pathname === '/app/' || url.pathname === '/app/index.html')) res.clone().text().then(pruneAssets).catch(() => undefined);
-        return res;
-      })
-      .catch(() => caches.match(e.request).then((hit) => hit || caches.match('/app/'))),
+    new Promise((resolve) => {
+      let done = false;
+      const fin = (r) => {
+        if (!done && r) {
+          done = true;
+          resolve(r);
+        }
+      };
+      const t = setTimeout(() => cached().then((hit) => (hit ? fin(hit) : net.then(fin, () => fin(Response.error())))), 3000);
+      net.then(
+        (res) => {
+          clearTimeout(t);
+          fin(res);
+        },
+        () => {
+          clearTimeout(t);
+          cached().then((hit) => fin(hit || Response.error()));
+        },
+      );
+    }),
   );
 });
 

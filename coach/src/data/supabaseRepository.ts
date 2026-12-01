@@ -1,3 +1,5 @@
+import { readSnapshot, saveSnapshot } from './snapshot';
+import { isNetworkError } from './outbox';
 import type { LiveMark } from '../domain';
 import type { Appointment, Checkin, ClientNote, Measurement } from '../domain';
 import type { Intake } from '../lib/intake';
@@ -39,7 +41,7 @@ async function selectAll(table: Collection): Promise<unknown[]> {
  * `role` = 'client': klient zapisuje tylko treningi, a check-iny przez funkcję.
  */
 export function createSupabaseRepository(role: 'trainer' | 'client'): Repository {
-  return {
+  const repo: Repository = {
     async outboxScope() {
       // konto z sesji zapisanej w przeglądarce — bez sieci i bez odświeżania tokenu (kolejka offline jest per konto)
       let id: string | undefined;
@@ -54,8 +56,18 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
     },
 
     async load() {
-      const lists = await Promise.all(TABLES.map(selectAll));
-      return normalizeDb(Object.fromEntries(TABLES.map((t, i) => [t, lists[i]])) as Partial<Db>);
+      const scope = `snap:${await repo.outboxScope!()}`;
+      try {
+        const lists = await Promise.all(TABLES.map(selectAll));
+        const db = normalizeDb(Object.fromEntries(TABLES.map((t, i) => [t, lists[i]])) as Partial<Db>);
+        void saveSnapshot(scope, db);
+        return db;
+      } catch (e) {
+        // bez internetu: ostatnie dane z tego urządzenia (zapisy idą do kolejki i wyślą się po powrocie sieci)
+        const snap = isNetworkError(e) ? await readSnapshot(scope) : null;
+        if (snap) return snap.db;
+        throw e;
+      }
     },
 
     async apply(changes: Change[]) {
@@ -174,4 +186,5 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
       if (data && !saved) throw new Error('DB_OUTDATED');
     },
   };
+  return repo;
 }
