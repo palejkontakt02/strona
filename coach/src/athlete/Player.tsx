@@ -841,16 +841,20 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
               {(() => {
                 // zadany zakres z planu („20–25 s”) to podpowiedź, nie wpis: puste pola z zakresem jako podpowiedzią
                 // (wcześniej zakres trafiał do obu pól i każda zmiana doklejała go jeszcze raz: „20–25/20–25/…”)
-                const ranged = !s.entered && !s.done && !sidesOf(s.reps) && !/^\s*\d+(?:[.,]\d+)?\s*[a-z".']*\s*$/i.test(s.reps);
-                const hint = ranged ? s.reps.replace(/\s*(s|sek\.?|\/\s*str\.?)\s*$/i, '').trim() : '';
+                // zapis z zakresem („20–25”) albo zepsuty przez wcześniejszy błąd („20–25/20–25/…”) = jeszcze nic nie wpisano
+                const plain = (v: string) => /^\s*\d+(?:[.,]\d+)?\s*[a-z".']*\s*$/i.test(v);
+                const ranged = !s.done && !sidesOf(s.reps) && !plain(s.reps) && (!s.entered || /[–-]/.test(s.reps) || (s.reps.match(/\//g) ?? []).length > 1);
+                const hint = ranged ? (s.reps.split('/')[0] ?? '').replace(/\s*(s|sek\.?|str\.?)\s*$/i, '').trim() : '';
                 const parts = sidesOf(s.reps)?.map(String) ?? (s.reps.includes('/') ? s.reps.split('/').slice(0, 2).map((x) => x.trim()) : [s.reps, s.reps]);
                 const [l, r] = ranged ? ['', ''] : parts;
-                // jedna strona wpisana, druga pusta — ten sam wynik po obu stronach (zwykle tak jest), P można poprawić
-                const set = (nl: string, nr: string) => setSet(k, i, { reps: !nr.trim() || nl === nr ? nl : !nl.trim() ? nr : `${nl}/${nr}`, entered: true });
+                const split = !ranged && s.reps.includes('/');
+                // L: dopóki strony są równe — wpis idzie na obie (zwykle tak jest); P: inna wartość rozdziela strony („25/20”)
+                const setL = (nl: string) => setSet(k, i, { reps: split && nl !== r ? `${nl}/${r}` : nl, entered: true });
+                const setR = (nr: string) => setSet(k, i, { reps: !l.trim() || nr === l ? nr : `${l}/${nr}`, entered: true });
                 return (
                   <>
-                    <input inputMode="numeric" value={l} className={tgt} placeholder={hint ? `L ${hint}` : 'L'} onFocus={selectAll} onChange={(ev) => set(ev.target.value, r)} aria-label={`Lewa strona, ${run.ex[k].name}, seria ${num}`} />
-                    <input inputMode="numeric" value={r} className={tgt} placeholder={hint ? `P ${hint}` : 'P'} onFocus={selectAll} onChange={(ev) => set(l, ev.target.value)} aria-label={`Prawa strona, ${run.ex[k].name}, seria ${num}`} />
+                    <input inputMode="numeric" value={l} className={tgt} placeholder={hint ? `L ${hint}` : 'L'} onFocus={selectAll} onChange={(ev) => setL(ev.target.value)} aria-label={`Lewa strona, ${run.ex[k].name}, seria ${num}`} />
+                    <input inputMode="numeric" value={r} className={tgt} placeholder={hint ? `P ${hint}` : 'P'} onFocus={selectAll} onChange={(ev) => setR(ev.target.value)} aria-label={`Prawa strona, ${run.ex[k].name}, seria ${num}`} />
                   </>
                 );
               })()}
