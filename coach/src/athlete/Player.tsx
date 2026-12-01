@@ -839,12 +839,18 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             // na stronę: osobno lewa i prawa (różny wynik, np. 30/20 s)
             <span className={`lr ${sidesWide(run.ex[k]) ? 'wide' : ''}`}>
               {(() => {
-                const [l, r] = sidesOf(s.reps)?.map(String) ?? [s.reps, s.reps];
-                const set = (nl: string, nr: string) => setSet(k, i, { reps: nl === nr ? nl : `${nl}/${nr}`, entered: true });
+                // zadany zakres z planu („20–25 s”) to podpowiedź, nie wpis: puste pola z zakresem jako podpowiedzią
+                // (wcześniej zakres trafiał do obu pól i każda zmiana doklejała go jeszcze raz: „20–25/20–25/…”)
+                const ranged = !s.entered && !s.done && !sidesOf(s.reps) && !/^\s*\d+(?:[.,]\d+)?\s*[a-z".']*\s*$/i.test(s.reps);
+                const hint = ranged ? s.reps.replace(/\s*(s|sek\.?|\/\s*str\.?)\s*$/i, '').trim() : '';
+                const parts = sidesOf(s.reps)?.map(String) ?? (s.reps.includes('/') ? s.reps.split('/').slice(0, 2).map((x) => x.trim()) : [s.reps, s.reps]);
+                const [l, r] = ranged ? ['', ''] : parts;
+                // jedna strona wpisana, druga pusta — ten sam wynik po obu stronach (zwykle tak jest), P można poprawić
+                const set = (nl: string, nr: string) => setSet(k, i, { reps: !nr.trim() || nl === nr ? nl : !nl.trim() ? nr : `${nl}/${nr}`, entered: true });
                 return (
                   <>
-                    <input inputMode="numeric" value={l} className={tgt} placeholder="L" onFocus={selectAll} onChange={(ev) => set(ev.target.value, r)} aria-label={`Lewa strona, ${run.ex[k].name}, seria ${num}`} />
-                    <input inputMode="numeric" value={r} className={tgt} placeholder="P" onFocus={selectAll} onChange={(ev) => set(l, ev.target.value)} aria-label={`Prawa strona, ${run.ex[k].name}, seria ${num}`} />
+                    <input inputMode="numeric" value={l} className={tgt} placeholder={hint ? `L ${hint}` : 'L'} onFocus={selectAll} onChange={(ev) => set(ev.target.value, r)} aria-label={`Lewa strona, ${run.ex[k].name}, seria ${num}`} />
+                    <input inputMode="numeric" value={r} className={tgt} placeholder={hint ? `P ${hint}` : 'P'} onFocus={selectAll} onChange={(ev) => set(l, ev.target.value)} aria-label={`Prawa strona, ${run.ex[k].name}, seria ${num}`} />
                   </>
                 );
               })()}
