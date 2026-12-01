@@ -383,3 +383,10 @@
 .ex-cues p {
   margin: 0;
 }
+
+/* przyciski narzędzi ćwiczenia (wideo, nagraj, zamień): pełne podpisy, bez ucinania */
+.player .ex-tools .btn,
+.player .ex-tools .ex-cam .cam-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}

@@ -101,9 +101,9 @@ export function LoginScreen({ connecting = false }: { connecting?: boolean }) {
           <label className="check consent">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} required />
             <span>
-              Zapoznałem(-am) się z{' '}
+              Znam{' '}
               <a href="/polityka-prywatnosci.html" target="_blank" rel="noreferrer">
-                polityką prywatności
+                politykę prywatności
               </a>{' '}
               i zgadzam się na przetwarzanie moich danych, w tym danych o zdrowiu (urazy, ból, samopoczucie), w celu prowadzenia treningów.
             </span>

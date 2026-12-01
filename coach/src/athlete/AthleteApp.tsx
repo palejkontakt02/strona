@@ -981,7 +981,19 @@ function TodayTab({
     visit && db.locations.find((l) => l.id === visit.locationId)?.name;
   // wizyta dziś albo jutro → ten trening zwykle robi się z trenerem (wizyta pokazana raz: w karcie treningu)
   const withTrainer = !!visit && visit.date <= addDays(today, 1);
-  const visitInHero = withTrainer && !run && !!nx;
+  // …ale tylko gdy wizyta wypada w dniu tego treningu (trening w środę, wizyta w czwartek = dwie osobne rzeczy)
+  const nxPlanned = plan && nx ? workoutDate(plan, plan.weeks.indexOf(nx.week), nx.workout) : undefined;
+  const nxWhen =
+    nxPlanned && nxPlanned < today && planDue(nxPlanned, today, sessions, plan?.id) !== "overdue"
+      ? plan && nx
+        ? nextDate(plan, nx, today)
+        : undefined
+      : nxPlanned;
+  const visitInHero =
+    withTrainer &&
+    !run &&
+    !!nx &&
+    (!nxWhen || nxWhen === visit.date || (nxWhen < today && visit.date === today));
 
   const ci = client.checkins.find((c) => c.date === today);
   const advice = checkinAdvice(
@@ -1283,12 +1295,12 @@ function TodayTab({
             <h1 className="today-name">{nx.workout.name}</h1>
             <p className="today-meta">
               {(() => {
-                const m = workoutMinutes(nx.workout, sessions, client.run);
+                const m = workoutMinutes(nx.workout, sessions, client.run, plan);
                 return m ? <b className="today-min">ok. {m} min</b> : null;
               })()}
               <span className="muted">
                 {nEx(nx.workout.exercises.filter((e) => e.name).length)} ·{" "}
-                {nx.week.name}, {nx.index + 1} z {nx.total}
+                {nx.week.name} · trening {nx.index + 1} z {nx.total}
               </span>
               <span className="r7-hero-more">Zobacz ćwiczenia</span>
             </p>

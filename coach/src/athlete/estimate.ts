@@ -1,4 +1,4 @@
-import type { PlanWorkout, RunProfile } from '../domain';
+import type { Plan, PlanWorkout, RunProfile } from '../domain';
 import { cardioByName } from '../lib/run';
 import { planRunTotals } from '../lib/running';
 import { parseRest, repsN, secOf } from '../lib/parse';
@@ -18,13 +18,18 @@ const MIN_REAL_MIN = 15;
  * Null, gdy jednostka nie ma ćwiczeń.
  */
 export function workoutMinutes(
-  k: Pick<PlanWorkout, 'id' | 'exercises'>,
-  sessions: { workoutId?: string; duration?: number; date: string; stoppedForPain?: unknown }[],
+  k: Pick<PlanWorkout, 'id' | 'exercises'> & { name?: string },
+  sessions: { workoutId?: string; planId?: string; duration?: number; date: string; stoppedForPain?: unknown }[],
   run?: RunProfile,
+  plan?: Pick<Plan, 'id' | 'weeks'> | null,
 ): number | null {
+  // ta sama jednostka w innych tygodniach planu ma inne id — liczy się nazwa jednostki w tym planie
+  const nameOf = new Map((plan?.weeks ?? []).flatMap((w) => w.workouts.map((x) => [x.id, x.name] as const)));
+  const sameUnit = (s: { workoutId?: string; planId?: string }) =>
+    s.workoutId === k.id || (!!plan && !!k.name && s.planId === plan.id && !!s.workoutId && nameOf.get(s.workoutId) === k.name);
   // mediana z 3 ostatnich pełnych treningów tej jednostki (bez przerwanych i bardzo krótkich wpisów)
   const recent = sessions
-    .filter((s) => s.workoutId === k.id && (s.duration ?? 0) >= MIN_REAL_MIN && !s.stoppedForPain)
+    .filter((s) => sameUnit(s) && (s.duration ?? 0) >= MIN_REAL_MIN && !s.stoppedForPain)
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 3)
     .map((s) => s.duration!)
@@ -38,12 +43,16 @@ export function workoutMinutes(
       sec += planRunTotals(e.groups, run).min * 60;
       continue;
     }
+    // przerwa po każdej serii poza ostatnią w ćwiczeniu (także między wierszami: rozgrzewka → robocze → back-off)
+    const total = e.groups.reduce((a, g) => a + Math.max(1, Math.round(repsN(g.sets) ?? 1)), 0);
+    let left = total;
     for (const g of e.groups) {
       const n = Math.max(1, Math.round(repsN(g.sets) ?? 1));
       const t = secOf(g.reps);
       const work = t != null && /[:'s]|min/i.test(g.reps) ? t : SET_WORK_SEC;
       const rest = parseRest(g.rest ?? e.rest) || DEFAULT_REST_SEC;
-      sec += n * work + Math.max(0, n - 1) * rest;
+      left -= n;
+      sec += n * work + (left > 0 ? n : n - 1) * rest;
     }
     sec += SWITCH_SEC;
   }

@@ -73,7 +73,7 @@ export function absenceMessage(a: Absence): string {
 
 /** Wiadomość do trenera po skróceniu („Wracam wcześniej”). */
 export function returnMessage(a: Absence, today: ISODate): string {
-  return `Wracam wcześniej: ${reasonLabel(a.reason).toLowerCase()} skończony(-a) ${dm(addDays(today, -1))} (było do ${dm(a.to)}). Od dziś trenuję.`;
+  return `Wracam wcześniej: ${reasonLabel(a.reason).toLowerCase()} do ${dm(addDays(today, -1))} zamiast do ${dm(a.to)}. Od dziś trenuję.`;
 }
 
 /** Karta na Dziś w czasie nieobecności: tytuł i podtytuł. */

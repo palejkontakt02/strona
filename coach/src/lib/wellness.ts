@@ -3,7 +3,7 @@ import { addDays, todayISO } from './dates';
 
 /** Opisy końców skali 1–5 przy każdym pytaniu (żeby nikt nie zaznaczył 5 przy dużym stresie). */
 export const WELLNESS_ENDS: Record<keyof Wellness, [string, string]> = {
-  sleep: ['źle spałem', 'świetnie'],
+  sleep: ['bardzo słaby sen', 'świetnie'],
   energy: ['brak sił', 'pełno energii'],
   muscle: ['bardzo obolałe', 'świeże'],
   stress: ['duży stres', 'spokój'],

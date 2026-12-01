@@ -2483,7 +2483,10 @@ function PainStopSheet({
   const [k, setK] = useState(initial);
   const [level, setLevel] = useState<number | null>(null);
   const [spots, setSpots] = useState<PainSpot[]>([]);
-  const ready = level != null && level > 0;
+  // ocena na sylwetce też się liczy (wcześniej przyciski zostawały zablokowane, gdy ktoś ocenił tylko miejsce)
+  const spotMax = Math.max(0, ...spots.map((x) => x.level ?? 0));
+  const lvl = Math.max(level ?? 0, spotMax);
+  const ready = lvl > 0;
   return (
     <Sheet label="Przerwij, bo boli" onClose={onClose}>
       <div className="between sheet-top">
@@ -2521,13 +2524,13 @@ function PainStopSheet({
         <span>Gdzie boli?</span>
         <PainMap spots={spots} onChange={setSpots} />
       </div>
-      {!ready && <p className="muted small">Zaznacz, jak mocno boli (1–10).</p>}
+      {!ready && <p className="muted small">Zaznacz, jak mocno boli (od 1 do 10), na skali albo na sylwetce.</p>}
       <div className="pain-stop-actions">
-        <button type="button" className="btn btn-primary btn-lg btn-block pain-stop-end" disabled={!ready} onClick={() => ready && onStop(k, level!, spots)}>
+        <button type="button" className="btn btn-primary btn-lg btn-block pain-stop-end" disabled={!ready} onClick={() => ready && onStop(k, lvl, spots)}>
           Zakończ trening
           <small>zrobione serie zostaną zapisane</small>
         </button>
-        <button type="button" className="btn btn-secondary btn-block pain-stop-skip" disabled={!ready} onClick={() => ready && onSkip(k, level!, spots)}>
+        <button type="button" className="btn btn-secondary btn-block pain-stop-skip" disabled={!ready} onClick={() => ready && onSkip(k, lvl, spots)}>
           Pomiń to ćwiczenie i kontynuuj
         </button>
         <button type="button" className="btn btn-ghost btn-block" onClick={onClose}>
