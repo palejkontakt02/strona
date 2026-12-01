@@ -3,7 +3,7 @@ import type { Client, Plan } from '../domain';
 import { put } from './db';
 import { useStore, whenLoaded } from './store';
 import { fitowaWorkbook, isRunPlan } from '../lib/planTemplate';
-import { GoogleNotConnected, googleConfig, pushClientSheet, readPlanTabs, sheetHash, sheetModified, sheetPlans, SheetGone, type ClientSheet } from '../lib/gsheets';
+import { GoogleNotConnected, googleConfig, pushClientSheet, readPlanTabs, serverSheetLink, sheetHash, sheetModified, sheetPlans, SheetGone, type ClientSheet } from '../lib/gsheets';
 import { planFromRows, safeMerge } from '../lib/sheetSync';
 import { todayISO } from '../lib/dates';
 
@@ -100,7 +100,8 @@ export function useSheetSync(enabled: boolean) {
       const plans = sheetPlans(cur.plans, c.id);
       if (!plans.length) return;
       const local = readLocal(c.id);
-      let link: ClientSheet | undefined = c.sheet;
+      // brak arkusza w tej kopii danych: sprawdź w chmurze (drugie urządzenie — telefon i komputer — mogło go już utworzyć)
+      let link: ClientSheet | undefined = c.sheet ?? (await serverSheetLink(c.id));
       let changedFromSheet = false;
       if (link) {
         // 1) arkusz zmieniony od ostatniej wysyłki → zmiany do planu
@@ -160,13 +161,16 @@ export function useSheetSync(enabled: boolean) {
       const hash = sheetHash(nowPlans, now.sessions, fresh);
       if (!link || force || changedFromSheet || hash !== readLocal(c.id).hash) {
         const wb = fitowaWorkbook(nowPlans, fresh, now.sessions.filter((s) => s.clientId === c.id), { monitoring: fresh, today: todayISO() });
-        const next = await pushClientSheet(fresh, link, wb);
+        const saveLink = async (l: ClientSheet) => {
+          const latest = dbRef.current.clients.find((x) => x.id === c.id) ?? fresh;
+          await apply([put('clients', { ...latest, sheet: l })]);
+        };
+        const next = await pushClientSheet(fresh, link, wb, saveLink);
         const seen = await sheetModified(next.id);
         writeLocal(c.id, { hash, seen });
         if (!link || link.id !== next.id || JSON.stringify(link.tabs) !== JSON.stringify(next.tabs) || JSON.stringify(link.ids ?? {}) !== JSON.stringify(next.ids)) {
           // klient z najświeższych danych (w czasie wysyłki mogło przyjść coś nowego) — zmieniamy tylko pole arkusza
-          const latest = dbRef.current.clients.find((x) => x.id === c.id) ?? fresh;
-          await apply([put('clients', { ...latest, sheet: next })]);
+          await saveLink(next);
         }
       }
     };

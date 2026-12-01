@@ -200,7 +200,7 @@ interface SheetProps {
 }
 
 /** Aplikacja → arkusz: wszystkie zakładki od nowa (wygląd jak w pliku .xlsx). Tworzy plik, gdy go nie ma. */
-export async function pushClientSheet(client: Pick<Client, 'name'>, link: ClientSheet | undefined, wb: XSheet[]): Promise<ClientSheet> {
+export async function pushClientSheet(client: Pick<Client, 'name'>, link: ClientSheet | undefined, wb: XSheet[], onCreated?: (link: ClientSheet) => Promise<void>): Promise<ClientSheet> {
   let id = link?.id;
   let props: SheetProps[];
   if (!id) {
@@ -210,6 +210,9 @@ export async function pushClientSheet(client: Pick<Client, 'name'>, link: Client
     });
     id = made.spreadsheetId;
     props = made.sheets.map((x) => x.properties);
+    // nowy plik od razu przypięty do podopiecznego — gdy dalsza wysyłka się nie uda, kolejna próba użyje tego pliku
+    // zamiast tworzyć następny (wcześniej powstawały puste duplikaty)
+    await onCreated?.(linkOf(id, wb, props));
   } else {
     props = (await api<{ sheets: { properties: SheetProps }[] }>(`${SHEETS}/${id}?fields=sheets.properties(sheetId,title)`)).sheets.map((x) => x.properties);
     // zakładki: nowe plany dodane, zmienione nazwy planów przemianowane, zakładki usuniętych planów skasowane (własne zakładki trenera zostają)
@@ -246,6 +249,10 @@ export async function pushClientSheet(client: Pick<Client, 'name'>, link: Client
     return p ? sheetRequests(p.sheetId, s) : [];
   });
   await api(`${SHEETS}/${id}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests }) });
+  return linkOf(id, wb, props);
+}
+
+function linkOf(id: string, wb: XSheet[], props: SheetProps[]): ClientSheet {
   const planTabs = wb.filter((s) => s.planId);
   return {
     id,
@@ -255,6 +262,14 @@ export async function pushClientSheet(client: Pick<Client, 'name'>, link: Client
       return p ? [[s.planId!, p.sheetId]] : [];
     })),
   };
+}
+
+/** Arkusz podopiecznego zapisany w chmurze (inne urządzenie mogło go już utworzyć, a ta kopia danych jeszcze go nie ma). */
+export async function serverSheetLink(clientId: string): Promise<ClientSheet | undefined> {
+  const { data, error } = await supabase.from('clients').select('data').eq('id', clientId).maybeSingle();
+  if (error) throw error;
+  const sheet = (data as { data?: { sheet?: ClientSheet } } | null)?.data?.sheet;
+  return sheet?.id ? sheet : undefined;
 }
 
 /** Czas ostatniej zmiany pliku (kto by go nie zmienił) — do wykrycia edycji w arkuszu. */
