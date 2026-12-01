@@ -42,9 +42,9 @@ export function useInviteState(client: Client): InviteState {
 
 const TONE: Record<InviteState, 'ok' | 'warn' | 'neutral' | 'muted'> = { connected: 'ok', unconfirmed: 'warn', invited: 'neutral', 'not-invited': 'muted' };
 
-/** Znacznik: połączył konto / e-mail niepotwierdzony / zaproszony (data) / nie zaproszony. */
+/** Znacznik: konto połączone / e-mail niepotwierdzony / zaproszenie (data) / bez zaproszenia. */
 export function InviteStatusTag({ client, state }: { client: Client; state: InviteState }) {
-  const label = state === 'invited' && client.invitedAt ? `zaproszony ${fmtDay(client.invitedAt.slice(0, 10))}` : INVITE_LABEL[state];
+  const label = state === 'invited' && client.invitedAt ? `zaproszenie ${fmtDay(client.invitedAt.slice(0, 10))}` : INVITE_LABEL[state];
   return (
     <span className={`invite-tag invite-${state}`}>
       <Tag tone={TONE[state]}>
@@ -286,7 +286,7 @@ export function OnboardingChecklist({ client }: { client: Client }) {
               <span className="onb-sr">zrobione</span>
             ) : (
               <button type="button" className={`btn btn-sm ${s.id === nextId ? 'btn-primary' : 'btn-secondary'}`} onClick={() => run(s)}>
-                {ACTION[s.id]}
+                {s.id === 'account' && !client.invitedAt ? 'Wyślij zaproszenie' : ACTION[s.id]}
               </button>
             )}
           </li>

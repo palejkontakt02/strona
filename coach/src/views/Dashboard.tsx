@@ -287,7 +287,7 @@ export function Dashboard() {
       (a) =>
         a.status === "planned" &&
         toMin(a.time) + (a.duration || 60) > nowMin,
-    ) ?? todayAppts.find((a) => a.status === "planned")
+    )
   )?.id;
 
   const todayCard = (

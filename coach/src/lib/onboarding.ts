@@ -91,10 +91,10 @@ export function inviteState(c: Client, account: AccountKnown): InviteState {
 }
 
 export const INVITE_LABEL: Record<InviteState, string> = {
-  connected: 'połączył konto',
+  connected: 'konto połączone',
   unconfirmed: 'e-mail niepotwierdzony',
-  invited: 'zaproszony',
-  'not-invited': 'nie zaproszony',
+  invited: 'zaproszenie wysłane',
+  'not-invited': 'bez zaproszenia',
 };
 
 export type StepId = 'contact' | 'invite' | 'account' | 'intake' | 'plan' | 'billing' | 'visit';

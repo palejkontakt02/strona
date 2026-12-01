@@ -404,7 +404,7 @@ function ReviewQueue({ items }: { items: ReviewItem[] }) {
               autoFocus
               value={text}
               maxLength={2000}
-              placeholder={item.kind === 'report' ? `Komentarz do raportu dla ${first}…` : `Odpowiedź dla ${first}…`}
+              placeholder={item.kind === 'report' ? `Komentarz do raportu dla ${first}…` : `Odpowiedz: ${first}…`}
               onChange={(e) => setText(e.target.value)}
               aria-label="Treść odpowiedzi"
             />

@@ -286,7 +286,7 @@ export function App() {
                 <span className="live-label">{run!.pairWith?.length ? 'W parze:' : 'Trening w toku:'}</span>
                 <b>{c.name}</b>
                 <span className="muted small">
-                  {run!.ex.reduce((a, e) => a + e.sets.filter((s) => s.done).length, 0)}/{run!.ex.reduce((a, e) => a + e.sets.length, 0)} serii
+                  {run!.ex.reduce((a, e) => a + e.sets.filter((s) => !s.warmup && s.done).length, 0)}/{run!.ex.reduce((a, e) => a + e.sets.filter((s) => !s.warmup).length, 0)} serii
                 </span>
                 <span className="grow" />
                 <span className="live-go">Wróć</span>

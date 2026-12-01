@@ -20,7 +20,7 @@ import { PlanTable, WorkoutTable } from '../../components/PlanTable';
 import { AbsenceNotice, LoadSuggestPanel, QuickShift, ShiftPanel } from '../../components/PlanTools';
 import { PlanImport } from '../../components/PlanImport';
 import { sheetUrl } from '../../lib/gsheets';
-import { nextBlock, nextBlockName, planDates, shiftPlanFrom } from '../../lib/planShift';
+import { nextBlock, nextBlockName, planDates, planEnd, shiftPlanFrom } from '../../lib/planShift';
 import { csvFileName, planToCsv } from '../../lib/sheetImport';
 
 /** Plik CSV do pobrania (eksport planu). */
@@ -107,10 +107,20 @@ export function ClientPlans({ client }: { client: Client }) {
   const activePlan = plans.find((x) => x.active && !x.extra && !x.parallel);
   const phone = useMedia('(max-width: 640px)');
 
-  // kolejny blok: start od poniedziałku po końcu tego planu, nieaktywny do czasu „Ustaw aktywny”
+  // kolejny blok: start od poniedziałku po końcu tego planu. Gdy obecny plan ma jeszcze treningi do zrobienia
+  // (np. jest po terminie) — blok czeka na „Ustaw aktywny”, nie przełącza się sam w trakcie obecnego planu.
   const dupPlan = (p: Plan) => {
     const b = nextBlock(p);
-    void apply(savePlan(db, b), `Utworzono „${b.name}”${b.startDate ? `, włączy się sam ${fmtDate(b.startDate)}` : ''}.`);
+    // plan po terminie (koniec minął), a nie wszystko zrobione
+    const end = planEnd(p);
+    const left = p.active && !p.extra && !!end && end < todayISO() && !planCompleted(p, sessions);
+    const blk = left ? { ...b, autoStart: undefined } : b;
+    void apply(
+      savePlan(db, blk),
+      left
+        ? `Utworzono „${b.name}”. Obecny plan ma jeszcze treningi do zrobienia, więc blok włączysz sam („Ustaw aktywny”), gdy będzie czas.`
+        : `Utworzono „${b.name}”${b.startDate ? `, włączy się sam ${fmtDate(b.startDate)}` : ''}.`,
+    );
   };
   const saveTemplate = (p: Plan) => {
     const taken = templatesOf(db.plans).some((t) => t.name === p.name);

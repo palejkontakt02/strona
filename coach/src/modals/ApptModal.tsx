@@ -10,7 +10,7 @@ import { useStore } from '../data/store';
 import { fmtShort, fmtWeekday, plural, uid } from '../format';
 import { clashes, weeklyDates } from '../lib/calendar';
 import { addDays, todayISO } from '../lib/dates';
-import { suggestSlot } from '../lib/apptSuggest';
+import { firstFreeHour, suggestSlot } from '../lib/apptSuggest';
 import { num, numIn } from '../lib/parse';
 import { useNav, type ModalState } from '../nav';
 import { APPT_STATUS } from '../views/CalendarView';
@@ -25,7 +25,14 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
   const { profile } = useTrainerProfile();
   const editing = m.appt;
   const [clientId, setClientId] = useState(editing?.clientId ?? m.clientId ?? '');
-  const [date, setDate] = useState(editing?.date ?? m.date ?? todayISO());
+  // nowa wizyta bez dnia: dziś, chyba że dziś nie ma już wolnej godziny (wieczorem) — wtedy jutro
+  const [date, setDate] = useState(() => {
+    if (editing?.date || m.date) return (editing?.date ?? m.date)!;
+    const t = todayISO();
+    if (m.time) return t;
+    const now = new Date();
+    return firstFreeHour(db.appointments, t, 60, { nowMin: now.getHours() * 60 + now.getMinutes() }) ? t : addDays(t, 1);
+  });
   // nowa wizyta bez wskazanej godziny: zwyczaj klienta albo pierwsza wolna pełna godzina (7–20) — dopóki trener jej nie zmieni
   const autoSlot = !editing && !m.time;
   const newId = useRef(uid());
@@ -34,7 +41,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
     const now = new Date();
     return suggestSlot(db.appointments, cid, d, d === todayISO() ? now.getHours() * 60 + now.getMinutes() : undefined);
   };
-  const [initialSlot] = useState(() => (autoSlot ? slotFor(m.clientId ?? '', m.date ?? todayISO()) : null));
+  const [initialSlot] = useState(() => (autoSlot ? slotFor(m.clientId ?? '', date) : null));
   const [time, setTime] = useState(editing?.time ?? m.time ?? initialSlot?.time ?? '17:00');
   const [duration, setDuration] = useState(String(editing?.duration ?? initialSlot?.duration ?? 60));
   const resuggest = (cid: string, d: string) => {

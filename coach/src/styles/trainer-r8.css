@@ -524,6 +524,14 @@ button.start-tile:hover:not(:disabled),
   .page-dash .dash-today .dash-visit .row-main {
     flex: 1 1 auto;
   }
+  /* najbliższa wizyta: nazwisko w całej linii, „Prowadź trening” pod nim (nie zasłania nazwiska) */
+  .page-dash .dash-today .dash-visit.is-nearest .dash-visit-main {
+    flex: 1 0 100%;
+  }
+  .page-dash .dash-today .dash-visit.is-nearest > .btn-primary {
+    flex: 1 1 auto;
+    margin: 0 0 var(--space-2) calc(48px + var(--space-3) + var(--space-3));
+  }
 }
 
 /* Pulpit (komputer): jedna sekcja „Wymaga uwagi” z grupami */
