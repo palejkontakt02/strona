@@ -116,6 +116,12 @@ export function safeMerge(old: Plan, impRaw: Plan, sessions: TrainingSession[], 
       }
       // usunięte ćwiczenia zostają, dopóki trener nie zatwierdzi
       const gone = ok.exercises.filter((e) => e.name.trim() && !fk.exercises.some((x) => x.id === e.id));
+      const added = fk.exercises.filter((e) => e.name.trim() && !ok.exercises.some((x) => x.id === e.id));
+      // zmiana nazwy albo zamiana ćwiczenia = usunięte + dopisane; same dopisane weszłyby obok starego (podwójne) — całość do zatwierdzenia
+      if (gone.length && added.length) {
+        pending.push(`${fw.name} · ${ok.name}: ${gone.map((e) => e.name).join(', ')} → ${added.map((e) => e.name).join(', ')}`);
+        return ok;
+      }
       if (gone.length) pending.push(`${fw.name} · ${ok.name}: usunięte ${gone.map((e) => e.name).join(', ')}`);
       return gone.length ? { ...fk, exercises: [...fk.exercises, ...gone] } : fk;
     });

@@ -45,6 +45,13 @@ describe('arkusz → plan: co wchodzi samo, co czeka', () => {
     expect(r.plan.weeks[0].workouts[0].exercises[0].groups[0].reps).toBe('5');
     expect(r.auto).toEqual([]);
   });
+  it('zmiana nazwy ćwiczenia nie dubluje go w planie — czeka na zatwierdzenie', () => {
+    const imp = structuredClone(plan);
+    imp.weeks[2].workouts[0].exercises[1] = ex('y', 'RDL z hantlami');
+    const r = safeMerge(plan, imp, sessions, today);
+    expect(r.pending[0]).toContain('RDL → RDL z hantlami');
+    expect(r.plan.weeks[2].workouts[0].exercises.map((e) => e.name)).toEqual(['Przysiad', 'RDL']);
+  });
   it('usunięty tydzień zostaje i czeka', () => {
     const imp = structuredClone(plan);
     imp.weeks.pop();

@@ -188,7 +188,10 @@ function sheetRequests(sheetId: number, sh: XSheet): unknown[] {
 /** Połączony arkusz podopiecznego: id pliku i zakładki planów (plan → tytuł zakładki). */
 export interface ClientSheet {
   id: string;
+  /** plan → nazwa zakładki */
   tabs: Record<string, string>;
+  /** plan → numer zakładki (zostaje, gdy trener zmieni nazwę zakładki w arkuszu) */
+  ids?: Record<string, number>;
 }
 
 interface SheetProps {
@@ -211,6 +214,7 @@ export async function pushClientSheet(client: Pick<Client, 'name'>, link: Client
     props = (await api<{ sheets: { properties: SheetProps }[] }>(`${SHEETS}/${id}?fields=sheets.properties(sheetId,title)`)).sheets.map((x) => x.properties);
     // zakładki: nowe plany dodane, zmienione nazwy planów przemianowane, zakładki usuniętych planów skasowane (własne zakładki trenera zostają)
     const old = link?.tabs ?? {};
+    const managedIds = new Set(Object.values(link?.ids ?? {}));
     const managed = new Set([...Object.values(old), 'Monitoring', 'Monitoring zaawansowany']);
     const struct: unknown[] = [];
     let nextId = Math.max(0, ...props.map((p) => p.sheetId)) + 1;
@@ -218,7 +222,8 @@ export async function pushClientSheet(client: Pick<Client, 'name'>, link: Client
     for (const s of wb) {
       if (props.some((p) => p.title === s.name)) continue;
       const prevTitle = s.planId ? old[s.planId] : undefined;
-      const prev = prevTitle ? props.find((p) => p.title === prevTitle && !want.has(p.title)) : undefined;
+      const prevId = s.planId ? link?.ids?.[s.planId] : undefined;
+      const prev = (prevId != null ? props.find((p) => p.sheetId === prevId && !want.has(p.title)) : undefined) ?? (prevTitle ? props.find((p) => p.title === prevTitle && !want.has(p.title)) : undefined);
       if (prev) {
         struct.push({ updateSheetProperties: { properties: { sheetId: prev.sheetId, title: s.name }, fields: 'title' } });
         prev.title = s.name;
@@ -228,7 +233,7 @@ export async function pushClientSheet(client: Pick<Client, 'name'>, link: Client
         props.push({ sheetId, title: s.name });
       }
     }
-    const drop = props.filter((p) => managed.has(p.title) && !want.has(p.title));
+    const drop = props.filter((p) => (managed.has(p.title) || managedIds.has(p.sheetId)) && !want.has(p.title));
     // arkusz musi mieć choć jedną zakładkę
     if (drop.length && drop.length < props.length) {
       for (const p of drop) struct.push({ deleteSheet: { sheetId: p.sheetId } });
@@ -241,7 +246,15 @@ export async function pushClientSheet(client: Pick<Client, 'name'>, link: Client
     return p ? sheetRequests(p.sheetId, s) : [];
   });
   await api(`${SHEETS}/${id}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests }) });
-  return { id, tabs: Object.fromEntries(wb.filter((s) => s.planId).map((s) => [s.planId!, s.name])) };
+  const planTabs = wb.filter((s) => s.planId);
+  return {
+    id,
+    tabs: Object.fromEntries(planTabs.map((s) => [s.planId!, s.name])),
+    ids: Object.fromEntries(planTabs.flatMap((s) => {
+      const p = props.find((x) => x.title === s.name);
+      return p ? [[s.planId!, p.sheetId]] : [];
+    })),
+  };
 }
 
 /** Czas ostatniej zmiany pliku (kto by go nie zmienił) — do wykrycia edycji w arkuszu. */
@@ -253,7 +266,14 @@ export async function sheetModified(id: string): Promise<string> {
 
 /** Arkusz → aplikacja: wiersze zakładek planów jako tekst (jak w pliku). */
 export async function readPlanTabs(link: ClientSheet): Promise<Record<string, string[][]>> {
-  const entries = Object.entries(link.tabs);
+  if (!Object.keys(link.tabs).length) return {};
+  // zakładki szukane po numerze, potem po nazwie; zakładka przemianowana albo usunięta w arkuszu jest pomijana (bez błędu)
+  const props = (await api<{ sheets: { properties: SheetProps }[] }>(`${SHEETS}/${link.id}?fields=sheets.properties(sheetId,title)`)).sheets.map((x) => x.properties);
+  const entries = Object.entries(link.tabs).flatMap(([planId, title]): [string, string][] => {
+    const byId = link.ids?.[planId] != null ? props.find((p) => p.sheetId === link.ids![planId]) : undefined;
+    const t = byId?.title ?? props.find((p) => p.title === title)?.title;
+    return t ? [[planId, t]] : [];
+  });
   if (!entries.length) return {};
   const q = entries.map(([, t]) => `ranges=${encodeURIComponent(`'${t.replace(/'/g, "''")}'`)}`).join('&');
   const r = await api<{ valueRanges?: { values?: unknown[][] }[] }>(`${SHEETS}/${link.id}/values:batchGet?${q}&valueRenderOption=FORMATTED_VALUE`);

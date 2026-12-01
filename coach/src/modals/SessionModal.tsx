@@ -1,5 +1,5 @@
 import { put } from '../data/db';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Field, Icon, IconBtn, Modal, Seg } from '../components/ui';
 import { SetVideoButton } from '../components/SetVideo';
 import { RefThread } from '../components/RefComment';
@@ -186,6 +186,7 @@ function Scale({ value, onChange, max, min = 0, label }: { value: string; onChan
 export function SessionModal({ m }: { m: Extract<ModalState, { kind: 'session' }> }) {
   const { db, apply, ask, toast } = useStore();
   const { closeModal, startLive, openModal } = useNav();
+  const newId = useRef(uid());
   const existing = m.session;
   const [clientId, setClientId] = useState(existing?.clientId ?? m.clientId ?? m.appt?.clientId ?? '');
   const client = clientById(db, clientId);
@@ -364,7 +365,7 @@ export function SessionModal({ m }: { m: Extract<ModalState, { kind: 'session' }
     const session: TrainingSession = {
       // pola spoza formularza (komentarz trenera, obejrzane nagrania, przerwany z bólu, powiązana płatność…) zostają
       ...(existing ?? {}),
-      id: existing?.id ?? uid(),
+      id: existing?.id ?? newId.current,
       clientId: client.id,
       date,
       workoutName: workoutName.trim() || undefined,

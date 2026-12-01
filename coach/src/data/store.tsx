@@ -21,6 +21,10 @@ interface AskState {
   resolve: (ok: boolean) => void;
 }
 
+/** Ostatnie wczytanie danych z chmury (start, powrót do aplikacji) — synchronizacja arkuszy czeka na nie, żeby nie zapisać nieaktualnej kopii. */
+let lastLoad: Promise<unknown> = Promise.resolve();
+export const whenLoaded = () => lastLoad.catch(() => undefined);
+
 interface StoreValue {
   db: Db;
   apply: (changes: Change[], message?: string) => Promise<boolean>;
@@ -104,6 +108,12 @@ export function StoreProvider({
   }, []);
 
   const load = useCallback(async () => {
+    const p = loadInner();
+    lastLoad = p;
+    return p;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repo, onEmpty, addRejected]);
+  const loadInner = async () => {
     try {
       if (!outbox.current) {
         const scope = (await repo.outboxScope?.().catch(() => null)) ?? 'local';
@@ -133,7 +143,7 @@ export function StoreProvider({
       }
       setLoadError(e && typeof e === 'object' && 'message' in e ? [(e as { code?: string }).code, (e as { message: string }).message].filter(Boolean).join(' · ') : String(e));
     }
-  }, [repo, onEmpty, addRejected]);
+  };
 
   useEffect(() => {
     void load();

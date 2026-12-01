@@ -1,7 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { Client, Plan } from '../domain';
 import { put } from './db';
-import { useStore } from './store';
+import { useStore, whenLoaded } from './store';
 import { fitowaWorkbook, isRunPlan } from '../lib/planTemplate';
 import { GoogleNotConnected, googleConfig, pushClientSheet, readPlanTabs, sheetHash, sheetModified, sheetPlans, SheetGone, type ClientSheet } from '../lib/gsheets';
 import { planFromRows, safeMerge } from '../lib/sheetSync';
@@ -137,6 +137,10 @@ export function useSheetSync(enabled: boolean) {
             if (r.pending.length) waiting = [...waiting, { clientId: c.id, planId: p.id, lines: r.pending, at: new Date().toISOString() }];
           }
           setPending(waiting);
+          // plan zmieniony w aplikacji w czasie odczytu arkusza — zmiany z arkusza wejdą przy następnym sprawdzeniu
+          const latest = dbRef.current.plans;
+          const stale = before.some((p) => latest.find((x) => x.id === p.id)?.updatedAt !== p.updatedAt);
+          if (stale) return;
           if (changes.length && (await apply(changes.map((p) => put('plans', p))))) {
             changedFromSheet = true;
             toast(`${c.name}: plan zaktualizowany z arkusza (${autoLines.slice(0, 2).join('; ')}${autoLines.length > 2 ? '…' : ''}).`, {
@@ -147,7 +151,9 @@ export function useSheetSync(enabled: boolean) {
           writeLocal(c.id, { ...local, seen: mod });
         }
       }
-      // 2) dane w aplikacji inne niż w arkuszu → wysyłka (po zmianach z arkusza też, żeby arkusz miał czysty układ)
+      // 2) dane w aplikacji inne niż w arkuszu → wysyłka (po zmianach z arkusza też, żeby arkusz miał czysty układ).
+      //    Zmiany czekające na zatwierdzenie są tylko w arkuszu — dopóki trener ich nie przejrzy, arkusza nie nadpisujemy.
+      if (link && pending.some((p) => p.clientId === c.id)) return;
       const now = dbRef.current;
       const fresh = now.clients.find((x) => x.id === c.id) ?? c;
       const nowPlans = sheetPlans(now.plans, c.id);
@@ -157,7 +163,11 @@ export function useSheetSync(enabled: boolean) {
         const next = await pushClientSheet(fresh, link, wb);
         const seen = await sheetModified(next.id);
         writeLocal(c.id, { hash, seen });
-        if (!link || link.id !== next.id || JSON.stringify(link.tabs) !== JSON.stringify(next.tabs)) await apply([put('clients', { ...fresh, sheet: next })]);
+        if (!link || link.id !== next.id || JSON.stringify(link.tabs) !== JSON.stringify(next.tabs) || JSON.stringify(link.ids ?? {}) !== JSON.stringify(next.ids)) {
+          // klient z najświeższych danych (w czasie wysyłki mogło przyjść coś nowego) — zmieniamy tylko pole arkusza
+          const latest = dbRef.current.clients.find((x) => x.id === c.id) ?? fresh;
+          await apply([put('clients', { ...latest, sheet: next })]);
+        }
       }
     };
 
@@ -169,6 +179,8 @@ export function useSheetSync(enabled: boolean) {
       if (document.visibilityState === 'hidden' || navigator.onLine === false) return;
       running.current = true;
       try {
+        // najpierw świeże dane z chmury (np. po powrocie do aplikacji), żeby nie zapisać planu z nieaktualnej kopii
+        await whenLoaded();
         if (!status.connected) {
           const cfg = await googleConfig();
           setStatus({ connected: cfg.connected, email: cfg.email });
@@ -176,11 +188,19 @@ export function useSheetSync(enabled: boolean) {
         }
         setStatus({ state: 'checking' });
         const clients = dbRef.current.clients.filter((c) => c.status === 'aktywny' || c.sheet);
+        const failed: string[] = [];
         for (const c of clients) {
           if (!alive) return;
-          await syncClient(c, force);
+          try {
+            await syncClient(c, force);
+          } catch (e) {
+            // błąd jednego arkusza nie zatrzymuje pozostałych podopiecznych
+            if (e instanceof GoogleNotConnected) throw e;
+            failed.push(`${c.name}: ${e instanceof Error ? e.message : 'błąd'}`);
+          }
         }
-        setStatus({ state: 'ok', message: undefined, last: new Date().toISOString() });
+        if (failed.length) setStatus({ state: 'error', message: `Nie udało się zsynchronizować: ${failed.join('; ')}`, last: new Date().toISOString() });
+        else setStatus({ state: 'ok', message: undefined, last: new Date().toISOString() });
       } catch (e) {
         if (e instanceof GoogleNotConnected) setStatus({ state: 'off', connected: false, message: e.message });
         else setStatus({ state: 'error', message: e instanceof Error ? e.message : 'Błąd synchronizacji z Arkuszami Google.' });
@@ -200,7 +220,8 @@ export function useSheetSync(enabled: boolean) {
     softRun = () => void run();
     const first = setTimeout(() => void run(), 4000);
     const t = setInterval(() => void run(), 60_000);
-    const onVis = () => document.visibilityState === 'visible' && void run();
+    // po powrocie do aplikacji najpierw rusza odświeżenie danych (store), dopiero potem arkusze
+    const onVis = () => document.visibilityState === 'visible' && setTimeout(() => void run(), 500);
     document.addEventListener('visibilitychange', onVis);
     return () => {
       alive = false;

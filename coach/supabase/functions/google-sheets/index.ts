@@ -65,6 +65,16 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json(405, { error: 'POST' });
   if (!env('GOOGLE_CLIENT_ID') || !env('GOOGLE_CLIENT_SECRET')) return json(503, { error: 'not_configured', message: 'Brak GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET w sekretach funkcji.' });
 
+  // tokeny połączonych aplikacji (OAuth, np. Claude) mają client_id — one nie dostają dostępu do Google trenera
+  try {
+    const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
+    const p = jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const claims = JSON.parse(atob(p + '='.repeat((4 - (p.length % 4)) % 4)));
+    if (claims && typeof claims === 'object' && 'client_id' in claims) return json(403, { error: 'forbidden', message: 'Połączone aplikacje nie mają dostępu do Arkuszy Google.' });
+  } catch {
+    return json(401, { error: 'unauthorized' });
+  }
+
   // zapytania do bazy jako zalogowany użytkownik (te same reguły co w aplikacji)
   const db = createClient(env('SUPABASE_URL'), env('SUPABASE_ANON_KEY'), {
     global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },

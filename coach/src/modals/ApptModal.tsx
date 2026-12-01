@@ -28,6 +28,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
   const [date, setDate] = useState(editing?.date ?? m.date ?? todayISO());
   // nowa wizyta bez wskazanej godziny: zwyczaj klienta albo pierwsza wolna pełna godzina (7–20) — dopóki trener jej nie zmieni
   const autoSlot = !editing && !m.time;
+  const newId = useRef(uid());
   const slotTouched = useRef(false);
   const slotFor = (cid: string, d: string) => {
     const now = new Date();
@@ -98,7 +99,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
   })();
   const draft: Appointment = {
     ...(editing ?? {}),
-    id: editing?.id ?? uid(),
+    id: editing?.id ?? newId.current,
     clientId,
     date,
     time,
