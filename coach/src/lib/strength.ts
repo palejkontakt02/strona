@@ -179,9 +179,19 @@ export function bestE1(sessions: TrainingSession[], name: string): number | null
   return best;
 }
 
+/** e1RM serii do podpowiedzi: bez RPE zakładamy zapas 1 powtórzenia; serie powyżej 10 powtórzeń (z zapasem) i RPE ≤ 6 pomijane — tam wzór mocno przeszacowuje. */
+function hintE1(load: unknown, reps: unknown, rpe: unknown): number | null {
+  const r = repsN(reps);
+  if (!r) return null;
+  const given = num(rpe) != null;
+  const rir = rirOf(rpe, 1);
+  if (r + rir > 10 || (given && rir > 4)) return null;
+  return e1rmRPE(load, reps, rpe, 1);
+}
+
 /**
  * e1RM do podpowiedzi ciężaru: najlepszy wynik z ostatnich `weeks` tygodni (licząc od ostatniego
- * treningu tego ćwiczenia), serie bez RPE z zapasem 2 powtórzeń — lekki dzień techniczny nie zaniża podpowiedzi.
+ * treningu tego ćwiczenia), tylko z wiarygodnych serii (do 10 powtórzeń, bez RPE z zapasem 1 powtórzenia).
  */
 export function recentE1(sessions: TrainingSession[], name: string, weeks = 6): number | null {
   const withEx = sessions.filter((s) => s.exercises.some((e) => e.name === name));
@@ -194,7 +204,7 @@ export function recentE1(sessions: TrainingSession[], name: string, weeks = 6): 
     for (const e of s.exercises) {
       if (e.name !== name) continue;
       const sets = workSets(e);
-      const vals = sets.length ? sets.map((x) => e1rmRPE(x.load, x.reps, x.rpe, 2)) : [String(e.reps ?? '').includes('+') ? null : e1rmRPE(e.load, e.reps, e.rpe, 2)];
+      const vals = sets.length ? sets.map((x) => hintE1(x.load, x.reps, x.rpe)) : [String(e.reps ?? '').includes('+') ? null : hintE1(e.load, e.reps, e.rpe)];
       for (const v of vals) if (v != null && (best == null || v > best)) best = v;
     }
   }

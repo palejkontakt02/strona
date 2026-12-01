@@ -234,17 +234,17 @@ export function LoadSuggestPanel({ plan, sessions }: { plan: Plan; sessions: Tra
   const wkOf = (s: LoadSuggestion) => s.weekIndex ?? res.weekIndex;
   const weeksIn = [...new Set(res.items.map(wkOf))];
   const wName = (wi: number) => plan.weeks[wi]?.name || `Tydzień ${wi + 1}`;
-  const chosen = picked ?? new Set(res.items.filter((s) => s.applicable && s.kind !== 'hold' && !s.already).map((s) => s.exercise));
+  const chosen = picked ?? new Set(res.items.filter((s) => s.applicable && s.kind !== 'hold' && !s.already).map((s) => s.key));
   const count = (k: LoadSuggestion['kind']) => res.items.filter((s) => s.kind === k).length;
   const summary = [count('add') && `${count('add')} × dodaj`, count('cut') && `${count('cut')} × zmniejsz`, count('hold') && `${count('hold')} × utrzymaj`].filter(Boolean).join(' · ');
   const title = weeksIn.length > 1 ? 'Sugestie na najbliższe treningi' : `Sugestie na tydzień ${weeksIn[0] + 1}`;
 
   const run = async () => {
-    const items = res.items.filter((s) => chosen.has(s.exercise) && s.applicable);
+    const items = res.items.filter((s) => chosen.has(s.key) && s.applicable);
     if (!items.length) return;
     const before = plan;
     if (!(await apply(savePlan(db, applySuggestions(plan, res.weekIndex, items))))) return;
-    const byWeek = [...new Set(items.map(wkOf))].map((wi) => `w ${wName(wi)}: ${items.filter((s) => wkOf(s) === wi).map((s) => `${s.exercise} ${kg(s.next)}`).join(', ')}`);
+    const byWeek = [...new Set(items.map(wkOf))].map((wi) => `w ${wName(wi)}: ${items.filter((s) => wkOf(s) === wi).map((s) => `${s.exercise}${s.workout ? ` (${s.workout})` : ''} ${kg(s.next)}`).join(', ')}`);
     toast(`Zmieniono ciężary ${byWeek.join('; ')}.`, {
       label: 'Cofnij',
       run: () => void apply([put('plans', before)], 'Cofnięto zmianę ciężarów.'),
@@ -270,9 +270,9 @@ export function LoadSuggestPanel({ plan, sessions }: { plan: Plan; sessions: Tra
         <>
           <ul className="ls-list">
             {res.items.map((s) => {
-              const on = chosen.has(s.exercise);
+              const on = chosen.has(s.key);
               return (
-                <li key={s.exercise} className={`ls-row ls-${s.kind}`}>
+                <li key={s.key} className={`ls-row ls-${s.kind}`}>
                   <label className="ls-check">
                     <input
                       type="checkbox"
@@ -280,13 +280,14 @@ export function LoadSuggestPanel({ plan, sessions }: { plan: Plan; sessions: Tra
                       disabled={!s.applicable}
                       onChange={() => {
                         const n = new Set(chosen);
-                        if (on) n.delete(s.exercise);
-                        else n.add(s.exercise);
+                        if (on) n.delete(s.key);
+                        else n.add(s.key);
                         setPicked(n);
                       }}
                     />
                     <span className="ls-name">
                       {s.exercise}
+                      {s.workout && <span className="muted small"> · {s.workout}</span>}
                       {weeksIn.length > 1 && <span className="muted small ls-week"> · {wName(wkOf(s))}</span>}
                     </span>
                   </label>
@@ -311,7 +312,7 @@ export function LoadSuggestPanel({ plan, sessions }: { plan: Plan; sessions: Tra
           </ul>
           <div className="pt-actions">
             <span className="muted small">Na podstawie ostatnich treningów (do 6 tyg.) i celu z planu.</span>
-            <button type="button" className="btn btn-primary btn-sm" disabled={![...chosen].some((n) => res.items.some((s) => s.exercise === n && s.applicable))} onClick={() => void run()}>
+            <button type="button" className="btn btn-primary btn-sm" disabled={![...chosen].some((n) => res.items.some((s) => s.key === n && s.applicable))} onClick={() => void run()}>
               Zastosuj zaznaczone
             </button>
           </div>

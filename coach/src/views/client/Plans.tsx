@@ -433,7 +433,7 @@ function NewPlanStart({ client, first, onClose, onImport }: { client: Client; fi
     const from = t ?? o;
     if (!from) return;
     // start od najbliższego poniedziałku (nie data innego podopiecznego); daty jednostek przesunięte o tyle samo
-    const msg = t ? `Plan „${from.name}” z szablonu, start ${fmtDate(nextMonday(todayISO()))}. Możesz go dopasować.` : `Skopiowano plan „${from.name}”. Możesz go dopasować.`;
+    const msg = t ? `Plan „${from.name}” z szablonu, start ${fmtDate(nextMonday(todayISO()))}. Możesz go dopasować.` : `Skopiowano plan „${from.name}” (bez kilogramów tamtej osoby, zapis w % zostaje; odtwarzacz podpowie ciężar z historii). Możesz go dopasować.`;
     if (await apply(savePlan(db, planFromTemplate(from, client.id, todayISO(), first)), msg)) onClose();
   };
   return (

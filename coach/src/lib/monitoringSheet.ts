@@ -109,7 +109,8 @@ export function monitoringSheet(client: Client, all: TrainingSession[], today: s
       const prev = weekLoads.slice(-4);
       const base = prev.length >= 3 ? avg(prev) : null;
       weekLoads.push(load);
-      const ch = base && base > 0 ? load / base - 1 : null;
+      // bieżący tydzień jest w toku — porównanie z pełnymi tygodniami nie ma sensu (dawało np. −100% w poniedziałek)
+      const ch = base && base > 0 && end <= today ? load / base - 1 : null;
       const km = ss.reduce((a, s) => a + (runTotals(s, true)?.km ?? 0), 0);
       const longest = Math.max(0, ...ss.map((s) => runTotals(s, true)?.km ?? 0));
       const pains = ss.map((s) => s.pain).filter((x): x is number => x != null);

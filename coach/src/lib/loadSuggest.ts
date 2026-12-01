@@ -9,7 +9,11 @@ import { recentE1, resolveLoad, roundReal, stepLoad } from './strength';
 export type SuggestKind = 'add' | 'hold' | 'cut';
 
 export interface LoadSuggestion {
+  /** Klucz pozycji (ćwiczenie albo jednostka + ćwiczenie przy dniu ciężkim i lekkim). */
+  key: string;
   exercise: string;
+  /** Jednostka planu, gdy to samo ćwiczenie jest w kilku różnych jednostkach (np. dzień ciężki i lekki) — sugestia tylko dla niej. */
+  workout?: string;
   kind: SuggestKind;
   /** Ciężar roboczy z ostatniego treningu (najwyższy w seriach roboczych). */
   last: number;
@@ -188,18 +192,27 @@ export function suggestLoads(plan: Plan, sessions: TrainingSession[], today: ISO
   const seen = new Set<string>();
   const items: LoadSuggestion[] = [];
   const sorted = [...sessions].sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || ''));
+  // ćwiczenie w kilku różnych jednostkach (dzień ciężki i lekki) — historia i sugestia osobno dla każdej jednostki
+  const unitsOf = new Map<string, Set<string>>();
+  for (const w of plan.weeks) for (const k of w.workouts) for (const e of k.exercises) unitsOf.set(e.name, (unitsOf.get(e.name) ?? new Set()).add(k.name));
+  const wName = new Map(plan.weeks.flatMap((w) => w.workouts.map((k) => [k.id, k.name] as const)));
+  const unitOfSession = (s: TrainingSession) => (s.planId === plan.id && s.workoutId ? wName.get(s.workoutId) : undefined) ?? s.workoutName;
   for (const step of order)
     for (const pe of step.workout.exercises) {
-      if (!strengthEx(pe) || seen.has(pe.name)) continue;
-      seen.add(pe.name);
+      const split = (unitsOf.get(pe.name)?.size ?? 0) > 1;
+      const key = split ? `${step.workout.name}|${pe.name}` : pe.name;
+      if (!strengthEx(pe) || seen.has(key)) continue;
+      seen.add(key);
       const wi = plan.weeks.indexOf(step.week);
-      const hist = sorted
+      const all = sorted
         .filter((s) => daysBetween(s.date, today) <= 42)
         .flatMap((s) => {
           const e = s.exercises.find((x) => x.name === pe.name);
           const sets = e ? doneSets(e) : [];
           return sets.length ? [{ s, sets }] : [];
         });
+      const own = split ? all.filter((h) => unitOfSession(h.s) === step.workout.name) : all;
+      const hist = own.length ? own : all;
       if (!hist.length) continue;
       const [cur, prev] = hist;
       const vc = judge(cur.sets, targetGroups(plan, cur.s, pe.name, pe.groups));
@@ -258,34 +271,39 @@ export function suggestLoads(plan: Plan, sessions: TrainingSession[], today: ISO
       const applicable = pe.groups.some((g) => MAIN.has(g.type) && (ABS.test(g.load) || !g.load.trim()));
       const already = reason === 'deload' || (planned != null && ((kind === 'add' && planned >= next) || (kind === 'cut' && planned <= next) || (kind === 'hold' && planned === next)));
       const tag = kind === 'add' ? `dodaj +${fmt(next - last)} kg` : kind === 'cut' ? `zmniejsz −5%${reason === 'pain' ? ' (ból)' : ''}` : reason === 'deload' ? 'utrzymaj (deload)' : reason === 'pain' ? 'utrzymaj (ból)' : 'utrzymaj';
-      items.push({ exercise: pe.name, kind, last, planned, next, why, date: cur.s.date, applicable, already, weekIndex: wi, reason, tag });
+      items.push({ key, exercise: pe.name, workout: split ? step.workout.name : undefined, kind, last, planned, next, why, date: cur.s.date, applicable, already, weekIndex: wi, reason, tag });
     }
   return { weekIndex: weekIndex ?? nextWi, items };
 }
 
 /**
- * Wpisuje ciężary w tygodniu `weekIndex` (albo w tygodniu z sugestii — `weekIndex` pozycji): serie robocze / top / AMRAP (z kg albo bez ciężaru) → nowy ciężar;
- * back-off i drop z kg — o tyle samo kg co seria główna. Zapis względny („-10%”, „75%”) zostaje.
+ * Wpisuje ciężary w tygodniu `weekIndex` (albo w tygodniu z sugestii — `weekIndex` pozycji). Najcięższa seria główna z kg
+ * dostaje nowy ciężar, a wszystkie serie z kg przesuwają się o tyle samo (rampa 80/85/90 zostaje rampą, back-off
+ * zostaje lżejszy od top setu). Serie główne bez ciężaru → nowy ciężar. Zapis względny („-10%”, „75%”) zostaje.
+ * Pozycja z `workout` (dzień ciężki / lekki) zmienia tylko tę jednostkę.
  */
-export function applySuggestions(plan: Plan, weekIndex: number, items: (Pick<LoadSuggestion, 'exercise' | 'next' | 'planned' | 'last'> & { weekIndex?: number })[]): Plan {
+export function applySuggestions(plan: Plan, weekIndex: number, items: (Pick<LoadSuggestion, 'exercise' | 'next' | 'planned' | 'last'> & { weekIndex?: number; workout?: string })[]): Plan {
   const out: Plan = structuredClone(plan);
   for (const it of items) {
     // sugestia per ćwiczenie ma własny tydzień docelowy
     const week = out.weeks[it.weekIndex ?? weekIndex];
     if (!week) continue;
-    for (const k of week.workouts)
+    for (const k of week.workouts) {
+      if (it.workout && k.name !== it.workout) continue;
       for (const e of k.exercises) {
         if (e.name !== it.exercise) continue;
-        const base = it.planned ?? it.last;
-        const delta = it.next - base;
         const round = (v: number) => roundReal(v, e.name, loadPerOf(e));
+        const mainKg = e.groups.filter((g) => MAIN.has(g.type) && ABS.test(g.load)).map((g) => num(g.load) ?? 0);
+        const anchor = mainKg.length ? Math.max(...mainKg) : (it.planned ?? it.last);
+        const delta = it.next - anchor;
         e.groups = e.groups.map((g) => {
           if (g.type === 'Rozgrzewka') return g;
-          if (MAIN.has(g.type) && (ABS.test(g.load) || !g.load.trim())) return { ...g, load: String(it.next) };
-          if (!MAIN.has(g.type) && ABS.test(g.load)) return { ...g, load: String(Math.max(0, round((num(g.load) ?? 0) + delta))) };
+          if (ABS.test(g.load)) return { ...g, load: String(Math.max(0, round((num(g.load) ?? 0) + delta))) };
+          if (MAIN.has(g.type) && !g.load.trim()) return { ...g, load: String(it.next) };
           return g;
         });
       }
+    }
   }
   return out;
 }

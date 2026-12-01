@@ -12,6 +12,7 @@ import { Outbox, isNetworkError } from './outbox';
 import { changeLabel, enqueueCall, errorText, readCalls, readRejected, writeCalls, writeRejected, type QueuedCall, type Rejected } from './callQueue';
 import { vacationAutoReply } from '../lib/trainerProfile';
 import { getTrainerProfileCache } from './trainerProfile';
+import { setMuscleLibrary } from '../lib/progressMuscles';
 
 interface AskState {
   message: string;
@@ -80,6 +81,8 @@ export function StoreProvider({
   onEmpty?: (db: Db) => Db | null;
 }) {
   const [db, setDb] = useState<Db | null>(null);
+  // partie z biblioteki ćwiczeń dla liczników serii na partię (sylwetka, Monitoring)
+  if (db) setMuscleLibrary(db.library);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<{ id: number; text: string; action?: { label: string; run: () => void } }[]>([]);
   const [askState, setAsk] = useState<AskState | null>(null);
