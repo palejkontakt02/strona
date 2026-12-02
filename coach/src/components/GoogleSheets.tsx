@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Plan } from '../domain';
 import { put } from '../data/db';
 import { useStore } from '../data/store';
-import { dropPending, syncNow, useSheetPending, useSheetStatus } from '../data/sheetSyncEngine';
+import { dropPending, syncNow, useSheetClients, useSheetPending, useSheetStatus } from '../data/sheetSyncEngine';
 import { connectGoogle, disconnectGoogle, googleConfig, readPlanTabs, sheetUrl } from '../lib/gsheets';
 import { normalizeLayout } from '../lib/sheetLayouts';
 import { PlanImport } from './PlanImport';
@@ -12,8 +12,10 @@ const when = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString('pl-PL', 
 
 /** Ustawienia: połączenie z Arkuszami Google (arkusz Fitowa każdego podopiecznego, synchronizowany sam). */
 export function GoogleSheetsSettings() {
-  const { cloud, ask, toast } = useStore();
+  const { cloud, ask, toast, db } = useStore();
   const st = useSheetStatus();
+  const perClient = useSheetClients();
+  const pend = useSheetPending();
   const [busy, setBusy] = useState(false);
   const [cfg, setCfg] = useState<{ connected: boolean; email: string | null; error?: string } | null>(null);
   useEffect(() => {
@@ -37,6 +39,26 @@ export function GoogleSheetsSettings() {
             <Icon name="check" size={14} /> Połączone{cfg?.email ? ` z kontem ${cfg.email}` : ''}.{' '}
             {st.state === 'checking' ? 'Synchronizuję…' : st.state === 'error' ? <span className="warn-text">{st.message}</span> : st.last ? `Ostatnio ${when(st.last)}.` : ''}
           </p>
+          {db.clients.some((c) => c.sheet) && (
+            <ul className="small gs-clients">
+              {db.clients
+                .filter((c) => c.sheet)
+                .map((c) => {
+                  const x = perClient[c.id];
+                  const waiting = pend.filter((p) => p.clientId === c.id).length;
+                  return (
+                    <li key={c.id}>
+                      <a href={sheetUrl(c.sheet!.id)} target="_blank" rel="noopener noreferrer">
+                        {c.name}
+                      </a>
+                      {': '}
+                      {x?.error ? <span className="warn-text">{x.error}</span> : x?.pushed ? `wysłano ${when(x.pushed)}` : x?.at ? `sprawdzono ${when(x.at)}, bez zmian` : 'czeka na pierwsze sprawdzenie'}
+                      {waiting > 0 && <span className="warn-text"> · {waiting} do zatwierdzenia na pulpicie</span>}
+                    </li>
+                  );
+                })}
+            </ul>
+          )}
           <div className="actions">
             <button type="button" className="btn btn-secondary btn-sm" disabled={st.state === 'checking'} onClick={() => syncNow()}>
               Synchronizuj teraz
@@ -122,8 +144,7 @@ export function SheetPendingCard() {
                 onClick={async () => {
                   setBusy(p.planId);
                   try {
-                    const tabs = await readPlanTabs(client.sheet!);
-                    const raw = tabs[plan.id] ?? [];
+                    const raw = p.rows ?? (await readPlanTabs(client.sheet!))[plan.id] ?? [];
                     setOpen({ plan, rows: normalizeLayout([{ name: plan.name, rows: raw }])?.rows ?? raw });
                   } catch (e) {
                     toast(e instanceof Error ? e.message : 'Nie udało się odczytać arkusza.');

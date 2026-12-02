@@ -28,7 +28,22 @@ export interface PendingSheet {
   planId: string;
   lines: string[];
   at: string;
+  /** Wiersze zakładki z chwili wykrycia — do przeglądu, gdy arkusz zdąży się już odświeżyć z aplikacji. */
+  rows?: string[][];
 }
+
+/** Stan synchronizacji każdego podopiecznego (ustawienia: „ostatnio wysłano”, błąd). */
+export interface ClientSyncState {
+  at?: string;
+  pushed?: string;
+  error?: string;
+}
+let perClient: Record<string, ClientSyncState> = {};
+const setClient = (cid: string, v: ClientSyncState) => {
+  perClient = { ...perClient, [cid]: { ...perClient[cid], ...v } };
+  emit();
+};
+export const useSheetClients = () => useSyncExternalStore(subscribe, () => perClient);
 
 let status: SyncStatus = { state: 'off', connected: false };
 let pending: PendingSheet[] = readPending();
@@ -135,7 +150,7 @@ export function useSheetSync(enabled: boolean) {
               before.push(p);
               autoLines.push(...r.auto);
             }
-            if (r.pending.length) waiting = [...waiting, { clientId: c.id, planId: p.id, lines: r.pending, at: new Date().toISOString() }];
+            if (r.pending.length) waiting = [...waiting, { clientId: c.id, planId: p.id, lines: r.pending, at: new Date().toISOString(), rows }];
           }
           setPending(waiting);
           // plan zmieniony w aplikacji w czasie odczytu arkusza — zmiany z arkusza wejdą przy następnym sprawdzeniu
@@ -153,8 +168,8 @@ export function useSheetSync(enabled: boolean) {
         }
       }
       // 2) dane w aplikacji inne niż w arkuszu → wysyłka (po zmianach z arkusza też, żeby arkusz miał czysty układ).
-      //    Zmiany czekające na zatwierdzenie są tylko w arkuszu — dopóki trener ich nie przejrzy, arkusza nie nadpisujemy.
-      if (link && pending.some((p) => p.clientId === c.id)) return;
+      //    Zmiany czekające na zatwierdzenie mają zapamiętane wiersze arkusza, więc wysyłka ich nie gubi
+      //    (wcześniej blokowała arkusz na stałe — nowe treningi i zmiany planu przestawały do niego trafiać).
       const now = dbRef.current;
       const fresh = now.clients.find((x) => x.id === c.id) ?? c;
       const nowPlans = sheetPlans(now.plans, c.id);
@@ -168,6 +183,7 @@ export function useSheetSync(enabled: boolean) {
         const next = await pushClientSheet(fresh, link, wb, saveLink);
         const seen = await sheetModified(next.id);
         writeLocal(c.id, { hash, seen });
+        setClient(c.id, { pushed: new Date().toISOString() });
         if (!link || link.id !== next.id || JSON.stringify(link.tabs) !== JSON.stringify(next.tabs) || JSON.stringify(link.ids ?? {}) !== JSON.stringify(next.ids)) {
           // klient z najświeższych danych (w czasie wysyłki mogło przyjść coś nowego) — zmieniamy tylko pole arkusza
           await saveLink(next);
@@ -197,10 +213,13 @@ export function useSheetSync(enabled: boolean) {
           if (!alive) return;
           try {
             await syncClient(c, force);
+            setClient(c.id, { at: new Date().toISOString(), error: undefined });
           } catch (e) {
             // błąd jednego arkusza nie zatrzymuje pozostałych podopiecznych
             if (e instanceof GoogleNotConnected) throw e;
-            failed.push(`${c.name}: ${e instanceof Error ? e.message : 'błąd'}`);
+            const msg = e instanceof Error ? e.message : 'błąd';
+            setClient(c.id, { at: new Date().toISOString(), error: msg });
+            failed.push(`${c.name}: ${msg}`);
           }
         }
         if (failed.length) setStatus({ state: 'error', message: `Nie udało się zsynchronizować: ${failed.join('; ')}`, last: new Date().toISOString() });
