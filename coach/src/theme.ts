@@ -60,12 +60,12 @@ export function setPalette(id: PaletteId) {
   applyPalette(id);
 }
 
-/** Styl wyglądu (kształty, przyciski, kroje): „sport” — ciemne karty główne, zielone akcje, pływające menu i animacje (domyślny);
- *  „ios” — zaokrąglone karty i listy jak w iPhonie;
+/** Styl wyglądu (kształty, przyciski, kroje): „ios” — zaokrąglone karty i listy jak w iPhonie (domyślny);
+ *  „sport” — ciemne karty główne, zielone akcje, pływające menu i animacje;
  *  „lookbook” — proste kąty i wersaliki z lookbooka marki. Zapisywany na tym urządzeniu. */
 export const STYLES = [
-  { id: 'sport', name: 'Sportowy' },
   { id: 'ios', name: 'Nowoczesny' },
+  { id: 'sport', name: 'Sportowy' },
   { id: 'lookbook', name: 'Lookbook (proste kąty)' },
 ] as const;
 export type StyleId = (typeof STYLES)[number]['id'];
@@ -77,7 +77,7 @@ export function getStyle(): StyleId {
   } catch {
     // domyślny
   }
-  return 'sport';
+  return 'ios';
 }
 export function applyStyle(id: StyleId) {
   document.documentElement.dataset.style = id;
