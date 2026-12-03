@@ -571,7 +571,16 @@ export function StoreProvider({
         </div>
       </div>
     );
-  if (!value) return <div className="center-screen muted">Wczytywanie…</div>;
+  if (!value)
+    return (
+      <div className="boot-skeleton" role="status" aria-label="Wczytywanie">
+        <span className="sk sk-title" />
+        <span className="sk sk-sub" />
+        <span className="sk sk-card" />
+        <span className="sk sk-card" />
+        <span className="sk sk-card sk-short" />
+      </div>
+    );
 
   const close = (ok: boolean) => {
     askState?.resolve(ok);

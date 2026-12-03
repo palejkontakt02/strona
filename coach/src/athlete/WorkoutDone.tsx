@@ -30,6 +30,24 @@ const dayText = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(
 const durText = (m?: number) => (m == null ? '—' : m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
 
 /** Pełny ekran po zapisie treningu: liczby, rekordy, porównanie, udostępnienie grafiki, komentarz. */
+/** Liczba „dobiegająca” do wyniku (0 → wartość w ~0,9 s); bez animacji przy „ogranicz ruch”. */
+function CountUp({ value, format }: { value: number; format: (n: number) => string }) {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let raf = 0;
+    const t0 = performance.now();
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / 900);
+      setV(value * (1 - Math.pow(1 - k, 3)));
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <>{format(v)}</>;
+}
+
 /** Konfetti po skończonym treningu (wygląd „Sportowy”; bez animacji przy „ogranicz ruch”). */
 const CONFETTI = Array.from({ length: 28 }, (_, i) => ({
   x: ((i * 37) % 100) - 50,
@@ -126,14 +144,16 @@ export function WorkoutDone({ info, onDone }: { info: DoneInfo; onDone: () => vo
           <div>
             <dt>Podniesione łącznie</dt>
             <dd>
-              {nf.format(stats.tonnage)}
+              <CountUp value={stats.tonnage} format={(n) => nf.format(Math.round(n))} />
               <small> kg</small>
             </dd>
           </div>
         ) : null}
         <div>
           <dt>Serie</dt>
-          <dd>{stats.sets}</dd>
+          <dd>
+            <CountUp value={stats.sets} format={(n) => String(Math.round(n))} />
+          </dd>
         </div>
         {info.records.length > 0 && (
           <div>
