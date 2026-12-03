@@ -59,3 +59,32 @@ export function setPalette(id: PaletteId) {
   }
   applyPalette(id);
 }
+
+/** Styl wyglądu (kształty, przyciski, kroje): „ios” — zaokrąglone karty i listy jak w iPhonie (domyślny),
+ *  „lookbook” — proste kąty i wersaliki z lookbooka marki. Zapisywany na tym urządzeniu. */
+export const STYLES = [
+  { id: 'ios', name: 'Nowoczesny' },
+  { id: 'lookbook', name: 'Lookbook (proste kąty)' },
+] as const;
+export type StyleId = (typeof STYLES)[number]['id'];
+const STYLE_KEY = 'fitowa-style';
+export function getStyle(): StyleId {
+  try {
+    const v = localStorage.getItem(STYLE_KEY);
+    if (STYLES.some((x) => x.id === v)) return v as StyleId;
+  } catch {
+    // domyślny
+  }
+  return 'ios';
+}
+export function applyStyle(id: StyleId) {
+  document.documentElement.dataset.style = id;
+}
+export function setStyle(id: StyleId) {
+  try {
+    localStorage.setItem(STYLE_KEY, id);
+  } catch {
+    // do zamknięcia karty
+  }
+  applyStyle(id);
+}

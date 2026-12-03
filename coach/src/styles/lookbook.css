@@ -1,3 +1,4 @@
+
 /*
   Lookbook marki Sebastian Palej w aplikacji (ten sam co na sebastianpalej.pl), kolory aplikacji bez zmian:
   - Sofia Sans Extra Condensed: hasła, tytuły ekranów i liczby, WERSALIKI, gruby krój;
@@ -7,7 +8,7 @@
   - główne przyciski: wersaliki 800 z rozstrzeleniem.
   Plik ładowany na końcu (main.tsx) — nadpisuje tylko typografię i kształty.
 */
-:root {
+:root[data-style="lookbook"] {
   --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-display: 'Sofia Sans Extra Condensed', 'Arial Narrow', 'Roboto Condensed', system-ui, sans-serif;
   --font-heading-weight: 800;
@@ -17,69 +18,65 @@
   --radius-xl: 0px;
   --radius-pill: 0px;
 }
-
 /* ---------- tytuły ekranów: Sofia Sans Extra Condensed, wersaliki ---------- */
-h1,
-h2,
-.page-head h2,
-.ath .ath-page-title,
-.player-head h1,
-.run-ex-head h2 {
+:root[data-style="lookbook"] h1,
+:root[data-style="lookbook"] h2,
+:root[data-style="lookbook"] .page-head h2,
+:root[data-style="lookbook"] .ath .ath-page-title,
+:root[data-style="lookbook"] .player-head h1,
+:root[data-style="lookbook"] .run-ex-head h2 {
   font-family: var(--font-display);
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.005em;
   line-height: 0.92;
 }
-h1,
-.page-head h2,
-.ath .ath-page-title {
+:root[data-style="lookbook"] h1,
+:root[data-style="lookbook"] .page-head h2,
+:root[data-style="lookbook"] .ath .ath-page-title {
   font-weight: 900;
 }
 /* krój jest bardzo wąski — tytuły ekranów trochę większe, żeby zachować czytelność */
-.page-head h2,
-.ath .ath-page-title {
+:root[data-style="lookbook"] .page-head h2,
+:root[data-style="lookbook"] .ath .ath-page-title {
   font-size: calc(var(--fs-2xl) + 6px);
 }
-
 /* liczby (KPI, minutnik, kalendarz) — ten sam krój, bez wersalików */
-.kpi-value,
-.big,
-.restbar b,
-.tbig .n,
-.month-num,
-.sgrid .sn {
+:root[data-style="lookbook"] .kpi-value,
+:root[data-style="lookbook"] .big,
+:root[data-style="lookbook"] .restbar b,
+:root[data-style="lookbook"] .tbig .n,
+:root[data-style="lookbook"] .month-num,
+:root[data-style="lookbook"] .sgrid .sn {
   font-family: var(--font-display);
   font-weight: 800;
   letter-spacing: 0;
 }
-
 /* tytuły kart — Inter, wyraźniej */
-.toolbar h3,
-.card-head h4,
-.acard h3 {
+:root[data-style="lookbook"] .toolbar h3,
+:root[data-style="lookbook"] .card-head h4,
+:root[data-style="lookbook"] .acard h3 {
   font-family: var(--font-body);
   font-weight: 700;
   letter-spacing: -0.005em;
 }
-
 /* ---------- etykiety (jak na postach) ---------- */
-.form-section,
-.sub-title,
-.notes-head,
-.dash-due-h,
-.nt-title,
-.mydata-sub,
-.ath .ath-sec {
+:root[data-style="lookbook"] .form-section,
+:root[data-style="lookbook"] .sub-title,
+:root[data-style="lookbook"] .notes-head,
+:root[data-style="lookbook"] .dash-due-h,
+:root[data-style="lookbook"] .nt-title,
+:root[data-style="lookbook"] .mydata-sub,
+:root[data-style="lookbook"] .ath .ath-sec {
   font-family: var(--font-body);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
-.eyebrow,
-.ath .eyebrow,
-.sheet .eyebrow {
+:root[data-style="lookbook"] .eyebrow,
+:root[data-style="lookbook"] .ath .eyebrow,
+:root[data-style="lookbook"] .sheet .eyebrow {
   display: inline-block;
   align-self: flex-start;
   width: auto;
@@ -92,51 +89,48 @@ h1,
   text-transform: uppercase;
   line-height: 1.3;
 }
-.ath .eyebrow.first-cap::first-letter,
-.sheet .eyebrow.first-cap::first-letter {
+:root[data-style="lookbook"] .ath .eyebrow.first-cap::first-letter,
+:root[data-style="lookbook"] .sheet .eyebrow.first-cap::first-letter {
   text-transform: none;
 }
-
 /* ---------- przyciski: wersaliki 800 z rozstrzeleniem (główne i drugie) ---------- */
-.btn-primary,
-.btn-secondary,
-.btn-danger {
+:root[data-style="lookbook"] .btn-primary,
+:root[data-style="lookbook"] .btn-secondary,
+:root[data-style="lookbook"] .btn-danger {
   font-family: var(--font-body);
   font-weight: 800;
   font-size: 12px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
-.btn-lg.btn-primary,
-.btn-lg.btn-secondary {
+:root[data-style="lookbook"] .btn-lg.btn-primary,
+:root[data-style="lookbook"] .btn-lg.btn-secondary {
   font-size: 13px;
 }
-.btn-ghost,
-.link {
+:root[data-style="lookbook"] .btn-ghost,
+:root[data-style="lookbook"] .link {
   font-family: var(--font-body);
 }
-
 /* ---------- menu: podpisy jak etykiety ---------- */
-.topbar .nav-links button {
+:root[data-style="lookbook"] .topbar .nav-links button {
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   font-size: 12px;
 }
-.topbar .logo {
+:root[data-style="lookbook"] .topbar .logo {
   font-family: var(--font-display);
   font-weight: 900;
   text-transform: uppercase;
   letter-spacing: 0.01em;
 }
-
 /* ---------- koła zostają kołami ---------- */
-.avatar,
-.dot,
-.live-dot,
-.offline-badge i,
-.ring,
-.pain-dot,
-.icon-btn.round {
+:root[data-style="lookbook"] .avatar,
+:root[data-style="lookbook"] .dot,
+:root[data-style="lookbook"] .live-dot,
+:root[data-style="lookbook"] .offline-badge i,
+:root[data-style="lookbook"] .ring,
+:root[data-style="lookbook"] .pain-dot,
+:root[data-style="lookbook"] .icon-btn.round {
   border-radius: 50%;
 }
