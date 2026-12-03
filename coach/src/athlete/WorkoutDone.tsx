@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from '../components/ui';
 import { RefComment } from '../components/RefComment';
 import { useStore } from '../data/store';
@@ -30,6 +30,24 @@ const dayText = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(
 const durText = (m?: number) => (m == null ? '—' : m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
 
 /** Pełny ekran po zapisie treningu: liczby, rekordy, porównanie, udostępnienie grafiki, komentarz. */
+/** Konfetti po skończonym treningu (wygląd „Sportowy”; bez animacji przy „ogranicz ruch”). */
+const CONFETTI = Array.from({ length: 28 }, (_, i) => ({
+  x: ((i * 37) % 100) - 50,
+  d: 0.9 + ((i * 13) % 7) / 10,
+  r: (i * 47) % 360,
+  c: ['var(--sport, #3ddc84)', '#ffffff', '#ffd60a', '#0a84ff'][i % 4],
+  delay: ((i * 7) % 10) / 40,
+}));
+function Confetti() {
+  return (
+    <span className="confetti" aria-hidden="true">
+      {CONFETTI.map((c, i) => (
+        <i key={i} style={{ '--x': `${c.x}vw`, '--d': `${c.d}s`, '--r': `${c.r}deg`, '--c': c.c, '--delay': `${c.delay}s` } as CSSProperties} />
+      ))}
+    </span>
+  );
+}
+
 export function WorkoutDone({ info, onDone }: { info: DoneInfo; onDone: () => void }) {
   const { toast } = useStore();
   const [busy, setBusy] = useState(false);
@@ -72,6 +90,7 @@ export function WorkoutDone({ info, onDone }: { info: DoneInfo; onDone: () => vo
   return (
     <div className="wdone fade" role="region" aria-label="Trening zakończony">
       <div className="wdone-top">
+        {!info.stoppedForPain && <Confetti />}
         <span className="wdone-check" aria-hidden="true">
           <Icon name="check" size={28} />
         </span>

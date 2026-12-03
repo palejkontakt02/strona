@@ -32,6 +32,7 @@ import './styles/trainer-r8.css';
 import './styles/athlete-r8.css';
 import './styles/lookbook.css';
 import './styles/ios.css';
+import './styles/sport.css';
 import { applyPalette, applyStyle, getPalette, getStyle, hasOwnPalette, systemPalette } from './theme';
 
 applyPalette(getPalette());

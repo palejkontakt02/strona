@@ -6,7 +6,7 @@
   - kolory stanów jak w iOS: zielony zrobione, pomarańczowy uwaga, czerwony ból / błąd.
   Ładowany po lookbook.css; lookbook działa tylko przy data-style="lookbook".
 */
-:root[data-style='ios'] {
+:root:is([data-style='ios'],[data-style='sport']) {
   --font-body: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, 'Segoe UI', sans-serif;
   --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif;
   --font-heading-weight: 700;
@@ -29,8 +29,8 @@
   --field-bg: var(--ios-fill);
   --field-border: transparent;
 }
-:root[data-style='ios'],
-:root[data-style='ios'][data-palette='biel'] {
+:root:is([data-style='ios'],[data-style='sport']),
+:root:is([data-style='ios'],[data-style='sport'])[data-palette='biel'] {
   --color-bg: #f2f2f7;
   --color-surface: #ffffff;
   --color-surface-2: #e9e9ee;
@@ -40,7 +40,7 @@
   --color-warn: #c46c00;
   --color-danger: #e5322b;
 }
-:root[data-style='ios'][data-palette='mono'] {
+:root:is([data-style='ios'],[data-style='sport'])[data-palette='mono'] {
   --color-bg: #000000;
   --color-surface: #1c1c1e;
   --color-surface-2: #2c2c2e;
@@ -55,60 +55,60 @@
 }
 
 /* ---------- typografia ---------- */
-:root[data-style='ios'] body {
+:root:is([data-style='ios'],[data-style='sport']) body {
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
   letter-spacing: -0.008em;
 }
-:root[data-style='ios'] h1,
-:root[data-style='ios'] h2,
-:root[data-style='ios'] h3,
-:root[data-style='ios'] h4 {
+:root:is([data-style='ios'],[data-style='sport']) h1,
+:root:is([data-style='ios'],[data-style='sport']) h2,
+:root:is([data-style='ios'],[data-style='sport']) h3,
+:root:is([data-style='ios'],[data-style='sport']) h4 {
   font-family: var(--font-display);
   text-transform: none;
   letter-spacing: -0.022em;
   line-height: 1.15;
 }
 /* duży tytuł ekranu (Large Title) */
-:root[data-style='ios'] .page-head h2,
-:root[data-style='ios'] .ath .ath-page-title {
+:root:is([data-style='ios'],[data-style='sport']) .page-head h2,
+:root:is([data-style='ios'],[data-style='sport']) .ath .ath-page-title {
   font-size: 34px;
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 1.08;
 }
-:root[data-style='ios'] .card-head h3,
-:root[data-style='ios'] .card-head h4,
-:root[data-style='ios'] .acard h3,
-:root[data-style='ios'] .toolbar h3 {
+:root:is([data-style='ios'],[data-style='sport']) .card-head h3,
+:root:is([data-style='ios'],[data-style='sport']) .card-head h4,
+:root:is([data-style='ios'],[data-style='sport']) .acard h3,
+:root:is([data-style='ios'],[data-style='sport']) .toolbar h3 {
   font-size: 20px;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
 /* liczby: krój systemowy, pogrubiony, równe cyfry */
-:root[data-style='ios'] .kpi-value,
-:root[data-style='ios'] .big,
-:root[data-style='ios'] .restbar b,
-:root[data-style='ios'] .tbig .n,
-:root[data-style='ios'] .month-num,
-:root[data-style='ios'] .sgrid .sn,
-:root[data-style='ios'] .row-time {
+:root:is([data-style='ios'],[data-style='sport']) .kpi-value,
+:root:is([data-style='ios'],[data-style='sport']) .big,
+:root:is([data-style='ios'],[data-style='sport']) .restbar b,
+:root:is([data-style='ios'],[data-style='sport']) .tbig .n,
+:root:is([data-style='ios'],[data-style='sport']) .month-num,
+:root:is([data-style='ios'],[data-style='sport']) .sgrid .sn,
+:root:is([data-style='ios'],[data-style='sport']) .row-time {
   font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
 }
-:root[data-style='ios'] .muted {
+:root:is([data-style='ios'],[data-style='sport']) .muted {
   color: var(--ios-label-2);
 }
 
 /* nagłówki sekcji (jak nad grupą w Ustawieniach iPhone'a) */
-:root[data-style='ios'] .form-section,
-:root[data-style='ios'] .sub-title,
-:root[data-style='ios'] .notes-head,
-:root[data-style='ios'] .dash-due-h,
-:root[data-style='ios'] .nt-title,
-:root[data-style='ios'] .mydata-sub,
-:root[data-style='ios'] .ath .ath-sec {
+:root:is([data-style='ios'],[data-style='sport']) .form-section,
+:root:is([data-style='ios'],[data-style='sport']) .sub-title,
+:root:is([data-style='ios'],[data-style='sport']) .notes-head,
+:root:is([data-style='ios'],[data-style='sport']) .dash-due-h,
+:root:is([data-style='ios'],[data-style='sport']) .nt-title,
+:root:is([data-style='ios'],[data-style='sport']) .mydata-sub,
+:root:is([data-style='ios'],[data-style='sport']) .ath .ath-sec {
   font-family: var(--font-body);
   font-size: 13px;
   font-weight: 600;
@@ -117,9 +117,9 @@
   color: var(--ios-label-2);
 }
 /* małe etykiety: miękka pigułka zamiast ramki */
-:root[data-style='ios'] .eyebrow,
-:root[data-style='ios'] .ath .eyebrow,
-:root[data-style='ios'] .sheet .eyebrow {
+:root:is([data-style='ios'],[data-style='sport']) .eyebrow,
+:root:is([data-style='ios'],[data-style='sport']) .ath .eyebrow,
+:root:is([data-style='ios'],[data-style='sport']) .sheet .eyebrow {
   display: inline-block;
   align-self: flex-start;
   padding: 3px 10px;
@@ -134,22 +134,22 @@
 }
 
 /* ---------- karty i listy ---------- */
-:root[data-style='ios'] .card,
-:root[data-style='ios'] .acard {
+:root:is([data-style='ios'],[data-style='sport']) .card,
+:root:is([data-style='ios'],[data-style='sport']) .acard {
   border: 0;
   border-radius: var(--radius-lg);
   box-shadow: none;
 }
-:root[data-style='ios'] .rows > li,
-:root[data-style='ios'] ul.rows > .row {
+:root:is([data-style='ios'],[data-style='sport']) .rows > li,
+:root:is([data-style='ios'],[data-style='sport']) ul.rows > .row {
   border-color: var(--ios-sep);
 }
-:root[data-style='ios'] hr {
+:root:is([data-style='ios'],[data-style='sport']) hr {
   border-color: var(--ios-sep);
 }
 
 /* ---------- przyciski ---------- */
-:root[data-style='ios'] .btn {
+:root:is([data-style='ios'],[data-style='sport']) .btn {
   border-radius: 12px;
   font-family: var(--font-body);
   font-weight: 600;
@@ -159,137 +159,137 @@
   border-width: 0;
   transition: background-color 0.15s, opacity 0.15s, transform 0.12s;
 }
-:root[data-style='ios'] .btn:active:not(:disabled) {
+:root:is([data-style='ios'],[data-style='sport']) .btn:active:not(:disabled) {
   transform: scale(0.97);
   opacity: 0.85;
 }
-:root[data-style='ios'] .btn-sm {
+:root:is([data-style='ios'],[data-style='sport']) .btn-sm {
   border-radius: 999px;
   min-height: 32px;
   padding: 4px 14px;
   font-size: 14px;
 }
-:root[data-style='ios'] .btn-lg {
+:root:is([data-style='ios'],[data-style='sport']) .btn-lg {
   min-height: 52px;
   border-radius: 14px;
   font-size: 17px;
 }
-:root[data-style='ios'] .btn-secondary {
+:root:is([data-style='ios'],[data-style='sport']) .btn-secondary {
   background: var(--ios-fill);
   color: var(--color-text);
 }
-:root[data-style='ios'] .btn-secondary:hover:not(:disabled) {
+:root:is([data-style='ios'],[data-style='sport']) .btn-secondary:hover:not(:disabled) {
   background: var(--ios-fill-2);
 }
-:root[data-style='ios'] .btn-ghost {
+:root:is([data-style='ios'],[data-style='sport']) .btn-ghost {
   background: transparent;
   border: 0;
   color: var(--color-text);
   font-weight: 600;
 }
-:root[data-style='ios'] .btn-ghost:hover:not(:disabled) {
+:root:is([data-style='ios'],[data-style='sport']) .btn-ghost:hover:not(:disabled) {
   background: var(--ios-fill);
 }
-:root[data-style='ios'] .btn-danger {
+:root:is([data-style='ios'],[data-style='sport']) .btn-danger {
   background: color-mix(in srgb, var(--ios-red) 14%, transparent);
   color: var(--ios-red);
 }
-:root[data-style='ios'] .icon-btn {
+:root:is([data-style='ios'],[data-style='sport']) .icon-btn {
   border-radius: 999px;
 }
-:root[data-style='ios'] .icon-btn:hover {
+:root:is([data-style='ios'],[data-style='sport']) .icon-btn:hover {
   background: var(--ios-fill);
 }
-:root[data-style='ios'] .link {
+:root:is([data-style='ios'],[data-style='sport']) .link {
   font-weight: 600;
 }
 
 /* ---------- pola ---------- */
-:root[data-style='ios'] .input {
+:root:is([data-style='ios'],[data-style='sport']) .input {
   border: 0;
   border-radius: 10px;
   background-color: var(--ios-fill);
   font-size: 16px;
   box-shadow: none;
 }
-:root[data-style='ios'] .input:hover:not(:disabled):not(:focus):not([readonly]) {
+:root:is([data-style='ios'],[data-style='sport']) .input:hover:not(:disabled):not(:focus):not([readonly]) {
   background-color: var(--ios-fill-2);
 }
-:root[data-style='ios'] .input:focus {
+:root:is([data-style='ios'],[data-style='sport']) .input:focus {
   box-shadow: 0 0 0 2px var(--color-accent);
   background-color: var(--color-surface);
 }
-:root[data-style='ios'] .input:disabled,
-:root[data-style='ios'] .input[readonly] {
+:root:is([data-style='ios'],[data-style='sport']) .input:disabled,
+:root:is([data-style='ios'],[data-style='sport']) .input[readonly] {
   border: 0;
   background-color: transparent;
   box-shadow: inset 0 0 0 1px var(--ios-sep);
 }
-:root[data-style='ios'] .field > span {
+:root:is([data-style='ios'],[data-style='sport']) .field > span {
   font-size: 13px;
   font-weight: 600;
   color: var(--ios-label-2);
 }
 
 /* ---------- segmenty, pigułki, znaczniki ---------- */
-:root[data-style='ios'] .seg {
+:root:is([data-style='ios'],[data-style='sport']) .seg {
   border-radius: 10px;
   padding: 2px;
   background: var(--ios-fill);
 }
-:root[data-style='ios'] .seg button {
+:root:is([data-style='ios'],[data-style='sport']) .seg button {
   border-radius: 8px;
   font-weight: 500;
   color: var(--color-text);
 }
-:root[data-style='ios'] .seg button.active {
+:root:is([data-style='ios'],[data-style='sport']) .seg button.active {
   background: var(--color-surface);
   box-shadow: 0 3px 8px rgb(0 0 0 / 0.12), 0 1px 1px rgb(0 0 0 / 0.04);
   font-weight: 600;
 }
-:root[data-style='ios'][data-palette='mono'] .seg button.active {
+:root:is([data-style='ios'],[data-style='sport'])[data-palette='mono'] .seg button.active {
   background: #636366;
 }
-:root[data-style='ios'] .tag {
+:root:is([data-style='ios'],[data-style='sport']) .tag {
   border: 0;
   border-radius: 999px;
   font-weight: 600;
 }
-:root[data-style='ios'] .chip,
-:root[data-style='ios'] .chips button {
+:root:is([data-style='ios'],[data-style='sport']) .chip,
+:root:is([data-style='ios'],[data-style='sport']) .chips button {
   border-radius: 999px;
 }
 
 /* ---------- górny pasek i dolne menu ---------- */
-:root[data-style='ios'] .topbar {
+:root:is([data-style='ios'],[data-style='sport']) .topbar {
   background: color-mix(in srgb, var(--color-bg) 72%, transparent);
   backdrop-filter: saturate(1.8) blur(20px);
   -webkit-backdrop-filter: saturate(1.8) blur(20px);
   border-bottom: 0.5px solid var(--ios-sep);
 }
-:root[data-style='ios'] .topbar .logo {
+:root:is([data-style='ios'],[data-style='sport']) .topbar .logo {
   font-family: var(--font-display);
   font-weight: 800;
   letter-spacing: -0.03em;
   text-transform: none;
 }
-:root[data-style='ios'] .topbar .nav-links button {
+:root:is([data-style='ios'],[data-style='sport']) .topbar .nav-links button {
   font-weight: 600;
   font-size: 15px;
   letter-spacing: -0.01em;
   text-transform: none;
   border-radius: 999px;
 }
-:root[data-style='ios'] .topbar .nav-links button.active {
+:root:is([data-style='ios'],[data-style='sport']) .topbar .nav-links button.active {
   background: var(--ios-fill);
 }
-:root[data-style='ios'] .bottombar {
+:root:is([data-style='ios'],[data-style='sport']) .bottombar {
   background: color-mix(in srgb, var(--color-surface) 78%, transparent);
   backdrop-filter: saturate(1.8) blur(20px);
   -webkit-backdrop-filter: saturate(1.8) blur(20px);
   border-top: 0.5px solid var(--ios-sep);
 }
-:root[data-style='ios'] .bottombar > button:not(.fab) {
+:root:is([data-style='ios'],[data-style='sport']) .bottombar > button:not(.fab) {
   border-radius: 12px;
   font-size: 10.5px;
   font-weight: 600;
@@ -298,19 +298,19 @@
   color: var(--ios-label-2);
   background: transparent;
 }
-:root[data-style='ios'] .bottombar > button.active:not(.fab) {
+:root:is([data-style='ios'],[data-style='sport']) .bottombar > button.active:not(.fab) {
   color: var(--color-accent);
   background: transparent;
 }
 /* aktywna zakładka: kolor ikony i podpisu, bez pigułki pod ikoną */
-:root[data-style='ios'] .bottombar > button:not(.fab) svg {
+:root:is([data-style='ios'],[data-style='sport']) .bottombar > button:not(.fab) svg {
   padding: 2px 10px;
   background: transparent !important;
 }
-:root[data-style='ios'] .bottombar > button.active:not(.fab) svg {
+:root:is([data-style='ios'],[data-style='sport']) .bottombar > button.active:not(.fab) svg {
   color: var(--color-accent);
 }
-:root[data-style='ios'] .bottombar .fab {
+:root:is([data-style='ios'],[data-style='sport']) .bottombar .fab {
   border-radius: 50%;
   width: 54px;
   height: 54px;
@@ -320,20 +320,20 @@
 }
 
 /* ---------- okna: na telefonie arkusz od dołu ---------- */
-:root[data-style='ios'] .modal {
+:root:is([data-style='ios'],[data-style='sport']) .modal {
   border: 0;
   border-radius: 16px;
   box-shadow: var(--shadow-lg);
 }
-:root[data-style='ios'] .modal-backdrop {
+:root:is([data-style='ios'],[data-style='sport']) .modal-backdrop {
   backdrop-filter: blur(3px);
   -webkit-backdrop-filter: blur(3px);
 }
 @media (max-width: 640px) {
-  :root[data-style='ios'] .modal {
+  :root:is([data-style='ios'],[data-style='sport']) .modal {
     border-radius: 16px 16px 0 0;
   }
-  :root[data-style='ios'] .modal::before {
+  :root:is([data-style='ios'],[data-style='sport']) .modal::before {
     content: '';
     display: block;
     width: 36px;
@@ -343,10 +343,10 @@
     margin: 6px auto 0;
   }
 }
-:root[data-style='ios'] .sheet {
+:root:is([data-style='ios'],[data-style='sport']) .sheet {
   border-radius: 16px 16px 0 0;
 }
-:root[data-style='ios'] .toast {
+:root:is([data-style='ios'],[data-style='sport']) .toast {
   border-radius: 14px;
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
@@ -354,55 +354,55 @@
 }
 
 /* ---------- koła zostają kołami ---------- */
-:root[data-style='ios'] .avatar,
-:root[data-style='ios'] .dot,
-:root[data-style='ios'] .live-dot,
-:root[data-style='ios'] .ring,
-:root[data-style='ios'] .pain-dot {
+:root:is([data-style='ios'],[data-style='sport']) .avatar,
+:root:is([data-style='ios'],[data-style='sport']) .dot,
+:root:is([data-style='ios'],[data-style='sport']) .live-dot,
+:root:is([data-style='ios'],[data-style='sport']) .ring,
+:root:is([data-style='ios'],[data-style='sport']) .pain-dot {
   border-radius: 50%;
 }
 
 /* ---------- pulpit: wizyty dnia ---------- */
-:root[data-style='ios'] .page-dash .dash-today .dash-visit .row-time {
+:root:is([data-style='ios'],[data-style='sport']) .page-dash .dash-today .dash-visit .row-time {
   width: 58px;
   font-size: 17px;
   font-weight: 700;
 }
-:root[data-style='ios'] .dash-visit-main {
+:root:is([data-style='ios'],[data-style='sport']) .dash-visit-main {
   border-radius: 14px;
 }
-:root[data-style='ios'] .page-dash .dash-today .row.dash-visit {
+:root:is([data-style='ios'],[data-style='sport']) .page-dash .dash-today .row.dash-visit {
   border: 0;
   border-radius: 14px;
   background: var(--color-surface);
 }
 
 /* ---------- odtwarzacz treningu: pola serii i odhaczanie ---------- */
-:root[data-style='ios'] .player .sgrid input,
-:root[data-style='ios'] .player .sgrid .rpe-field input,
-:root[data-style='ios'] .player .sgrid .cam-btn {
+:root:is([data-style='ios'],[data-style='sport']) .player .sgrid input,
+:root:is([data-style='ios'],[data-style='sport']) .player .sgrid .rpe-field input,
+:root:is([data-style='ios'],[data-style='sport']) .player .sgrid .cam-btn {
   border-color: transparent;
   border-radius: 12px;
   background-color: var(--ios-fill);
 }
-:root[data-style='ios'] .player .sgrid input:focus {
+:root:is([data-style='ios'],[data-style='sport']) .player .sgrid input:focus {
   background-color: var(--color-surface);
   box-shadow: 0 0 0 2px var(--color-accent);
 }
-:root[data-style='ios'] .player .acard .sgrid .ok.ok.ok.ok.ok {
+:root:is([data-style='ios'],[data-style='sport']) .player .acard .sgrid .ok.ok.ok.ok.ok {
   border-color: transparent;
   border-radius: 50%;
   background: var(--ios-fill);
   color: var(--ios-label-2);
 }
-:root[data-style='ios'] .player .acard .sgrid.is-next:not(.done) .ok.ok.ok.ok.ok,
-:root[data-style='ios'] .player .acard .sgrid.is-active:not(.done) .ok.ok.ok.ok.ok {
+:root:is([data-style='ios'],[data-style='sport']) .player .acard .sgrid.is-next:not(.done) .ok.ok.ok.ok.ok,
+:root:is([data-style='ios'],[data-style='sport']) .player .acard .sgrid.is-active:not(.done) .ok.ok.ok.ok.ok {
   border-color: transparent;
   background: var(--color-surface);
   color: var(--color-text);
   box-shadow: inset 0 0 0 2px var(--color-text);
 }
-:root[data-style='ios'] .player .acard .sgrid.done .ok.ok.ok.ok.ok {
+:root:is([data-style='ios'],[data-style='sport']) .player .acard .sgrid.done .ok.ok.ok.ok.ok {
   border-color: transparent;
   background: var(--ios-green);
   color: #fff;
@@ -410,38 +410,38 @@
 }
 
 /* ---------- aplikacja podopiecznego: dolne zakładki ---------- */
-:root[data-style='ios'] .ath-tabbar {
+:root:is([data-style='ios'],[data-style='sport']) .ath-tabbar {
   background: color-mix(in srgb, var(--color-surface) 78%, transparent);
   backdrop-filter: saturate(1.8) blur(20px);
   -webkit-backdrop-filter: saturate(1.8) blur(20px);
   border-top: 0.5px solid var(--ios-sep);
 }
-:root[data-style='ios'] .ath-tabbar > button {
+:root:is([data-style='ios'],[data-style='sport']) .ath-tabbar > button {
   font-size: 10.5px;
   font-weight: 600;
   color: var(--ios-label-2);
 }
-:root[data-style='ios'] .ath-tabbar > button.active {
+:root:is([data-style='ios'],[data-style='sport']) .ath-tabbar > button.active {
   color: var(--color-accent);
 }
-:root[data-style='ios'] .ath-tabbar > button.active .ath-tab-ic {
+:root:is([data-style='ios'],[data-style='sport']) .ath-tabbar > button.active .ath-tab-ic {
   background: transparent;
   color: var(--color-accent);
 }
 /* pola serii: bez ramek w każdym stanie; następna seria — delikatny obrys */
-:root[data-style='ios'] .player .sgrid input {
+:root:is([data-style='ios'],[data-style='sport']) .player .sgrid input {
   border-color: transparent !important;
 }
-:root[data-style='ios'] .player .sgrid.is-next:not(.done) input:not(:focus) {
+:root:is([data-style='ios'],[data-style='sport']) .player .sgrid.is-next:not(.done) input:not(:focus) {
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-text) 30%, transparent);
 }
-:root[data-style='ios'] .player .sgrid.done input {
+:root:is([data-style='ios'],[data-style='sport']) .player .sgrid.done input {
   background-color: color-mix(in srgb, var(--ios-green) 12%, transparent);
 }
-:root[data-style='ios'] .kpi-strip {
+:root:is([data-style='ios'],[data-style='sport']) .kpi-strip {
   border: 0;
   border-radius: var(--radius-lg);
 }
-:root[data-style='ios'] .style-pick {
+:root:is([data-style='ios'],[data-style='sport']) .style-pick {
   margin-bottom: var(--space-4);
 }

@@ -1,7 +1,7 @@
 import { downloadXlsx } from "../lib/xlsxWrite";
 import { planWorkbook, xlsxName } from "../lib/excelExport";
 import { liveMarkActive, markNeedsUpdate, wantedMark } from "../lib/liveMark";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { LineChart, WeightTrendChart } from "../components/charts";
 import { weightTrend, weightTrendText } from "../lib/progress";
 import { Icon, Seg } from "../components/ui";
@@ -1285,6 +1285,17 @@ function TodayTab({
                   : "Dziś";
             return <span className="eyebrow today-when">{text}</span>;
           })()}
+          {/* kółko postępu planu (widoczne w wyglądzie „Sportowy”): ile treningów z tego przejścia planu już za Tobą */}
+          <div
+            className="hero-ring"
+            style={{ "--p": `${Math.round((nx.index / Math.max(1, nx.total)) * 100)}` } as CSSProperties}
+            aria-label={`Postęp planu: ${nx.index} z ${nx.total} treningów`}
+          >
+            <b>
+              {nx.index}
+              <small>/{nx.total}</small>
+            </b>
+          </div>
           {/* stuknięcie w nazwę / opis → podgląd ćwiczeń; Start bez zmian */}
           <button
             type="button"
