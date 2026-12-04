@@ -5,8 +5,9 @@
 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sebastian Palej - Trener personalny · Kraków</title>
-<meta name="description" content="Trener personalny w Krakowie, student fizjoterapii z certyfikatem rehab coach. Powrót po kontuzji, przygotowanie do sportu, trening dopasowany do Ciebie.">
+<meta name="theme-color" content="#0D0D0D">
+<title>Trener personalny Kraków | Sebastian Palej, rehab coach</title>
+<meta name="description" content="Trener personalny w Krakowie, student fizjoterapii i rehab coach. Powrót po kontuzji, przygotowanie do sportu, trening dopasowany do Ciebie.">
 <link rel="canonical" href="https://sebastianpalej.pl/">
 
 <link rel="icon" href="/favicon.ico" sizes="any">
@@ -17,28 +18,33 @@
 <meta property="og:type" content="website">
 <meta property="og:locale" content="pl_PL">
 <meta property="og:site_name" content="Sebastian Palej - Trener Personalny">
-<meta property="og:title" content="Sebastian Palej - Trener personalny · Kraków">
-<meta property="og:description" content="Trener personalny w Krakowie, student fizjoterapii z certyfikatem rehab coach. Powrót po kontuzji, przygotowanie do sportu, trening dopasowany do Ciebie.">
+<meta property="og:title" content="Trener personalny Kraków | Sebastian Palej, rehab coach">
+<meta property="og:description" content="Trener personalny w Krakowie, student fizjoterapii i rehab coach. Powrót po kontuzji, przygotowanie do sportu, trening dopasowany do Ciebie.">
 <meta property="og:url" content="https://sebastianpalej.pl/">
 <meta property="og:image" content="https://sebastianpalej.pl/images/og-home.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Sebastian Palej - Trener personalny · Kraków">
-<meta name="twitter:description" content="Trener personalny w Krakowie, student fizjoterapii z certyfikatem rehab coach. Powrót po kontuzji, przygotowanie do sportu, trening dopasowany do Ciebie.">
+<meta name="twitter:title" content="Trener personalny Kraków | Sebastian Palej, rehab coach">
+<meta name="twitter:description" content="Trener personalny w Krakowie, student fizjoterapii i rehab coach. Powrót po kontuzji, przygotowanie do sportu, trening dopasowany do Ciebie.">
 <meta name="twitter:image" content="https://sebastianpalej.pl/images/og-home.jpg">
 
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "ProfessionalService",
+  "@id": "https://sebastianpalej.pl/#business",
   "name": "Sebastian Palej - Trener Personalny",
   "image": "https://sebastianpalej.pl/images/hero-gym.jpg",
   "url": "https://sebastianpalej.pl/",
-  "description": "Trener personalny w Krakowie i online. Student fizjoterapii z certyfikatem rehab coach. Plan tworzony od zera pod Ciebie: powrót po kontuzji, przygotowanie do sportu, bezpieczny start.",
+  "description": "Trener personalny w Krakowie i online. Student fizjoterapii i rehab coach. Plan tworzony od zera pod Ciebie: powrót po kontuzji, przygotowanie do sportu, bezpieczny start.",
   "telephone": "+48534701788",
+  "email": "kontakt@sebastianpalej.pl",
   "priceRange": "200 zł - 5400 zł",
-  "areaServed": "Kraków",
+  "areaServed": [
+    { "@type": "City", "name": "Kraków" },
+    { "@type": "Place", "name": "Modlniczka" }
+  ],
   "address": {
     "@type": "PostalAddress",
     "addressLocality": "Kraków",
@@ -54,11 +60,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261206">
+<noscript><style>.hero-line,.hero-side,#hero-tag-text,.about-content,.gallery-item,.offer-inner,.reviews-inner,.contact-inner{opacity:1!important;transform:none!important;filter:none!important}</style></noscript>
+<link rel="stylesheet" href="styles.css?v=20261209">
 </head>
 <body>
   <div id="cookie-banner" class="cookie-banner" role="dialog" aria-label="Zgoda na pliki cookies">
-    <p class="cookie-banner-text">Używam plików cookies (Google Analytics), żeby wiedzieć, jak działa ta strona i móc ją ulepszać. Możesz zaakceptować albo odrzucić - szczegóły w <a href="polityka-prywatnosci.html" class="hoverable">Polityce Prywatności</a>.</p>
+    <p class="cookie-banner-text">Używam plików cookies (Google Analytics), żeby wiedzieć, jak działa ta strona i móc ją ulepszać. Możesz zaakceptować albo odrzucić. Szczegóły w <a href="polityka-prywatnosci.html" class="hoverable">Polityce Prywatności</a>.</p>
     <div class="cookie-banner-buttons">
       <button type="button" id="cookie-reject" class="cookie-btn hoverable">Odrzuć</button>
       <button type="button" id="cookie-accept" class="cookie-btn cookie-btn-accept hoverable">Akceptuję</button>
@@ -67,7 +74,6 @@
 
 
   <!-- CUSTOM CURSOR -->
-  <div id="cursor"></div>
 
   <!-- SCROLL PROGRESS -->
   <div id="scroll-progress"></div>
@@ -82,7 +88,6 @@
       <a href="oferta.html" class="nav-link hoverable" data-key="offer">Oferta</a>
       <a href="rehab-coach.html" class="nav-link hoverable" data-key="rehab">Rehab coach</a>
       <a href="aplikacja.html" class="nav-link hoverable" data-key="app">Aplikacja</a>
-      <a href="#opinie" class="nav-link hoverable" data-key="reviews">Opinie</a>
       <a href="#kontakt" class="nav-link hoverable" data-key="contact">Kontakt</a>
     </div>
     <a href="#kontakt" class="nav-cta hoverable">Umów trening</a>
@@ -108,7 +113,7 @@
         </h1>
       </div>
       <div class="hero-side" id="hero-side">
-        <p class="hero-desc">Jestem trenerem personalnym, studentem fizjoterapii i posiadam certyfikat rehab coach. Plan tworzę od zera, tylko dla Ciebie, bez cudownych metod. Pomagam wrócić do ćwiczeń po kontuzji, przygotować Cię do sportu albo bezpiecznie zacząć. Pokażę Ci, że dźwigać może każdy.</p>
+        <p class="hero-desc">Jestem trenerem personalnym, studentem fizjoterapii i rehab coach. Plan tworzę od zera, tylko dla Ciebie, bez cudownych metod. Pomagam wrócić do ćwiczeń po kontuzji, przygotować Cię do sportu albo bezpiecznie zacząć. Pokażę Ci, że dźwigać może każdy.</p>
         <a href="#kontakt" class="btn-primary hoverable">Umów konsultację →</a>
       </div>
     </div>
@@ -141,7 +146,7 @@
       <div class="eyebrow">O mnie</div>
       <h2 class="section-title">Sebastian Palej</h2>
       <p class="about-p">Sport jest ze mną od dziecka. Piłkę nożną gram od szóstego roku życia, a na siłowni zbieram doświadczenie od 2017 roku. Dziś jestem studentem fizjoterapii i trenerem personalnym.</p>
-      <p class="about-p">Każdy plan buduję pod Twoją sylwetkę, historię kontuzji i tempo życia. Bez gotowych szablonów - z pełną kontrolą techniki.</p>
+      <p class="about-p">Każdy plan buduję pod Twoją sylwetkę, historię kontuzji i tempo życia. Bez gotowych szablonów. Sam pilnuję techniki na każdym treningu.</p>
       <div class="about-badges">
         <div>
           <div class="about-badge-value">1:1</div>
@@ -173,10 +178,10 @@
           <span class="story-big">Dziś</span>
           <span class="story-chip">Studia i szkolenia</span>
           <h3>Wiedza w praktyce</h3>
-          <p>Uczę się fizjoterapii na studiach i na szkoleniach, mam certyfikat rehab coach. Wszystko, czego się uczę, od razu przekładam na trening z Tobą.</p>
+          <p>Uczę się fizjoterapii na studiach i na szkoleniach, jestem rehab coach. Wszystko, czego się uczę, od razu przekładam na trening z Tobą.</p>
         </li>
       </ol>
-      <p class="story-close">Doświadczenie sportowe i wiedzę ze studiów łączę na sali treningowej. Dzięki temu pracuję z każdym: od osoby, która dopiero zaczyna, po sportowca wracającego po kontuzji.</p>
+      <p class="story-close">Doświadczenie sportowe i wiedzę ze studiów łączę na sali treningowej. Dzięki temu prowadzę i osoby, które dopiero zaczynają, i sportowców wracających po kontuzji.</p>
     </div>
   </section>
 
@@ -196,7 +201,7 @@
     <button type="button" id="lightbox-close" aria-label="Zamknij">×</button>
   </div>
 
-  <!-- OPINIE -->
+  <!-- OPINIE ukryte do czasu prawdziwych opinii od podopiecznych (zgoda na publikację). Przywrócić: usunąć ten komentarz i dopisać link "Opinie" w menu.
   <div class="reviews" id="opinie" data-section="reviews">
     <div class="reviews-inner" id="reviews-inner">
       <div class="eyebrow">Opinie</div>
@@ -227,13 +232,15 @@
     </div>
   </div>
 
+  -->
+
   <!-- KONTAKT -->
   <div class="contact" id="kontakt" data-section="contact">
     <div class="contact-inner" id="contact-inner">
       <div class="eyebrow">Kontakt</div>
       <h2 class="section-title">Umów pierwszą konsultację</h2>
       <p class="contact-desc">Wypełnij formularz, oddzwonię w ciągu 24 godzin.</p>
-      <p class="contact-direct">Wolisz napisać albo zadzwonić? <a href="mailto:kontakt@sebastianpalej.pl" class="hoverable">kontakt@sebastianpalej.pl</a> · <a href="tel:+48534701788" class="hoverable">+48&nbsp;534&nbsp;701&nbsp;788</a></p>
+      <p class="contact-direct">Wolisz napisać albo zadzwonić? <a href="mailto:kontakt@sebastianpalej.pl" class="hoverable">kontakt@sebastianpalej.pl</a> · <a href="tel:+48534701788" class="hoverable" style="white-space:nowrap">+48 534 701 788</a></p>
       <form class="contact-form" id="contact-form" name="kontakt" method="POST">
         <p class="hp-field" aria-hidden="true"><label>Firma <input name="_honey" tabindex="-1" autocomplete="off" /></label></p>
         <div class="contact-row">
@@ -257,6 +264,7 @@
             <option>Zaawansowany/a</option>
           </select>
         </div>
+        <p class="form-hint">Nie podawaj tu szczegółów dotyczących zdrowia. Omówimy je w rozmowie.</p>
         <select name="forma_wspolpracy" aria-label="Preferowana forma współpracy" required>
           <option value="" disabled selected>Preferowana forma współpracy</option>
           <option>Stacjonarnie w Krakowie</option>
@@ -265,7 +273,7 @@
         </select>
         <label class="rodo-consent">
           <input type="checkbox" name="zgoda_rodo" required />
-          <span>Wyrażam zgodę na przetwarzanie moich danych osobowych podanych w formularzu, przez Sebastiana Palej w celu udzielenia odpowiedzi na zapytanie i przygotowania oferty treningowej, zgodnie z <a href="polityka-prywatnosci.html" target="_blank" rel="noopener" class="hoverable">Polityką Prywatności</a>. Zgodę mogę wycofać w każdej chwili.</span>
+          <span>Wyrażam zgodę na przetwarzanie moich danych osobowych podanych w formularzu, przez Sebastiana Palej w celu udzielenia odpowiedzi na zapytanie i przygotowania oferty treningowej, w tym informacji o ewentualnym urazie wynikającej z wybranego celu treningu, zgodnie z <a href="polityka-prywatnosci.html" target="_blank" rel="noopener" class="hoverable">Polityką Prywatności</a>. Zgodę mogę wycofać w każdej chwili.</span>
         </label>
         <button type="submit" class="btn-submit hoverable">Wyślij zgłoszenie</button>
       </form>
@@ -286,6 +294,7 @@
   </div>
   </main>
 
-<script src="script.js?v=20261206"></script>
+<script src="menu.js?v=20261209"></script>
+<script src="script.js?v=20261209"></script>
 </body>
 </html>
