@@ -445,3 +445,8 @@
 :root:is([data-style='ios'],[data-style='sport']) .style-pick {
   margin-bottom: var(--space-4);
 }
+/* następna wizyta: etykieta nad terminem (nie w jednej linii z nim) */
+:root:is([data-style='ios'], [data-style='sport']) .next-visit .eyebrow {
+  display: table;
+  margin-bottom: 4px;
+}

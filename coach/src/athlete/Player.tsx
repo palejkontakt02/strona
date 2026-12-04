@@ -2012,35 +2012,53 @@ function RestBar({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [left, rest.end, setRest, toast, endText, onEnd]);
   const pct = Math.min(100, Math.max(0, 100 - (left / rest.total) * 100));
+  // ostatnie 3 sekundy: kółko i cyfry pulsują, delikatna wibracja przy każdej (Android)
+  const last = label === 'Przerwa' && left > 0 && left <= 3;
+  useEffect(() => {
+    if (last) vibrate(18);
+  }, [last, left]);
   const minus = () => setRest({ ...rest, note, end: Math.max(Date.now() + 1000, rest.end - 15000) });
   const plus = () => setRest({ ...rest, note, end: rest.end + 15000, total: rest.total + 15 });
   const skip = () => setRest(null);
   return (
     <>
-      <div className={`restbar ${label !== 'Przerwa' ? 'holdbar' : ''}`} role="timer" aria-label={label}>
+      <div className={`restbar ${label !== 'Przerwa' ? 'holdbar' : ''} ${last ? 'is-last' : ''}`} role="timer" aria-label={label}>
         <div className="rb-fill" style={{ width: `${pct}%` }} />
         <button type="button" className="rb-time" aria-label={`${label}: ${fmtSec(left)}. Pokaż na cały ekran`} onClick={() => setFull(true)}>
+          <RestRing pct={pct} />
           <span className="rb-label">
             {label}
             {note && <small className="rb-note"> · {note}</small>}
           </span>
-          <b>{fmtSec(left)}</b>
+          <b key={last ? left : 'run'}>{fmtSec(left)}</b>
         </button>
         <button type="button" className="rb-btn" aria-label="Skróć przerwę o 15 sekund" onClick={minus}>−15</button>
         <button type="button" className="rb-btn" aria-label="Wydłuż przerwę o 15 sekund" onClick={plus}>+15</button>
         <button type="button" className="rb-btn rb-skip" aria-label="Pomiń przerwę" onClick={skip}>Pomiń</button>
       </div>
-      {full && <RestFull label={label} note={note} left={left} pct={pct} next={next} onMinus={minus} onPlus={plus} onSkip={skip} onClose={() => setFull(false)} />}
+      {full && <RestFull label={label} note={note} left={left} pct={pct} last={last} next={next} onMinus={minus} onPlus={plus} onSkip={skip} onClose={() => setFull(false)} />}
     </>
   );
 }
 
+/** Kółko odliczania przerwy (widoczne w wyglądach Nowoczesny / Sportowy; w Lookbooku zostaje pasek). */
+function RestRing({ pct }: { pct: number }) {
+  const r = 46;
+  const c = 2 * Math.PI * r;
+  return (
+    <svg className="rest-ring" viewBox="0 0 100 100" aria-hidden="true">
+      <circle className="rr-track" cx="50" cy="50" r={r} />
+      <circle className="rr-arc" cx="50" cy="50" r={r} strokeDasharray={c} strokeDashoffset={c * (pct / 100)} transform="rotate(-90 50 50)" />
+    </svg>
+  );
+}
+
 /** Przerwa na cały ekran: cyfry ~120 px, następna seria, −15 / +15 / Pomiń, zamknięcie (wraca do paska). */
-function RestFull({ label, note, left, pct, next, onMinus, onPlus, onSkip, onClose }: { label: string; note?: string; left: number; pct: number; next?: string; onMinus: () => void; onPlus: () => void; onSkip: () => void; onClose: () => void }) {
+function RestFull({ label, note, left, pct, last, next, onMinus, onPlus, onSkip, onClose }: { label: string; note?: string; left: number; pct: number; last: boolean; next?: string; onMinus: () => void; onPlus: () => void; onSkip: () => void; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useDialog(ref, onClose);
   return (
-    <div ref={ref} className={`rest-full ${label !== 'Przerwa' ? 'is-hold' : ''}`} role="dialog" aria-modal="true" aria-label={`${label} na cały ekran`} tabIndex={-1}>
+    <div ref={ref} className={`rest-full ${label !== 'Przerwa' ? 'is-hold' : ''} ${last ? 'is-last' : ''}`} role="dialog" aria-modal="true" aria-label={`${label} na cały ekran`} tabIndex={-1}>
       <div className="rf-bar" aria-hidden="true">
         <span style={{ width: `${pct}%` }} />
       </div>
@@ -2054,7 +2072,12 @@ function RestFull({ label, note, left, pct, next, onMinus, onPlus, onSkip, onClo
         </button>
       </div>
       <div className="rf-main" role="timer" aria-live="off">
-        <b className="rf-time">{fmtSec(left)}</b>
+        <div className="rf-clock">
+          <RestRing pct={pct} />
+          <b key={last ? left : 'run'} className="rf-time">
+            {fmtSec(left)}
+          </b>
+        </div>
         {next && (
           <p className="rf-next">
             <span className="rf-next-k">Następna</span>

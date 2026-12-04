@@ -83,6 +83,8 @@ import { NutritionCard } from "./Nutrition";
 import { TrainerTab } from "./TrainerTab";
 import { MyData } from "./MyData";
 import { ProgressExtra } from "./progress/ProgressExtra";
+import { usePlanStreak } from "./progress/WeekHub";
+import { CountUp } from "../components/CountUp";
 import { ClientMonitoring } from "../views/client/Monitoring";
 import { useAthleteUnread } from "../components/Chat";
 import { WeeklyReportCard } from "../components/WeeklyReport";
@@ -1017,6 +1019,9 @@ function TodayTab({
   const goal = planWeek || client.daysPerWeek || 2;
   // seria tygodni: tydzień w całości na zgłoszonej nieobecności jej nie przerywa
   const st = streakWithAbsences(sessions, today, client.absences);
+  // seria tygodni z wykonanym planem (gdy plan ma daty); bez niej zostaje licznik „tydzień z treningiem”
+  const planStreak = usePlanStreak(client);
+  const streakWeeks = planStreak ? planStreak.current : st.weeks;
   const away = activeAbsence(client.absences, today);
   const lastWeight = allMeasurements(client)
     .filter((m) => m.weight != null)
@@ -1564,9 +1569,15 @@ function TodayTab({
           </div>
           <div>
             <dt>
-              {plural(st.weeks, "Tydzień", "Tygodnie", "Tygodni")} z rzędu
+              {plural(streakWeeks, "Tydzień", "Tygodnie", "Tygodni")}{" "}
+              {planStreak ? "z planem " : ""}z rzędu
             </dt>
-            <dd>{st.weeks}</dd>
+            <dd>
+              <CountUp
+                value={streakWeeks}
+                format={(n) => String(Math.round(n))}
+              />
+            </dd>
           </div>
           {lastWeight && (
             <div>
