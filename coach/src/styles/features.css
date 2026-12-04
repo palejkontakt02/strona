@@ -1,0 +1,518 @@
+/*
+  Funkcje wyglądów „Nowoczesny” i „Sportowy”: przesunięcie wiersza (akcje), tytuł chowający się przy przewijaniu,
+  odliczanie przerwy jako kółko, seria tygodni, podsumowanie tygodnia. W „Lookbooku” zostaje dotychczasowy wygląd
+  (kółko przerwy i seria są tam ukryte; przesunięcie działa tak samo, bo to funkcja, nie ozdoba).
+  Ruch wyłączony przy „ogranicz ruch” w telefonie.
+*/
+
+/* ================= 1. PRZESUNIĘCIE WIERSZA ================= */
+.swipe-item {
+  position: relative;
+  list-style: none;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+}
+.swipe-front {
+  position: relative;
+  z-index: 1;
+  touch-action: pan-y;
+  transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.2, 1);
+  will-change: transform;
+}
+.swipe-item.is-drag .swipe-front {
+  transition: none;
+}
+.swipe-actions {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 0;
+  display: flex;
+  /* ukryte, dopóki wiersz nie jest przesuwany (inaczej prześwitują na zaokrąglonych rogach) */
+  visibility: hidden;
+  transition: visibility 0s linear 0.3s;
+}
+.swipe-item.is-open .swipe-actions,
+.swipe-item.is-drag .swipe-actions {
+  visibility: visible;
+  transition-delay: 0s;
+}
+.swipe-btn {
+  min-width: 88px;
+  padding: 0 14px;
+  border: 0;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: #fff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.swipe-btn:active {
+  filter: brightness(0.92);
+}
+.swipe-neutral {
+  background: var(--ios-orange, #ff9500);
+}
+.swipe-primary {
+  background: var(--color-accent);
+  color: var(--on-accent);
+}
+.swipe-danger {
+  background: var(--ios-red, #ff3b30);
+}
+/* ================= 2. TYTUŁ CHOWAJĄCY SIĘ PRZY PRZEWIJANIU ================= */
+@media (max-width: 640px) {
+  :root:is([data-style='ios'], [data-style='sport']) .topbar .logo {
+    transition: opacity 0.2s;
+  }
+  :root:is([data-style='ios'], [data-style='sport']) .topbar::before,
+  :root:is([data-style='ios'], [data-style='sport']) .ath .ath-top::before {
+    content: var(--nav-title, '');
+    position: absolute;
+    left: 16px;
+    top: 50%;
+    max-width: calc(100% - 230px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: 700 19px/1 var(--font-display);
+    letter-spacing: -0.02em;
+    opacity: 0;
+    transform: translateY(-30%);
+    transition: opacity 0.2s, transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+    pointer-events: none;
+  }
+  :root[data-title-collapsed]:is([data-style='ios'], [data-style='sport']) .topbar::before,
+  :root[data-title-collapsed]:is([data-style='ios'], [data-style='sport']) .ath .ath-top::before {
+    opacity: 1;
+    transform: translateY(-50%);
+  }
+  :root[data-title-collapsed]:is([data-style='ios'], [data-style='sport']) .topbar .logo {
+    opacity: 0;
+  }
+}
+/* podopieczny: górny pasek (trener + ustawienia) przykleja się i dostaje rozmycie */
+:root:is([data-style='ios'], [data-style='sport']) .ath .ath-top {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  margin-left: calc(var(--ath-gutter) * -1);
+  margin-right: calc(var(--ath-gutter) * -1);
+  padding: 6px var(--ath-gutter);
+  background: color-mix(in srgb, var(--color-bg) 78%, transparent);
+  backdrop-filter: saturate(1.8) blur(20px);
+  -webkit-backdrop-filter: saturate(1.8) blur(20px);
+  border-bottom: 0.5px solid transparent;
+  transition: border-color 0.2s;
+}
+:root[data-title-collapsed]:is([data-style='ios'], [data-style='sport']) .ath .ath-top {
+  border-bottom-color: var(--ios-sep);
+}
+@media (max-width: 640px) {
+  :root[data-title-collapsed]:is([data-style='ios'], [data-style='sport']) .ath .ath-top .ath-coach {
+    opacity: 0;
+  }
+}
+
+/* ================= 3. ODLICZANIE PRZERWY JAKO KÓŁKO ================= */
+.rest-ring {
+  display: none;
+}
+:root:is([data-style='ios'], [data-style='sport']) .rest-ring {
+  display: block;
+  flex: none;
+}
+:root:is([data-style='ios'], [data-style='sport']) .rr-track {
+  fill: none;
+  stroke: var(--ios-fill-2);
+  stroke-width: 7;
+}
+:root:is([data-style='ios'], [data-style='sport']) .rr-arc {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 7;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.5s linear, stroke 0.2s;
+}
+:root[data-style='sport'] .rr-arc {
+  stroke: var(--sport, #3ddc84);
+}
+:root:is([data-style='ios'], [data-style='sport']) .restbar.holdbar .rr-arc,
+:root:is([data-style='ios'], [data-style='sport']) .rest-full.is-hold .rr-arc {
+  stroke: var(--ios-green);
+}
+:root:is([data-style='ios'], [data-style='sport']) .is-last .rr-arc {
+  stroke: var(--ios-orange);
+}
+/* pasek przerwy w odtwarzaczu */
+:root:is([data-style='ios'], [data-style='sport']) .restbar .rb-fill {
+  display: none;
+}
+:root:is([data-style='ios'], [data-style='sport']) .restbar {
+  border: 0;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--color-surface) 86%, transparent);
+  backdrop-filter: saturate(1.8) blur(20px);
+  -webkit-backdrop-filter: saturate(1.8) blur(20px);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.18);
+}
+:root:is([data-style='ios'], [data-style='sport']) .restbar .rb-time {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 12px;
+  align-items: center;
+}
+:root:is([data-style='ios'], [data-style='sport']) .restbar .rest-ring {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  width: 58px;
+  height: 58px;
+}
+:root:is([data-style='ios'], [data-style='sport']) .restbar .rb-time .rb-label {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+}
+:root:is([data-style='ios'], [data-style='sport']) .restbar .rb-time b {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+:root:is([data-style='ios'], [data-style='sport']) .restbar .rb-btn {
+  border: 0;
+  border-radius: 999px;
+  background: var(--ios-fill);
+  min-width: 48px;
+  min-height: 48px;
+  font-size: 16px;
+  font-weight: 600;
+}
+:root:is([data-style='ios'], [data-style='sport']) .restbar .rb-btn.rb-skip {
+  background: var(--color-accent);
+  color: var(--on-accent);
+  font-size: 15px;
+}
+:root[data-style='sport'] .restbar .rb-btn.rb-skip {
+  background: var(--sport, #3ddc84);
+  color: var(--sport-ink, #052e16);
+}
+/* pełny ekran przerwy: wielkie kółko z liczbą w środku */
+:root:is([data-style='ios'], [data-style='sport']) .rest-full .rf-bar {
+  display: none;
+}
+:root:is([data-style='ios'], [data-style='sport']) .rf-clock {
+  position: relative;
+  width: min(66vw, 280px);
+  margin-bottom: var(--space-3);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+:root:is([data-style='ios'], [data-style='sport']) .rf-clock .rest-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+:root:is([data-style='ios'], [data-style='sport']) .rf-clock .rf-time {
+  position: relative;
+  font-size: clamp(72px, 24vw, 110px);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+:root:is([data-style='ios'], [data-style='sport']) .rest-full .rf-btn {
+  border: 0;
+  border-radius: 28px;
+  background: var(--ios-fill);
+}
+:root:is([data-style='ios'], [data-style='sport']) .rest-full .rf-btn.rf-skip {
+  background: var(--color-accent);
+  color: var(--on-accent);
+}
+/* ostatnie 3 sekundy: puls kółka i cyfr */
+@keyframes f-beat {
+  0% {
+    transform: scale(1);
+  }
+  25% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+:root:is([data-style='ios'], [data-style='sport']) .is-last .rest-ring {
+  animation: f-beat 1s ease-out infinite;
+}
+:root:is([data-style='ios'], [data-style='sport']) .is-last .rb-time b,
+:root:is([data-style='ios'], [data-style='sport']) .is-last .rf-time {
+  color: var(--ios-orange);
+  animation: f-beat 1s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swipe-front {
+    transition-duration: 0.01ms;
+  }
+  :root .is-last .rest-ring,
+  :root .is-last .rb-time b,
+  :root .is-last .rf-time {
+    animation: none !important;
+  }
+}
+
+/* ================= 4. SERIA TYGODNI Z PLANEM ================= */
+.streak-card {
+  display: grid;
+  gap: var(--space-3);
+}
+.streak-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.streak-num {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 10px 16px 10px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ios-orange, #ff9500) 16%, transparent);
+  color: var(--ios-orange, #ff9500);
+}
+.streak-num b {
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+.streak-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.streak-text > b {
+  font-size: 17px;
+}
+.streak-dots {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sd {
+  flex: 1 1 0;
+  display: grid;
+  place-items: center;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--ios-fill, var(--color-surface-2));
+  color: #fff;
+  animation: f-dot 0.4s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+  animation-delay: calc(var(--i, 0) * 0.05s + 0.15s);
+}
+.sd-ok {
+  background: var(--ios-green, var(--color-ok));
+}
+.sd-miss {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ios-red, var(--color-danger)) 70%, transparent);
+}
+.sd-skip {
+  height: 10px;
+  align-self: center;
+  opacity: 0.6;
+}
+.sd-live {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--color-text);
+}
+@keyframes f-dot {
+  from {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+}
+/* nowy tydzień w serii: liczba podskakuje, płomień błyska */
+@keyframes f-fresh {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.18) rotate(-3deg);
+  }
+  60% {
+    transform: scale(0.96);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.streak-card.is-fresh .streak-num {
+  animation: f-fresh 0.9s 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--ios-orange, #ff9500) 50%, transparent);
+}
+.streak-card.is-fresh .streak-num svg {
+  animation: f-flame 1.2s 0.5s ease-out both;
+}
+@keyframes f-flame {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: none;
+  }
+  40% {
+    transform: scale(1.5);
+    filter: drop-shadow(0 0 8px var(--ios-orange, #ff9500));
+  }
+}
+
+/* ================= 5. PODSUMOWANIE TYGODNIA ================= */
+.wsum-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-3) 0 var(--space-4);
+}
+.wsum-tile {
+  display: grid;
+  gap: 3px;
+  align-content: start;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--ios-fill, var(--color-surface-2));
+}
+.wsum-tile dt {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-neutral-400);
+}
+.wsum-tile dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.wsum-tile dd small {
+  font-size: 15px;
+  font-weight: 600;
+}
+.wsum-meter {
+  display: block;
+  height: 6px;
+  margin: 4px 0 2px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--color-text) 10%, transparent);
+  overflow: hidden;
+}
+.wsum-meter i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--ios-green, var(--color-ok));
+  transition: width 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s;
+}
+.wsum-chart {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  height: 150px;
+  margin-top: var(--space-2);
+}
+.wsum-col {
+  display: grid;
+  grid-template-rows: 16px 1fr 18px;
+  justify-items: center;
+  min-height: 0;
+}
+.wsum-val {
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.wsum-bar {
+  position: relative;
+  width: 100%;
+  max-width: 34px;
+  align-self: stretch;
+  display: flex;
+  align-items: flex-end;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-text) 6%, transparent);
+  overflow: visible;
+}
+.wsum-bar i {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  border-radius: 8px;
+  background: var(--color-accent);
+  transition: height 0.8s cubic-bezier(0.2, 0.85, 0.25, 1);
+  transition-delay: calc(var(--i, 0) * 0.06s + 0.1s);
+}
+.wsum-col.is-today .wsum-bar i {
+  background: var(--ios-green, var(--color-ok));
+}
+.wsum-bar em {
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  height: 0;
+  border-top: 2px dashed color-mix(in srgb, var(--color-text) 45%, transparent);
+  pointer-events: none;
+}
+.wsum-dow {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-neutral-400);
+}
+.wsum-col.is-today .wsum-dow {
+  color: var(--color-text);
+}
+.wsum-col.is-future .wsum-bar {
+  opacity: 0.55;
+}
+.wsum-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: var(--space-3) 0 0;
+}
+.wsum-legend i {
+  display: inline-block;
+}
+.lg-now {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--color-accent);
+}
+.lg-prev {
+  width: 14px;
+  height: 0;
+  margin-left: 10px;
+  border-top: 2px dashed color-mix(in srgb, var(--color-text) 45%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sd,
+  .streak-card.is-fresh .streak-num,
+  .streak-card.is-fresh .streak-num svg {
+    animation: none !important;
+  }
+  .wsum-meter i,
+  .wsum-bar i {
+    transition-duration: 0.01ms;
+    transition-delay: 0s;
+  }
+}

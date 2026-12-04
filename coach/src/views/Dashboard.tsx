@@ -33,6 +33,7 @@ import { healthFlags, trainerNotesOf } from "./client/Health";
 import { isOverdue, packageStatus, PACKAGE_WARN_AT } from "../lib/billing";
 import { addDays, daysBetween, todayISO } from "../lib/dates";
 import { useNav } from "../nav";
+import { SwipeRow } from "../components/SwipeRow";
 import { ApptStatusTag } from "./CalendarView";
 import { LocationTag, locStyle } from "../components/location";
 import { clubAmount, clubOutstanding, clubSessions } from "../lib/club";
@@ -320,8 +321,11 @@ export function Dashboard() {
                 !nearest &&
                 toMin(a.time) + (a.duration || 60) <= nowMin) ||
               (a.status === "done" && !a.sessionId);
-            return (
-              <li
+            // zaplanowana wizyta: przesunięcie w lewo odsłania „Przenieś” i „Odwołaj” (jak w Poczcie na iPhonie)
+            const swipeable = a.status === "planned";
+            const Row = swipeable ? "div" : "li";
+            const row = (
+              <Row
                 key={a.id}
                 className={`row dash-visit ${nearest ? "is-nearest" : ""}`}
                 data-status={a.status}
@@ -390,7 +394,45 @@ export function Dashboard() {
                     }
                   />
                 )}
-              </li>
+              </Row>
+            );
+            return swipeable ? (
+              <SwipeRow
+                key={a.id}
+                label={`Akcje wizyty: ${c?.name ?? ""}`}
+                actions={[
+                  {
+                    label: "Przenieś",
+                    run: () => openModal({ kind: "appt", appt: a }),
+                  },
+                  {
+                    label: "Odwołaj",
+                    tone: "danger",
+                    run: () =>
+                      void apply(
+                        [put("appointments", { ...a, status: "cancel" })],
+                        `Odwołano wizytę ${a.time}: ${c?.name ?? ""}.`,
+                      ).then((ok) => {
+                        if (ok)
+                          toast(
+                            `Odwołano wizytę ${a.time}: ${c?.name ?? ""}.`,
+                            {
+                              label: "Cofnij",
+                              run: () =>
+                                void apply(
+                                  [put("appointments", a)],
+                                  "Przywrócono wizytę.",
+                                ),
+                            },
+                          );
+                      }),
+                  },
+                ]}
+              >
+                {row}
+              </SwipeRow>
+            ) : (
+              row
             );
           })}
         </ul>
