@@ -2337,3 +2337,92 @@ begin
     execute d;
   end if;
 end $$;
+
+-- ============================================================================================
+-- 37. Połączenie z Google (Arkusze Google ↔ plany): zaszyfrowany klucz odświeżania konta Google trenera.
+--     Szyfruje i odszyfrowuje funkcja Edge „google-sheets” (sekret GOOGLE_CLIENT_SECRET) — w bazie jest tylko szyfrogram.
+--     Tabela bez polityk RLS: odczyt i zapis wyłącznie przez funkcje poniżej, tylko konto trenera.
+-- ============================================================================================
+create table if not exists public.google_link (
+  id int primary key default 1 check (id = 1),
+  enc_refresh text not null,
+  email text,
+  updated_at timestamptz not null default now()
+);
+alter table public.google_link enable row level security;
+revoke all on public.google_link from anon, authenticated;
+
+create or replace function public.google_link_save(p_enc text, p_email text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not is_trainer() then raise exception 'Brak dostępu'; end if;
+  if length(coalesce(p_enc, '')) < 20 or length(p_enc) > 4000 then raise exception 'Zły klucz'; end if;
+  insert into google_link (id, enc_refresh, email, updated_at) values (1, p_enc, left(p_email, 200), now())
+  on conflict (id) do update set enc_refresh = excluded.enc_refresh, email = excluded.email, updated_at = now();
+end $$;
+
+create or replace function public.google_link_get() returns table (enc_refresh text, email text)
+language plpgsql security definer set search_path = public as $$
+begin
+  if not is_trainer() then raise exception 'Brak dostępu'; end if;
+  return query select g.enc_refresh, g.email from google_link g where g.id = 1;
+end $$;
+
+create or replace function public.google_link_clear() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not is_trainer() then raise exception 'Brak dostępu'; end if;
+  delete from google_link where id = 1;
+end $$;
+
+revoke all on function public.google_link_save(text, text), public.google_link_get(), public.google_link_clear() from public, anon;
+grant execute on function public.google_link_save(text, text), public.google_link_get(), public.google_link_clear() to authenticated;
+
+-- 38. Trening przeniesiony przez podopiecznego (sekcja 32) nie wraca na stary dzień, gdy trener zapisze plan
+--     z kopii sprzed przeniesienia. Jeśli zapisywana jednostka nie niesie najnowszego przeniesienia z bazy
+--     (brak moved.at albo starsze), data i znacznik przeniesienia zostają z bazy. Zapis z aktualnej kopii (to samo moved.at)
+--     przechodzi bez zmian — trener nadal może sam zmienić datę. Można uruchomić ponownie.
+create or replace function public.guard_plan_moves() returns trigger
+language plpgsql set search_path = public as $$
+declare
+  moves jsonb;
+begin
+  select coalesce(jsonb_object_agg(k ->> 'id', jsonb_build_object('date', k -> 'date', 'moved', k -> 'moved')), '{}'::jsonb) into moves
+  from jsonb_array_elements(case when jsonb_typeof(old.data -> 'weeks') = 'array' then old.data -> 'weeks' else '[]'::jsonb end) wk,
+       jsonb_array_elements(case when jsonb_typeof(wk -> 'workouts') = 'array' then wk -> 'workouts' else '[]'::jsonb end) k
+  where (k -> 'moved' ->> 'by') = 'client';
+  if moves = '{}'::jsonb or jsonb_typeof(new.data -> 'weeks') <> 'array' then return new; end if;
+  new.data := jsonb_set(new.data, '{weeks}', coalesce((
+    select jsonb_agg(case when jsonb_typeof(wk -> 'workouts') = 'array' then jsonb_set(wk, '{workouts}', coalesce((
+             select jsonb_agg(case when moves ? (k ->> 'id')
+                                        and coalesce(k -> 'moved' ->> 'at', '') < (moves -> (k ->> 'id') -> 'moved' ->> 'at')
+                                   then (k - 'date' - 'moved') || jsonb_strip_nulls(jsonb_build_object('date', moves -> (k ->> 'id') -> 'date', 'moved', moves -> (k ->> 'id') -> 'moved'))
+                                   else k end order by o2)
+             from jsonb_array_elements(wk -> 'workouts') with ordinality t2(k, o2)), '[]'::jsonb))
+           else wk end order by o1)
+    from jsonb_array_elements(new.data -> 'weeks') with ordinality t1(wk, o1)), '[]'::jsonb));
+  return new;
+end $$;
+drop trigger if exists guard_plan_moves on public.plans;
+create trigger guard_plan_moves before update on public.plans
+  for each row execute function public.guard_plan_moves();
+notify pgrst, 'reload schema';
+
+-- 39. Naprawa bazy na żywo (przegląd 12.2026): brakował wyzwalacz guard_client_owned (sekcja 11)
+--     i tabela trainer_notes (sekcja 15). Blokada zapisu dla połączonych aplikacji (sekcja 33) obejmuje
+--     też tabele dodane później — ta pętla musi zostać NA KOŃCU pliku.
+drop trigger if exists guard_client_owned on public.clients;
+create trigger guard_client_owned before update on public.clients
+  for each row execute function public.guard_client_owned();
+
+do $$
+declare t text;
+begin
+  for t in select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+           where n.nspname = 'public' and c.relkind = 'r'
+  loop
+    execute format('drop trigger if exists zz_block_oauth_writes on public.%I', t);
+    execute format('create trigger zz_block_oauth_writes before insert or update or delete on public.%I for each row execute function public.block_oauth_writes()', t);
+  end loop;
+end $$;
+notify pgrst, 'reload schema';

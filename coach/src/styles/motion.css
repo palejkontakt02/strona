@@ -1,0 +1,256 @@
+/*
+  Ruch i drobne reakcje w wyglądzie „Nowoczesny” (data-style="ios"), spokojniejsze niż w „Sportowym”:
+  wejście ekranu, wciśnięcie, odhaczenie serii, okna od dołu, kółko postępu planu, rekord, konfetti,
+  szkielet ładowania. Wyłączone przy „ogranicz ruch” w telefonie.
+*/
+@keyframes m-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes m-pop {
+  0% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes m-sheet {
+  from {
+    transform: translateY(28px);
+    opacity: 0;
+  }
+}
+@keyframes m-ripple {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ios-green) 55%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 14px transparent;
+  }
+}
+@keyframes m-shine {
+  from {
+    background-position: -160% 0;
+  }
+  to {
+    background-position: 260% 0;
+  }
+}
+@keyframes m-pulse {
+  70% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+/* wejście ekranu: elementy pojawiają się po kolei */
+:root[data-style='ios'] .main > * > *,
+:root[data-style='ios'] .ath .ath-home > * {
+  animation: m-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+:root[data-style='ios'] .main > * > *:nth-child(2),
+:root[data-style='ios'] .ath .ath-home > *:nth-child(2) {
+  animation-delay: 0.035s;
+}
+:root[data-style='ios'] .main > * > *:nth-child(3),
+:root[data-style='ios'] .ath .ath-home > *:nth-child(3) {
+  animation-delay: 0.07s;
+}
+:root[data-style='ios'] .main > * > *:nth-child(n + 4),
+:root[data-style='ios'] .ath .ath-home > *:nth-child(n + 4) {
+  animation-delay: 0.1s;
+}
+
+/* wciśnięcie kart, wierszy i zakładek */
+:root[data-style='ios'] .dash-visit-main,
+:root[data-style='ios'] .r7-hero-open,
+:root[data-style='ios'] .rows > li > button,
+:root[data-style='ios'] .client-card,
+:root[data-style='ios'] .bottombar > button,
+:root[data-style='ios'] .ath-tabbar > button,
+:root[data-style='ios'] .seg button {
+  transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.18s, box-shadow 0.18s, color 0.18s;
+}
+:root[data-style='ios'] .dash-visit-main:active,
+:root[data-style='ios'] .r7-hero-open:active,
+:root[data-style='ios'] .rows > li > button:active,
+:root[data-style='ios'] .client-card:active,
+:root[data-style='ios'] .bottombar > button:active,
+:root[data-style='ios'] .ath-tabbar > button:active {
+  transform: scale(0.965);
+}
+:root[data-style='ios'] .bottombar > button.active:not(.fab) svg,
+:root[data-style='ios'] .ath-tabbar > button.active .ath-tab-ic {
+  animation: m-pop 0.3s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+/* odhaczenie serii: zielona fala */
+:root[data-style='ios'] .player .sgrid .ok {
+  position: relative;
+}
+:root[data-style='ios'] .player .sgrid.done .ok::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  animation: m-ripple 0.6s ease-out;
+  pointer-events: none;
+}
+/* nowy rekord przy serii: złoty błysk */
+:root[data-style='ios'] .prhint {
+  animation: m-pop 0.4s cubic-bezier(0.3, 1.5, 0.5, 1);
+  background: linear-gradient(100deg, transparent 30%, rgb(255 214 10 / 0.45) 50%, transparent 70%) no-repeat;
+  background-size: 60% 100%;
+  animation: m-pop 0.4s cubic-bezier(0.3, 1.5, 0.5, 1), m-shine 1.4s 0.3s ease-out both;
+  border-radius: 8px;
+}
+
+/* okna od dołu, powiadomienia z odbiciem */
+:root[data-style='ios'] .modal,
+:root[data-style='ios'] .sheet {
+  animation: m-sheet 0.34s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+:root[data-style='ios'] .toast {
+  animation: m-pop 0.3s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+:root[data-style='ios'] .live-dot {
+  background: var(--ios-green);
+  animation: m-pulse 1.6s infinite;
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--ios-green) 60%, transparent);
+}
+
+/* kółko postępu planu na karcie „Dziś” (jasne) */
+@property --m-p {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+@keyframes m-ring {
+  from {
+    --m-p: 0;
+  }
+}
+:root[data-style='ios'] .ath .today-hero {
+  position: relative;
+}
+:root[data-style='ios'] .ath .today-hero .today-name {
+  padding-right: 72px;
+}
+:root[data-style='ios'] .hero-ring {
+  --m-p: var(--p);
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 1;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: conic-gradient(var(--ios-green) calc(var(--m-p) * 1%), var(--ios-fill) 0);
+  animation: m-ring 1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+:root[data-style='ios'] .hero-ring b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 47px;
+  height: 47px;
+  border-radius: 50%;
+  background: var(--color-surface);
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-style='ios'] .hero-ring small {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ios-label-2);
+}
+
+/* po treningu: znaczek z odbiciem i konfetti */
+:root[data-style='ios'] .wdone-check {
+  background: var(--ios-green);
+  color: #fff;
+  animation: m-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+:root[data-style='ios'] .wdone-top {
+  position: relative;
+}
+:root[data-style='ios'] .confetti {
+  display: block;
+  position: absolute;
+  left: 50%;
+  top: 20px;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+:root[data-style='ios'] .confetti i {
+  position: absolute;
+  width: 8px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--c);
+  opacity: 0;
+  animation: sport-confetti var(--d) cubic-bezier(0.15, 0.6, 0.4, 1) var(--delay) forwards;
+}
+:root[data-style='ios'] .wdone-stats dd {
+  font-variant-numeric: tabular-nums;
+}
+
+/* szkielet ładowania (zamiast napisu „Wczytywanie…”) */
+.boot-skeleton {
+  display: grid;
+  gap: 14px;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 64px 16px;
+}
+.boot-skeleton .sk {
+  display: block;
+  border-radius: 14px;
+  background: linear-gradient(100deg, var(--color-surface-2) 30%, color-mix(in srgb, var(--color-surface-2) 40%, var(--color-surface)) 50%, var(--color-surface-2) 70%) no-repeat;
+  background-size: 200% 100%;
+  animation: m-shine 1.3s linear infinite;
+}
+.boot-skeleton .sk-title {
+  width: 46%;
+  height: 34px;
+  border-radius: 10px;
+}
+.boot-skeleton .sk-sub {
+  width: 30%;
+  height: 14px;
+  border-radius: 7px;
+  margin-bottom: 10px;
+}
+.boot-skeleton .sk-card {
+  height: 96px;
+}
+.boot-skeleton .sk-short {
+  height: 60px;
+  width: 70%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-style='ios'] *,
+  :root[data-style='ios'] *::before,
+  :root[data-style='ios'] *::after,
+  .boot-skeleton .sk {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  :root[data-style='ios'] .confetti {
+    display: none;
+  }
+}

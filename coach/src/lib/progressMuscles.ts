@@ -74,10 +74,27 @@ const RULES: Rule[] = [
 
 const NONE: MuscleMap = { primary: [], secondary: [] };
 
-/** Mięśnie pracujące w ćwiczeniu (po nazwie). Nieznane ćwiczenie — puste listy. */
+/** Partie wpisane w bibliotece ćwiczeń (Klatka, Plecy…) → klucze sylwetki. Przedramiona nie mają pola na sylwetce. */
+const LABEL_TO: Record<string, Muscle> = Object.fromEntries(MUSCLES.map((m) => [normName(MUSCLE_LABEL[m]), m]));
+let libMap = new Map<string, MuscleMap>();
+let libSrc: unknown = null;
+/** Biblioteka ćwiczeń trenera: partie wpisane przy ćwiczeniu mają pierwszeństwo przed rozpoznaniem po nazwie (pierwsza = główna). */
+export function setMuscleLibrary(lib: { name: string; muscles?: string[] }[] | undefined) {
+  if (lib === libSrc) return;
+  libSrc = lib;
+  libMap = new Map();
+  for (const x of lib ?? []) {
+    const ms = (x.muscles ?? []).map((m) => LABEL_TO[normName(m)]).filter((m): m is Muscle => !!m);
+    if (ms.length) libMap.set(normName(x.name), { primary: ms.slice(0, 1), secondary: ms.slice(1) });
+  }
+}
+
+/** Mięśnie pracujące w ćwiczeniu (biblioteka, potem po nazwie). Nieznane ćwiczenie — puste listy. */
 export function musclesOf(name: string): MuscleMap {
   const n = normName(name);
   if (!n) return NONE;
+  const fromLib = libMap.get(n);
+  if (fromLib) return fromLib;
   for (const [re, primary, secondary = []] of RULES) if (re.test(n)) return { primary, secondary };
   return NONE;
 }

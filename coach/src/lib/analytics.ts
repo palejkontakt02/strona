@@ -78,7 +78,7 @@ export function nextMonday(today: ISODate): ISODate {
 }
 
 /** Głęboka kopia tygodni z nowymi id; daty jednostek przesunięte o `shift` dni. */
-function cloneWeeks(weeks: Plan['weeks'], shift: number): Plan['weeks'] {
+function cloneWeeks(weeks: Plan['weeks'], shift: number, keepLoads = true): Plan['weeks'] {
   return weeks.map((w) => ({
     ...w,
     id: uid(),
@@ -87,7 +87,9 @@ function cloneWeeks(weeks: Plan['weeks'], shift: number): Plan['weeks'] {
       id: uid(),
       date: k.date ? addDays(k.date, shift) : undefined,
       assignedAt: undefined,
-      exercises: k.exercises.map((e) => ({ ...structuredClone(e), id: uid() })),
+      exercises: keepLoads ? k.exercises.map((e) => ({ ...structuredClone(e), id: uid() })) : exercisesFor(k.exercises, false),
+      // stan z planu innej osoby (przeniesienia, przypisanie) nie przechodzi na kopię
+      moved: undefined,
     })),
   }));
 }
@@ -111,7 +113,9 @@ export function templateFromPlan(plan: Plan, name = plan.name): Plan {
  * Plan dla podopiecznego z szablonu albo planu innej osoby: start od najbliższego poniedziałku,
  * jednostki z datą przesunięte o tyle samo. Bez znacznika szablonu.
  */
+/** Plan z szablonu albo kopia planu innej osoby (wtedy bez jej kilogramów — zostaje zapis w %, odtwarzacz podpowie z historii). */
 export function planFromTemplate(src: Plan, clientId: string, today: ISODate, active: boolean): Plan {
+  const fromPerson = !isTemplate(src) && src.clientId !== clientId;
   const start = nextMonday(today);
   const shift = src.startDate ? daysBetween(src.startDate, start) : 0;
   return {
@@ -122,7 +126,7 @@ export function planFromTemplate(src: Plan, clientId: string, today: ISODate, ac
     startDate: start,
     active,
     updatedAt: new Date().toISOString(),
-    weeks: cloneWeeks(src.weeks, shift),
+    weeks: cloneWeeks(src.weeks, shift, !fromPerson),
   };
 }
 

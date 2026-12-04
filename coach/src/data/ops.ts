@@ -130,6 +130,7 @@ export interface SessionSave {
 export function saveSession(db: Db, s: SessionSave): { changes: Change[]; message: string } {
   let message = 'Trening zapisany.';
   let session = withClubRate(db, s.session);
+  if (session.exercises.some((e) => e.name !== cleanExName(e.name))) session = { ...session, exercises: session.exercises.map((e) => ({ ...e, name: cleanExName(e.name) })) };
   if (!s.isNew) {
     // poprawka zapisanego treningu: „sesja pojedyncza” bez płatności — dopisujemy ją teraz (np. zapomniana przy zapisie)
     const client = clientById(db, session.clientId);
@@ -387,7 +388,15 @@ export function deleteAppointment(db: Db, appt: Appointment, wholeSeries: boolea
 /* ---------- plany ---------- */
 
 /** Zapis planu; aktywny może być tylko jeden główny plan klienta (plany równoległe działają obok). */
+/** Nazwa ćwiczenia bez spacji na brzegach i podwójnych spacji („Przysiad ” ≠ „Przysiad” rozbijało historię na dwa ćwiczenia). */
+export const cleanExName = (n: string) => n.replace(/\s+/g, ' ').trim();
+const cleanPlanNames = (plan: Plan): Plan =>
+  plan.weeks.some((w) => w.workouts.some((k) => k.exercises.some((e) => e.name !== cleanExName(e.name))))
+    ? { ...plan, weeks: plan.weeks.map((w) => ({ ...w, workouts: w.workouts.map((k) => ({ ...k, exercises: k.exercises.map((e) => (e.name === cleanExName(e.name) ? e : { ...e, name: cleanExName(e.name) })) })) })) }
+    : plan;
+
 export function savePlan(db: Db, plan: Plan): Change[] {
+  plan = cleanPlanNames(plan);
   // włączony ręcznie albo w dniu startu — dalej zwykły aktywny plan
   const changes: Change[] = [put('plans', { ...plan, ...(plan.active ? { autoStart: undefined } : {}), updatedAt: new Date().toISOString() })];
   if (plan.active && !plan.extra && !plan.parallel) {

@@ -211,9 +211,15 @@ export function parseDay(v: string, year = new Date().getFullYear()): { day?: nu
   return {};
 }
 
+/**
+ * Klucz tygodnia: numer („Tydzień 2 (deload)” i „Tydzień 2 (test)” to ten sam tydzień), chyba że nazwa ma daty
+ * („T1 · 23.11–29.11”) — wtedy cała nazwa (plan może mieć i „Tydzień 1”, i „T1 · 23.11–29.11”).
+ */
 const weekKey = (v: string) => {
-  const n = fold(v).match(/(\d+)/);
-  return n ? `#${Number(n[1])}` : fold(v);
+  const f = fold(v);
+  const n = f.match(/(\d+)/);
+  if (/\d{1,2}\.\d{1,2}/.test(v)) return f;
+  return n ? `#${Number(n[1])}` : f;
 };
 const weekName = (v: string) => {
   const n = fold(v).match(/(\d+)/);

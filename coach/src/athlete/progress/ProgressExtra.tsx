@@ -75,12 +75,15 @@ function MonthCard({ sessions, today }: { sessions: TrainingSession[]; today: st
   const prev = monthSummary(sessions, prevYm, allRecs);
   const showKm = cur.km > 0 || prev.km > 0;
   const prevName = monthName(prevYm);
+  // miesiąc w toku: bez „−” wobec pełnego poprzedniego miesiąca (to nie spadek, miesiąc jeszcze trwa)
+  const live = ym === today.slice(0, 7);
+  const diff = (s: string) => (live ? '' : ` · ${s}`);
 
   const stats: { label: string; value: string; unit?: string; delta: string }[] = [
-    { label: 'Treningi', value: NF0.format(cur.sessions), delta: `${prevName}: ${NF0.format(prev.sessions)} · ${signed(cur.sessions - prev.sessions, NF0.format)}` },
-    { label: 'Tonaż', value: NF1.format(tons(cur.tonnage)), unit: 't', delta: `${prevName}: ${NF1.format(tons(prev.tonnage))}\u00a0t · ${signed(tons(cur.tonnage - prev.tonnage), (v) => NF1.format(v) + '\u00a0t')}` },
+    { label: 'Treningi', value: NF0.format(cur.sessions), delta: `${prevName}: ${NF0.format(prev.sessions)}${diff(signed(cur.sessions - prev.sessions, NF0.format))}` },
+    { label: 'Podniesione łącznie', value: NF1.format(tons(cur.tonnage)), unit: 't', delta: `${prevName}: ${NF1.format(tons(prev.tonnage))}\u00a0t${diff(signed(tons(cur.tonnage - prev.tonnage), (v) => NF1.format(v) + '\u00a0t'))}` },
   ];
-  if (showKm) stats.push({ label: 'Bieg', value: NF1.format(cur.km), unit: 'km', delta: `${prevName}: ${NF1.format(prev.km)}\u00a0km · ${signed(cur.km - prev.km, (v) => NF1.format(v) + '\u00a0km')}` });
+  if (showKm) stats.push({ label: 'Bieg', value: NF1.format(cur.km), unit: 'km', delta: `${prevName}: ${NF1.format(prev.km)}\u00a0km${diff(signed(cur.km - prev.km, (v) => NF1.format(v) + '\u00a0km'))}` });
 
   return (
     <section className="acard pg-card" aria-labelledby="pg-month-h">

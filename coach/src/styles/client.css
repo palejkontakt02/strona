@@ -1123,3 +1123,13 @@
 .lib-muscles {
   flex-wrap: wrap;
 }
+
+/* Arkusze Google: zmiany do zatwierdzenia, ustawienia */
+.gs-lines {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.gs-settings {
+  display: grid;
+  gap: var(--space-3);
+}

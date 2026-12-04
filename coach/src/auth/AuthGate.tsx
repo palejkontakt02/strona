@@ -12,6 +12,8 @@ import type { Db } from '../data/db';
 import { LoginScreen, NewPassword } from './LoginScreen';
 import { Icon } from '../components/ui';
 import { OAuthConsent, pendingAuthorizationId } from './OAuthConsent';
+import { clearSnapshots } from '../data/snapshot';
+import { isNetworkError } from '../data/outbox';
 
 /** Punkt wejścia: lokalnie (podgląd) bez logowania, na stronie — logowanie przez Supabase. */
 export function Root() {
@@ -56,7 +58,16 @@ function CloudGate() {
 
 type Role = { kind: 'loading' } | { kind: 'trainer' } | { kind: 'client'; clientId: string } | { kind: 'unclaimed' } | { kind: 'nolink' } | { kind: 'error'; message: string };
 
-const signOut = () => void supabase.auth.signOut();
+const signOut = () => {
+  // dane z urządzenia (kopia do pracy offline, zapamiętana rola) nie zostają po wylogowaniu
+  void clearSnapshots();
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith('fitowa-role:')) localStorage.removeItem(k);
+  } catch {
+    // bez localStorage
+  }
+  void supabase.auth.signOut();
+};
 
 /** Czytelny opis błędu (błędy Supabase to zwykłe obiekty, nie Error). */
 export function errorText(e: unknown): string {
@@ -74,26 +85,53 @@ const seedEmpty = (db: Db) => (Object.values(db).some((v) => Array.isArray(v) &&
 function RoleGate({ email }: { email: string }) {
   const [role, setRole] = useState<Role>({ kind: 'loading' });
 
+  // rola zapamiętana na tym urządzeniu — bez internetu aplikacja startuje z ostatnimi danymi zamiast ekranu błędu
+  const roleKey = `fitowa-role:${email}`;
+  const remember = (r: Role) => {
+    try {
+      if (r.kind === 'trainer' || r.kind === 'client') localStorage.setItem(roleKey, JSON.stringify(r));
+    } catch {
+      // bez localStorage
+    }
+    setRole(r);
+  };
+  const remembered = (): Role | null => {
+    try {
+      const r = JSON.parse(localStorage.getItem(roleKey) ?? 'null') as Role | null;
+      return r && (r.kind === 'trainer' || r.kind === 'client') ? r : null;
+    } catch {
+      return null;
+    }
+  };
   const resolve = useCallback(async () => {
     setRole({ kind: 'loading' });
     try {
       const t = await supabase.rpc('is_trainer');
       if (t.error) throw t.error;
-      if (t.data) return setRole({ kind: 'trainer' });
+      if (t.data) return remember({ kind: 'trainer' });
       const c = await supabase.from('clients').select('id').limit(1);
       if (c.error) throw c.error;
-      if (c.data && c.data.length) return setRole({ kind: 'client', clientId: (c.data[0] as { id: string }).id });
+      if (c.data && c.data.length) return remember({ kind: 'client', clientId: (c.data[0] as { id: string }).id });
       const ex = await supabase.rpc('trainer_exists');
       if (ex.error) throw ex.error;
       setRole({ kind: ex.data ? 'nolink' : 'unclaimed' });
     } catch (e) {
-      setRole({ kind: 'error', message: errorText(e) });
+      const r = isNetworkError(e) ? remembered() : null;
+      setRole(r ?? { kind: 'error', message: errorText(e) });
     }
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roleKey]);
 
   useEffect(() => {
     void resolve();
   }, [resolve]);
+  // ekran błędu: po powrocie internetu spróbuj sam
+  useEffect(() => {
+    if (role.kind !== 'error') return;
+    const on = () => void resolve();
+    window.addEventListener('online', on);
+    return () => window.removeEventListener('online', on);
+  }, [role.kind, resolve]);
 
   const trainerRepo = useMemo(() => createSupabaseRepository('trainer'), []);
   const clientRepo = useMemo(() => createSupabaseRepository('client'), []);

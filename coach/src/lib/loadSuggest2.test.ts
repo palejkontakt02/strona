@@ -79,3 +79,29 @@ describe('loadSuggest r5', () => {
     expect(scaleLoad(15, 0.05, 'Unoszenie talerza')).toBe(16);
   });
 });
+
+describe('zastosowanie sugestii: rampa i dzień ciężki / lekki', () => {
+  it('rampa 80/85/90 przesuwa się o tyle samo, back-off zostaje lżejszy od top setu', () => {
+    const p: Plan = { id: 'p', clientId: 'c', name: 'P', active: true, weeks: [
+      { id: 'w1', name: 'T1', workouts: [{ id: 'k1', name: 'A', exercises: [{ id: 'e', name: SQ, groups: [g('5', '80'), g('5', '85'), g('5', '90'), g('8', '75', '7', 'Back-off')] }] }] },
+    ] };
+    const out = applySuggestions(p, 0, [{ exercise: SQ, next: 92.5, planned: 85, last: 90 }]);
+    expect(out.weeks[0].workouts[0].exercises[0].groups.map((x) => x.load)).toEqual(['82.5', '87.5', '92.5', '77.5']);
+  });
+  it('to samo ćwiczenie w dniu ciężkim i lekkim — osobne sugestie i zmiana tylko w swojej jednostce', () => {
+    const p: Plan = { id: 'p', clientId: 'c', name: 'P', active: true, weeks: [
+      { id: 'w1', name: 'T1', workouts: [{ id: 'h1', name: 'Ciężki', day: 1, exercises: [sq('100')] }, { id: 'l1', name: 'Lekki', day: 4, exercises: [sq('80')] }] },
+      { id: 'w2', name: 'T2', workouts: [{ id: 'h2', name: 'Ciężki', day: 1, exercises: [sq('100')] }, { id: 'l2', name: 'Lekki', day: 4, exercises: [sq('80')] }] },
+    ] };
+    const hist = [ses('2026-10-22', 'l1', SQ, [[80, 6, 8], [80, 6, 8], [80, 6, 8]]), ses('2026-10-19', 'h1', SQ, [[100, 8, 7], [100, 8, 7], [100, 8, 7]])];
+    const r = suggestLoads(p, hist, TODAY)!;
+    const heavy = r.items.find((x) => x.workout === 'Ciężki')!;
+    const light = r.items.find((x) => x.workout === 'Lekki')!;
+    expect(heavy).toMatchObject({ last: 100, kind: 'add', next: 102.5 });
+    expect(light).toMatchObject({ last: 80, kind: 'hold' });
+    const out = applySuggestions(p, r.weekIndex, [heavy]);
+    const wk = out.weeks[heavy.weekIndex];
+    expect(wk.workouts.find((k) => k.name === 'Ciężki')!.exercises[0].groups[0].load).toBe('102.5');
+    expect(wk.workouts.find((k) => k.name === 'Lekki')!.exercises[0].groups[0].load).toBe('80');
+  });
+});

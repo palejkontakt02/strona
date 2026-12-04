@@ -28,6 +28,8 @@ export type XCell = string | number | null | undefined | { v: string | number | 
 
 export interface XSheet {
   name: string;
+  /** Plan, z którego powstała zakładka (synchronizacja z Arkuszami Google). */
+  planId?: string;
   rows: XCell[][];
   /** Szerokości kolumn w znakach. Brak — liczone z zawartości. */
   widths?: number[];

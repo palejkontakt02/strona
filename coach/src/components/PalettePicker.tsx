@@ -1,10 +1,19 @@
 import { useState } from 'react';
-import { getPalette, PALETTES, setPalette, type PaletteId } from '../theme';
+import { getPalette, getStyle, PALETTES, setPalette, setStyle, STYLES, type PaletteId, type StyleId } from '../theme';
 
 /** Wybór motywu kolorystycznego (zapisywany na tym urządzeniu) — u trenera w ustawieniach, u podopiecznego w „Ustawienia”. */
 export function PalettePicker() {
   const [palette, setPal] = useState<PaletteId>(getPalette());
+  const [style, setSt] = useState<StyleId>(getStyle());
   return (
+    <>
+    <div className="seg style-pick" role="radiogroup" aria-label="Wygląd">
+      {STYLES.map((x) => (
+        <button key={x.id} type="button" role="radio" aria-checked={style === x.id} className={style === x.id ? 'active' : ''} onClick={() => (setStyle(x.id), setSt(x.id))}>
+          {x.name}
+        </button>
+      ))}
+    </div>
     <div className="palettes" role="radiogroup" aria-label="Motyw kolorystyczny">
       {PALETTES.map((p) => (
         <button
@@ -25,5 +34,6 @@ export function PalettePicker() {
         </button>
       ))}
     </div>
+    </>
   );
 }

@@ -90,7 +90,7 @@ export function IntakeWizard({ client, onClose, first, asTrainer }: { client: Cl
     const firstWarn = !client.intake?.completedAt && newYes.length ? ` UWAGA, PAR-Q: tak przy: ${newYes.join(' · ')}` : '';
     const added = files.filter((f) => !(client.intake?.files ?? []).some((x) => x.id === f.id)).length;
     const filesMsg = added ? ` Dołączone pliki: ${added}.` : '';
-    if (!asTrainer) void sendClientNote(client.id, client.intake?.completedAt ? `Zaktualizowałem(-am) ankietę (zdrowie / styl życia / cele).${warn}${filesMsg}` : `Wypełniłem(-am) ankietę startową (zdrowie, styl życia, odżywianie, sport i cele).${firstWarn}${filesMsg}`);
+    if (!asTrainer) void sendClientNote(client.id, client.intake?.completedAt ? `Ankieta zaktualizowana (zdrowie / styl życia / cele).${warn}${filesMsg}` : `Ankieta startowa wypełniona (zdrowie, styl życia, odżywianie, sport i cele).${firstWarn}${filesMsg}`);
     else toast('Ankieta zapisana.');
     if (!asTrainer && newYes.length) {
       setParqAlert(newYes);
@@ -185,7 +185,7 @@ export function IntakeWizard({ client, onClose, first, asTrainer }: { client: Cl
           )}
           {asTrainer && !consent && <p className="small warn-text">Podopieczny nie udzielił w aplikacji zgody na przetwarzanie danych o zdrowiu.</p>}
           {answers.parq_heart === 'tak' || answers.parq_chest === 'tak' || answers.parq_dizzy === 'tak' || answers.parq_supervised === 'tak' ? (
-            <p className="small warn-text">Zaznaczyłeś(-aś) „tak” przy pytaniu o serce, ból w klatce, omdlenia albo nadzór lekarza. Przed intensywnym treningiem skonsultuj się z lekarzem. Trener o tym wie.</p>
+            <p className="small warn-text">W ankiecie jest „tak” przy pytaniu o serce, ból w klatce, omdlenia albo nadzór lekarza. Przed intensywnym treningiem skonsultuj się z lekarzem. Trener o tym wie.</p>
           ) : null}
         </section>
       )}

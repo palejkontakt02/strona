@@ -37,3 +37,14 @@ describe('szacowany czas z historii', () => {
     expect(workoutMinutes(k, s)).toBe(70);
   });
 });
+
+describe('szacowany czas: ta sama jednostka w kolejnych tygodniach', () => {
+  it('historia z poprzedniego tygodnia (inne id jednostki, ta sama nazwa) liczy się', () => {
+    const plan = { id: 'p', weeks: [
+      { id: 'a', name: 'T1', workouts: [{ id: 'k1', name: 'Trening A', exercises: [] }] },
+      { id: 'b', name: 'T2', workouts: [{ id: 'k2', name: 'Trening A', exercises: [{ id: 'e', name: 'Przysiad', groups: [{ type: 'Robocze', sets: '1', reps: '5', load: '', rpe: '' }] }] }] },
+    ] } as unknown as Parameters<typeof workoutMinutes>[3];
+    const k = plan!.weeks[1].workouts[0];
+    expect(workoutMinutes(k, [{ workoutId: 'k1', planId: 'p', duration: 62, date: '2026-11-02' }], undefined, plan)).toBe(60);
+  });
+});

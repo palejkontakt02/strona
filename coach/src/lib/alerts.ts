@@ -1,6 +1,6 @@
 import type { Client, ISODate, TrainingSession, Wellness } from '../domain';
 import { todayISO } from './dates';
-import { loadVsBaseline, type Level } from './load';
+import { loadVsBaseline, sessionLoad, type Level } from './load';
 import { longestRunFlag } from './running';
 import { WELLNESS_ITEMS, wellnessTotal } from './wellness';
 import { painRising, painStatus } from './painModel';
@@ -25,7 +25,12 @@ export function clientAlerts(client: Client, sessions: TrainingSession[], today:
   // obciążenie 7 dni wobec własnej średniej z 4 poprzednich tygodni — sygnał „do sprawdzenia”, nie prognoza kontuzji
   // (progi ACWR 0,8–1,3 / 1,5 i monotonia nie przeszły testów w badaniach 2019–2026)
   const lb = loadVsBaseline(sessions, today);
-  if (lb.pct != null && lb.pct >= 0.5) a.push({ level: 'yellow', text: `Obciążenie 7 dni +${Math.round(lb.pct * 100)}% wobec średniej z 4 tygodni: sprawdź, jak to znosi` });
+  // bez oceny wysiłku (sRPE) w części treningów obciążenie jest niepełne — wzrost bywa tylko tym, że ostatnio oceniano częściej
+  const from35 = new Date(new Date(today + 'T12:00:00').getTime() - 35 * 86400000).toISOString().slice(0, 10);
+  const win = sessions.filter((s) => s.date >= from35 && s.date <= today);
+  const rated = win.filter((s) => sessionLoad(s) != null).length;
+  const covered = win.length > 0 && rated / win.length >= 0.8;
+  if (covered && lb.pct != null && lb.pct >= 0.5) a.push({ level: 'yellow', text: `Obciążenie 7 dni +${Math.round(lb.pct * 100)}% wobec średniej z 4 tygodni: sprawdź, jak to znosi` });
   // bieg: pojedynczy bieg dużo dłuższy niż najdłuższy z 30 dni (najlepiej udokumentowany sygnał u biegaczy amatorów)
   const lr = longestRunFlag(sessions, today);
   if (lr && lr.pct > 0.3) a.push({ level: 'yellow', text: `Bieg ${fmtD(lr.date)} o ${Math.round(lr.pct * 100)}% dłuższy niż najdłuższy z 30 dni (${fx(lr.km, 1)} km)` });

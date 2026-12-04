@@ -12,6 +12,7 @@ import { Outbox, isNetworkError } from './outbox';
 import { changeLabel, enqueueCall, errorText, readCalls, readRejected, writeCalls, writeRejected, type QueuedCall, type Rejected } from './callQueue';
 import { vacationAutoReply } from '../lib/trainerProfile';
 import { getTrainerProfileCache } from './trainerProfile';
+import { setMuscleLibrary } from '../lib/progressMuscles';
 
 interface AskState {
   message: string;
@@ -20,6 +21,10 @@ interface AskState {
   cancel?: string;
   resolve: (ok: boolean) => void;
 }
+
+/** Ostatnie wczytanie danych z chmury (start, powrót do aplikacji) — synchronizacja arkuszy czeka na nie, żeby nie zapisać nieaktualnej kopii. */
+let lastLoad: Promise<unknown> = Promise.resolve();
+export const whenLoaded = () => lastLoad.catch(() => undefined);
 
 interface StoreValue {
   db: Db;
@@ -76,6 +81,8 @@ export function StoreProvider({
   onEmpty?: (db: Db) => Db | null;
 }) {
   const [db, setDb] = useState<Db | null>(null);
+  // partie z biblioteki ćwiczeń dla liczników serii na partię (sylwetka, Monitoring)
+  if (db) setMuscleLibrary(db.library);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<{ id: number; text: string; action?: { label: string; run: () => void } }[]>([]);
   const [askState, setAsk] = useState<AskState | null>(null);
@@ -104,6 +111,12 @@ export function StoreProvider({
   }, []);
 
   const load = useCallback(async () => {
+    const p = loadInner();
+    lastLoad = p;
+    return p;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repo, onEmpty, addRejected]);
+  const loadInner = async () => {
     try {
       if (!outbox.current) {
         const scope = (await repo.outboxScope?.().catch(() => null)) ?? 'local';
@@ -133,7 +146,7 @@ export function StoreProvider({
       }
       setLoadError(e && typeof e === 'object' && 'message' in e ? [(e as { code?: string }).code, (e as { message: string }).message].filter(Boolean).join(' · ') : String(e));
     }
-  }, [repo, onEmpty, addRejected]);
+  };
 
   useEffect(() => {
     void load();
@@ -558,7 +571,16 @@ export function StoreProvider({
         </div>
       </div>
     );
-  if (!value) return <div className="center-screen muted">Wczytywanie…</div>;
+  if (!value)
+    return (
+      <div className="boot-skeleton" role="status" aria-label="Wczytywanie">
+        <span className="sk sk-title" />
+        <span className="sk sk-sub" />
+        <span className="sk sk-card" />
+        <span className="sk sk-card" />
+        <span className="sk sk-card sk-short" />
+      </div>
+    );
 
   const close = (ok: boolean) => {
     askState?.resolve(ok);

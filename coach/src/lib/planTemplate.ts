@@ -22,6 +22,7 @@ export const TEMPLATE_FIXED = ['Ozn.', 'Ćwiczenie', 'Typ', 'Przerwa', 'Uwagi'] 
 export const TEMPLATE_WEEK = ['Serie', 'Powt.', '% 1RM', 'Kg', 'RPE', 'Uwagi tyg.'] as const;
 const KEYS = ['Plan', 'Podopieczny', 'Start', 'Dzień tygodnia', 'Trening'] as const;
 const DAY_PL = ['', 'pon', 'wt', 'śr', 'czw', 'pt', 'sob', 'niedz'];
+const DAY_LONG = ['', 'Poniedziałek', 'Wtorek', 'Środa', 'Czwartek', 'Piątek', 'Sobota', 'Niedziela'];
 
 // ——— wygląd ———
 const INK = '000000';
@@ -45,6 +46,8 @@ const S = {
   done: box('F4FAF1', { align: 'left', wrap: true, size: 9 }),
   doneNum: box('EAF4E4'),
   extraHead: { bold: true, italic: true, align: 'left', color: '274E13' } as XStyle,
+  // pasek dnia treningowego (cały plan w jednej zakładce)
+  banner: { bold: true, size: 13, color: 'FFFFFF', fill: '000000', align: 'left', valign: 'center', indent: 1 } as XStyle,
   // arkusz aplikacji: wiersz nagłówka ćwiczenia przez całą szerokość, gruba linia nad nim
   exHeadFixed: box('DDEBF7', { align: 'left', indent: 1, wrap: true, border: { l: 'thin', r: 'thin', t: 'medium', b: 'thin' } }),
   exHeadName: box('DDEBF7', { align: 'left', indent: 1, bold: true, size: 11, wrap: true, border: { l: 'thin', r: 'thin', t: 'medium', b: 'thin' } }),
@@ -63,6 +66,31 @@ const numOr = (v: string): string | number => {
 function splitPctNote(notes?: string): { pct: string; notes: string } {
   const m = (notes ?? '').match(/^\s*(\d+(?:[.,]\d+)?)\s*%\s*1RM\.?\s*/i);
   return m ? { pct: m[1].replace('.', ','), notes: (notes ?? '').slice(m[0].length).trim() } : { pct: '', notes: (notes ?? '').trim() };
+}
+
+/** Fragmenty uwag, które nie są techniką: ciężar i jego dobór, rozpiska serii, progresja, terminy, organizacja. */
+const NOT_TECH = /ci[eę][żz]|\bkg\b|zacznij|\bseri[aeięi]|limit|l[żz]ej|ci[eę][żz]ej|przerw|rundzie|odpu[śs]ci|zamiast|[śs]wi[eę]ta|poziom|narastaj|oznaczon|❌|\bmax\b|\brpe\b|\bhantl|tydz|tydzie/i;
+const words = (x: string) => new Set(fold(x.replace(/[\d.,–-]+/g, ' ')).split(/\s+/).filter((w) => w.length > 2));
+
+/**
+ * Uwagi techniczne ćwiczenia ze wszystkich tygodni, raz: bez ciężarów, rozpiski serii i progresji
+ * („ciężar 6–8 kg — zacznij od 6”, „serie 1–2 lżej”), bez powtórzeń tej samej wskazówki innymi słowami.
+ */
+export function technicalNotes(list: (string | undefined)[]): string {
+  const kept: string[] = [];
+  for (const n of list) {
+    for (const raw of (n ?? '').split(/;\s*|\.\s+|\s*\(|\)\s*|\.$/)) {
+      const f = raw.trim().replace(/^[,;:–-]\s*|[,;:]$/g, '').trim();
+      if (f.length < 3 || NOT_TECH.test(f)) continue;
+      const ws = words(f);
+      if (!ws.size) continue;
+      const covers = (a: Set<string>, b: Set<string>) => [...b].every((w) => a.has(w));
+      const i = kept.findIndex((k) => covers(words(k), ws) || covers(ws, words(k)));
+      if (i < 0) kept.push(f);
+      else if (f.length > kept[i].length && covers(ws, words(kept[i]))) kept[i] = f;
+    }
+  }
+  return kept.map((x) => x[0].toUpperCase() + x.slice(1)).join('. ');
 }
 
 interface Unit {
@@ -159,9 +187,17 @@ function sessionEx(s: TrainingSession | undefined, k: PlanWorkout | undefined, n
 }
 
 /** Arkusz szablonu dla jednej jednostki (albo pusty, gdy `unit` brak). Z `sessions` — kolumna „Wykonano” przy każdym tygodniu. */
-function unitSheet(plan: Plan | null, unit: Unit | null, weeks: string[], client: string, taken: string[], emptyRows = 15, sessions?: TrainingSession[]): XSheet {
-  const rows: XCell[][] = [];
-  const merges: string[] = [];
+/** Wspólna zakładka całego planu: dni treningowe jeden pod drugim (arkusz aplikacji). */
+interface PlanTab {
+  rows: XCell[][];
+  merges: string[];
+  heights: Record<number, number>;
+  first: boolean;
+}
+
+function unitSheet(plan: Plan | null, unit: Unit | null, weeks: string[], client: string, taken: string[], emptyRows = 15, sessions?: TrainingSession[], into?: PlanTab): XSheet {
+  const rows: XCell[][] = into?.rows ?? [];
+  const merges: string[] = into?.merges ?? [];
   const W0 = TEMPLATE_FIXED.length;
   const withDone = !!sessions && !!plan && !!unit;
   // % 1RM w arkuszu prowadzonym przez aplikację tylko, gdy plan jest rozpisany w procentach
@@ -170,12 +206,41 @@ function unitSheet(plan: Plan | null, unit: Unit | null, weeks: string[], client
   // arkusz prowadzony przez aplikację: każda seria w osobnym wierszu — kolumna „Seria” to jej numer
   const LABEL: Record<Col, string> = { sets: withDone ? 'Seria' : 'Serie', reps: 'Powt.', pct: '% 1RM', kg: 'Kg', rpe: 'RPE', note: 'Uwagi tyg.', dn: 'Seria', dreps: 'Powt.', dkg: 'Kg', drpe: 'RPE' };
   const WIDTH: Record<Col, number> = { sets: 6, reps: 8, pct: 7, kg: 8, rpe: 6, note: 16, dn: 6, dreps: 7, dkg: 7, drpe: 6 };
-  const COLS: Col[] = [...(['sets', 'reps', ...(!withDone || usesPct ? (['pct'] as const) : []), 'kg', 'rpe', 'note'] as Col[]), ...(withDone ? (['dreps', 'dkg', 'drpe'] as Col[]) : [])];
+  const COLS: Col[] = [...(['sets', 'reps', ...(!withDone || usesPct ? (['pct'] as const) : []), 'kg', 'rpe', ...(withDone ? [] : (['note'] as const))] as Col[]), ...(withDone ? (['dreps', 'dkg', 'drpe'] as Col[]) : [])];
   const isDone = (k: Col) => k.startsWith('d');
   const PW = COLS.length;
   const done = withDone ? unit!.wk.map((k) => sessionOf(plan!, k, sessions!)) : [];
   const last = W0 + weeks.length * PW - 1;
   const name = unit?.name ?? 'Dzień 1';
+  const hint = c(
+    withDone
+      ? 'Arkusz prowadzi aplikacja Fitowa. Cały plan w jednej zakładce: dni treningowe jeden pod drugim, tygodnie w bok. Każda seria ma swój wiersz: niebieskie kolumny to plan tej serii, zielone obok to jej wykonanie (powtórzenia, kg, RPE). Uzupełnia się samo po zapisaniu treningu, wolne zielone pola możesz też wpisać ręcznie. Zmiany planu rób w aplikacji.'
+      : 'Wypełniaj żółte pola i tabelę. Wiersz bez nazwy ćwiczenia = kolejne serie ćwiczenia wyżej (np. back-off). Ozn. A1/A2 = superseria. Ciężar: Kg albo % 1RM (albo oba). Nie zmieniaj nazw nagłówków.',
+    S.hint,
+  );
+  if (into) {
+    // jedna zakładka na plan: nagłówek planu raz, potem pasek każdego dnia (nazwa i dzień tygodnia)
+    if (into.first) {
+      rows.push([c(`Plan treningowy — ${plan?.name ?? ''}`, S.title)]);
+      for (const [k, v] of [['Plan', plan?.name ?? ''], ['Podopieczny', client], ['Start', plan?.startDate ? plan.startDate.split('-').reverse().join('.') : '']] as const) {
+        rows.push([null, c(k, S.key), c(v, S.val), c(null, S.val), c(null, S.val)]);
+        merges.push(`C${rows.length}:E${rows.length}`);
+      }
+      rows.push([hint]);
+      merges.push(`A${rows.length}:${colName(Math.min(last, 12))}${rows.length}`);
+      into.first = false;
+    }
+    rows.push([]);
+    // dzień tygodnia w pasku, chyba że nazwa treningu już go zawiera („Poniedziałek – góra”)
+    const dayTxt = unit?.day && !fold(name).startsWith(fold(DAY_LONG[unit.day])) ? DAY_LONG[unit.day] : '';
+    rows.push([c(`■ ${[dayTxt, name].filter(Boolean).join(' · ').toUpperCase()}`, S.banner), ...Array.from({ length: last }, () => c(null, S.banner))]);
+    merges.push(`A${rows.length}:${colName(last)}${rows.length}`);
+    into.heights[rows.length] = 24;
+    for (const [k, v] of [['Trening', name], ['Dzień tygodnia', unit?.day ? DAY_PL[unit.day] : '']] as const) {
+      rows.push([null, c(k, S.key), c(v, S.val), c(null, S.val), c(null, S.val)]);
+      merges.push(`C${rows.length}:E${rows.length}`);
+    }
+  } else {
   rows.push([c(`Plan treningowy — ${name}`, S.title)]);
   const vals: Record<(typeof KEYS)[number], string> = {
     Plan: plan?.name ?? '',
@@ -188,15 +253,9 @@ function unitSheet(plan: Plan | null, unit: Unit | null, weeks: string[], client
     rows.push([null, c(k, S.key), c(vals[k], S.val), c(null, S.val), c(null, S.val)]);
     merges.push(`C${rows.length}:E${rows.length}`);
   }
-  rows.push([
-    c(
-      withDone
-        ? 'Arkusz prowadzi aplikacja Fitowa. Każda seria ma swój wiersz: niebieskie kolumny to plan tej serii, zielone obok to jej wykonanie (powtórzenia, kg, RPE). Uzupełnia się samo po zapisaniu treningu, wolne zielone pola możesz też wpisać ręcznie. Zmiany planu rób w aplikacji.'
-        : 'Wypełniaj żółte pola i tabelę. Wiersz bez nazwy ćwiczenia = kolejne serie ćwiczenia wyżej (np. back-off). Ozn. A1/A2 = superseria. Ciężar: Kg albo % 1RM (albo oba). Nie zmieniaj nazw nagłówków.',
-      S.hint,
-    ),
-  ]);
+  rows.push([hint]);
   merges.push(`A${rows.length}:${colName(Math.min(last, 12))}${rows.length}`);
+  }
   rows.push([]);
   // wiersz tygodni
   const wr: XCell[] = TEMPLATE_FIXED.map(() => null);
@@ -253,10 +312,10 @@ function unitSheet(plan: Plan | null, unit: Unit | null, weeks: string[], client
       const first = per.find(Boolean)!;
       if (withDone) {
         // nagłówek ćwiczenia: osobny wiersz (oznaczenie, nazwa, przerwa, uwagi), serie zaczynają się wiersz niżej
-        const hr: XCell[] = [c(ex.label, S.exHeadLabel), c(ex.name, S.exHeadName), c(null, S.exHeadFixed), c(first.rest ?? '', S.exHeadFixed), c(same ? present[0] : null, S.exHeadNote)];
+        // uwagi: tylko technika, raz dla ćwiczenia (bez ciężarów i rozpiski tygodni)
+        const hr: XCell[] = [c(ex.label, S.exHeadLabel), c(ex.name, S.exHeadName), c(null, S.exHeadFixed), c(first.rest ?? '', S.exHeadFixed), c(technicalNotes(per.map((e) => e?.notes)) || null, S.exHeadNote)];
         weeks.forEach((_w, wi) => {
           const cells: XCell[] = COLS.map(() => c(null, S.exHeadCell));
-          if (!same && notes[wi]) cells[COLS.indexOf('note')] = c(notes[wi], S.exHeadNote);
           // zrobiony trening, a ćwiczenia nie ma w zapisie — „—” w wykonaniu
           if (done[wi] && per[wi] && !dsets[wi].length) cells[COLS.indexOf('dreps')] = c('—', S.exHeadCell);
           hr.push(...cells);
@@ -279,13 +338,15 @@ function unitSheet(plan: Plan | null, unit: Unit | null, weeks: string[], client
         weeks.forEach((_w, wi) => {
           const cells = weekCells(groups[wi][gi], per[wi], gi === 0, wi, withDone ? doneAt[wi][gi] : dsets[wi][gi], gi + 1);
           const NI = COLS.indexOf('note');
-          if (head && !same && notes[wi]) cells[NI] = c(notes[wi], S.note);
+          if (head && !same && notes[wi] && NI >= 0) cells[NI] = c(notes[wi], S.note);
           r.push(...cells);
         });
         rows.push(r);
       }
     }
   }
+  // wolne wiersze na dopisanie ćwiczeń — w tabeli planu, nad „Poza planem” i podsumowaniem (tam import kończy dzień)
+  for (let i = 0; i < (unit?.ex.length ? 3 : emptyRows); i++) rows.push([...TEMPLATE_FIXED.map((_h, j) => c(null, j === 1 ? S.ex : S.fixed)), ...weeks.flatMap((_w, wi) => weekCells(undefined, undefined, false, wi))]);
   if (withDone && done.some(Boolean)) {
     // ćwiczenia zrobione w treningu, których nie ma w planie tego dnia (dodane w trakcie) — pod tabelą, tylko wykonanie
     const extra: { key: string; name: string; perWeek: DoneSet[][] }[] = [];
@@ -329,13 +390,12 @@ function unitSheet(plan: Plan | null, unit: Unit | null, weeks: string[], client
     });
     rows.push(r);
   }
-  for (let i = 0; i < (unit?.ex.length ? 3 : emptyRows); i++) rows.push([...TEMPLATE_FIXED.map((_h, j) => c(null, j === 1 ? S.ex : S.fixed)), ...weeks.flatMap((_w, wi) => weekCells(undefined, undefined, false, wi))]);
   return {
     name: sheetName(name, taken),
     rows,
     merges,
-    widths: [6, 28, 12, 8, 28, ...weeks.flatMap(() => COLS.map((k) => WIDTH[k]))],
-    heights: { [headRow]: 30 },
+    widths: [6, 28, 12, 8, withDone ? 42 : 28, ...weeks.flatMap(() => COLS.map((k) => WIDTH[k]))],
+    heights: into ? Object.assign(into.heights, { [headRow]: 30 }) : { [headRow]: 30 },
     freezeCols: 2,
     landscape: true,
     fitWidth: true,
@@ -472,15 +532,18 @@ export function fitowaWorkbook(plans: Plan[], client: Pick<Client, 'name'>, sess
     if (isRunPlan(plan)) {
       const sh = runSheet(plan, client.name, sessions, taken);
       taken.push(sh.name);
-      out.push(sh);
+      out.push({ ...sh, planId: plan.id });
       continue;
     }
+    // jeden plan = jedna zakładka: dni treningowe jeden pod drugim
     const weeks = plan.weeks.map((w) => w.name);
-    for (const u of units(plan)) {
-      const sh = unitSheet(plan, u, weeks, client.name, taken, 15, sessions);
-      taken.push(sh.name);
-      out.push(sh);
-    }
+    const tab: PlanTab = { rows: [], merges: [], heights: {}, first: true };
+    let sh: XSheet | null = null;
+    for (const u of units(plan)) sh = unitSheet(plan, u, weeks, client.name, taken, 15, sessions, tab);
+    if (!sh) continue;
+    const named = { ...sh, name: sheetName(plan.name || 'Plan', taken), planId: plan.id };
+    taken.push(named.name);
+    out.push(named);
   }
   // zakładka „Monitoring”: obciążenie, ACWR, ból, wellness, e1RM — ze wszystkich treningów podopiecznego
   if (opts.monitoring) {
@@ -523,10 +586,12 @@ export function readTemplate(sheets: { name: string; rows: string[][] }[]): Temp
   let name: string | undefined;
   let start: string | undefined;
   const used: string[] = [];
-  for (const s of sheets) {
+  const isHead = (r: string[]) => r.some((x) => fold(x) === 'ozn') && r.some((x) => fold(x) === 'cwiczenie') && r.some((x) => fold(x) === 'serie' || fold(x) === 'seria');
+  // sekcje: zakładka = dzień albo (arkusz aplikacji) cały plan w jednej zakładce — kilka tabel jedna pod drugą
+  const sections = sheets.flatMap((sh) => sh.rows.map((r, i) => (isHead(r) ? i : -1)).filter((i) => i >= 1).map((hi) => ({ name: sh.name, rows: sh.rows, hi })));
+  for (const s of sections) {
     const rows = s.rows;
-    const hi = rows.findIndex((r) => r.some((x) => fold(x) === 'ozn') && r.some((x) => fold(x) === 'cwiczenie') && r.some((x) => fold(x) === 'serie' || fold(x) === 'seria'));
-    if (hi < 1) continue;
+    const hi = s.hi;
     const head = rows[hi].map(fold);
     const kv = new Map<string, string>();
     // pola nad tabelą: pierwsza niepusta komórka = nazwa pola, następna = wartość
@@ -558,6 +623,8 @@ export function readTemplate(sheets: { name: string; rows: string[][] }[]): Temp
       // nazwa tygodnia: scalona komórka nad grupą (wartość w pierwszej kolumnie albo na lewo)
       let wn = '';
       for (let i = end - 1; i >= st && !wn; i--) wn = cell(wrow, i);
+      // arkusz aplikacji dopisuje do nazwy tygodnia datę zapisanego treningu („Tydzień 1 · 9.11 ✓”) — to nie część nazwy
+      wn = wn.replace(/\s*·\s*\d{1,2}\.\d{1,2}\s*✓\s*$/, '');
       return { name: wn || `Tydzień ${wi + 1}`, sets: st, reps: find(/^powt/), pct: find(/1 ?rm|^%$/), kg: find(/^kg$|^ciezar/), rpe: find(/^rpe/), notes: find(/^uwagi/) };
     });
     let cur: { name: string; label: string; type: string; rest: string; notes: string } | null = null;
@@ -569,6 +636,8 @@ export function readTemplate(sheets: { name: string; rows: string[][] }[]): Temp
     const fresh = new Set<string>();
     const weekNote = new Map<string, string>();
     for (const r of rows.slice(hi + 1)) {
+      // pasek kolejnego dnia (cały plan w jednej zakładce) albo nagłówek następnej tabeli — koniec tej sekcji
+      if ((r[0] ?? '').trim().startsWith('■') || isHead(r) || ['trening', 'dzien tygodnia'].includes(fold(cell(r, 1)))) break;
       const exn = cell(r, eI);
       // pod tabelą planu: wykonane poza planem i podsumowanie (arkusz prowadzony przez aplikację) — to nie plan
       if (/^(poza planem|podsumowanie treningu)/.test(fold(exn))) break;
@@ -610,7 +679,7 @@ export function readTemplate(sheets: { name: string; rows: string[][] }[]): Temp
         found++;
       }
     }
-    if (found) used.push(s.name);
+    if (found) used.push(unit);
     if (found && !day) warnings.push(`„${s.name}”: brak dnia tygodnia. Ustawiony domyślnie, popraw w edytorze.`);
   }
   if (!used.length) return null;

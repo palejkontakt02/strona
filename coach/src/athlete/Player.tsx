@@ -839,12 +839,22 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             // na stronę: osobno lewa i prawa (różny wynik, np. 30/20 s)
             <span className={`lr ${sidesWide(run.ex[k]) ? 'wide' : ''}`}>
               {(() => {
-                const [l, r] = sidesOf(s.reps)?.map(String) ?? [s.reps, s.reps];
-                const set = (nl: string, nr: string) => setSet(k, i, { reps: nl === nr ? nl : `${nl}/${nr}`, entered: true });
+                // zadany zakres z planu („20–25 s”) to podpowiedź, nie wpis: puste pola z zakresem jako podpowiedzią
+                // (wcześniej zakres trafiał do obu pól i każda zmiana doklejała go jeszcze raz: „20–25/20–25/…”)
+                // zapis z zakresem („20–25”) albo zepsuty przez wcześniejszy błąd („20–25/20–25/…”) = jeszcze nic nie wpisano
+                const plain = (v: string) => /^\s*\d+(?:[.,]\d+)?\s*[a-z".']*\s*$/i.test(v);
+                const ranged = !s.done && !sidesOf(s.reps) && !plain(s.reps) && (!s.entered || /[–-]/.test(s.reps) || (s.reps.match(/\//g) ?? []).length > 1);
+                const hint = ranged ? (s.reps.split('/')[0] ?? '').replace(/\s*(s|sek\.?|str\.?)\s*$/i, '').trim() : '';
+                const parts = sidesOf(s.reps)?.map(String) ?? (s.reps.includes('/') ? s.reps.split('/').slice(0, 2).map((x) => x.trim()) : [s.reps, s.reps]);
+                const [l, r] = ranged ? ['', ''] : parts;
+                const split = !ranged && s.reps.includes('/');
+                // L: dopóki strony są równe — wpis idzie na obie (zwykle tak jest); P: inna wartość rozdziela strony („25/20”)
+                const setL = (nl: string) => setSet(k, i, { reps: split && nl !== r ? `${nl}/${r}` : nl, entered: true });
+                const setR = (nr: string) => setSet(k, i, { reps: !l.trim() || nr === l ? nr : `${l}/${nr}`, entered: true });
                 return (
                   <>
-                    <input inputMode="numeric" value={l} className={tgt} placeholder="L" onFocus={selectAll} onChange={(ev) => set(ev.target.value, r)} aria-label={`Lewa strona, ${run.ex[k].name}, seria ${num}`} />
-                    <input inputMode="numeric" value={r} className={tgt} placeholder="P" onFocus={selectAll} onChange={(ev) => set(l, ev.target.value)} aria-label={`Prawa strona, ${run.ex[k].name}, seria ${num}`} />
+                    <input inputMode="numeric" value={l} className={tgt} placeholder={hint ? `L ${hint}` : 'L'} onFocus={selectAll} onChange={(ev) => setL(ev.target.value)} aria-label={`Lewa strona, ${run.ex[k].name}, seria ${num}`} />
+                    <input inputMode="numeric" value={r} className={tgt} placeholder={hint ? `P ${hint}` : 'P'} onFocus={selectAll} onChange={(ev) => setR(ev.target.value)} aria-label={`Prawa strona, ${run.ex[k].name}, seria ${num}`} />
                   </>
                 );
               })()}
@@ -2483,7 +2493,10 @@ function PainStopSheet({
   const [k, setK] = useState(initial);
   const [level, setLevel] = useState<number | null>(null);
   const [spots, setSpots] = useState<PainSpot[]>([]);
-  const ready = level != null && level > 0;
+  // ocena na sylwetce też się liczy (wcześniej przyciski zostawały zablokowane, gdy ktoś ocenił tylko miejsce)
+  const spotMax = Math.max(0, ...spots.map((x) => x.level ?? 0));
+  const lvl = Math.max(level ?? 0, spotMax);
+  const ready = lvl > 0;
   return (
     <Sheet label="Przerwij, bo boli" onClose={onClose}>
       <div className="between sheet-top">
@@ -2521,13 +2534,13 @@ function PainStopSheet({
         <span>Gdzie boli?</span>
         <PainMap spots={spots} onChange={setSpots} />
       </div>
-      {!ready && <p className="muted small">Zaznacz, jak mocno boli (1–10).</p>}
+      {!ready && <p className="muted small">Zaznacz, jak mocno boli (od 1 do 10), na skali albo na sylwetce.</p>}
       <div className="pain-stop-actions">
-        <button type="button" className="btn btn-primary btn-lg btn-block pain-stop-end" disabled={!ready} onClick={() => ready && onStop(k, level!, spots)}>
+        <button type="button" className="btn btn-primary btn-lg btn-block pain-stop-end" disabled={!ready} onClick={() => ready && onStop(k, lvl, spots)}>
           Zakończ trening
           <small>zrobione serie zostaną zapisane</small>
         </button>
-        <button type="button" className="btn btn-secondary btn-block pain-stop-skip" disabled={!ready} onClick={() => ready && onSkip(k, level!, spots)}>
+        <button type="button" className="btn btn-secondary btn-block pain-stop-skip" disabled={!ready} onClick={() => ready && onSkip(k, lvl, spots)}>
           Pomiń to ćwiczenie i kontynuuj
         </button>
         <button type="button" className="btn btn-ghost btn-block" onClick={onClose}>

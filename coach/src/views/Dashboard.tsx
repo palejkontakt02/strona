@@ -43,6 +43,7 @@ import { openInbox } from "./Inbox";
 import { REVIEW_LABEL, reviewQueue } from "../lib/reviewQueue";
 import { dm, dueBuckets, plansToRenew, weekReports } from "../lib/dashboard";
 import { ReportRow } from "../components/WeeklyReport";
+import { SheetPendingCard } from "../components/GoogleSheets";
 import { MoveApptBar } from "../components/MoveAppt";
 import { nextAppointment } from "../lib/moveAppt";
 import { reportsDesc } from "../lib/comms";
@@ -286,7 +287,7 @@ export function Dashboard() {
       (a) =>
         a.status === "planned" &&
         toMin(a.time) + (a.duration || 60) > nowMin,
-    ) ?? todayAppts.find((a) => a.status === "planned")
+    )
   )?.id;
 
   const todayCard = (
@@ -1387,6 +1388,7 @@ export function Dashboard() {
         // telefon: Dziś → Sygnały → Wiadomości → Do przejrzenia, reszta pod „Więcej” (zwijana, stan zapamiętany)
         <div className="dash-stack">
           {todayCard}
+          <SheetPendingCard />
           {alertsCard}
           {msgsCard}
           {reviewCard}
@@ -1414,6 +1416,7 @@ export function Dashboard() {
         <div className="dash-grid dash-split">
           <div className="dash-col dash-col-main">
             {todayCard}
+            <SheetPendingCard />
             {kpis}
             {msgsCard}
             {card(byId("reports"))}

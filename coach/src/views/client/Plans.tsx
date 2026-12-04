@@ -19,9 +19,8 @@ import { useNav } from '../../nav';
 import { PlanTable, WorkoutTable } from '../../components/PlanTable';
 import { AbsenceNotice, LoadSuggestPanel, QuickShift, ShiftPanel } from '../../components/PlanTools';
 import { PlanImport } from '../../components/PlanImport';
-import { PlanSheetSync } from '../../components/PlanSheetSync';
-import { gsheetsEnabled } from '../../lib/gsheets';
-import { nextBlock, nextBlockName, planDates, shiftPlanFrom } from '../../lib/planShift';
+import { sheetUrl } from '../../lib/gsheets';
+import { nextBlock, nextBlockName, planDates, planEnd, shiftPlanFrom } from '../../lib/planShift';
 import { csvFileName, planToCsv } from '../../lib/sheetImport';
 
 /** Plik CSV do pobrania (eksport planu). */
@@ -95,8 +94,6 @@ export function ClientPlans({ client }: { client: Client }) {
   /** Plan, do którego wczytujemy zmiany z arkusza. */
   const [syncing, setSyncing] = useState<Plan | null>(null);
   /** Plan w oknie „Arkusz Google”. */
-  const [gsPlan, setGsPlan] = useState<string | null>(null);
-  const gs = gsheetsEnabled();
   const doneDated = extraWorkouts.filter((k) => states.get(k.id)!.state === 'done');
   const visibleExtra = extraWorkouts
     .filter((k) => showDone || states.get(k.id)!.state !== 'done')
@@ -110,10 +107,20 @@ export function ClientPlans({ client }: { client: Client }) {
   const activePlan = plans.find((x) => x.active && !x.extra && !x.parallel);
   const phone = useMedia('(max-width: 640px)');
 
-  // kolejny blok: start od poniedziałku po końcu tego planu, nieaktywny do czasu „Ustaw aktywny”
+  // kolejny blok: start od poniedziałku po końcu tego planu. Gdy obecny plan ma jeszcze treningi do zrobienia
+  // (np. jest po terminie) — blok czeka na „Ustaw aktywny”, nie przełącza się sam w trakcie obecnego planu.
   const dupPlan = (p: Plan) => {
     const b = nextBlock(p);
-    void apply(savePlan(db, b), `Utworzono „${b.name}”${b.startDate ? `, włączy się sam ${fmtDate(b.startDate)}` : ''}.`);
+    // plan po terminie (koniec minął), a nie wszystko zrobione
+    const end = planEnd(p);
+    const left = p.active && !p.extra && !!end && end < todayISO() && !planCompleted(p, sessions);
+    const blk = left ? { ...b, autoStart: undefined } : b;
+    void apply(
+      savePlan(db, blk),
+      left
+        ? `Utworzono „${b.name}”. Obecny plan ma jeszcze treningi do zrobienia, więc blok włączysz sam („Ustaw aktywny”), gdy będzie czas.`
+        : `Utworzono „${b.name}”${b.startDate ? `, włączy się sam ${fmtDate(b.startDate)}` : ''}.`,
+    );
   };
   const saveTemplate = (p: Plan) => {
     const taken = templatesOf(db.plans).some((t) => t.name === p.name);
@@ -156,7 +163,7 @@ export function ClientPlans({ client }: { client: Client }) {
     { icon: 'download', text: 'Arkusz Fitowa (.xlsx)', hint: 'wzór Fitowa z wykonaniem, bieganie i zakładka Monitoring', run: () => void downloadXlsx(xlsxName('plan', p.name, 'fitowa'), fitowaWorkbook([p], client, sessions, { monitoring: client })) },
     { icon: 'download', text: 'Do edycji (szablon .xlsx)', hint: 'zmień w arkuszu i wczytaj z powrotem', run: () => void downloadXlsx(xlsxName('plan', p.name, 'do-edycji'), templateWorkbook(p, client)) },
     { icon: 'download', text: 'CSV', run: () => downloadCsv(csvFileName(p), planToCsv(p)) },
-    ...(gs ? [{ icon: 'link', text: p.gsheet ? 'Arkusz Google' : 'Do Arkuszy Google', run: () => setGsPlan(p.id) }] : []),
+    ...(client.sheet ? [{ icon: 'link', text: 'Otwórz arkusz Google', hint: 'synchronizowany automatycznie', run: () => void window.open(sheetUrl(client.sheet!.id), '_blank', 'noopener') }] : []),
     { icon: 'up', text: 'Wczytaj zmiany z arkusza', hint: 'Excel albo CSV tego planu, z podglądem', run: () => setSyncing(p) },
   ];
   // rzadkie akcje pod „⋯”
@@ -331,7 +338,6 @@ export function ClientPlans({ client }: { client: Client }) {
           onImport={() => (setStarting(false), setImporting(true))}
         />
       )}
-      {gsPlan && plans.some((x) => x.id === gsPlan) && <PlanSheetSync plan={plans.find((x) => x.id === gsPlan)!} client={client} onClose={() => setGsPlan(null)} />}
       {syncing && (
         <PlanImport
           clientId={client.id}
@@ -437,7 +443,7 @@ function NewPlanStart({ client, first, onClose, onImport }: { client: Client; fi
     const from = t ?? o;
     if (!from) return;
     // start od najbliższego poniedziałku (nie data innego podopiecznego); daty jednostek przesunięte o tyle samo
-    const msg = t ? `Plan „${from.name}” z szablonu, start ${fmtDate(nextMonday(todayISO()))}. Możesz go dopasować.` : `Skopiowano plan „${from.name}”. Możesz go dopasować.`;
+    const msg = t ? `Plan „${from.name}” z szablonu, start ${fmtDate(nextMonday(todayISO()))}. Możesz go dopasować.` : `Skopiowano plan „${from.name}” (bez kilogramów tamtej osoby, zapis w % zostaje; odtwarzacz podpowie ciężar z historii). Możesz go dopasować.`;
     if (await apply(savePlan(db, planFromTemplate(from, client.id, todayISO(), first)), msg)) onClose();
   };
   return (

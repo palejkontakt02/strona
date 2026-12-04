@@ -260,6 +260,8 @@ export interface Client {
   exNotes?: ExNote[];
   /** Powrót po przerwie (ustawia trener): od ilu dni bez treningu i o ile % lżej pierwszy trening (lib/comeback.ts). */
   comeback?: ComebackRule;
+  /** Arkusz Fitowa podopiecznego w Arkuszach Google (synchronizowany automatycznie): id pliku i zakładki planów. */
+  sheet?: { id: string; tabs: Record<string, string>; ids?: Record<string, number> };
 }
 
 export type AbsenceReason = 'urlop' | 'choroba' | 'kontuzja' | 'inne';

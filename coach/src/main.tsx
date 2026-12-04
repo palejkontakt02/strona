@@ -31,9 +31,13 @@ import './styles/r7-podopieczny.css';
 import './styles/trainer-r8.css';
 import './styles/athlete-r8.css';
 import './styles/lookbook.css';
-import { applyPalette, getPalette, hasOwnPalette, systemPalette } from './theme';
+import './styles/ios.css';
+import './styles/sport.css';
+import './styles/motion.css';
+import { applyPalette, applyStyle, getPalette, getStyle, hasOwnPalette, systemPalette } from './theme';
 
 applyPalette(getPalette());
+applyStyle(getStyle());
 // motyw domyślny podąża za trybem jasny / ciemny telefonu (dopóki ktoś nie wybierze motywu sam)
 try {
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {

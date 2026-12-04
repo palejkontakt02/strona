@@ -23,7 +23,7 @@ export const INTAKE: IntakeSection[] = [
     fields: [
       { key: 'parq_heart', label: 'Czy lekarz stwierdził u Ciebie chorobę serca lub nadciśnienie?', type: 'yesno' },
       { key: 'parq_chest', label: 'Czy odczuwasz ból w klatce piersiowej w spoczynku, w codziennych czynnościach lub przy wysiłku?', type: 'yesno' },
-      { key: 'parq_dizzy', label: 'Czy w ostatnich 12 miesiącach miałeś(-aś) zawroty głowy z utratą równowagi albo straciłeś(-aś) przytomność?', type: 'yesno' },
+      { key: 'parq_dizzy', label: 'Zawroty głowy z utratą równowagi albo utrata przytomności w ostatnich 12 miesiącach?', type: 'yesno' },
       { key: 'parq_chronic', label: 'Czy masz rozpoznaną inną chorobę przewlekłą (np. cukrzyca, astma, osteoporoza, tarczyca)?', type: 'yesno' },
       { key: 'chronic_what', label: 'Jaka to choroba?', type: 'text', ifYes: 'parq_chronic' },
       { key: 'parq_meds', label: 'Czy przyjmujesz leki na stałe?', type: 'yesno' },

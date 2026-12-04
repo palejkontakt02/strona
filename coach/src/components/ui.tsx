@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useDialog } from './useDialog';
 import { initials } from '../format';
 
@@ -96,13 +96,16 @@ export function Modal({
 }: {
   title: string;
   onClose: () => void;
-  onSubmit?: () => void;
+  onSubmit?: () => unknown;
   children: ReactNode;
   wide?: boolean;
   submitLabel?: string;
   extraActions?: ReactNode;
 }) {
   const ref = useRef<HTMLFormElement>(null);
+  // podwójne „Zapisz” (dwuklik, wolny telefon) nie może zapisać dwóch wizyt, treningów ani płatności
+  const busy = useRef(false);
+  const [saving, setSaving] = useState(false);
   useDialog(ref, onClose);
   useEffect(() => {
     document.body.classList.add('no-scroll');
@@ -120,7 +123,22 @@ export function Modal({
         aria-label={title}
         onSubmit={(e) => {
           e.preventDefault();
-          onSubmit?.();
+          if (!onSubmit || busy.current) return;
+          busy.current = true;
+          setSaving(true);
+          const done = () => {
+            busy.current = false;
+            setSaving(false);
+          };
+          let r: unknown;
+          try {
+            r = onSubmit();
+          } catch (err) {
+            done();
+            throw err;
+          }
+          if (r && typeof (r as Promise<unknown>).then === 'function') void (r as Promise<unknown>).finally(done);
+          else window.setTimeout(done, 800);
         }}
       >
         <div className="modal-head">
@@ -138,7 +156,7 @@ export function Modal({
               {onSubmit ? 'Anuluj' : 'Zamknij'}
             </button>
             {onSubmit && (
-              <button type="submit" className="btn btn-primary">
+              <button type="submit" className="btn btn-primary" disabled={saving} aria-busy={saving}>
                 {submitLabel}
               </button>
             )}

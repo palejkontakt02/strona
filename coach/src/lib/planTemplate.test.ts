@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSeed } from '../data/seed';
 import { mergePlan } from './planMerge';
-import { doneText, fitowaWorkbook, isRunPlan, readTemplate, templateWorkbook } from './planTemplate';
+import { doneText, fitowaWorkbook, isRunPlan, readTemplate, templateWorkbook, technicalNotes } from './planTemplate';
 import { detectColumns, sheetToPlan } from './sheetImport';
 import { normalizeLayout } from './sheetLayouts';
 import { readXlsxSheets } from './xlsxRead';
@@ -139,6 +139,30 @@ describe('arkusz Fitowa z wykonaniem (prowadzony automatycznie)', () => {
     const { plan: out } = await back(wb);
     expect(mergePlan(plan, out).diff.lines).toEqual([]);
   });
+  it('jeden plan = jedna zakładka (dni jeden pod drugim, z paskiem dnia)', () => {
+    const plan = strength.find((p) => p.weeks[0].workouts.length >= 2)!;
+    const wb = fitowaWorkbook([plan], { name: 'Jan' }, []);
+    expect(wb).toHaveLength(1);
+    const bars = wb[0].rows.filter((r) => { const x = r[0]; return !!x && typeof x === 'object' && String(x.v ?? '').startsWith('■'); });
+    expect(bars.length).toBe(new Set(plan.weeks.flatMap((w) => w.workouts.map((k) => k.name))).size);
+  });
+  it('ćwiczenie dopisane w wolnym wierszu arkusza trafia do planu przy wczytaniu zmian', async () => {
+    const plan = strength.find((p) => p.weeks[0].workouts.length >= 2)!;
+    const sessions = db.sessions.filter((x) => x.planId === plan.id);
+    const wb = fitowaWorkbook([plan], { name: 'Jan' }, sessions);
+    const rows = wb[0].rows;
+    const v = (x: unknown) => (x && typeof x === 'object' && 'v' in x ? (x as { v: unknown }).v : x ?? null);
+    const hi = rows.findIndex((r) => r.some((x) => v(x) === 'Seria'));
+    const free = rows.findIndex((r, i) => i > hi && r.length > 5 && r.every((x) => v(x) == null));
+    const head = rows[hi];
+    const si = head.findIndex((x) => v(x) === 'Seria');
+    rows[free] = rows[free].map((x, i) => (i === 1 ? 'Plank boczny' : x));
+    rows[free + 1] = rows[free + 1].map((x, i) => (i === si ? 1 : i === si + 1 ? '30 s' : x));
+    rows[free + 2] = rows[free + 2].map((x, i) => (i === si ? 2 : i === si + 1 ? '30 s' : x));
+    const { plan: out } = await back(wb);
+    const lines = mergePlan(plan, out).diff.lines.join(' | ');
+    expect(lines).toContain('Plank boczny');
+  });
   it('plan biegowy: osobna zakładka „Bieganie”', () => {
     const run = db.plans.find((p) => isRunPlan(p));
     if (!run) return;
@@ -160,5 +184,16 @@ describe('zakładka Monitoring', () => {
     const adv = txt('Monitoring zaawansowany');
     for (const t of ['ACWR (7 / 28 dni)', 'Monotonia (7 dni)', 'Partia', 'Pytanie']) expect(adv).toContain(t);
     expect(wb.find((x) => x.name === 'Monitoring')!.rows.length).toBeGreaterThan(ss.length);
+  });
+});
+
+describe('uwagi techniczne w arkuszu', () => {
+  it('bez ciężarów, rozpiski serii i powtórzeń tej samej wskazówki', () => {
+    expect(technicalNotes(['Kolano po przeciwnej stronie ręki ciągnącej; najpierw łopatka w dół, potem łokieć do biodra; bez rotacji tułowia (ciężar 15–17,5 kg — zacznij od 15)', 'Kolano po przeciwnej stronie ręki ciągnącej; najpierw łopatka w dół, potem łokieć do biodra; bez rotacji tułowia'])).toBe(
+      'Kolano po przeciwnej stronie ręki ciągnącej. Najpierw łopatka w dół, potem łokieć do biodra. Bez rotacji tułowia',
+    );
+    expect(technicalNotes(['Serie 1–2 lżej, serie 3–4 ciężej; przy limicie 60 min zrób 3 serie. Ciężar na rękę (ciężar 8–10 kg — zacznij od 8)'])).toBe('');
+    expect(technicalNotes(['Łopatki ściągnięte w dół, bez bujania', 'W przerwie. Łopatki w dół, bez bujania'])).toBe('Łopatki ściągnięte w dół, bez bujania');
+    expect(technicalNotes(['Przy rackach jest specjalny wałek do tego. Ciężar: hantel na rękę (2 hantle) (ciężar 6–8 kg — zacznij od 6)'])).toBe('Przy rackach jest specjalny wałek do tego');
   });
 });
