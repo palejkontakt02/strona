@@ -1,4 +1,4 @@
-/* Strona główna (układ „Tekst i kafle”). Podstrony korzystają ze styles.css. */
+/* Strona główna i podstrona Rehab coach (układ „Tekst i kafle”). Pozostałe podstrony korzystają ze styles.css. */
 :root {
   --ink: #0D0D0D; --paper: #F2F2F0; --mid: #7A7D82; --mid-dark: #55585D; --silver: #C8CCD2;
   --display: 'Sofia Sans Extra Condensed', Impact, sans-serif;
@@ -43,8 +43,11 @@ html.sheet-open { overflow: hidden; }
 .top-logo { font: 900 30px/1 var(--display); text-transform: uppercase; text-decoration: none; padding: 7px 0; margin-right: auto; }
 .top-nav { display: flex; gap: 24px; font-size: 13px; font-weight: 600; }
 .top-nav a { text-decoration: none; padding: 12px 0; }
-.top-nav a:hover { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }
-.top-tel { font: 900 26px/1 var(--display); text-decoration: none; padding: 9px 0; white-space: nowrap; }
+.top-nav a:hover, .top-nav a[aria-current] { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }
+.top-cta, .top-call { min-height: 44px; padding: 0 18px; font-size: 12px; white-space: nowrap; }
+.top .btn-line { color: var(--paper); border-color: var(--paper); }
+.top .btn-line:hover { background: var(--paper); color: var(--ink); }
+@media (min-width: 1200px) { .top-call + .top-cta { margin-left: -16px; } }
 
 /* PIERWSZY EKRAN: jeden motyw, sam tekst. Linie wyjeżdżają zza maski jak w makiecie H */
 .hero { display: flex; flex-direction: column; gap: clamp(14px, 2.2vw, 26px); min-height: max(420px, calc(100vh - var(--off, 62px) - var(--bar))); min-height: max(420px, calc(100svh - var(--off, 62px) - var(--bar))); padding: 18px var(--pad) clamp(18px, 4vh, 40px); }
@@ -54,6 +57,7 @@ html.sheet-open { overflow: hidden; }
 .hero .ln { display: inline-block; vertical-align: top; overflow: hidden; padding-block: 0.09em; margin-block: -0.09em; }
 .hero .ln > span { display: block; }
 .hero-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding-top: clamp(14px, 2vw, 22px); border-top: 1px solid var(--mid-dark); }
+.hero-lead { max-width: 36em; font-size: clamp(15px, 1.35vw, 18px); font-weight: 500; line-height: 1.45; }
 .hero-more { display: inline-flex; align-items: center; min-height: 44px; font-size: 12px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }
 .motion .hero .ln > span { transition: translate 1s var(--ease) calc(0.1s + var(--d, 0) * 110ms); }
 .motion .hero .fx { transition: opacity 0.6s linear calc(0.1s + var(--d, 0) * 110ms), translate 0.9s var(--ease) calc(0.1s + var(--d, 0) * 110ms); }
@@ -64,7 +68,6 @@ html.sheet-open { overflow: hidden; }
   .hero .hrow { display: contents; }
   .hero .ln { display: block; width: max-content; }
 }
-@media (max-width: 719px) and (min-height: 600px) { .hero-foot .btn { display: none; } }
 .lead-in { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; padding: clamp(28px, 5vw, 64px) var(--pad) 14px; }
 .lead-in h2 { font-size: clamp(34px, 4.6vw, 64px); }
 
@@ -84,15 +87,14 @@ html.sheet-open { overflow: hidden; }
 .t-ink .btn-line, .t-mid .btn-line { color: var(--paper); border-color: var(--paper); }
 .t-ink .btn-line:hover, .t-mid .btn-line:hover { background: var(--paper); color: var(--ink); }
 
-.bento { --row: clamp(88px, calc((100vh - 268px) / 6), 132px); --row: clamp(88px, calc((100svh - 268px) / 6), 132px); position: relative; display: grid; gap: var(--gap); margin: 0 var(--pad); grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat(6, var(--row));
+.bento { --row: clamp(104px, calc((100vh - 260px) / 5), 158px); --row: clamp(104px, calc((100svh - 260px) / 5), 158px); position: relative; display: grid; gap: var(--gap); margin: 0 var(--pad); grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat(5, var(--row));
   grid-template-areas:
     "ph ph ph p1 p1 p1 p2 p2 p2 p3 p3 p3"
     "ph ph ph p1 p1 p1 p2 p2 p2 p3 p3 p3"
     "ph ph ph p1 p1 p1 p2 p2 p2 p3 p3 p3"
     "ph ph ph p1 p1 p1 p2 p2 p2 p3 p3 p3"
-    "ph ph ph p1 p1 p1 p2 p2 p2 p3 p3 p3"
-    "ct ct ct ct ct ct ct ct tl tl tl tl"; }
-.a-ph { grid-area: ph; } .a-p1 { grid-area: p1; } .a-p2 { grid-area: p2; } .a-p3 { grid-area: p3; } .a-ct { grid-area: ct; } .a-tl { grid-area: tl; }
+    "ph ph ph p1 p1 p1 p2 p2 p2 p3 p3 p3"; }
+.a-ph { grid-area: ph; } .a-p1 { grid-area: p1; } .a-p2 { grid-area: p2; } .a-p3 { grid-area: p3; }
 .bento .tile { container: tile / size; transition: translate 0.25s var(--ease), opacity 0.45s; }
 a.tile { display: block; text-decoration: none; }
 .bento .tile.is-moving { z-index: 4; }
@@ -148,18 +150,6 @@ a.tile { display: block; text-decoration: none; }
 .cta { display: flex; flex-wrap: wrap; gap: 10px; }
 @container tile (max-width: 760px) { .panel-body { grid-template-columns: minmax(0, 1fr); } }
 
-/* kafel z konsultacją i kafel z telefonem */
-.t-ct .tile-in { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: 12px; padding: var(--tp); }
-.t-ct p { font-size: clamp(14px, min(4.4cqw, 9cqh), 20px); font-weight: 500; line-height: 1.45; max-width: 34em; }
-.t-tel .tile-in { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: 10px; padding: var(--tp); }
-.tel-n { font: 900 clamp(26px, min(19cqw, 34cqh), 110px)/0.9 var(--display); white-space: nowrap; }
-@container tile (max-height: 140px) {
-  .t-ct .tile-in, .t-tel .tile-in { flex-direction: row; align-items: center; padding-block: 12px; }
-  .t-ct p { font-size: clamp(14px, 1.9cqw, 16px); }
-  .t-ct .btn { flex-shrink: 0; min-height: 48px; }
-  .tel-n { font-size: clamp(26px, min(11cqw, 50cqh), 72px); }
-}
-
 /* sekcje pod spodem */
 .sec { padding: clamp(56px, 8vw, 110px) var(--pad) 0; }
 .sec > h2 { font-size: clamp(52px, 8vw, 132px); margin-bottom: 18px; }
@@ -210,13 +200,11 @@ form { display: grid; gap: 18px; align-content: start; }
 footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 28px var(--pad) 44px; color: rgba(242,242,240,0.6); font-size: 13px; }
 
 @media (max-width: 959px) {
-  .top-nav { display: none; }
-  .bento { --row: clamp(84px, 13vw, 110px); grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(8, var(--row));
+  .bento { --row: clamp(84px, 13vw, 110px); grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(6, var(--row));
     grid-template-areas:
       "ph ph ph p1 p1 p1" "ph ph ph p1 p1 p1"
       "ph ph ph p2 p2 p2" "ph ph ph p2 p2 p2"
-      "ph ph ph p3 p3 p3" "ph ph ph p3 p3 p3"
-      "ct ct ct ct tl tl" "ct ct ct ct tl tl"; }
+      "ph ph ph p3 p3 p3" "ph ph ph p3 p3 p3"; }
   .droga-photo { grid-column: 1 / -1; aspect-ratio: 3 / 2; min-height: 0; max-height: 440px; }
   .droga-list { grid-column: 1 / -1; }
   .droga-list .tile-in { min-height: 300px; }
@@ -238,15 +226,16 @@ footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
   .bento .tile.is-open { position: fixed; inset: 0; margin: 0; z-index: 200; }
 }
 @media (max-width: 559px) {
-  .bento { --row: 84px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(9, var(--row));
-    grid-template-areas: "ph ph" "ph ph" "ph ph" "p1 p2" "p1 p2" "p3 tl" "p3 tl" "ct ct" "ct ct"; }
+  .bento { --row: 84px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(7, var(--row));
+    grid-template-areas: "ph ph" "ph ph" "ph ph" "p1 p2" "p1 p2" "p3 p3" "p3 p3"; }
   .step .tile-in { flex-direction: column; align-items: flex-start; }
 }
 /* pasek u góry zawsze widoczny, na wąskim ekranie z rozwijanym menu */
 html { scroll-padding-top: 76px; }
 .top { position: sticky; top: 0; z-index: 60; padding: 8px var(--pad); background: var(--ink); border-bottom: 1px solid rgba(242,242,240,0.14); }
 .top-menu { display: none; }
-@media (max-width: 959px) {
+@media (max-width: 1199px) {
+  .top-nav { display: none; }
   .top { flex-wrap: wrap; gap: 0 14px; }
   .top-menu { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid rgba(242,242,240,0.5); border-radius: 0; background: none; color: inherit; font: 800 12px/1 var(--text); letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; }
   .top-menu[aria-expanded="true"] { background: var(--paper); color: var(--ink); border-color: var(--paper); }
@@ -254,7 +243,9 @@ html { scroll-padding-top: 76px; }
   .top.is-open .top-nav { display: flex; }
   .top-nav a { padding: 14px 0; border-top: 1px solid rgba(242,242,240,0.14); }
 }
-@media (max-width: 559px) { .top-tel { display: none; } }
+/* na telefonie oba przyciski są w dolnym pasku */
+@media (max-width: 719px) and (min-height: 600px) { .top-cta, .top-call { display: none; } }
+@media (max-width: 619px) { .top-call { display: none; } }
 
 /* DODATKI PRAWDZIWEJ STRONY: przejście do treści, stopka, formularz, zgoda na cookies */
 main:focus { outline: none; }
@@ -282,4 +273,29 @@ form .btn:disabled { opacity: 0.6; cursor: not-allowed; }
   .cookie-banner { gap: 12px; padding: 14px 16px calc(14px + env(safe-area-inset-bottom, 0px)); }
   .cookie-banner-text { font-size: 13px; line-height: 1.45; }
   .cookie-banner-buttons { gap: 10px; }
+}
+
+/* PODSTRONA REHAB COACH */
+.rc-photo { grid-column: span 4; min-height: 340px; }
+.rc-photo img { position: absolute; inset: 0; object-position: center 15%; }
+.rc-txt { grid-column: span 4; }
+.rc-txt .tile-in { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: 28px; padding: var(--tp); min-height: clamp(280px, 30vw, 430px); }
+.rc-txt p { font-size: clamp(17px, 1.55vw, 22px); font-weight: 500; line-height: 1.45; }
+.steps-4 .step h3 { font-size: clamp(30px, 2.8vw, 44px); }
+@media (min-width: 860px) { .steps-4 .step { grid-column: span 6; } }
+@media (min-width: 1200px) { .steps-4 .step { grid-column: span 3; } }
+.rc-who { grid-column: span 7; }
+.rc-note { grid-column: span 5; }
+.rc-who .tile-in, .rc-note .tile-in { display: flex; flex-direction: column; gap: 20px; height: 100%; padding: var(--tp); }
+.rc-note .tile-in { justify-content: space-between; align-items: flex-start; gap: 28px; }
+.rc-who-lead { font: 900 clamp(30px, 3.2vw, 50px)/0.95 var(--display); text-transform: uppercase; }
+.rc-list { list-style: none; margin: 0; padding: 0; }
+.rc-list li { padding: 14px 0; border-top: 1px solid rgba(13,13,13,0.25); font-size: clamp(16px, 1.4vw, 19px); font-weight: 500; }
+.rc-price { align-self: end; }
+.rc-price b { display: block; font: 900 clamp(64px, 9vw, 150px)/0.85 var(--display); white-space: nowrap; }
+.rc-price small { display: block; font-size: 14px; margin: 10px 0 18px; }
+@media (max-width: 959px) {
+  .rc-photo, .rc-txt, .rc-who, .rc-note { grid-column: 1 / -1; }
+  .rc-photo { aspect-ratio: 3 / 2; min-height: 0; max-height: 440px; }
+  .rc-txt .tile-in { min-height: 0; }
 }

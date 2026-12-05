@@ -1,4 +1,4 @@
-/* Strona główna (układ „Tekst i kafle”). Podstrony korzystają ze script.js i menu.js. */
+/* Strona główna i podstrona Rehab coach (układ „Tekst i kafle”). Pozostałe podstrony korzystają ze script.js i menu.js. */
 (function () {
   var root = document.documentElement, body = document.body;
   var calm = root.classList.contains('no-motion');
@@ -56,11 +56,11 @@
   }
 
   /* kafle na pierwszym ekranie */
-  var bento = $('#bento'), tiles = $$('.tile', bento), temat = $('#temat');
+  var bento = $('#bento'), tiles = bento ? $$('.tile', bento) : [], temat = $('#temat');
   var heroItems = tiles.map(function (t) { var ph = t.classList.contains('t-photo'); return { el: t, inner: $('.tile-in', t), mode: ph ? 'cover' : 'text', fade: !ph }; });
   var sheetMQ = window.matchMedia('(max-width: 719px), (max-height: 560px)'), openTile = null;
   function itemOf(t) { return heroItems[tiles.indexOf(t)]; }
-  function pick(v) { if (!v) return; for (var i = 0; i < temat.options.length; i++) if (temat.options[i].text === v) temat.selectedIndex = i; }
+  function pick(v) { if (!v || !temat) return; for (var i = 0; i < temat.options.length; i++) if (temat.options[i].text === v) temat.selectedIndex = i; }
   function syncLock() {
     var sheet = !!openTile && sheetMQ.matches;
     root.classList.toggle('sheet-open', sheet);
@@ -132,7 +132,8 @@
 
   /* dolny pasek chowa się przy formularzu */
   var hasIO = typeof window.IntersectionObserver === 'function', dock = $('#dock');
-  if (hasIO) new IntersectionObserver(function (es) { dock.classList.toggle('off', es[0].isIntersecting); }, { rootMargin: '0px 0px -30% 0px' }).observe($('#kontakt'));
+  var dockEnd = $('#kontakt') || $('[data-dock-end]');
+  if (hasIO && dock && dockEnd) new IntersectionObserver(function (es) { dock.classList.toggle('off', es[0].isIntersecting); }, { rootMargin: '0px 0px -30% 0px' }).observe(dockEnd);
 
   /* PIERWSZY EKRAN: hasło dopasowane do szerokości, kafle wchodzą dopiero na ekranie */
   var h1 = $('#h1'), hero = $('#hero');
@@ -149,14 +150,14 @@
   fitH(); window.addEventListener('resize', fitH); window.addEventListener('load', fitH);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitH);
   function bentoIn() {
-    if (!bento.classList.contains('wait')) return;
+    if (!bento || !bento.classList.contains('wait')) return;
     var r = bento.getBoundingClientRect();
     if (calm || (r.top < window.innerHeight * 0.85 && r.bottom > 0)) { bento.classList.remove('wait'); window.removeEventListener('scroll', bentoIn); }
   }
   window.addEventListener('scroll', bentoIn, { passive: true }); window.addEventListener('resize', bentoIn);
   bentoIn();
   /* zapas, gdyby zdarzenie przewijania nie przyszło (karta w tle) */
-  var bentoT = setInterval(function () { bentoIn(); if (!bento.classList.contains('wait')) clearInterval(bentoT); }, 400);
+  var bentoT = setInterval(function () { bentoIn(); if (!bento || !bento.classList.contains('wait')) clearInterval(bentoT); }, 400);
 
   /* menu na wąskim ekranie */
   var topBar = $('#top'), menuBtn = $('#top-menu');
@@ -168,7 +169,7 @@
   /* formularz: wysyłka do skryptu Google Apps Script (Gmail + arkusz Google), patrz apps-script/README.md */
   var FORM_ENDPOINT = 'https://script.google.com/macros/s/AKfycby_h8HNtazMxGJG6s1aeZipsh9MyQ0-s3TrrgJUFI7cJvY3lwoWbsebgM8mqoV6zHQ/exec';
   var form = $('#form'), fmsg = $('#f-msg');
-  form.addEventListener('submit', function (e) {
+  if (form) form.addEventListener('submit', function (e) {
     e.preventDefault();
     var btn = $('button[type="submit"]', form), label = btn.textContent;
     function reset() { btn.removeAttribute('aria-busy'); setTimeout(function () { btn.disabled = false; btn.textContent = label; }, 3000); }
@@ -192,7 +193,7 @@
     if (el === steps) flip(stepItems, function () { steps.classList.add('is-sorted'); }, { dur: 900, stagger: 90 });
     else el.classList.add('in');
   }
-  var targets = $$('.rv').concat([steps]);
+  var targets = $$('.rv').concat(steps ? [steps] : []);
   if (calm || typeof window.IntersectionObserver !== 'function') { targets.forEach(show); return; }
   var io = new IntersectionObserver(function (es) {
     es.forEach(function (e) { if (e.isIntersecting) { show(e.target); io.unobserve(e.target); } });
