@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pl">
 <head>
-<!-- Google Analytics (gtag.js) jest ladowany warunkowo, dopiero po zgodzie na cookies - patrz script.js -->
+<!-- Google Analytics (gtag.js) jest ladowany warunkowo, dopiero po zgodzie na cookies - patrz home.js -->
 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -59,242 +59,163 @@
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<noscript><style>.hero-line,.hero-side,#hero-tag-text,.about-content,.gallery-item,.offer-inner,.reviews-inner,.contact-inner{opacity:1!important;transform:none!important;filter:none!important}</style></noscript>
-<link rel="stylesheet" href="styles.css?v=20261209">
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@700;800;900&family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet">
+<script>(function(){var c=document.documentElement.classList,m=window.matchMedia,f=/[?&]ruch=1/.test(location.search);var calm=!f&&m&&m('(prefers-reduced-motion: reduce)').matches;c.add(calm?'no-motion':'motion');if(f)c.add('force-motion');})();</script>
+<link rel="stylesheet" href="home.css?v=20261216">
 </head>
-<body>
+<body class="is-loading">
   <div id="cookie-banner" class="cookie-banner" role="dialog" aria-label="Zgoda na pliki cookies">
-    <p class="cookie-banner-text">Używam plików cookies (Google Analytics), żeby wiedzieć, jak działa ta strona i móc ją ulepszać. Możesz zaakceptować albo odrzucić. Szczegóły w <a href="polityka-prywatnosci.html" class="hoverable">Polityce Prywatności</a>.</p>
+    <p class="cookie-banner-text">Używam plików cookies (Google Analytics), żeby wiedzieć, jak działa ta strona i móc ją ulepszać. Możesz zaakceptować albo odrzucić. Szczegóły w <a href="polityka-prywatnosci.html">Polityce Prywatności</a>.</p>
     <div class="cookie-banner-buttons">
-      <button type="button" id="cookie-reject" class="cookie-btn hoverable">Odrzuć</button>
-      <button type="button" id="cookie-accept" class="cookie-btn cookie-btn-accept hoverable">Akceptuję</button>
+      <button type="button" id="cookie-reject" class="cookie-btn">Odrzuć</button>
+      <button type="button" id="cookie-accept" class="cookie-btn cookie-btn-accept">Akceptuję</button>
     </div>
   </div>
-
-
-  <!-- CUSTOM CURSOR -->
-
-  <!-- SCROLL PROGRESS -->
-  <div id="scroll-progress"></div>
-
   <a href="#main" class="skip-link">Przejdź do treści</a>
 
-  <!-- NAV -->
-  <nav class="nav" aria-label="Główna nawigacja">
-    <a href="index.html" class="nav-logo hoverable">Sebastian Palej</a>
-    <div class="nav-links" id="nav-links">
-      <a href="#o-mnie" class="nav-link hoverable" data-key="about">O mnie</a>
-      <a href="oferta.html" class="nav-link hoverable" data-key="offer">Oferta</a>
-      <a href="rehab-coach.html" class="nav-link hoverable" data-key="rehab">Rehab coach</a>
-      <a href="aplikacja.html" class="nav-link hoverable" data-key="app">Aplikacja</a>
-      <a href="#kontakt" class="nav-link hoverable" data-key="contact">Kontakt</a>
-    </div>
-    <a href="#kontakt" class="nav-cta hoverable">Umów trening</a>
-    <button type="button" class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="nav-links" aria-label="Menu"><span></span><span></span></button>
-  </nav>
+<div class="top" id="top">
+  <a class="top-logo" href="#hero">Sebastian Palej</a>
+  <nav class="top-nav" id="top-nav" aria-label="Główna nawigacja"><a href="#start">Jak zaczynamy</a><a href="#droga">Moja droga</a><a href="#cennik">Cennik</a><a href="rehab-coach.html">Rehab coach</a><a href="aplikacja.html">Aplikacja</a><a href="#kontakt">Kontakt</a></nav>
+  <a class="btn btn-line top-call" href="tel:+48534701788" aria-label="Zadzwoń: 534 701 788">Zadzwoń</a>
+  <a class="btn btn-silver top-cta" href="#kontakt">Umów konsultację</a>
+  <button class="top-menu" id="top-menu" type="button" aria-expanded="false" aria-controls="top-nav">Menu</button>
+</div>
 
-  <main id="main" tabindex="-1">
-  <!-- HERO -->
-  <div class="hero" id="hero" data-section="hero">
-    <div class="hero-img-wrap" id="hero-img-wrap">
-      <img src="images/hero-sp.jpg" alt="Sebastian Palej, trener personalny z Krakowa" width="1575" height="2100" fetchpriority="high" />
-    </div>
-    <div class="hero-gradient"></div>
-    <div class="hero-content">
-      <div>
-        <div class="hero-tag" id="hero-tag">
-          <span class="hero-tag-line"></span>
-          <span id="hero-tag-text">Trener personalny · Kraków</span>
-        </div>
-        <h1 class="hero-title">
-          <span class="hero-line" id="hero-line-1">Trenuj mocniej.</span>
-          <span class="hero-line" id="hero-line-2">Ruszaj się lepiej.</span>
-        </h1>
-      </div>
-      <div class="hero-side" id="hero-side">
-        <p class="hero-desc">Jestem trenerem personalnym, studentem fizjoterapii i rehab coach. Plan tworzę od zera, tylko dla Ciebie, bez cudownych metod. Pomagam wrócić do ćwiczeń po kontuzji, przygotować Cię do sportu albo bezpiecznie zacząć. Pokażę Ci, że dźwigać może każdy.</p>
-        <a href="#kontakt" class="btn-primary hoverable">Umów konsultację →</a>
+<main id="main" tabindex="-1">
+<section class="hero" id="hero">
+  <span class="tag fx">Trener personalny · Kraków</span>
+  <h1 id="h1"><span class="hrow"><span class="ln"><span>Trenuj</span></span> <span class="ln" style="--d:1"><span>mocniej.</span></span></span> <span class="hrow"><span class="ln" style="--d:2"><span>Ruszaj się</span></span> <span class="ln" style="--d:3"><span>lepiej.</span></span></span></h1>
+  <div class="hero-foot fx" style="--d:5"><p class="hero-lead">Plan tworzę od zera, tylko dla Ciebie, bez cudownych metod. Pokażę Ci, że dźwigać może każdy.</p><a class="hero-more" href="#sciezki">Zobacz ścieżki i ceny</a></div>
+</section>
+
+<div class="lead-in" id="sciezki"><h2>Z czym przychodzisz?</h2><p class="f-hint">Wybierz kafel, a zobaczysz szczegóły i cenę.</p></div>
+
+<div class="bento wait" id="bento">
+  <figure class="tile t-photo a-ph" style="--i:1"><div class="tile-in">
+    <img src="images/hero-sp.jpg" alt="Sebastian Palej, trener personalny z Krakowa" width="1575" height="2100" loading="lazy" decoding="async">
+  </div></figure>
+
+  <article class="tile t-ink t-path a-p1" style="--i:2"><div class="tile-in">
+    <button class="face" type="button" aria-expanded="false" aria-controls="panel-1">
+      <span class="face-top"><span class="tag">No. 001</span><span class="plus" aria-hidden="true"></span></span>
+      <span class="face-bot"><span class="face-t">Zaczynam od zera</span><span class="face-d">Technika od podstaw. Nie musisz mieć formy, żeby zacząć.</span><span class="face-p"><b>200 zł</b><small>trening 1:1, w pakiecie od 160 zł</small></span><span class="face-more">Zobacz szczegóły</span></span>
+    </button>
+    <div class="panel" id="panel-1" role="dialog" aria-modal="false" aria-labelledby="pt-1" tabindex="-1" hidden>
+      <div class="panel-head"><span class="tag">No. 001</span><button class="x" type="button">Zamknij</button></div>
+      <div class="panel-body">
+        <div class="panel-txt"><h2 id="pt-1">Zaczynam od zera</h2><p>Uczę techniki od podstaw i dobieram ciężar do tego, co dziś potrafisz. Nie musisz mieć formy, żeby zacząć.</p></div>
+        <div class="panel-price"><b>200 zł</b><small>trening 1:1, w pakiecie od 160 zł</small><div class="cta"><a class="btn btn-silver" href="#kontakt" data-pick="Zaczynam od zera">Umów konsultację</a><a class="btn btn-line" href="tel:+48534701788">Zadzwoń: 534 701 788</a></div></div>
       </div>
     </div>
-    <div class="scroll-hint" aria-hidden="true">No. 001</div>
-  </div>
+  </div></article>
 
-  <!-- MARQUEE -->
-  <div class="marquee-wrap" aria-hidden="true">
-    <div class="marquee-track" id="marquee-track"></div>
-  </div>
-
-  <!-- STATS -->
-  <div class="stats" id="stats" data-section="stats">
-    <div class="stat">
-      <div class="stat-value" data-target="1" data-suffix=":1">0:1</div>
-      <div class="stat-label">indywidualne podejście</div>
-    </div>
-    <div class="stat">
-      <div class="stat-value" data-target="24" data-suffix="h">0h</div>
-      <div class="stat-label">czas odpowiedzi</div>
-    </div>
-  </div>
-
-  <!-- O MNIE -->
-  <div class="about" id="o-mnie" data-section="about">
-    <div class="about-img-wrap">
-      <img src="images/about-sp.jpg" alt="Sebastian Palej, trener personalny" id="about-img" width="1125" height="1500" loading="lazy" decoding="async" />
-    </div>
-    <div class="about-content" id="about-content">
-      <div class="eyebrow">O mnie</div>
-      <h2 class="section-title">Sebastian Palej</h2>
-      <p class="about-p">Sport jest ze mną od dziecka. Piłkę nożną gram od szóstego roku życia, a na siłowni zbieram doświadczenie od 2017 roku. Dziś jestem studentem fizjoterapii i trenerem personalnym.</p>
-      <p class="about-p">Każdy plan buduję pod Twoją sylwetkę, historię kontuzji i tempo życia. Bez gotowych szablonów. Sam pilnuję techniki na każdym treningu.</p>
-      <div class="about-badges">
-        <div>
-          <div class="about-badge-value">1:1</div>
-          <div class="about-badge-label">podejście</div>
-        </div>
+  <article class="tile t-silver t-path a-p2" style="--i:3"><div class="tile-in">
+    <button class="face" type="button" aria-expanded="false" aria-controls="panel-2">
+      <span class="face-top"><span class="tag">No. 002</span><span class="plus" aria-hidden="true"></span></span>
+      <span class="face-bot"><span class="face-t">Wracam po kontuzji</span><span class="face-d">Po fizjoterapii, krok po kroku do pełnego obciążenia.</span><span class="face-p"><b>od 200 zł</b><small>konsultacja z oceną funkcjonalną</small></span><span class="face-more">Zobacz szczegóły</span></span>
+    </button>
+    <div class="panel" id="panel-2" role="dialog" aria-modal="false" aria-labelledby="pt-2" tabindex="-1" hidden>
+      <div class="panel-head"><span class="tag">No. 002</span><button class="x" type="button">Zamknij</button></div>
+      <div class="panel-body">
+        <div class="panel-txt"><h2 id="pt-2">Wracam po kontuzji</h2><p>Fizjoterapia skończona, a pełny trening wciąż budzi obawy. Prowadzę Cię krok po kroku do pełnego obciążenia. Jestem trenerem personalnym, nie lekarzem ani fizjoterapeutą.</p></div>
+        <div class="panel-price"><b>od 200 zł</b><small>konsultacja z oceną funkcjonalną</small><div class="cta"><a class="btn" href="#kontakt" data-pick="Wracam po kontuzji">Umów konsultację</a><a class="btn btn-line" href="tel:+48534701788">Zadzwoń: 534 701 788</a></div></div>
       </div>
     </div>
-  </div>
+  </div></article>
 
-  <!-- MOJA DROGA -->
-  <section class="story" id="historia">
-    <div class="story-wrap">
-      <div class="eyebrow">Moja historia</div>
-      <h2 class="section-title">Moja droga</h2>
-      <ol class="story-steps">
-        <li>
-          <span class="story-big">6</span>
-          <span class="story-chip">Od 6. roku życia</span>
-          <h3>Piłka nożna</h3>
-          <p>W wieku sześciu lat zacząłem grać w piłkę nożną. Od tamtej pory sport jest stałą częścią mojego życia.</p>
-        </li>
-        <li>
-          <span class="story-big">2017</span>
-          <span class="story-chip">Miałem 15 lat</span>
-          <h3>Pierwsza siłownia</h3>
-          <p>Zaczynałem na szkolnej siłowni. Od tamtego czasu zbieram doświadczenie z ciężarami i przekładam je na salę treningową.</p>
-        </li>
-        <li>
-          <span class="story-big">Dziś</span>
-          <span class="story-chip">Studia i szkolenia</span>
-          <h3>Wiedza w praktyce</h3>
-          <p>Uczę się fizjoterapii na studiach i na szkoleniach, jestem rehab coach. Wszystko, czego się uczę, od razu przekładam na trening z Tobą.</p>
-        </li>
-      </ol>
-      <p class="story-close">Doświadczenie sportowe i wiedzę ze studiów łączę na sali treningowej. Dzięki temu prowadzę i osoby, które dopiero zaczynają, i sportowców wracających po kontuzji.</p>
-    </div>
-  </section>
-
-  <!-- GALERIA -->
-  <div class="gallery" id="galeria" data-section="gallery">
-    <div class="gallery-item hoverable-zoom" data-src="images/gallery-sp-1.jpg" style="transition-delay:0s" role="button" tabindex="0" aria-label="Powiększ zdjęcie: portret">
-      <img src="images/gallery-sp-1.jpg" alt="Portret Sebastiana Palej" style="object-position:center 18%" width="1050" height="1400" loading="lazy" decoding="async" />
-    </div>
-    <div class="gallery-item hoverable-zoom" data-src="images/gallery-sp-2.jpg" style="transition-delay:0.12s" role="button" tabindex="0" aria-label="Powiększ zdjęcie: portret czarno-biały">
-      <img src="images/gallery-sp-2.jpg" alt="Sebastian Palej, czarno-biały portret" style="object-position:center 18%;filter:grayscale(1) contrast(1.15)" width="1050" height="1400" loading="lazy" decoding="async" />
-    </div>
-  </div>
-
-  <!-- LIGHTBOX -->
-  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Powiększone zdjęcie">
-    <img id="lightbox-img" src="" alt="" />
-    <button type="button" id="lightbox-close" aria-label="Zamknij">×</button>
-  </div>
-
-  <!-- OPINIE ukryte do czasu prawdziwych opinii od podopiecznych (zgoda na publikację). Przywrócić: usunąć ten komentarz i dopisać link "Opinie" w menu.
-  <div class="reviews" id="opinie" data-section="reviews">
-    <div class="reviews-inner" id="reviews-inner">
-      <div class="eyebrow">Opinie</div>
-      <h2 class="section-title">Co mówią klienci</h2>
-      <div class="reviews-carousel">
-        <div class="reviews-viewport">
-          <div class="reviews-track" id="reviews-track">
-            <div class="review-card">
-              <p class="review-text">Pierwszy trener, który naprawdę patrzył na technikę, a nie tylko liczby na sztandze. Ból pleców zniknął po miesiącu.</p>
-              <div class="review-name">Marta K.</div>
-            </div>
-            <div class="review-card">
-              <p class="review-text">Plan dopasowany do mojego grafiku i możliwości. Widać wiedzę fizjoterapeutyczną w każdym ćwiczeniu.</p>
-              <div class="review-name">Tomasz R.</div>
-            </div>
-            <div class="review-card">
-              <p class="review-text">Profesjonalizm i cierpliwość. Zaczynałam od zera, teraz trenuję z pełną pewnością siebie.</p>
-              <div class="review-name">Ania W.</div>
-            </div>
-          </div>
-        </div>
-        <div class="reviews-controls">
-          <button id="review-prev" class="review-arrow hoverable" aria-label="Poprzednia opinia">‹</button>
-          <div class="review-dots" id="review-dots"></div>
-          <button id="review-next" class="review-arrow hoverable" aria-label="Następna opinia">›</button>
-        </div>
+  <article class="tile t-mid t-path a-p3" style="--i:4"><div class="tile-in">
+    <button class="face" type="button" aria-expanded="false" aria-controls="panel-3">
+      <span class="face-top"><span class="tag">No. 003</span><span class="plus" aria-hidden="true"></span></span>
+      <span class="face-bot"><span class="face-t">Chcę trenować mocniej</span><span class="face-d">Redukcja masy ciała, przemiana sylwetki, przygotowanie do sportu albo inny konkretny cel.</span><span class="face-p"><b>od 200 zł</b><small>trening 1:1 albo program 12 tygodni</small></span><span class="face-more">Zobacz szczegóły</span></span>
+    </button>
+    <div class="panel" id="panel-3" role="dialog" aria-modal="false" aria-labelledby="pt-3" tabindex="-1" hidden>
+      <div class="panel-head"><span class="tag">No. 003</span><button class="x" type="button">Zamknij</button></div>
+      <div class="panel-body">
+        <div class="panel-txt"><h2 id="pt-3">Chcę trenować mocniej</h2><p>To współpraca dla osób, które wymagają więcej i mają konkretny cel: redukcję masy ciała, przemianę sylwetki albo inny wynik, na którym Ci zależy. Układam plan pod ten cel, pilnuję techniki i mierzę postępy. Mogę też przygotować Cię do sportu. Trenujemy 1:1 albo w programie na 12 tygodni.</p></div>
+        <div class="panel-price"><b>od 200 zł</b><small>trening 1:1. Program 12 tygodni: <span class="nb">5 400 zł</span>, 3 raty po <span class="nb">1 800 zł</span></small><div class="cta"><a class="btn btn-silver" href="#kontakt" data-pick="Chcę trenować mocniej">Umów konsultację</a><a class="btn btn-line" href="tel:+48534701788">Zadzwoń: 534 701 788</a></div></div>
       </div>
     </div>
+  </div></article>
+</div>
+
+<section class="sec" id="start">
+  <h2>Jak zaczynamy</h2>
+  <ol class="grid steps" id="steps">
+    <li class="tile step t-silver" style="--i:0"><div class="tile-in"><b class="num" aria-hidden="true">1</b><div><span class="tag">Krok 1</span><h3>Piszesz albo dzwonisz</h3><p>Zostawiasz kontakt w formularzu. Odpowiadam w ciągu 24 godzin.</p></div></div></li>
+    <li class="tile step t-paper" style="--i:1"><div class="tile-in"><b class="num" aria-hidden="true">2</b><div><span class="tag">Krok 2</span><h3>Rozmowa i pierwszy trening</h3><p>Pytam o cel, kontuzje i Twój tydzień. Sprawdzam, jak się ruszasz.</p></div></div></li>
+    <li class="tile step t-ink" style="--i:2"><div class="tile-in"><b class="num" aria-hidden="true">3</b><div><span class="tag">Krok 3</span><h3>Plan tylko dla Ciebie</h3><p>Dostajesz plan od zera. Trening i postępy masz w aplikacji Fitowa.</p></div></div></li>
+  </ol>
+</section>
+
+<section class="sec" id="droga">
+  <h2>Moja droga</h2>
+  <div class="grid" id="o-mnie">
+    <figure class="tile t-photo droga-photo rv"><img src="images/gallery-sp-1.jpg" alt="Sebastian Palej, portret czarno-biały" width="1050" height="1400" loading="lazy" decoding="async"></figure>
+    <ol class="droga-list">
+      <li class="tile t-ink rv" style="--i:1"><div class="tile-in"><b class="big" aria-hidden="true">6</b><div><span class="tag">Od 6. roku życia</span><h3>Piłka nożna</h3><p>W wieku sześciu lat zacząłem grać w piłkę nożną. Od tamtej pory sport jest stałą częścią mojego życia.</p></div></div></li>
+      <li class="tile t-ink rv" style="--i:2"><div class="tile-in"><b class="big" aria-hidden="true">2017</b><div><span class="tag">Miałem 15 lat</span><h3>Pierwsza siłownia</h3><p>Zaczynałem na szkolnej siłowni. Od tamtego czasu zbieram doświadczenie z ciężarami.</p></div></div></li>
+      <li class="tile t-silver rv" style="--i:3"><div class="tile-in"><b class="big" aria-hidden="true">Dziś</b><div><span class="tag">Studia i szkolenia</span><h3>Fizjoterapia</h3><p>Uczę się fizjoterapii na studiach i na szkoleniach. Wszystko, czego się uczę, od razu przekładam na trening z Tobą.</p></div></div></li>
+    </ol>
   </div>
+</section>
 
-  -->
+<section class="sec" id="cennik">
+  <h2>Cennik</h2>
+  <div class="rows" id="rows">
+    <article class="tile row t-paper rv"><div class="tile-in">
+      <h3 class="row-h"><button class="row-btn" type="button" aria-expanded="true" aria-controls="row-1"><span class="row-no">No. 001</span><span class="row-t">Trening 1:1</span><span class="row-p">200 zł<small>w pakiecie od 160 zł</small></span><span class="plus" aria-hidden="true"></span></button></h3>
+      <div class="row-d" id="row-1"><p>60 min, stacjonarnie. Plan, technika i pomiary postępów.</p><a class="btn" href="#kontakt">Zapytaj</a></div>
+    </div></article>
+    <article class="tile row t-paper rv" style="--i:1"><div class="tile-in">
+      <h3 class="row-h"><button class="row-btn" type="button" aria-expanded="true" aria-controls="row-2"><span class="row-no">No. 002</span><span class="row-t">Trening dla par</span><span class="row-p">250 zł<small>w pakiecie od 90 zł za osobę</small></span><span class="plus" aria-hidden="true"></span></button></h3>
+      <div class="row-d" id="row-2"><p>2 osoby, 1 trener. Wspólny plan na dwa poziomy.</p><a class="btn" href="#kontakt" data-pick="Trening dla par">Zapytaj</a></div>
+    </div></article>
+    <article class="tile row t-paper rv" style="--i:2"><div class="tile-in">
+      <h3 class="row-h"><button class="row-btn" type="button" aria-expanded="true" aria-controls="row-3"><span class="row-no">No. 003</span><span class="row-t">Coaching online</span><span class="row-p">250 do 650 zł<small>za miesiąc</small></span><span class="plus" aria-hidden="true"></span></button></h3>
+      <div class="row-d" id="row-3"><p>Plan i kontakt ze mną, rozliczenie miesięczne.</p><a class="btn" href="#kontakt" data-pick="Coaching online">Zapytaj</a></div>
+    </div></article>
+    <article class="tile row t-paper rv" style="--i:3"><div class="tile-in">
+      <h3 class="row-h"><button class="row-btn" type="button" aria-expanded="true" aria-controls="row-4"><span class="row-no">No. 004</span><span class="row-t">Program 12 tygodni</span><span class="row-p">5 400 zł<small>3 raty po 1 800 zł</small></span><span class="plus" aria-hidden="true"></span></button></h3>
+      <div class="row-d" id="row-4"><p>36 treningów 1:1, pomiary na starcie i na koniec.</p><a class="btn" href="#kontakt" data-pick="Chcę trenować mocniej">Zapytaj</a></div>
+    </div></article>
+  </div>
+</section>
 
-  <!-- KONTAKT -->
-  <div class="contact" id="kontakt" data-section="contact">
-    <div class="contact-inner" id="contact-inner">
-      <div class="eyebrow">Kontakt</div>
-      <h2 class="section-title">Umów pierwszą konsultację</h2>
-      <p class="contact-desc">Wypełnij formularz, oddzwonię w ciągu 24 godzin.</p>
-      <p class="contact-direct">Wolisz napisać albo zadzwonić? <a href="mailto:kontakt@sebastianpalej.pl" class="hoverable">kontakt@sebastianpalej.pl</a> · <a href="tel:+48534701788" class="hoverable" style="white-space:nowrap">+48 534 701 788</a></p>
-      <form class="contact-form" id="contact-form" name="kontakt" method="POST">
-        <p class="hp-field" aria-hidden="true"><label>Firma <input name="_honey" tabindex="-1" autocomplete="off" /></label></p>
-        <div class="contact-row">
-          <input type="text" name="name" placeholder="Imię i nazwisko" aria-label="Imię i nazwisko" autocomplete="name" required />
-          <input type="tel" name="telefon" placeholder="Telefon" aria-label="Telefon" autocomplete="tel" inputmode="tel" required />
-        </div>
-        <input type="email" name="email" placeholder="E-mail" aria-label="E-mail" autocomplete="email" required />
-        <div class="contact-row">
-          <select name="cel_treningu" aria-label="Cel treningu" required>
-            <option value="" disabled selected>Cel treningu</option>
-            <option>Redukcja tkanki tłuszczowej</option>
-            <option>Budowa masy mięśniowej / siły</option>
-            <option>Powrót do sportu po kontuzji</option>
-            <option>Ogólna sprawność i zdrowie</option>
-            <option>Przygotowanie do zawodów / startu</option>
-          </select>
-          <select name="poziom_zaawansowania" aria-label="Poziom zaawansowania" required>
-            <option value="" disabled selected>Poziom zaawansowania</option>
-            <option>Początkujący/a</option>
-            <option>Średnio zaawansowany/a</option>
-            <option>Zaawansowany/a</option>
-          </select>
-        </div>
-        <p class="form-hint">Nie podawaj tu szczegółów dotyczących zdrowia. Omówimy je w rozmowie.</p>
-        <select name="forma_wspolpracy" aria-label="Preferowana forma współpracy" required>
-          <option value="" disabled selected>Preferowana forma współpracy</option>
-          <option>Stacjonarnie w Krakowie</option>
-          <option>Online</option>
-          <option>Nie mam preferencji</option>
-        </select>
-        <label class="rodo-consent">
-          <input type="checkbox" name="zgoda_rodo" required />
-          <span>Wyrażam zgodę na przetwarzanie moich danych osobowych podanych w formularzu, przez Sebastiana Palej w celu udzielenia odpowiedzi na zapytanie i przygotowania oferty treningowej, w tym informacji o ewentualnym urazie wynikającej z wybranego celu treningu, zgodnie z <a href="polityka-prywatnosci.html" target="_blank" rel="noopener" class="hoverable">Polityką Prywatności</a>. Zgodę mogę wycofać w każdej chwili.</span>
-        </label>
-        <button type="submit" class="btn-submit hoverable">Wyślij zgłoszenie</button>
-      </form>
-      <div class="social-row">
-        <a href="https://instagram.com/sebastianpalej" target="_blank" rel="noopener" class="social-btn social-btn-main hoverable">Instagram <span>@sebastianpalej</span></a>
-        <a href="https://facebook.com/sebastianpalej" target="_blank" rel="noopener" class="social-btn social-btn-main hoverable">Facebook <span>@sebastianpalej</span></a>
-      </div>
-      <footer class="footer">
-        <div>© 2026 Sebastian Palej · Trener Personalny</div>
-        <div class="footer-links">
-          <a href="https://instagram.com/sebastianpalej" target="_blank" rel="noopener" class="hoverable">Instagram</a>
-          <a href="https://facebook.com/sebastianpalej" target="_blank" rel="noopener" class="hoverable">Facebook</a>
-          <a href="polityka-prywatnosci.html" class="hoverable">Polityka Prywatności</a>
-          <a href="#" class="hoverable cookie-manage-link" role="button">Ustawienia cookies</a>
-        </div>
-      </footer>
+<section class="sec" id="kontakt">
+  <div class="tile t-silver kontakt rv"><div class="tile-in">
+    <div>
+      <span class="tag">Kontakt</span>
+      <h2>Napisz albo zadzwoń</h2>
+      <a class="tel" href="tel:+48534701788">534 701 788</a>
+      <p>Odpowiadam w ciągu 24 godzin. <a class="mail" href="mailto:kontakt@sebastianpalej.pl">kontakt@sebastianpalej.pl</a></p>
     </div>
-  </div>
-  </main>
+    <form id="form" name="kontakt" method="POST">
+      <p class="hp-field" aria-hidden="true"><label>Firma <input name="_honey" tabindex="-1" autocomplete="off"></label></p>
+      <div class="f-row">
+        <label class="field">Imię<input type="text" name="name" autocomplete="given-name" required></label>
+        <label class="field">Telefon<input type="tel" name="telefon" autocomplete="tel" inputmode="tel" required></label>
+      </div>
+      <label class="field">E-mail<input type="email" name="email" autocomplete="email" required></label>
+      <label class="field">Z czym przychodzisz<select id="temat" name="cel_treningu"><option>Zaczynam od zera</option><option>Wracam po kontuzji</option><option>Chcę trenować mocniej</option><option>Trening dla par</option><option>Coaching online</option></select></label>
+      <div class="f-row">
+        <label class="field">Poziom zaawansowania<select name="poziom_zaawansowania" required><option value="" disabled selected>Wybierz</option><option>Początkujący/a</option><option>Średnio zaawansowany/a</option><option>Zaawansowany/a</option></select></label>
+        <label class="field">Forma współpracy<select name="forma_wspolpracy" required><option value="" disabled selected>Wybierz</option><option>Stacjonarnie w Krakowie</option><option>Online</option><option>Nie mam preferencji</option></select></label>
+      </div>
+      <label class="consent"><input type="checkbox" name="zgoda_rodo" required><span>Wyrażam zgodę na przetwarzanie moich danych osobowych podanych w formularzu, przez Sebastiana Palej w celu udzielenia odpowiedzi na zapytanie i przygotowania oferty treningowej, w tym informacji o ewentualnym urazie wynikającej z wybranego celu treningu, zgodnie z <a href="polityka-prywatnosci.html" target="_blank" rel="noopener">Polityką Prywatności</a>. Zgodę mogę wycofać w każdej chwili.</span></label>
+      <button class="btn" type="submit">Umów konsultację</button>
+      <p class="f-msg" id="f-msg" role="status"></p>
+    </form>
+  </div></div>
+</section>
+</main>
+<footer>
+  <span>© 2026 Sebastian Palej. Trener personalny, Kraków.</span>
+  <nav class="foot-links" aria-label="Pozostałe strony"><a href="oferta.html">Oferta</a><a href="rehab-coach.html">Rehab coach</a><a href="aplikacja.html">Aplikacja</a><a href="https://instagram.com/sebastianpalej" target="_blank" rel="noopener">Instagram</a><a href="https://facebook.com/sebastianpalej" target="_blank" rel="noopener">Facebook</a><a href="polityka-prywatnosci.html">Polityka Prywatności</a><a href="#" class="cookie-manage-link" role="button">Ustawienia cookies</a></nav>
+  <span class="tag">Sebastian Palej · KRK</span>
+</footer>
 
-<script src="menu.js?v=20261209"></script>
-<script src="script.js?v=20261209"></script>
+<nav class="dock on-ink" id="dock" aria-label="Szybki kontakt"><a class="btn btn-line" href="tel:+48534701788">Zadzwoń</a><a class="btn btn-silver" href="#kontakt">Umów konsultację</a></nav>
+
+<script src="home.js?v=20261216"></script>
 </body>
 </html>
