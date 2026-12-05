@@ -61,7 +61,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@700;800;900&family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet">
 <script>(function(){var c=document.documentElement.classList,m=window.matchMedia,f=/[?&]ruch=1/.test(location.search);var calm=!f&&m&&m('(prefers-reduced-motion: reduce)').matches;c.add(calm?'no-motion':'motion');if(f)c.add('force-motion');})();</script>
-<link rel="stylesheet" href="home.css?v=20261213">
+<link rel="stylesheet" href="home.css?v=20261215">
 </head>
 <body class="is-loading">
   <div id="cookie-banner" class="cookie-banner" role="dialog" aria-label="Zgoda na pliki cookies">
@@ -191,9 +191,16 @@
     </div>
     <form id="form" name="kontakt" method="POST">
       <p class="hp-field" aria-hidden="true"><label>Firma <input name="_honey" tabindex="-1" autocomplete="off"></label></p>
-      <label class="field">Imię<input type="text" name="name" autocomplete="given-name" required></label>
-      <label class="field">Telefon<input type="tel" name="telefon" autocomplete="tel" inputmode="tel" required></label>
+      <div class="f-row">
+        <label class="field">Imię<input type="text" name="name" autocomplete="given-name" required></label>
+        <label class="field">Telefon<input type="tel" name="telefon" autocomplete="tel" inputmode="tel" required></label>
+      </div>
+      <label class="field">E-mail<input type="email" name="email" autocomplete="email" required></label>
       <label class="field">Z czym przychodzisz<select id="temat" name="cel_treningu"><option>Zaczynam od zera</option><option>Wracam po kontuzji</option><option>Chcę trenować mocniej</option><option>Trening dla par</option><option>Coaching online</option></select></label>
+      <div class="f-row">
+        <label class="field">Poziom zaawansowania<select name="poziom_zaawansowania" required><option value="" disabled selected>Wybierz</option><option>Początkujący/a</option><option>Średnio zaawansowany/a</option><option>Zaawansowany/a</option></select></label>
+        <label class="field">Forma współpracy<select name="forma_wspolpracy" required><option value="" disabled selected>Wybierz</option><option>Stacjonarnie w Krakowie</option><option>Online</option><option>Nie mam preferencji</option></select></label>
+      </div>
       <label class="consent"><input type="checkbox" name="zgoda_rodo" required><span>Wyrażam zgodę na przetwarzanie moich danych osobowych podanych w formularzu, przez Sebastiana Palej w celu udzielenia odpowiedzi na zapytanie i przygotowania oferty treningowej, w tym informacji o ewentualnym urazie wynikającej z wybranego celu treningu, zgodnie z <a href="polityka-prywatnosci.html" target="_blank" rel="noopener">Polityką Prywatności</a>. Zgodę mogę wycofać w każdej chwili.</span></label>
       <button class="btn" type="submit">Umów konsultację</button>
       <p class="f-msg" id="f-msg" role="status"></p>
@@ -209,6 +216,6 @@
 
 <nav class="dock on-ink" id="dock" aria-label="Szybki kontakt"><a class="btn btn-line" href="tel:+48534701788">Zadzwoń</a><a class="btn btn-silver" href="#kontakt">Umów konsultację</a></nav>
 
-<script src="home.js?v=20261213"></script>
+<script src="home.js?v=20261215"></script>
 </body>
 </html>
