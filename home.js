@@ -70,6 +70,8 @@
 
   function setOpen(tile, on) {
     var face = $('.face', tile), panel = $('.panel', tile);
+    /* wysokości rzędów zostają na czas otwarcia, żeby kafle pod spodem nie przeskakiwały */
+    bento.style.gridTemplateRows = on ? window.getComputedStyle(bento).gridTemplateRows : '';
     tile.classList.toggle('is-open', on); panel.hidden = !on;
     face.setAttribute('aria-expanded', on ? 'true' : 'false');
     tiles.forEach(function (t) { if (t !== tile) { if (on) t.setAttribute('inert', ''); else t.removeAttribute('inert'); } });
@@ -165,6 +167,7 @@
   menuBtn.addEventListener('click', function () { setMenu(menuBtn.getAttribute('aria-expanded') !== 'true'); });
   $$('.top-nav a', topBar).forEach(function (a) { a.addEventListener('click', function () { setMenu(false); }); });
   document.addEventListener('keydown', function (e) { if ((e.key === 'Escape' || e.key === 'Esc') && menuBtn.getAttribute('aria-expanded') === 'true') { setMenu(false); menuBtn.focus(); } });
+  document.addEventListener('click', function (e) { if (menuBtn.getAttribute('aria-expanded') === 'true' && !topBar.contains(e.target)) setMenu(false); });
 
   /* formularz: wysyłka do skryptu Google Apps Script (Gmail + arkusz Google), patrz apps-script/README.md */
   var FORM_ENDPOINT = 'https://script.google.com/macros/s/AKfycby_h8HNtazMxGJG6s1aeZipsh9MyQ0-s3TrrgJUFI7cJvY3lwoWbsebgM8mqoV6zHQ/exec';
@@ -187,13 +190,16 @@
   });
 
   /* kroki układają się po kolei, pozostałe kafle odsłaniają się przy przewijaniu */
-  var steps = $('#steps'), stepItems = $$('.step', steps).map(function (el) { return { el: el, inner: null }; });
+  var steps = $('#steps'), stepEls = steps ? $$('.step', steps) : [], stepItems = stepEls.map(function (el) { return { el: el, inner: null }; });
+  /* na telefonie kroki stoją jeden pod drugim: bez przestawiania, każdy odsłania się osobno */
+  var stacked = !!steps && window.matchMedia('(max-width: 859px)').matches;
+  if (stacked) { steps.classList.add('is-sorted'); stepEls.forEach(function (el) { el.classList.add('rv'); }); }
   function show(el) {
     if (el._shown) return; el._shown = true;
     if (el === steps) flip(stepItems, function () { steps.classList.add('is-sorted'); }, { dur: 900, stagger: 90 });
     else el.classList.add('in');
   }
-  var targets = $$('.rv').concat(steps ? [steps] : []);
+  var targets = $$('.rv').concat(steps && !stacked ? [steps] : []);
   if (calm || typeof window.IntersectionObserver !== 'function') { targets.forEach(show); return; }
   var io = new IntersectionObserver(function (es) {
     es.forEach(function (e) { if (e.isIntersecting) { show(e.target); io.unobserve(e.target); } });
