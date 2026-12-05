@@ -48,7 +48,7 @@ import { LoadPerToggle } from '../components/LoadPerToggle';
 import { RefComment } from '../components/RefComment';
 import { compareWorkouts, fillFromLast, fmtLast, isNoLoad, lastExerciseLog, previousWorkout, resultDelta, srpeFromSets, workIndex, workoutStats } from '../lib/lastResult';
 import type { SetLog } from '../domain';
-import { canSpeak, primeRestAudio, restAudioPlaying, restFlashOn, restSoundOn, doneHaptic, setRestFlash, setRestSound, setVoice, speak, startRestAudio, stopRestAudio, useWakeLock, voiceOn } from './playerDevice';
+import { canSpeak, primeRestAudio, setAudioMode, restAudioPlaying, restFlashOn, restSoundOn, doneHaptic, setRestFlash, setRestSound, setVoice, speak, startRestAudio, stopRestAudio, useMixedAudio, useWakeLock, voiceOn } from './playerDevice';
 import { applyComeback, comebackFor, comebackText, restoreFull, type Comeback, type ComebackOrig } from '../lib/comeback';
 import { flashText, nextSetInfo, speechText } from '../lib/announce';
 import { exNoteEntry, exNoteFor } from '../lib/exNotes';
@@ -58,6 +58,7 @@ import { commaNum, showRunHelp, soloByDefault } from '../lib/playerView';
 let audio: AudioContext | null = null;
 function beep(freq: number, dur: number) {
   try {
+    setAudioMode('mix'); // sygnał miesza się z muzyką z innych aplikacji, nie zatrzymuje jej
     audio ??= new AudioContext();
     const o = audio.createOscillator();
     const g = audio.createGain();
@@ -256,6 +257,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
 
   // ekran nie gaśnie w trakcie treningu (zwolnienie po zakończeniu / wyjściu)
   useWakeLock(!doneInfo);
+  useMixedAudio();
   // przerwa: plik „cisza + sygnał” gra przy zablokowanym ekranie; pominięcie / zmiana — nowy plik albo stop
   useEffect(() => {
     if (rest && sound && !doneInfo) startRestAudio(rest.end, { title: rest.note ? `Przerwa (${rest.note})` : 'Przerwa', subtitle: run.name });
@@ -1666,8 +1668,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
               }}
             >
               <span>
-                <b>Sygnał końca przerwy</b>
-                <span className="muted small">Słychać go także przy zablokowanym ekranie. Może ściszyć muzykę na czas przerwy.</span>
+                <b>Sygnał przy zablokowanym ekranie</b>
+                <span className="muted small">Gdy włączony, sygnał końca przerwy słychać nawet przy zablokowanym telefonie, ale aplikacja zatrzymuje wtedy muzykę z innych aplikacji. Wyłączony: muzyka gra dalej, a przy otwartym ekranie sygnał i tak zabrzmi.</span>
               </span>
               <span className="more-switch-state">{sound ? 'wł.' : 'wył.'}</span>
             </button>
@@ -1701,7 +1703,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             >
               <span>
                 <b>Zapowiedzi głosowe</b>
-                <span className="muted small">{canSpeak() ? 'Po przerwie i przy zmianie ćwiczenia: „Następna seria: przysiad, 60 kilogramów, 8 powtórzeń”.' : 'Ta przeglądarka nie ma syntezy mowy.'}</span>
+                <span className="muted small">{canSpeak() ? 'Po przerwie i przy zmianie ćwiczenia: „Następna seria: przysiad, 60 kilogramów, 8 powtórzeń”. Może na chwilę ściszyć muzykę.' : 'Ta przeglądarka nie ma syntezy mowy.'}</span>
               </span>
               <span className="more-switch-state">{voice ? 'wł.' : 'wył.'}</span>
             </button>

@@ -27,6 +27,14 @@ export function VideoRecorder({ title, onDone, onClose }: { title: string; onDon
   const chunks = useRef<Blob[]>([]);
   const size = useRef(0);
   const [facing, setFacing] = useState<'environment' | 'user'>('environment');
+  // dźwięk z mikrofonu zatrzymuje muzykę z innych aplikacji (iPhone) — nagrywamy domyślnie bez niego; do oceny techniki jest zbędny
+  const [sound, setSound] = useState(() => {
+    try {
+      return localStorage.getItem('fitowa-video-sound') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [state, setState] = useState<'starting' | 'ready' | 'rec' | 'done' | 'error'>('starting');
   const [err, setErr] = useState('');
   const [secs, setSecs] = useState(0);
@@ -45,7 +53,7 @@ export function VideoRecorder({ title, onDone, onClose }: { title: string; onDon
     navigator.mediaDevices
       .getUserMedia({
         video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
-        audio: true,
+        audio: sound,
       })
       .then((s) => {
         if (cancelled) return s.getTracks().forEach((t) => t.stop());
@@ -66,7 +74,7 @@ export function VideoRecorder({ title, onDone, onClose }: { title: string; onDon
     return () => {
       cancelled = true;
     };
-  }, [facing]);
+  }, [facing, sound]);
 
   useEffect(
     () => () => {
@@ -157,6 +165,21 @@ export function VideoRecorder({ title, onDone, onClose }: { title: string; onDon
           <>
             <button className="btn btn-ghost" onClick={() => setFacing(facing === 'environment' ? 'user' : 'environment')}>
               ⟲ Kamera
+            </button>
+            <button
+              className="btn btn-ghost"
+              aria-pressed={sound}
+              title="Z dźwiękiem telefon zatrzymuje muzykę z innych aplikacji"
+              onClick={() => {
+                try {
+                  localStorage.setItem('fitowa-video-sound', sound ? '0' : '1');
+                } catch {
+                  // bez zapamiętania
+                }
+                setSound(!sound);
+              }}
+            >
+              {sound ? 'Z dźwiękiem' : 'Bez dźwięku'}
             </button>
             <button className="rec-btn" aria-label="Nagrywaj" onClick={start} />
           </>

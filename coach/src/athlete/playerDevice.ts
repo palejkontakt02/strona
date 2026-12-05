@@ -41,14 +41,39 @@ export function useWakeLock(active: boolean) {
   }, [active]);
 }
 
+/**
+ * Sesja audio telefonu (Safari 16.4+: navigator.audioSession). „ambient” = dźwięki aplikacji mieszają się z muzyką
+ * z innych aplikacji (Spotify, Apple Music…) i jej nie zatrzymują; „playback” (domyślne dla <audio>) muzykę przerywa.
+ * Brak API (starsze przeglądarki, Android) — nic się nie dzieje, a Android i tak nie przerywa muzyki dźwiękiem Web Audio.
+ */
+type AudioSessionNav = Navigator & { audioSession?: { type: string } };
+export function setAudioMode(mode: 'mix' | 'playback' | 'auto') {
+  try {
+    const as = (navigator as AudioSessionNav).audioSession;
+    if (as) as.type = mode === 'mix' ? 'ambient' : mode;
+  } catch {
+    // starsza przeglądarka — bez zmian
+  }
+}
+/** W odtwarzaczu treningu: dźwięki aplikacji nie przerywają muzyki; po wyjściu wraca ustawienie systemu. */
+export function useMixedAudio() {
+  useEffect(() => {
+    setAudioMode('mix');
+    return () => setAudioMode('auto');
+  }, []);
+}
+
 const SOUND_KEY = 'fitowa-rest-sound';
 
-/** Sygnał końca przerwy przy zablokowanym ekranie — domyślnie włączony. */
+/**
+ * Sygnał końca przerwy przy zablokowanym ekranie — domyślnie WYŁĄCZONY: żeby zagrał przy zablokowanym telefonie,
+ * aplikacja musi „grać” ciszę przez całą przerwę, a to zatrzymuje muzykę z innych aplikacji.
+ */
 export function restSoundOn(): boolean {
   try {
-    return localStorage.getItem(SOUND_KEY) !== '0';
+    return localStorage.getItem(SOUND_KEY) === '1';
   } catch {
-    return true;
+    return false;
   }
 }
 export function setRestSound(on: boolean) {
@@ -106,6 +131,8 @@ export function startRestAudio(end: number, info: { title: string; subtitle?: st
   if (sec < 2) return false;
   if (playingEnd === end && !a.paused) return true;
   stopRestAudio();
+  // świadomie włączony sygnał przy zablokowanym ekranie: sesja „playback” (inaczej system go ucisza)
+  setAudioMode('playback');
   silence = sec;
   playingEnd = end;
   url = URL.createObjectURL(new Blob([buildRestWav(sec).buffer as ArrayBuffer], { type: 'audio/wav' }));
@@ -128,6 +155,7 @@ export function restAudioPlaying(): boolean {
  * (przerwa skończyła się sama, nie została pominięta).
  */
 export function stopRestAudio(keepTail = false) {
+  setAudioMode('mix');
   if (!el) return;
   if (keepTail && !el.paused && el.currentTime >= silence - 0.4 && el.currentTime < silence + BEEP_SEC) {
     const u = url;
