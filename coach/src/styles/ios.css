@@ -450,3 +450,41 @@
   display: table;
   margin-bottom: 4px;
 }
+
+/* ---------- zakładki karty klienta: przewijane pigułki (bez szarego toru i podkreślenia) ---------- */
+:root:is([data-style='ios'], [data-style='sport']) .tabs-scroll {
+  border-bottom: 0;
+  padding: 2px 16px;
+  scroll-padding-inline: 16px;
+}
+:root:is([data-style='ios'], [data-style='sport']) .tabs-scroll .seg {
+  gap: 8px;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+}
+:root:is([data-style='ios'], [data-style='sport']) .tabs-scroll .seg button {
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--ios-fill);
+  color: var(--color-text);
+  font-size: 15px;
+  font-weight: 500;
+  box-shadow: none;
+}
+:root:is([data-style='ios'], [data-style='sport']) .tabs-scroll .seg button.active {
+  background: var(--color-text);
+  color: var(--color-bg);
+  font-weight: 600;
+  box-shadow: none;
+}
+:root:is([data-style='ios'], [data-style='sport']) .tabs-scroll .seg button.active::after {
+  display: none;
+}
+/* ostrzeżenia o zgodach: miękka karta */
+:root:is([data-style='ios'], [data-style='sport']) .consent-alert {
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--ios-orange) 14%, var(--color-surface));
+}
