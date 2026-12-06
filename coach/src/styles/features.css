@@ -697,3 +697,54 @@
   .sidebar-row .seg::-webkit-scrollbar { display: none; }
   .sidebar-row .seg button { padding-inline: 9px; font-size: 13px; white-space: nowrap; }
 }
+
+/* ---------- plan: przełącznik widoku (wszystkie tygodnie / tydzień osobno) ---------- */
+.ptab-view {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+.ptab-weeknav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.ptab-weeknav strong { min-width: 9.5em; text-align: center; font-size: 14px; }
+.ptab-weeknav strong .muted { font-weight: 500; }
+.ptab-weeknav .btn { min-width: 40px; font-size: 20px; line-height: 1; }
+.ptab-byweek .ptab-table { width: 100%; }
+.ptab-table .ptab-side {
+  background: color-mix(in srgb, var(--color-success, #1a7f37) 9%, var(--color-surface));
+}
+.ptab-table th.ptab-side { color: var(--color-success-text, var(--color-success, #1a7f37)); }
+.ptab-table th.ptab-week.ptab-side,
+.ptab-table td.ptab-side.ptab-wk { border-left: 2px solid color-mix(in srgb, var(--color-success, #1a7f37) 45%, transparent); }
+.ptab-table td.ptab-side.ptab-act { font-weight: 700; }
+.ptab-table td.ptab-side.ptab-diff { text-decoration: underline dotted; text-underline-offset: 3px; }
+@media (max-width: 640px) {
+  .ptab-view .seg { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+  .ptab-weeknav { width: 100%; margin-left: 0; justify-content: space-between; }
+}
+
+/* filtry listy podopiecznych: cztery zakładki mieszczą się obok „+ Nowy” także w wąskim panelu bocznym */
+.sidebar-row .seg { flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.sidebar-row .seg::-webkit-scrollbar { display: none; }
+.sidebar-row .seg button { padding-inline: 8px; font-size: 13px; white-space: nowrap; flex: 1 0 auto; }
+.sidebar-row > .btn { flex: 0 0 auto; }
+.ptab-table thead th.ptab-sub.ptab-side { background: color-mix(in srgb, var(--color-success, #1a7f37) 16%, var(--color-surface)); }
+/* telefon, „Tydzień osobno” z wykonaniem: plan i wykonanie mieszczą się obok siebie bez przewijania w bok */
+@media (max-width: 640px) {
+  .ptab-byweek .ptab-table.ptab-hasside th,
+  .ptab-byweek .ptab-table.ptab-hasside td { padding-left: 2px; padding-right: 2px; }
+  .ptab-byweek .ptab-table.ptab-hasside .ptab-ex { width: 76px; min-width: 76px; max-width: 76px; font-size: var(--fs-2xs, 11px); overflow-wrap: break-word; hyphens: auto; }
+  .ptab-byweek .ptab-table.ptab-hasside .ptab-no { left: 76px; min-width: 22px; padding-left: 2px; padding-right: 2px; }
+  .ptab-byweek .ptab-table.ptab-hasside tbody td.ptab-wk,
+  .ptab-byweek .ptab-table.ptab-hasside tbody td.ptab-load,
+  .ptab-byweek .ptab-table.ptab-hasside tbody td.ptab-rpe { min-width: 0; font-size: 12px; letter-spacing: -0.02em; white-space: nowrap; }
+  .ptab-byweek .ptab-table.ptab-hasside thead .ptab-week { font-size: 1rem; white-space: normal; }
+  .ptab-byweek .ptab-table.ptab-hasside thead .ptab-sub { font-size: 0.625rem; }
+  .ptab-byweek .ptab-table.ptab-hasside .rpe-cue { display: none; }
+}

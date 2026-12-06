@@ -5,7 +5,7 @@ import { colActuals, type ColActual } from '../lib/planActuals';
 import { planGrid, type GridCell, type GridSlot } from '../lib/planGrid';
 import { cardioByName } from '../lib/run';
 import { NOT_RUN, planRunTotals, targetText, zoneOf } from '../lib/running';
-import { Icon, Tag } from './ui';
+import { Icon, Seg, Tag } from './ui';
 import { rpeLevel } from '../lib/dataColors';
 import { fmtWeekdayDate } from '../lib/planGrid';
 
@@ -85,8 +85,40 @@ export function PlanTable({
   // suma biegu w tygodniu (gdy w tygodniu jest więcej niż jedna jednostka z biegiem)
   const weekRuns = plan.weeks.map((w) => ({ name: w.name, text: runText(w.workouts, profile), units: w.workouts.filter((k) => runText([k], profile)).length }));
   const showWeekRun = weekRuns.some((w) => w.units > 1);
+  // widok: wszystkie tygodnie obok siebie (jak arkusz) albo jeden tydzień — plan i wykonanie obok siebie, seria pod serią
+  const [view, setViewState] = useState<PlanView>(readView);
+  const setView = (v: PlanView) => {
+    setViewState(v);
+    try {
+      localStorage.setItem(VIEW_KEY, v === 'Tydzień osobno' ? 'week' : 'all');
+    } catch {
+      /* brak pamięci przeglądarki: wybór tylko na tę wizytę */
+    }
+  };
+  const [wkPick, setWkPick] = useState<number | null>(null);
+  const wk = Math.min(plan.weeks.length - 1, wkPick ?? refWeek);
+  const byWeek = view === 'Tydzień osobno' && plan.weeks.length > 0;
+  const wkId = plan.weeks[wk]?.id;
   return (
-    <div className="ptab-wrap">
+    <div className={`ptab-wrap ${byWeek ? 'ptab-byweek' : ''}`}>
+      {plan.weeks.length > 1 && (
+        <div className="ptab-view">
+          <Seg options={VIEWS} value={view} onChange={setView} label="Widok planu" />
+          {byWeek && (
+            <div className="ptab-weeknav">
+              <button type="button" className="btn btn-ghost btn-sm" disabled={wk === 0} onClick={() => setWkPick(wk - 1)} aria-label="Poprzedni tydzień">
+                ‹
+              </button>
+              <strong>
+                {plan.weeks[wk].name} <span className="muted">· {wk + 1} z {plan.weeks.length}</span>
+              </strong>
+              <button type="button" className="btn btn-ghost btn-sm" disabled={wk >= plan.weeks.length - 1} onClick={() => setWkPick(wk + 1)} aria-label="Następny tydzień">
+                ›
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       {showWeekRun && (
         <p className="muted small ptab-runweek">
           Bieg w tygodniu:{' '}
@@ -98,6 +130,8 @@ export function PlanTable({
       )}
       {slots.map((s) => {
         const { name: slot, cols, hasWarm } = s;
+        const wci = byWeek ? cols.findIndex((c) => c.week.id === wkId) : -1;
+        if (byWeek && wci < 0) return null;
         const next = cols.find((c) => c.k.id === nextId);
         const showWarm = warmOpen.has(slot);
         return (
@@ -139,12 +173,58 @@ export function PlanTable({
                 </span>
               )}
             </div>
+            {byWeek ? (
+              <GridTable
+                slot={weekSlot(s, wci)}
+                nextId={nextId}
+                nextDate={nextDate}
+                done={done}
+                profile={profile}
+                dob={dob}
+                runTotals
+                noRest
+                onSchedule={onSchedule}
+                apptTime={apptTime}
+                side={sessions && done.has(cols[wci].k.id) && cols[wci].k.id !== nextId ? colActuals(plan, [cols[wci]], sessions)[0] : null}
+              />
+            ) : (
             <GridTable slot={s} nextId={nextId} nextDate={nextDate} done={done} profile={profile} dob={dob} runTotals onSchedule={onSchedule} apptTime={apptTime} actuals={sessions ? colActuals(plan, s.cols, sessions).map((a, i) => (done.has(s.cols[i].k.id) && s.cols[i].k.id !== nextId ? a : null)) : undefined} />
+            )}
           </section>
         );
       })}
     </div>
   );
+}
+
+/** Jeden tydzień z tabeli planu: tylko jego kolumna, ćwiczenia i serie, które w nim są. */
+function weekSlot(s: GridSlot, ci: number): GridSlot {
+  return {
+    ...s,
+    cols: [s.cols[ci]],
+    rows: s.rows
+      .filter((r) => r.lines[0]?.cells[ci] !== 'none')
+      .map((r) => ({
+        ...r,
+        label: r.labels[ci] ?? r.label,
+        labels: [r.labels[ci]],
+        notes: r.weekNotes[ci],
+        weekNotes: [r.weekNotes[ci]],
+        notesVary: false,
+        lines: r.lines.filter((l, i) => i === 0 || l.cells[ci] != null).map((l) => ({ ...l, cells: [l.cells[ci]] })),
+      })),
+  };
+}
+
+const VIEW_KEY = 'fitowa-plan-view';
+const VIEWS = ['Wszystkie tygodnie', 'Tydzień osobno'] as const;
+type PlanView = (typeof VIEWS)[number];
+function readView(): PlanView {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'week' ? 'Tydzień osobno' : 'Wszystkie tygodnie';
+  } catch {
+    return 'Wszystkie tygodnie';
+  }
 }
 
 const WARM_NO: Record<string, string> = { R: 'Rozgrz.', S: 'Schł.', trucht: 'trucht' };
@@ -188,10 +268,13 @@ function GridTable({
   dob,
   runTotals,
   actuals,
+  side,
   onSchedule,
   apptTime,
 }: {
   slot: GridSlot;
+  /** Widok jednego tygodnia: wykonanie w osobnych kolumnach obok planu (null — jeszcze niezrobione). */
+  side?: ColActual | null;
   onSchedule?: (k: PlanWorkout, date?: string) => void;
   apptTime?: (workoutId: string) => string | undefined;
   /** Wykonanie w kolumnach (tygodniach) — null: jednostka jeszcze niezrobiona. */
@@ -234,18 +317,19 @@ function GridTable({
   const run = rows.every((r) => r.cardio);
   const merged = (r: (typeof rows)[number]) => r.cardio && !run;
   const filled = (f: (c: GridCell) => string) => rows.some((r) => !merged(r) && r.lines.some((l) => l.cells.some((c) => c && c !== 'none' && f(c))));
-  const hasLoad = filled((c) => c.load);
-  const hasRpe = filled((c) => c.rpe);
+  const sideHas = (f: (c: GridCell) => string) => !!side && rows.some((r) => [...(side.ex.get(r.name)?.values() ?? [])].some((c) => f(c)));
+  const hasLoad = filled((c) => c.load) || sideHas((c) => c.load);
+  const hasRpe = filled((c) => c.rpe) || sideHas((c) => c.rpe);
   const span = 1 + Number(hasLoad) + Number(hasRpe);
   // ćwiczenie bez ciężaru w żadnym tygodniu (plan i wykonanie): „m.c.” (masa ciała) zamiast pustej kolumny
   const bodyweight = (r: (typeof rows)[number]) =>
-    !r.cardio && r.lines.every((l) => l.cells.every((c) => !c || c === 'none' || !c.load)) && !(actuals ?? []).some((a) => a && [...(a.ex.get(r.name)?.values() ?? [])].some((x) => x.load));
+    !r.cardio && r.lines.every((l) => l.cells.every((c) => !c || c === 'none' || !c.load)) && ![...(actuals ?? []), side].some((a) => a && [...(a.ex.get(r.name)?.values() ?? [])].some((x) => x.load));
   // 4+ tygodnie: przerwa pod nazwą ćwiczenia, żeby tygodnie zmieściły się bez przewijania
   const noRest = noRestProp ?? cols.length >= 4;
   const cls = (id: string, deload: boolean) => `${id === nextId ? 'is-next' : ''} ${done?.has(id) && id !== nextId ? 'is-done' : ''} ${deload ? 'ptab-deload' : ''}`;
   return (
     <div className="ptab-scroll" ref={scroll}>
-      <table className={`ptab-table ${noRest ? 'ptab-norest' : ''} ${span === 1 ? 'ptab-span1' : ''}`}>
+      <table className={`ptab-table ${noRest ? 'ptab-norest' : ''} ${span === 1 ? 'ptab-span1' : ''} ${side ? 'ptab-hasside' : ''}`}>
         <thead>
           <tr>
             <th className="ptab-ex" rowSpan={2}>
@@ -288,6 +372,11 @@ function GridTable({
                 </th>
               );
             })}
+            {side && (
+              <th colSpan={span} className="ptab-week ptab-side">
+                Wykonanie ✓<span className="ptab-date">{fmtWeekdayDate(side.session.date)}</span>
+              </th>
+            )}
           </tr>
           <tr>
             {cols.map(({ week, k }) => {
@@ -308,6 +397,21 @@ function GridTable({
                 ),
               ];
             })}
+            {side && [
+              <th key="s-r" className="ptab-sub ptab-wk ptab-side">
+                {run ? 'Odcinek' : 'Powt.'}
+              </th>,
+              hasLoad && (
+                <th key="s-l" className="ptab-sub ptab-side">
+                  {run ? 'Cel' : 'Ciężar'}
+                </th>
+              ),
+              hasRpe && (
+                <th key="s-p" className="ptab-sub ptab-sub-rpe ptab-side">
+                  RPE
+                </th>
+              ),
+            ]}
           </tr>
         </thead>
         <tbody>
@@ -323,7 +427,7 @@ function GridTable({
             return [
             startBlock && (
               <tr key={`${r.name}-block`} className="ptab-blockhead">
-                <th colSpan={2 + (noRest ? 0 : 1) + cols.length * span} scope="rowgroup">
+                <th colSpan={2 + (noRest ? 0 : 1) + (cols.length + (side ? 1 : 0)) * span} scope="rowgroup">
                   <span className="ptab-blockhead-txt">
                     <span className="ex-label">{bk}</span> {size === 2 ? 'Superseria' : size === 3 ? 'Triseria' : `Obwód`}: {size} ćwiczenia na zmianę{roundRest ? ` · przerwa po rundzie ${roundRest}` : ''}
                   </span>
@@ -396,6 +500,35 @@ function GridTable({
                       ),
                     ];
                   })}
+                  {side &&
+                    (() => {
+                      const got = r.cardio ? undefined : side.ex.get(r.name)?.get(line.key);
+                      const pl = line.cells[0];
+                      if (!got)
+                        return (
+                          <td colSpan={span} className={`ptab-wk ptab-side ${r.cardio ? '' : 'ptab-miss'}`} title={r.cardio ? 'Bieg: szczegóły w zapisie treningu' : 'Ta seria nie została zrobiona'}>
+                            {r.cardio ? '' : '—'}
+                          </td>
+                        );
+                      const diff = (a: string, b?: string) => (b != null && a && b && a.replace(/\s/g, '') !== b.replace(/\s/g, '') ? 'ptab-diff' : '');
+                      const p = pl && pl !== 'none' ? pl : undefined;
+                      return [
+                        <td key="s-r" className={`ptab-wk ptab-side ptab-act ${diff(got.reps, p?.reps.replace(/\s*\(.*\)$/, '').replace('/str.', ''))}`}>
+                          {got.reps}
+                        </td>,
+                        hasLoad && (
+                          <td key="s-l" className={`ptab-load ptab-side ptab-act ${diff(got.load, p?.load)}`}>
+                            {got.load}
+                          </td>
+                        ),
+                        hasRpe && (
+                          <td key="s-p" className="ptab-rpe ptab-side ptab-act" data-rpe={rpeLevel(got.rpe) ?? undefined}>
+                            {got.rpe && rpeLevel(got.rpe) && <span className="rpe-cue" aria-hidden="true" />}
+                            {got.rpe}
+                          </td>
+                        ),
+                      ];
+                    })()}
                 </tr>
               );
             }),
