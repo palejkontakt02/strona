@@ -66,7 +66,7 @@ export function setPalette(id: PaletteId) {
 export const STYLES = [
   { id: 'ios', name: 'Nowoczesny' },
   { id: 'sport', name: 'Sportowy' },
-  { id: 'lookbook', name: 'Lookbook (proste kąty)' },
+  { id: 'lookbook', name: 'Kanciasty' },
 ] as const;
 export type StyleId = (typeof STYLES)[number]['id'];
 const STYLE_KEY = 'fitowa-style';

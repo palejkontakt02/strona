@@ -1,0 +1,208 @@
+/*
+  Lookbook 2026 (strona sebastianpalej.pl: układ „Tekst i kafle”) w wyglądzie „Nowoczesny” i „Sportowy”:
+  - kolory marki: atrament #0D0D0D, papier #F2F2F0, srebro #C8CCD2, szary #55585D (zamiast chłodnych szarości iOS);
+  - tytuły ekranów i duże liczby: Sofia Sans Extra Condensed, wersaliki 900 (jak hasła na stronie);
+  - drugie przyciski w srebrze; krzywa ruchu ze strony.
+  Zaokrąglone karty, listy i pola zostają (czytelność na telefonie). Tu też poprawki użyteczności z przeglądu.
+*/
+:root:is([data-style='ios'], [data-style='sport']) {
+  --brand-ink: #0d0d0d;
+  --brand-paper: #f2f2f0;
+  --brand-silver: #c8ccd2;
+  --brand-mid: #55585d;
+  --font-brand: 'Sofia Sans Extra Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --ease-brand: cubic-bezier(0.16, 1, 0.3, 1);
+}
+:root:is([data-style='ios'], [data-style='sport']),
+:root:is([data-style='ios'], [data-style='sport'])[data-palette='biel'] {
+  --color-bg: var(--brand-paper);
+  --color-surface: #ffffff;
+  --color-surface-2: #e6e6e3;
+  --color-text: var(--brand-ink);
+  --color-accent: var(--brand-ink);
+  --ios-fill: rgb(13 13 13 / 0.065);
+  --ios-fill-2: rgb(13 13 13 / 0.13);
+  --ios-sep: rgb(13 13 13 / 0.13);
+  --ios-label-2: var(--brand-mid);
+  --color-neutral-400: var(--brand-mid);
+  --btn-2: var(--brand-silver);
+}
+:root:is([data-style='ios'], [data-style='sport'])[data-palette='mono'] {
+  --color-bg: var(--brand-ink);
+  --color-surface: #1a1a1b;
+  --color-surface-2: #262628;
+  --color-text: var(--brand-paper);
+  --color-accent: var(--brand-paper);
+  --on-accent: var(--brand-ink);
+  --ios-fill: rgb(242 242 240 / 0.1);
+  --ios-fill-2: rgb(242 242 240 / 0.18);
+  --ios-sep: rgb(242 242 240 / 0.16);
+  --ios-label-2: #a4a7ad;
+  --color-neutral-400: #a4a7ad;
+  --btn-2: #3a3c40;
+}
+
+/* ---------- tytuły ekranów i logo: krój marki ---------- */
+:root:is([data-style='ios'], [data-style='sport']) .page-head h2,
+:root:is([data-style='ios'], [data-style='sport']) .ath .ath-page-title,
+:root:is([data-style='ios'], [data-style='sport']) .ath .today-hero .today-name,
+:root:is([data-style='ios'], [data-style='sport']) .player-head h1,
+:root:is([data-style='ios'], [data-style='sport']) .wdone-top h1 {
+  font-family: var(--font-brand);
+  font-weight: 900;
+  font-size: 46px;
+  line-height: 0.9;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+:root:is([data-style='ios'], [data-style='sport']) .topbar .logo {
+  font-family: var(--font-brand);
+  font-weight: 900;
+  font-size: 30px;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+:root:is([data-style='ios'], [data-style='sport']) .topbar::before,
+:root:is([data-style='ios'], [data-style='sport']) .ath .ath-top::before {
+  font: 900 26px/1 var(--font-brand);
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+/* duże liczby */
+:root:is([data-style='ios'], [data-style='sport']) .kpi-value,
+:root:is([data-style='ios'], [data-style='sport']) .kpi-strip .kpi-value,
+:root:is([data-style='ios'], [data-style='sport']) .page-dash .dash-today .dash-visit .row-time,
+:root:is([data-style='ios'], [data-style='sport']) .restbar .rb-time b,
+:root:is([data-style='ios'], [data-style='sport']) .rf-clock .rf-time,
+:root:is([data-style='ios'], [data-style='sport']) .streak-num b,
+:root:is([data-style='ios'], [data-style='sport']) .wsum-tile dd,
+:root:is([data-style='ios'], [data-style='sport']) .wdone-stats dd,
+:root:is([data-style='ios'], [data-style='sport']) .ath-stats dd,
+:root:is([data-style='ios'], [data-style='sport']) .hero-ring b {
+  font-family: var(--font-brand);
+  font-weight: 800;
+  letter-spacing: 0;
+}
+:root:is([data-style='ios'], [data-style='sport']) .kpi-strip .kpi-value,
+:root:is([data-style='ios'], [data-style='sport']) .wsum-tile dd {
+  font-size: 36px;
+  line-height: 1;
+}
+:root:is([data-style='ios'], [data-style='sport']) .page-dash .dash-today .dash-visit .row-time {
+  font-size: 26px;
+}
+/* etykieta jak „tag” na stronie */
+:root:is([data-style='ios'], [data-style='sport']) .eyebrow {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* ---------- przyciski: drugi w srebrze, wyłączony wyraźnie wyłączony ---------- */
+:root[data-style='ios'] .btn-secondary {
+  background: var(--btn-2);
+  color: var(--color-text);
+}
+:root[data-style='ios'] .btn-secondary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--btn-2) 82%, var(--color-text));
+}
+:root:is([data-style='ios'], [data-style='sport']) .btn:disabled {
+  opacity: 0.38;
+}
+:root:is([data-style='ios'], [data-style='sport']) .btn,
+:root:is([data-style='ios'], [data-style='sport']) .modal,
+:root:is([data-style='ios'], [data-style='sport']) .sheet {
+  transition-timing-function: var(--ease-brand);
+}
+
+/* ================= POPRAWKI UŻYTECZNOŚCI ================= */
+/* kafle liczb: jedna karta z cienkimi liniami (rogi kafli nie nachodzą na siebie) */
+:root:is([data-style='ios'], [data-style='sport']) .kpi-strip {
+  gap: 1px;
+  border: 0;
+  background: var(--ios-sep);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+:root:is([data-style='ios'], [data-style='sport']) .kpi-strip > .kpi {
+  border-radius: 0;
+  background: var(--color-surface);
+}
+/* górny pasek na telefonie: większe pola dotyku i czytelne podpisy */
+@media (max-width: 640px) {
+  :root:is([data-style='ios'], [data-style='sport']) .topbar .icon-lbl-btn {
+    min-width: 58px;
+    min-height: 46px;
+  }
+  :root:is([data-style='ios'], [data-style='sport']) .topbar .icon-lbl-btn .icon-lbl {
+    font-size: 10.5px;
+    font-weight: 600;
+  }
+  /* nagłówek ekranu: akcje pod tytułem, na całą szerokość, nic na siebie nie nachodzi */
+  :root:is([data-style='ios'], [data-style='sport']) .page-head > .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+    justify-content: flex-start;
+  }
+  :root:is([data-style='ios'], [data-style='sport']) .page-head > .actions > .btn,
+  :root:is([data-style='ios'], [data-style='sport']) .page-head > .actions > * > .btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: normal;
+  }
+  :root:is([data-style='ios'], [data-style='sport']) .page-pay .page-head .actions .btn-ghost,
+  :root:is([data-style='ios'], [data-style='sport']) .inbox-head-actions .btn-ghost {
+    background: var(--ios-fill);
+  }
+}
+/* resztki czarnych ramek z poprzedniego wyglądu */
+:root:is([data-style='ios'], [data-style='sport']) .day-axis,
+:root:is([data-style='ios'], [data-style='sport']) .ls-panel,
+:root:is([data-style='ios'], [data-style='sport']) .ptab-scroll,
+:root:is([data-style='ios'], [data-style='sport']) .ath .ath-home .acard-hero {
+  border: 0;
+}
+:root:is([data-style='ios'], [data-style='sport']) .ptab-scroll {
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--ios-sep);
+}
+:root:is([data-style='ios'], [data-style='sport']) .ls-panel {
+  background: var(--ios-fill);
+  border-radius: var(--radius-md);
+}
+/* nagłówki sekcji bez linii pod spodem (karty i odstęp wystarczą) */
+:root:is([data-style='ios'], [data-style='sport']) .page-dash .card-head,
+:root:is([data-style='ios'], [data-style='sport']) .dash-today > .card-head {
+  border-bottom: 0;
+}
+/* wybór wyglądu w ustawieniach: trzy równe segmenty, nic się nie ucina */
+.style-pick {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+}
+.style-pick button {
+  padding-inline: 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* kalendarz: dzień jako karta, dzisiejszy z delikatnym obrysem (bez czarnej ramki) */
+:root:is([data-style='ios'], [data-style='sport']) .week-day {
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+:root:is([data-style='ios'], [data-style='sport']) .week-day.is-today {
+  box-shadow: inset 0 0 0 1.5px var(--ios-fill-2);
+}
+/* kółko postępu planu: czytelna liczba */
+:root:is([data-style='ios'], [data-style='sport']) .hero-ring b {
+  font-size: 24px;
+}
+:root:is([data-style='ios'], [data-style='sport']) .hero-ring small {
+  font-size: 15px;
+}

@@ -35,6 +35,7 @@ import './styles/ios.css';
 import './styles/sport.css';
 import './styles/motion.css';
 import './styles/features.css';
+import './styles/brand.css';
 import { installCollapsingTitle } from './lib/collapsingTitle';
 import { applyPalette, applyStyle, getPalette, getStyle, hasOwnPalette, systemPalette } from './theme';
 

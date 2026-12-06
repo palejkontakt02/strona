@@ -1569,8 +1569,7 @@ function TodayTab({
           </div>
           <div>
             <dt>
-              {plural(streakWeeks, "Tydzień", "Tygodnie", "Tygodni")}{" "}
-              {planStreak ? "z planem " : ""}z rzędu
+              {planStreak ? "Seria z planem (tyg.)" : `${plural(streakWeeks, "Tydzień", "Tygodnie", "Tygodni")} z rzędu`}
             </dt>
             <dd>
               <CountUp
