@@ -3,6 +3,7 @@ import type { Client as RodoClient } from '../domain';
 import { AccountBadge } from '../components/accounts';
 import { useAccounts } from '../data/accounts';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Avatar, Dot, Icon, Seg, Tag, type Tone } from '../components/ui';
 import type { ClientStatus } from '../domain';
 import { lastSessionDate, sessionsOf } from '../data/ops';
@@ -13,6 +14,7 @@ import { clientAlerts } from '../lib/alerts';
 import { healthFlags, trainerNotesOf } from './client/Health';
 import { todayISO } from '../lib/dates';
 import { CLIENT_TABS, useNav } from '../nav';
+import { MenuButton } from '../components/MenuButton';
 import { ClientHabits, ClientTargets } from './client/Habits';
 import { ClientOverview } from './client/Overview';
 import { ClientPlans } from './client/Plans';
@@ -41,7 +43,7 @@ export function StatusTag({ status }: { status: ClientStatus }) {
   return <Tag tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</Tag>;
 }
 
-const FILTERS = ['Aktywni', 'Wszyscy'] as const;
+const FILTERS = ['Aktywni', 'Z alertem', 'Dziś', 'Wszyscy'] as const;
 
 export function ClientsView() {
   const { db, cloud } = useStore();
@@ -63,7 +65,15 @@ export function ClientsView() {
 
   const q = normalize(query.trim());
   const list = db.clients
-    .filter((c) => (filter === 'Aktywni' ? c.status === 'aktywny' : true))
+    .filter((c) =>
+      filter === 'Aktywni'
+        ? c.status === 'aktywny'
+        : filter === 'Z alertem'
+          ? c.status === 'aktywny' && clientAlerts(c, sessionsOf(db, c.id), today, healthFlags(trainerNotesOf(db.trainer_notes, c.id).health, c.intake)).length > 0
+          : filter === 'Dziś'
+            ? db.appointments.some((a) => a.clientId === c.id && a.date === today && a.status !== 'cancel')
+            : true,
+    )
     // szukanie także po celu, poziomie, urazach, notatkach, kontakcie i miejscu (np. „ACL”, „powrót”, „online”)
     .filter((c) => !q || normalize([c.name, c.sport, c.position, c.goal, c.level, c.injuries, c.notes, c.phone, c.email, db.locations.find((l) => l.id === c.locationId)?.name].filter(Boolean).join(' ')).includes(q))
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
@@ -131,6 +141,28 @@ export function ClientsView() {
                       <AccountBadge client={c} state={accounts} />
                     </div>
                   </div>
+                  {/* krótki wiersz (wygląd Nowoczesny / Sportowy): po prawej to, co teraz ważne — alert albo najbliższa wizyta */}
+                  {(() => {
+                    const when = next ? `${next.date === today ? 'dziś' : `${fmtWeekday(next.date)} ${fmtDay(next.date)}`} ${next.time}` : '';
+                    const unread = (c.inbox ?? []).filter((n) => !n.read && !n.hidden).length;
+                    const short = alerts[0]?.text.split(/[:·(,]|\s\d/)[0].trim().toLowerCase().slice(0, 26);
+                    const second = alerts.length && when ? when : unread ? `${unread} ${unread === 1 ? 'wiadomość' : 'wiad.'}` : alerts.length || when ? '' : c.status === 'aktywny' ? `trening ${ago(lastSessionDate(db, c.id))}` : '';
+                    return (
+                      <span className="client-right">
+                        {alerts.length > 0 ? (
+                          <b className={red ? 'cr-red' : 'cr-warn'}>
+                            <i aria-hidden="true" /> {short}
+                            {alerts.length > 1 ? ` +${alerts.length - 1}` : ''}
+                          </b>
+                        ) : when ? (
+                          <b className={next?.date === today ? 'cr-today' : ''}>{when}</b>
+                        ) : (
+                          <b className="cr-none">{c.status === 'aktywny' ? 'brak wizyty' : c.status}</b>
+                        )}
+                        {second && <span>{second}</span>}
+                      </span>
+                    );
+                  })()}
                 </button>
               </li>
             );
@@ -190,6 +222,29 @@ export function ClientsView() {
             </header>
 
             <ConsentAlerts client={selected} />
+
+            {/* telefon (wygląd Nowoczesny / Sportowy): jedna główna akcja pod kciukiem, reszta pod „⋯” */}
+            {createPortal(
+            <div className="client-dock">
+              <button className="btn btn-primary btn-lg" onClick={() => startLive(selected.id)}>
+                <Icon name="play" size={16} /> Prowadź trening
+              </button>
+              <MenuButton
+                label="Więcej akcji"
+                title={selected.name}
+                className="btn btn-secondary btn-lg client-dock-more"
+                items={[
+                  { icon: 'user', text: 'Daj podopiecznemu', hint: 'Oddajesz telefon, sam wpisuje serie', run: () => startAthlete(selected.id) },
+                  { icon: 'plus', text: 'Zadaj trening', hint: 'Trening poza planem na wybrany dzień', run: () => openModal({ kind: 'assign', clientId: selected.id }) },
+                  { icon: 'cal', text: 'Umów wizytę', run: () => openModal({ kind: 'appt', clientId: selected.id }) },
+                  { icon: 'edit', text: 'Zapisz wykonany trening', run: () => openModal({ kind: 'session', clientId: selected.id, date: todayISO() }) },
+                ]}
+              >
+                <span aria-hidden="true">⋯</span>
+              </MenuButton>
+            </div>,
+              document.body,
+            )}
 
             <ClientTabs value={clientTab} onChange={setClientTab} />
 

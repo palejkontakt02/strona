@@ -31,7 +31,7 @@ import { clientAlerts } from "../lib/alerts";
 import { dropReasons } from "../lib/adherence";
 import { healthFlags, trainerNotesOf } from "./client/Health";
 import { isOverdue, packageStatus, PACKAGE_WARN_AT } from "../lib/billing";
-import { addDays, daysBetween, todayISO } from "../lib/dates";
+import { addDays, daysBetween, todayISO, weekStart } from "../lib/dates";
 import { useNav } from "../nav";
 import { SwipeRow } from "../components/SwipeRow";
 import { ApptStatusTag } from "./CalendarView";
@@ -169,6 +169,12 @@ export function Dashboard() {
   const clubs = db.locations.filter((l) => l.kind === "klub");
   const today = todayISO();
   const [showAllAlerts, setShowAllAlerts] = useState(false);
+  // telefon: kafle pod „Dziś” (jak na stronie głównej); stuknięty kafel rozwija swoją sekcję pod spodem
+  const [tile, setTile] = useState<"alerts" | "msgs" | "review" | null>(null);
+  const pickTile = (t: "alerts" | "msgs" | "review") => {
+    setTile((cur) => (cur === t ? null : t));
+    setTimeout(() => document.getElementById("dash-tile-body")?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 60);
+  };
   const [showAllToday, setShowAllToday] = useState(false);
   const [showAllRenew, setShowAllRenew] = useState(false);
   // raport tygodniowy otwarty z pulpitu: od razu z odpowiedzią i „Przeczytany”
@@ -1431,9 +1437,65 @@ export function Dashboard() {
         <div className="dash-stack">
           {todayCard}
           <SheetPendingCard />
-          {alertsCard}
-          {msgsCard}
-          {reviewCard}
+          {(() => {
+            const people = new Map(alerts.map((a) => [a.client.id, a.level === "red"] as const));
+            for (const a of alerts) if (a.level === "red") people.set(a.client.id, true);
+            const red = [...people.values()].filter(Boolean).length;
+            const unread = db.clients
+              .flatMap((c) => (c.inbox ?? []).filter((n) => !n.read && !n.hidden).map((n) => ({ c, n })))
+              .sort((a, b) => (b.n.at || "").localeCompare(a.n.at || ""));
+            const q = reviewQueue(db.clients, db.sessions, today).length;
+            const weekVisits = db.appointments.filter((a) => a.status !== "cancel" && a.date >= weekStart(today) && a.date <= addDays(weekStart(today), 6)).length;
+            return (
+              <div className="dash-bento">
+                <button type="button" className={`bt bt-silver ${tile === "alerts" ? "is-on" : ""}`} aria-expanded={tile === "alerts"} onClick={() => pickTile("alerts")}>
+                  <span className="bt-tag">Wymaga uwagi</span>
+                  <b className="bt-num">{people.size}</b>
+                  <span className="bt-txt">
+                    {people.size === 0 ? "Wszystko w normie." : (
+                      <>
+                        {red > 0 && <span><i className="bt-dot bt-red" /> {red} pilne</span>}
+                        {people.size - red > 0 && <span><i className="bt-dot bt-orange" /> {people.size - red} do obserwacji</span>}
+                      </>
+                    )}
+                  </span>
+                  <span className="bt-more">{tile === "alerts" ? "Zwiń" : "Zobacz"} ›</span>
+                </button>
+                <button type="button" className={`bt bt-paper ${tile === "msgs" ? "is-on" : ""}`} aria-expanded={tile === "msgs"} onClick={() => (unread.length ? pickTile("msgs") : openInbox(go))}>
+                  <span className="bt-tag">Wiadomości</span>
+                  <b className="bt-num">{unread.length}</b>
+                  <span className="bt-txt bt-clamp">
+                    {unread[0] ? (
+                      <>
+                        <b>{unread[0].c.name.split(" ")[0]}:</b> {unread[0].n.text}
+                      </>
+                    ) : (
+                      "Wszystko przeczytane."
+                    )}
+                  </span>
+                  <span className="bt-more">{unread.length ? (tile === "msgs" ? "Zwiń" : "Odpowiedz") : "Otwórz"} ›</span>
+                </button>
+                <button type="button" className="bt bt-paper" onClick={() => openInbox(go, { tab: "Do przejrzenia" })}>
+                  <span className="bt-tag">Do przejrzenia</span>
+                  <b className="bt-num">{q}</b>
+                  <span className="bt-txt">treningi, raporty, rekordy z 7 dni</span>
+                  <span className="bt-more">Przejrzyj ›</span>
+                </button>
+                <button type="button" className="bt bt-mid" onClick={() => go("Kalendarz")}>
+                  <span className="bt-tag">Ten tydzień</span>
+                  <b className="bt-num">{weekVisits}</b>
+                  <span className="bt-txt bt-clamp">{wk.label.replace(/^Ten tydzień:\s*\d+\s*wizyt\w*,?\s*/i, "") || plural(weekVisits, "wizyta", "wizyty", "wizyt")}</span>
+                  <span className="bt-more">Kalendarz ›</span>
+                </button>
+              </div>
+            );
+          })()}
+          {/* „Do przejrzenia” ma własny kafel (otwiera kolejkę), karta zostaje dla szerokich ekranów */}
+          {void reviewCard}
+          <div id="dash-tile-body">
+            {tile === "alerts" && alertsCard}
+            {tile === "msgs" && msgsCard}
+          </div>
           {videosCard}
           {overdueApptsCard}
           <h3 className="dash-more-h">Więcej</h3>

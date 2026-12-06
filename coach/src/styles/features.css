@@ -516,3 +516,184 @@
     transition-delay: 0s;
   }
 }
+
+/* ---------- pulpit na telefonie: kafle pod „Dziś” (jak kafle na stronie głównej) ---------- */
+.dash-bento {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.dash-bento .bt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: 132px;
+  min-width: 0;
+  padding: 14px;
+  border: 0;
+  border-radius: var(--radius-lg, 18px);
+  text-align: left;
+  font: inherit;
+  color: var(--brand-ink, #0d0d0d);
+  cursor: pointer;
+  transition: transform 0.18s var(--ease-brand, ease);
+}
+.dash-bento .bt:active {
+  transform: scale(0.97);
+}
+.dash-bento .bt-silver { background: var(--brand-silver, #c8ccd2); }
+.dash-bento .bt-paper { background: #fff; }
+.dash-bento .bt-mid { background: var(--brand-mid, #55585d); color: #fff; }
+:root[data-palette='mono'] .dash-bento .bt-paper { background: var(--color-surface); color: var(--color-text); }
+.dash-bento .bt.is-on { box-shadow: inset 0 0 0 2.5px var(--brand-ink, #0d0d0d); }
+:root[data-palette='mono'] .dash-bento .bt.is-on { box-shadow: inset 0 0 0 2.5px var(--brand-paper, #f2f2f0); }
+.dash-bento .bt-tag {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.72;
+}
+.dash-bento .bt-num {
+  font: 900 46px/0.9 var(--font-brand, 'Sofia Sans Extra Condensed', 'Arial Narrow', sans-serif);
+}
+.dash-bento .bt-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+  line-height: 1.3;
+  opacity: 0.85;
+  min-width: 0;
+  max-width: 100%;
+}
+.dash-bento .bt-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.dash-bento .bt-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 4px;
+}
+.dash-bento .bt-red { background: var(--color-danger, #d92d20); }
+.dash-bento .bt-orange { background: var(--color-warn, #e8890c); }
+.dash-bento .bt-more {
+  margin-top: auto;
+  padding-top: 4px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+#dash-tile-body:empty { display: none; }
+#dash-tile-body { scroll-margin: 90px 0 120px; }
+
+/* „Dziś” jako ciemny kafel (telefon, wygląd Nowoczesny / Sportowy) */
+@media (max-width: 640px) {
+  :root:is([data-style='ios'], [data-style='sport']):not([data-palette='mono']) .page-dash .dash-stack > .dash-today {
+    background: var(--brand-ink);
+    color: var(--brand-paper);
+    --color-text: var(--brand-paper);
+    --color-surface: var(--brand-ink);
+    --ios-sep: rgb(242 242 240 / 0.16);
+    --ios-fill: rgb(242 242 240 / 0.12);
+    --ios-fill-2: rgb(242 242 240 / 0.2);
+    --ios-label-2: #a4a7ad;
+    --color-neutral-400: #a4a7ad;
+    --color-accent: var(--brand-paper);
+    --on-accent: var(--brand-ink);
+  }
+}
+
+/* ---------- lista podopiecznych: krótki wiersz (Nowoczesny / Sportowy) ---------- */
+.client-right { display: none; }
+:root:is([data-style='ios'], [data-style='sport']) .client-card {
+  align-items: center;
+}
+:root:is([data-style='ios'], [data-style='sport']) .client-card .client-card-meta,
+:root:is([data-style='ios'], [data-style='sport']) .client-card .client-card-top .row-inline {
+  display: none;
+}
+:root:is([data-style='ios'], [data-style='sport']) .client-card .client-card-body {
+  min-width: 0;
+  flex: 1 1 0;
+}
+:root:is([data-style='ios'], [data-style='sport']) .client-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex: 0 0 auto;
+  max-width: 46%;
+  font-size: 12px;
+  color: var(--ios-label-2);
+  text-align: right;
+}
+.client-right b {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.client-right b i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  margin-right: 2px;
+}
+.client-right .cr-red { color: var(--color-danger, #d92d20); }
+.client-right .cr-warn { color: var(--color-warn-text, #b25e00); }
+.client-right .cr-none { font-weight: 500; color: var(--ios-label-2); }
+.client-right .cr-today::before { content: '● '; font-size: 9px; vertical-align: 2px; }
+
+/* ---------- karta podopiecznego na telefonie: jedna akcja na dole ---------- */
+.client-dock { display: none; }
+@media (max-width: 640px) {
+  :root:is([data-style='ios'], [data-style='sport']) .detail-pane .detail-actions { display: none; }
+  :root:is([data-style='ios'], [data-style='sport']) .client-dock {
+    display: flex;
+    gap: 8px;
+    position: fixed;
+    z-index: 30;
+    left: 12px;
+    right: 12px;
+    bottom: calc(var(--bottombar-h, 64px) + env(safe-area-inset-bottom) + 10px);
+    padding: 6px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-surface) 82%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    backdrop-filter: blur(18px) saturate(1.4);
+    box-shadow: 0 8px 28px rgb(0 0 0 / 0.16), inset 0 0 0 1px var(--ios-sep);
+  }
+  :root:is([data-style='ios'], [data-style='sport']) .client-dock > .btn-primary { flex: 1 1 auto; border-radius: 999px; }
+  :root:is([data-style='ios'], [data-style='sport']) .client-dock .client-dock-more {
+    flex: 0 0 52px;
+    padding: 0;
+    border-radius: 999px;
+    font-size: 22px;
+    line-height: 1;
+  }
+  :root:is([data-style='ios'], [data-style='sport']) .detail-pane { padding-bottom: 84px; }
+}
+
+@media (max-width: 640px) {
+  /* „Dziś” jako kafel: własne odstępy i zaokrąglenie */
+  :root:is([data-style='ios'], [data-style='sport']):not([data-palette='mono']) .page-dash .dash-stack > .dash-today {
+    padding: 16px;
+    border-radius: var(--radius-lg, 18px);
+  }
+  /* filtry listy w jednym rzędzie: cztery zakładki mieszczą się obok „+ Nowy” */
+  .sidebar-row .seg { flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .sidebar-row .seg::-webkit-scrollbar { display: none; }
+  .sidebar-row .seg button { padding-inline: 9px; font-size: 13px; white-space: nowrap; }
+}
