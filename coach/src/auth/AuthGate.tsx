@@ -1,6 +1,5 @@
 import type { Session } from '@supabase/supabase-js';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { App } from '../App';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { ClientEntry } from './ClientEntry';
 import { cloudMode } from '../data/config';
 import { createLocalRepository } from '../data/localRepository';
@@ -10,6 +9,10 @@ import { supabase } from '../data/supabase';
 import { createSupabaseRepository } from '../data/supabaseRepository';
 import type { Db } from '../data/db';
 import { LoginScreen, NewPassword } from './LoginScreen';
+
+// panel trenera w osobnej paczce: podopieczny go nie pobiera (szybszy start na telefonie)
+const App = lazy(() => import('../App').then((m) => ({ default: m.App })));
+const Loading = () => <div className="center-screen muted">Wczytywanie…</div>;
 import { Icon } from '../components/ui';
 import { OAuthConsent, pendingAuthorizationId } from './OAuthConsent';
 import { clearSnapshots } from '../data/snapshot';
@@ -29,7 +32,9 @@ export function Root() {
   if (local)
     return (
       <StoreProvider repo={local}>
-        <App />
+        <Suspense fallback={<Loading />}>
+            <App />
+          </Suspense>
       </StoreProvider>
     );
   return <CloudGate />;
@@ -142,7 +147,9 @@ function RoleGate({ email }: { email: string }) {
     case 'trainer':
       return (
         <StoreProvider repo={trainerRepo} cloud signOut={signOut} onEmpty={seedEmpty}>
-          <App />
+          <Suspense fallback={<Loading />}>
+            <App />
+          </Suspense>
         </StoreProvider>
       );
     case 'client':

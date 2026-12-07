@@ -55,6 +55,11 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
       return `${role}:${id ?? 'anon'}`;
     },
 
+    async loadCached() {
+      const snap = await readSnapshot(`snap:${await repo.outboxScope!()}`).catch(() => null);
+      return snap?.db ?? null;
+    },
+
     async load() {
       const scope = `snap:${await repo.outboxScope!()}`;
       try {

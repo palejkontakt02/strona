@@ -115,6 +115,8 @@ export function applyChanges(db: Db, changes: Change[]): Db {
  */
 export interface Repository {
   load(): Promise<Db>;
+  /** Ostatnie dane zapisane na urządzeniu (start aplikacji bez czekania na sieć); null, gdy ich nie ma. */
+  loadCached?(): Promise<Db | null>;
   apply(changes: Change[]): Promise<void>;
   replaceAll(db: Db): Promise<void>;
   /** Check-in samopoczucia (klient zapisuje tylko to w swoim profilu). */

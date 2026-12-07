@@ -37,11 +37,13 @@ import './styles/motion.css';
 import './styles/features.css';
 import './styles/brand.css';
 import { installCollapsingTitle } from './lib/collapsingTitle';
+import { installUpdateBar } from './lib/updateBar';
 import { applyPalette, applyStyle, getPalette, getStyle, hasOwnPalette, systemPalette } from './theme';
 
 applyPalette(getPalette());
 applyStyle(getStyle());
 installCollapsingTitle();
+installUpdateBar();
 // motyw domyślny podąża za trybem jasny / ciemny telefonu (dopóki ktoś nie wybierze motywu sam)
 try {
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {

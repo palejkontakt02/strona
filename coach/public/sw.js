@@ -43,10 +43,17 @@ const keep = (cacheName, req, res) => {
 const pruneAssets = (html) =>
   caches.open(CACHE).then(async (c) => {
     const live = new Set((html.match(/\/app\/assets\/[^"']+/g) || []).map((p) => new URL(p, location.origin).pathname));
-    for (const p of [...live].filter((x) => x.endsWith('.js'))) {
-      const res = (await c.match(p)) || (await fetch(p).catch(() => null));
-      const js = res ? await res.clone().text().catch(() => '') : '';
-      for (const m of js.match(/assets\/[A-Za-z0-9_.-]+\.(?:js|css)/g) || []) live.add('/app/' + m);
+    // paczki ładowane później (panel trenera, import aktywności) wskazują kolejne — idziemy w głąb, aż nic nie przybywa
+    const seen = new Set();
+    for (let round = 0; round < 6; round++) {
+      const todo = [...live].filter((x) => x.endsWith('.js') && !seen.has(x));
+      if (!todo.length) break;
+      for (const p of todo) {
+        seen.add(p);
+        const res = (await c.match(p)) || (await fetch(p).catch(() => null));
+        const js = res ? await res.clone().text().catch(() => '') : '';
+        for (const m of js.match(/assets\/[A-Za-z0-9_.-]+\.(?:js|css)/g) || []) live.add('/app/' + m);
+      }
     }
     // wszystkie moduły aktualnej wersji od razu do pamięci (też te ładowane później, np. import z zegarka) — działają offline
     for (const p of live) if (!(await c.match(p))) await fetch(p).then((res) => res.ok && c.put(p, res)).catch(() => undefined);

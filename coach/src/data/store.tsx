@@ -92,6 +92,8 @@ export function StoreProvider({
   const [askState, setAsk] = useState<AskState | null>(null);
   const toastId = useRef(0);
   const hasDb = useRef(false);
+  /** Kiedy ostatnio pobierano dane z chmury (ms) — powrót do aplikacji nie odświeża częściej niż co 90 s. */
+  const lastFresh = useRef(0);
   hasDb.current = db != null;
   // kolejka zapisów offline tego konta (tworzona przy pierwszym wczytaniu, gdy znamy konto)
   const outbox = useRef<Outbox | null>(null);
@@ -133,6 +135,15 @@ export function StoreProvider({
         rejectedRef.current = readRejected(scope);
         setRejectedState(rejectedRef.current);
       }
+      // start: od razu ostatnie dane z urządzenia, świeże z chmury dochodzą w tle (bez pustego ekranu na słabym zasięgu)
+      if (!hasDb.current && repo.loadCached) {
+        const cached = await repo.loadCached().catch(() => null);
+        if (cached && !hasDb.current) {
+          hasDb.current = true;
+          setDb(applyCalls(outbox.current.merge(cached), callsRef.current));
+        }
+      }
+      lastFresh.current = Date.now();
       let next = await repo.load();
       const seeded = onEmpty?.(next);
       if (seeded) {
@@ -198,12 +209,18 @@ export function StoreProvider({
   // Po powrocie do aplikacji (inne urządzenie mogło coś zmienić) — odśwież dane z chmury.
   useEffect(() => {
     if (!cloud) return;
-    const onVis = () => document.visibilityState === 'visible' && void load();
+    const onVis = () => document.visibilityState === 'visible' && Date.now() - lastFresh.current > 90_000 && void load();
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
   }, [cloud, load]);
 
-  const toast = useCallback((text: string, action?: { label: string; run: () => void }) => {
+  const toast = useCallback((raw: string, action?: { label: string; run: () => void }) => {
+    // podopieczny nie dostaje instrukcji technicznych (Supabase, sekcje SQL): tylko co się stało i co zrobić
+    const text = scopeRef.current.startsWith('client')
+      ? raw
+          .replace(/ ?Baza wymaga aktualizacji po stronie trenera \([^)]*\)\./, ' Napisz do trenera, że aplikacja wymaga u niego aktualizacji.')
+          .replace(/wymaga aktualizacji bazy przez trenera \([^)]*\)\./, 'wymaga aktualizacji po stronie trenera.')
+      : raw;
     const id = ++toastId.current;
     setToasts((t) => [...t.slice(-1), { id, text, action }]); // najwyżej dwa naraz
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 9000 : Math.min(8000, 2600 + text.length * 45));
@@ -498,7 +515,9 @@ export function StoreProvider({
             ? 'Przenoszenie treningów wymaga aktualizacji bazy przez trenera (sekcja 32). Napisz do trenera, kiedy zrobisz trening.'
             : navigator.onLine === false
               ? 'Brak internetu. Trening nie został przeniesiony.'
-              : `Nie udało się przenieść treningu: ${(e as Error)?.message ?? 'błąd'}`,
+              : scopeRef.current.startsWith('client')
+                ? 'Nie udało się przenieść treningu. Spróbuj za chwilę albo napisz do trenera.'
+                : `Nie udało się przenieść treningu: ${(e as Error)?.message ?? 'błąd'}`,
         );
         return false;
       }
