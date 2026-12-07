@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pl">
 <head>
-<!-- Google Analytics (gtag.js) jest ladowany warunkowo, dopiero po zgodzie na cookies - patrz script.js -->
+<!-- Google Analytics (gtag.js) jest ladowany warunkowo, dopiero po zgodzie na cookies - patrz home.js -->
 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -43,116 +43,94 @@
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<noscript><style>.hero-line,.hero-side,#hero-tag-text,.about-content,.gallery-item,.offer-inner,.reviews-inner,.contact-inner{opacity:1!important;transform:none!important;filter:none!important}</style></noscript>
-<link rel="stylesheet" href="styles.css?v=20261209">
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@700;800;900&family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet">
+<script>(function(){var c=document.documentElement.classList,m=window.matchMedia,f=/[?&]ruch=1/.test(location.search);var calm=!f&&m&&m('(prefers-reduced-motion: reduce)').matches;c.add(calm?'no-motion':'motion');if(f)c.add('force-motion');})();</script>
+<link rel="stylesheet" href="home.css?v=20261217">
 </head>
-<body>
+<body class="is-loading">
   <div id="cookie-banner" class="cookie-banner" role="dialog" aria-label="Zgoda na pliki cookies">
-    <p class="cookie-banner-text">Używam plików cookies (Google Analytics), żeby wiedzieć, jak działa ta strona i móc ją ulepszać. Możesz zaakceptować albo odrzucić. Szczegóły w <a href="polityka-prywatnosci.html" class="hoverable">Polityce Prywatności</a>.</p>
+    <p class="cookie-banner-text">Używam plików cookies (Google Analytics), żeby wiedzieć, jak działa ta strona i móc ją ulepszać. Możesz zaakceptować albo odrzucić. Szczegóły w <a href="polityka-prywatnosci.html">Polityce Prywatności</a>.</p>
     <div class="cookie-banner-buttons">
-      <button type="button" id="cookie-reject" class="cookie-btn hoverable">Odrzuć</button>
-      <button type="button" id="cookie-accept" class="cookie-btn cookie-btn-accept hoverable">Akceptuję</button>
+      <button type="button" id="cookie-reject" class="cookie-btn">Odrzuć</button>
+      <button type="button" id="cookie-accept" class="cookie-btn cookie-btn-accept">Akceptuję</button>
     </div>
   </div>
-
-
-  <!-- CUSTOM CURSOR -->
-
-  <!-- SCROLL PROGRESS -->
-  <div id="scroll-progress"></div>
-
   <a href="#main" class="skip-link">Przejdź do treści</a>
 
-  <!-- NAV -->
-  <nav class="nav" aria-label="Główna nawigacja">
-    <a href="index.html" class="nav-logo hoverable">Sebastian Palej</a>
-    <div class="nav-links" id="nav-links">
-      <a href="index.html#o-mnie" class="nav-link hoverable" data-key="about">O mnie</a>
-      <a href="oferta.html" class="nav-link hoverable" data-key="offer">Oferta</a>
-      <a href="rehab-coach.html" class="nav-link hoverable" data-key="rehab">Rehab coach</a>
-      <a href="aplikacja.html" class="nav-link hoverable active" data-key="app" aria-current="page">Aplikacja</a>
-      <a href="index.html#kontakt" class="nav-link hoverable" data-key="contact">Kontakt</a>
-    </div>
-    <a href="index.html#kontakt" class="nav-cta hoverable">Umów trening</a>
-    <button type="button" class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="nav-links" aria-label="Menu"><span></span><span></span></button>
-  </nav>
+<div class="top" id="top">
+  <a class="top-logo" href="index.html">Sebastian Palej</a>
+  <nav class="top-nav" id="top-nav" aria-label="Główna nawigacja"><a href="index.html#start">Jak zaczynamy</a><a href="index.html#droga">Moja droga</a><a href="index.html#cennik">Cennik</a><a href="rehab-coach.html">Rehab coach</a><a href="aplikacja.html" aria-current="page">Aplikacja</a><a href="index.html#kontakt">Kontakt</a></nav>
+  <a class="btn btn-line top-call" href="tel:+48534701788" aria-label="Zadzwoń: 534 701 788">Zadzwoń</a>
+  <a class="btn btn-silver top-cta" href="index.html#kontakt">Umów konsultację</a>
+  <button class="top-menu" id="top-menu" type="button" aria-expanded="false" aria-controls="top-nav">Menu</button>
+</div>
 
-  <main id="main" tabindex="-1">
-  <section class="rc-hero" id="aplikacja" data-section="app">
-    <div class="rc-hero-text">
-      <div class="eyebrow">Dla podopiecznych</div>
-      <h1 class="section-title">Aplikacja Fitowa</h1>
-      <p class="rc-lead">Fitowa to moja aplikacja treningowa dla osób, z którymi trenuję. Plan, treningi i Twoje postępy masz w jednym miejscu, w przeglądarce na telefonie i na komputerze.</p>
-      <div class="rc-actions">
-        <a href="/app/" class="btn-primary hoverable">Zaloguj się</a>
-        <a href="index.html#kontakt" class="plan-btn hoverable">Jak dostać zaproszenie</a>
-      </div>
-    </div>
-    <div class="rc-hero-photo app-hero-icon">
-      <img src="app/icon-512.png" alt="Ikona aplikacji Fitowa: sztanga" width="512" height="512" fetchpriority="high" />
-    </div>
-  </section>
+<main id="main" tabindex="-1">
+<section class="hero" id="hero">
+  <span class="tag fx">Dla podopiecznych</span>
+  <h1 id="h1"><span class="hrow"><span class="ln"><span>Aplikacja</span></span></span> <span class="hrow"><span class="ln" style="--d:1"><span>Fitowa</span></span></span></h1>
+  <div class="hero-foot fx" style="--d:3"><p class="hero-lead">Fitowa to moja aplikacja treningowa dla osób, z którymi trenuję. Plan, treningi i Twoje postępy masz w jednym miejscu, w przeglądarce na telefonie i na komputerze.</p><div class="app-hero-row"><a class="btn btn-silver" href="/app/">Zaloguj się</a><a class="hero-more" href="#funkcje">Zobacz, jak działa</a></div></div>
+</section>
 
-  <section class="rc-paper">
-    <div class="rc-wrap">
-      <div class="eyebrow">Co w niej masz</div>
-      <h2 class="section-title">Wszystko do treningu</h2>
-      <ul class="app-features">
-        <li><h3>Plan na dziś</h3><p>Widzisz trening, który przygotowałem na dany dzień.</p></li>
-        <li><h3>Trening krok po kroku</h3><p>Aplikacja prowadzi Cię przez serie i pilnuje przerw między nimi.</p></li>
-        <li><h3>Historia i rekordy</h3><p>Zapisane treningi, Twoje rekordy i postępy w czasie.</p></li>
-        <li><h3>Waga i pomiary</h3><p>Wpisujesz masę ciała i pomiary, a ja widzę, jak się zmieniasz.</p></li>
-        <li><h3>Samopoczucie i ból</h3><p>Krótka ankieta: jak się czujesz i czy coś Cię boli. Dzięki temu dopasowuję trening.</p></li>
-        <li><h3>Jedzenie i nawyki</h3><p>Zapisujesz posiłki i codzienne nawyki.</p></li>
-        <li><h3>Bieganie i cardio</h3><p>Dodajesz biegi i cardio zrobione poza aplikacją.</p></li>
-        <li><h3>Wizyty</h3><p>Widzisz terminy treningów i możesz odwołać trening.</p></li>
+<section class="sec app-sec" id="funkcje">
+  <h2>Wszystko do treningu</h2>
+  <div class="grid">
+    <div class="app-copy">
+      <span class="tag">Co w niej masz</span>
+      <p>Wybierz jedną z ośmiu rzeczy, a telefon pokaże, jak wygląda w aplikacji. Wszystko możesz kliknąć.</p>
+      <ul class="app-chapters app-chapters-2">
+        <li><button class="app-ch" type="button" data-v="dzis" aria-pressed="true"><span class="app-ch-t">Plan na dziś</span><span class="app-ch-d">Widzisz trening, który przygotowałem na dany dzień.</span></button></li>
+        <li><button class="app-ch" type="button" data-v="player" aria-pressed="false"><span class="app-ch-t">Trening krok po kroku</span><span class="app-ch-d">Aplikacja prowadzi Cię przez serie i pilnuje przerw między nimi.</span></button></li>
+        <li><button class="app-ch" type="button" data-v="historia postepy" aria-pressed="false"><span class="app-ch-t">Historia i rekordy</span><span class="app-ch-d">Zapisane treningi, Twoje rekordy i postępy w czasie.</span></button></li>
+        <li><button class="app-ch" type="button" data-v="postepy" data-at="body" aria-pressed="false"><span class="app-ch-t">Waga i pomiary</span><span class="app-ch-d">Wpisujesz masę ciała i pomiary, a ja widzę, jak się zmieniasz.</span></button></li>
+        <li><button class="app-ch" type="button" data-v="dzis" data-at="ci" aria-pressed="false"><span class="app-ch-t">Samopoczucie i ból</span><span class="app-ch-d">Krótka ankieta: jak się czujesz i czy coś Cię boli. Dzięki temu dopasowuję trening.</span></button></li>
+        <li><button class="app-ch" type="button" data-v="dzis" data-at="hab" aria-pressed="false"><span class="app-ch-t">Jedzenie i nawyki</span><span class="app-ch-d">Zapisujesz posiłki i codzienne nawyki.</span></button></li>
+        <li><button class="app-ch" type="button" data-v="bieg" aria-pressed="false"><span class="app-ch-t">Bieganie i cardio</span><span class="app-ch-d">Dodajesz biegi i cardio zrobione poza aplikacją.</span></button></li>
+        <li><button class="app-ch" type="button" data-v="trener" data-at="visits" aria-pressed="false"><span class="app-ch-t">Wizyty</span><span class="app-ch-d">Widzisz terminy treningów i możesz odwołać trening.</span></button></li>
       </ul>
-      <p class="rc-note">Możesz dodać aplikację do ekranu głównego telefonu, wtedy otwiera się jak zwykła aplikacja.</p>
+      <p class="app-note">Możesz dodać aplikację do ekranu głównego telefonu, wtedy otwiera się jak zwykła aplikacja.</p>
+      <div class="app-cta"><a class="btn btn-silver" href="/app/">Zaloguj się</a><a class="hero-more" href="index.html#kontakt">Jak dostać zaproszenie</a></div>
     </div>
-  </section>
-
-  <section class="rc-ink">
-    <div class="rc-wrap">
-      <div class="eyebrow">Pierwsze logowanie</div>
-      <h2 class="section-title">Trzy kroki</h2>
-      <ol class="rc-steps rc-steps-3">
-        <li><span class="rc-no">1</span><h3>Zaproszenie</h3><p>Dostajesz ode mnie link z zaproszeniem. Otwórz go na telefonie albo komputerze.</p></li>
-        <li><span class="rc-no">2</span><h3>Konto</h3><p>Zakładasz konto na swój adres e-mail i ustawiasz hasło (minimum 8 znaków). Potwierdzasz adres linkiem z wiadomości.</p></li>
-        <li><span class="rc-no">3</span><h3>Plan</h3><p>Logujesz się i od razu widzisz swój plan.</p></li>
-      </ol>
-      <p class="rc-lead app-help">Nie pamiętasz hasła? Na ekranie logowania wybierz przypomnienie hasła, dostaniesz link do ustawienia nowego.</p>
-    </div>
-  </section>
-
-  <section class="rc-paper rc-cta-paper">
-    <div class="rc-wrap">
-      <h2 class="section-title">Masz już konto?</h2>
-      <p class="rc-lead app-lead-dark">Zaloguj się i wróć do treningu. Jeśli nie masz zaproszenia, napisz do mnie.</p>
-      <div class="rc-actions">
-        <a href="/app/" class="plan-btn plan-btn-dark hoverable">Zaloguj się</a>
-        <a href="mailto:kontakt@sebastianpalej.pl" class="plan-btn hoverable app-ghost-dark">Napisz do mnie</a>
+    <div class="app-stage">
+      <div class="fone" id="fone" data-fone="full" role="group" aria-label="Podgląd aplikacji Fitowa na przykładowych danych"><div class="fone-screen"><p class="fone-nojs">Podgląd aplikacji działa po włączeniu JavaScriptu.</p></div></div>
+      <div class="app-guide">
+        <p class="app-hint" aria-live="polite">Dotknij „Start samodzielnie” i przejdź przez trening.</p>
+        <p class="app-sub">Pokaz na przykładowych danych.<button class="app-reset" type="button" hidden>Zacznij od nowa</button></p>
       </div>
-      <div class="social-row">
-        <a href="https://instagram.com/sebastianpalej" target="_blank" rel="noopener" class="social-btn social-btn-main hoverable">Instagram <span>@sebastianpalej</span></a>
-        <a href="https://facebook.com/sebastianpalej" target="_blank" rel="noopener" class="social-btn social-btn-main hoverable">Facebook <span>@sebastianpalej</span></a>
-      </div>
-      <footer class="footer app-footer-dark">
-        <div>© 2026 Sebastian Palej · Trener Personalny</div>
-        <div class="footer-links">
-          <a href="https://instagram.com/sebastianpalej" target="_blank" rel="noopener" class="hoverable">Instagram</a>
-          <a href="https://facebook.com/sebastianpalej" target="_blank" rel="noopener" class="hoverable">Facebook</a>
-          <a href="polityka-prywatnosci.html" class="hoverable">Polityka Prywatności</a>
-          <a href="#" class="hoverable cookie-manage-link" role="button">Ustawienia cookies</a>
-        </div>
-      </footer>
     </div>
-  </section>
-  </main>
+  </div>
+</section>
 
+<section class="sec" id="start">
+  <h2>Pierwsze logowanie</h2>
+  <ol class="grid steps" id="steps">
+    <li class="tile step t-silver" style="--i:0"><div class="tile-in"><b class="num" aria-hidden="true">1</b><div><span class="tag">Krok 1</span><h3>Zaproszenie</h3><p>Dostajesz ode mnie link z zaproszeniem. Otwórz go na telefonie albo komputerze.</p></div></div></li>
+    <li class="tile step t-paper" style="--i:1"><div class="tile-in"><b class="num" aria-hidden="true">2</b><div><span class="tag">Krok 2</span><h3>Konto</h3><p>Zakładasz konto na swój adres e-mail i ustawiasz hasło (minimum 8 znaków). Potwierdzasz adres linkiem z wiadomości.</p></div></div></li>
+    <li class="tile step t-ink" style="--i:2"><div class="tile-in"><b class="num" aria-hidden="true">3</b><div><span class="tag">Krok 3</span><h3>Plan</h3><p>Logujesz się i od razu widzisz swój plan.</p></div></div></li>
+  </ol>
+  <p class="app-help">Nie pamiętasz hasła? Na ekranie logowania wybierz przypomnienie hasła, dostaniesz link do ustawienia nowego.</p>
+</section>
 
+<section class="sec" id="logowanie" data-dock-end>
+  <div class="tile t-silver kontakt rv"><div class="tile-in">
+    <div>
+      <span class="tag">Fitowa</span>
+      <h2>Masz już konto?</h2>
+      <p>Zaloguj się i wróć do treningu. Jeśli nie masz zaproszenia, napisz do mnie.</p>
+    </div>
+    <div class="app-login"><div class="cta"><a class="btn" href="/app/">Zaloguj się</a><a class="btn btn-line" href="mailto:kontakt@sebastianpalej.pl">Napisz do mnie</a></div></div>
+  </div></div>
+</section>
+</main>
+<footer>
+  <span>© 2026 Sebastian Palej. Trener personalny, Kraków.</span>
+  <nav class="foot-links" aria-label="Pozostałe strony"><a href="oferta.html">Oferta</a><a href="rehab-coach.html">Rehab coach</a><a href="aplikacja.html">Aplikacja</a><a href="https://instagram.com/sebastianpalej" target="_blank" rel="noopener">Instagram</a><a href="https://facebook.com/sebastianpalej" target="_blank" rel="noopener">Facebook</a><a href="polityka-prywatnosci.html">Polityka Prywatności</a><a href="#" class="cookie-manage-link" role="button">Ustawienia cookies</a></nav>
+  <span class="tag">Sebastian Palej · KRK</span>
+</footer>
 
-<script src="menu.js?v=20261209"></script>
-<script src="script.js?v=20261209"></script>
+<nav class="dock on-ink" id="dock" aria-label="Szybkie przyciski"><a class="btn btn-line" href="/app/">Zaloguj się</a><a class="btn btn-silver" href="index.html#kontakt">Umów konsultację</a></nav>
+
+<script src="home.js?v=20261216"></script>
+<script src="telefon.js?v=20261217"></script>
 </body>
 </html>
