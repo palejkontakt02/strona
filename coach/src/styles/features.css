@@ -885,3 +885,33 @@
     letter-spacing: 0;
   }
 }
+
+/* ---------- podopieczny: zakładka „Plan” (pasek tygodnia + trening dnia) ---------- */
+.pw { display: grid; gap: 10px; margin-bottom: 20px; }
+.pw-head { display: flex; align-items: center; justify-content: space-between; font-size: 17px; }
+.pw-nav { display: flex; gap: 4px; }
+.pw-nav .btn { min-width: 44px; min-height: 44px; }
+.pw-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.pw-day { display: grid; justify-items: center; gap: 2px; min-height: 68px; padding: 8px 0 6px; border: 0; border-radius: 14px; background: var(--color-surface); color: var(--color-text); font: inherit; cursor: pointer; }
+.pw-dow { font-size: 11.5px; font-weight: 600; color: var(--color-text-muted, #55585d); }
+.pw-num { font-size: 18px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pw-dot { width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; }
+.pw-day.is-plan .pw-dot { box-shadow: inset 0 0 0 2px currentColor; width: 10px; height: 10px; margin: 3px; }
+.pw-day.is-visit .pw-dot { background: var(--color-text-muted, #55585d); width: 6px; height: 6px; margin: 5px; }
+.pw-day.is-done .pw-dot { background: var(--color-text); color: var(--color-surface); }
+.pw-day.is-today .pw-dow { color: var(--color-text); font-weight: 800; }
+.pw-day.is-today { box-shadow: inset 0 0 0 1.5px var(--color-text); }
+.pw-day.is-sel { background: var(--color-text); color: var(--color-bg); box-shadow: none; }
+.pw-day.is-sel .pw-dow { color: inherit; opacity: 0.75; }
+.pw-day.is-sel.is-done .pw-dot { background: var(--color-bg); color: var(--color-text); }
+.pw-body { display: grid; gap: 8px; }
+.pw-date { margin: 2px 0 0; }
+.pw-card { display: grid; gap: 8px; padding: 14px; border-radius: 16px; background: var(--color-surface); }
+.pw-name { display: flex; align-items: center; gap: 8px; font-size: 17px; }
+.pw-ex { margin: 0; padding-left: 22px; display: grid; gap: 3px; font-size: 15px; color: var(--color-text-muted, #55585d); }
+.pw-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.pw-actions .btn { min-height: 44px; flex: 1 1 120px; }
+.pw-done, .pw-visit { display: flex; align-items: center; gap: 8px; margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--color-surface); font-weight: 600; }
+.pw-rest { margin: 0; padding: 14px; border-radius: 14px; background: var(--color-surface); }
+.pw-away { justify-self: start; min-height: 44px; }
+.pw-section { margin: 8px 0 0; font-size: 20px; }

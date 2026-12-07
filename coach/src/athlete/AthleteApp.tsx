@@ -1,4 +1,5 @@
 import { SetGroup } from "../components/SetGroup";
+import { PlanWeek, type PlanDayItem } from "./PlanWeek";
 import { useBack } from "../lib/backStack";
 import { downloadXlsx } from "../lib/xlsxWrite";
 import { planWorkbook, xlsxName } from "../lib/excelExport";
@@ -129,7 +130,7 @@ type Tab = "today" | "progress" | "history" | "trainer";
 const TABS: [Tab, string][] = [
   ["today", "Dziś"],
   ["progress", "Postępy"],
-  ["history", "Historia"],
+  ["history", "Plan"],
   ["trainer", "Trener"],
 ];
 const TAB_KEY = (id: string) => `fitowa-ath-tab:${id}`;
@@ -311,7 +312,7 @@ export function AthleteApp({
   /** Podgląd trenera: „Prowadź jako trener” przełącza do treningu na żywo. */
   onTrainer?: (st: RunStart) => void;
 }) {
-  const { db, toast, ask, apply, saveCheckin } = useStore();
+  const { db, toast, ask, apply, saveCheckin, movePlanWorkout } = useStore();
   const client = clientById(db, clientId);
   const [run, setRun] = useState<Run | null>(() => loadRun(clientId));
   // ankieta startowa: przy pierwszym wejściu podopiecznego; „Uzupełnię później” odkłada pełny ekran o 3 dni
@@ -334,6 +335,7 @@ export function AthleteApp({
   const [look, setLook] = useState(false);
   const [absOpen, setAbsOpen] = useState(false);
   const [lateOpen, setLateOpen] = useState(false);
+  const [moveItem, setMoveItem] = useState<{ it: PlanDayItem; from: string } | null>(null);
   /** Trening czekający na krótki check-in samopoczucia (krok przed Start). */
   const [pre, setPre] = useState<Run | null>(null);
 
@@ -796,7 +798,30 @@ export function AthleteApp({
           )}
           {tab === "history" && (
             <div className="ath-page fade">
-              <h1 className="ath-page-title">Historia</h1>
+              <h1 className="ath-page-title">Plan</h1>
+              <PlanWeek
+                today={todayISO()}
+                canStart={!run}
+                done={sessions.reduce((m, s) => m.set(s.date, [...(m.get(s.date) ?? []), s.workoutName || "Trening"]), new Map<string, string[]>())}
+                planned={plannedByDay(db, clientId, plan, extraPlanOf(db, clientId), sessions, todayISO())}
+                onStart={(it) => (it.planId === plan?.id ? void start(it.workoutId) : void startFrom({ planId: it.planId!, workoutId: it.workoutId! }))}
+                onMove={(it, from) => setMoveItem({ it, from })}
+                onAbsence={() => setAbsOpen(true)}
+              />
+              {moveItem && plan && (
+                <MoveWorkoutSheet
+                  name={moveItem.it.text}
+                  current={moveItem.from}
+                  today={todayISO()}
+                  onClose={() => setMoveItem(null)}
+                  onPick={async (date) => {
+                    const m = moveItem;
+                    setMoveItem(null);
+                    if (await movePlanWorkout(plan.id, m.it.workoutId!, date, m.from)) toast(`Trening przeniesiony na ${dayWord(date, todayISO())}. Trener to zobaczy.`);
+                  }}
+                />
+              )}
+              <h2 className="pw-section">Zrobione treningi</h2>
               {!run && (
                 <button type="button" className="link small ath-late-link" onClick={() => setLateOpen(true)}>
                   + Dodaj zaległy trening
@@ -1833,12 +1858,7 @@ function ProgressTab({
   );
 }
 
-interface DayItem {
-  kind: "plan" | "extra" | "visit";
-  text: string;
-  /** Bieg / cardio — ikona biegu zamiast sztangi. */
-  run?: boolean;
-}
+type DayItem = PlanDayItem;
 const isRunWorkout = (k: PlanWorkout) =>
   k.exercises.some((e) => e.name) &&
   k.exercises
@@ -1894,6 +1914,10 @@ function plannedByDay(
           kind: "plan",
           text: `${k.name} (${w.name})`,
           run: isRunWorkout(k),
+          planId: plan.id,
+          workoutId: k.id,
+          exercises: k.exercises.filter((e) => e.name).map((e) => e.name),
+          movable: plan.id === plan0?.id,
         });
       }),
     );
@@ -1908,6 +1932,9 @@ function plannedByDay(
         kind: "extra",
         text: `${k.name} (od trenera)`,
         run: isRunWorkout(k),
+        planId: extra!.id,
+        workoutId: k.id,
+        exercises: k.exercises.filter((e) => e.name).map((e) => e.name),
       });
   for (const a of db.appointments.filter(
     (x) => x.clientId === clientId && x.status === "planned",
