@@ -120,6 +120,8 @@ export function App() {
   // systemowy „Wstecz”: karta podopiecznego → lista → Pulpit (okna i trening mają własne wpisy)
   useBack(section !== 'Pulpit', () => go('Pulpit'));
   useBack(!!clientId, () => setClientId(null));
+  // na karcie podopiecznego „Wstecz” najpierw wraca z zakładki do Przeglądu, dopiero potem zamyka kartę
+  useBack(!!clientId && clientTab !== 'Przegląd', () => setClientTab('Przegląd'));
 
   const nav = useMemo<NavValue>(
     () => ({
