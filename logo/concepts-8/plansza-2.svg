@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 920"><rect width="100%" height="100%" fill="#fff"/>
+<g transform="translate(70,40) scale(0.8)"><path fill="#161616" fill-rule="nonzero" d="M128 24L218 76V180L128 232L38 180V76Z"/></g>
+<text x="40" y="278" font-family="Helvetica,Arial" font-size="22" fill="#161616"><tspan font-weight="700">13</tspan>  Heks</text>
+<g transform="translate(350,40) scale(0.8)"><path fill="#161616" fill-rule="nonzero" d="M24 200L96 80L136 146L168 96L232 200Z"/></g>
+<text x="320" y="278" font-family="Helvetica,Arial" font-size="22" fill="#161616"><tspan font-weight="700">14</tspan>  Grań</text>
+<g transform="translate(630,40) scale(0.8)"><path fill="#161616" fill-rule="nonzero" d="M40 40H216L40 216Z M216 64V216H64Z"/></g>
+<text x="600" y="278" font-family="Helvetica,Arial" font-size="22" fill="#161616"><tspan font-weight="700">15</tspan>  Przekątna</text>
+<g transform="translate(910,40) scale(0.8)"><path fill="#161616" fill-rule="nonzero" d="M88 40H136L72 216H24Z M184 40H232L168 216H120Z"/></g>
+<text x="880" y="278" font-family="Helvetica,Arial" font-size="22" fill="#161616"><tspan font-weight="700">16</tspan>  Podwójne cięcie</text>
+<g transform="translate(70,320) scale(0.8)"><path fill="#161616" fill-rule="evenodd" d="M88 32H168L184 96H200V224H56V96H72Z M104 64L100 96H156L152 64Z"/></g>
+<text x="40" y="558" font-family="Helvetica,Arial" font-size="22" fill="#161616"><tspan font-weight="700">17</tspan>  Kettlebell</text>
+<g transform="translate(350,320) scale(0.8)"><path fill="#161616" fill-rule="nonzero" d="M16 136H80L104 72L152 192L176 120H240V144H192L152 248L104 128L96 160H16Z"/></g>
+<text x="320" y="558" font-family="Helvetica,Arial" font-size="22" fill="#161616"><tspan font-weight="700">18</tspan>  Puls</text>
+<g transform="translate(630,320) scale(0.8)"><path fill="#161616" fill-rule="nonzero" d="M32 224V168H88V112H144V56H224V224Z"/></g>
+<text x="600" y="558" font-family="Helvetica,Arial" font-size="22" fill="#161616"><tspan font-weight="700">19</tspan>  Stopnie</text>
+<g transform="translate(910,320) scale(0.8)"><path fill="#161616" fill-rule="nonzero" d="M48 32H208L128 128L208 224H48L128 128Z"/></g>
+<text x="880" y="558" font-family="Helvetica,Arial" font-size="22" fill="#161616"><tspan font-weight="700">20</tspan>  Klepsydra</text>
+<g transform="translate(70,600) scale(0.8)"><path fill="#161616" fill-rule="nonzero" d="M32 56H224L176 208H80Z"/></g>
+<text x="40" y="838" font-family="Helvetica,Arial" font-size="22" fill="#161616"><tspan font-weight="700">21</tspan>  Sylwetka V</text>
+<g transform="translate(350,600) scale(0.8)"><path fill="#161616" fill-rule="nonzero" d="M32 56H72V80H56V176H72V200H32Z M224 56H184V80H200V176H184V200H224Z M88 116H168V140H88Z"/></g>
+<text x="320" y="838" font-family="Helvetica,Arial" font-size="22" fill="#161616"><tspan font-weight="700">22</tspan>  Nawiasy</text>
+<g transform="translate(630,600) scale(0.8)"><path fill="#161616" fill-rule="evenodd" d="M40 40H216V216H40Z M104 104V152H152V104Z"/></g>
+<text x="600" y="838" font-family="Helvetica,Arial" font-size="22" fill="#161616"><tspan font-weight="700">23</tspan>  Kwadratowy talerz</text>
+<g transform="translate(910,600) scale(0.8)"><path fill="#161616" fill-rule="nonzero" d="M40 72L128 136L216 72V216H40Z"/></g>
+<text x="880" y="838" font-family="Helvetica,Arial" font-size="22" fill="#161616"><tspan font-weight="700">24</tspan>  Nacięcie</text>
+</svg>

@@ -1,0 +1,610 @@
+/* Wersja na telefon (do 719 px): skala, nawigacja, hero, kafle, kroki, Moja droga, Cennik, Aplikacja, formularz.
+   Źródła i raporty: source/mobile-2026-12/. Ładować po home.css. */
+
+/* ===== baner cookies na telefonie: niższy (tekst 13 px, przyciski obok siebie) ===== */
+@media (max-width: 719px) {
+  .cookie-banner { gap: 10px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .cookie-banner-text { font-size: 13px; line-height: 1.45; }
+  .cookie-banner-text a { padding: 0; }
+  .cookie-banner-buttons { gap: 8px; }
+  .cookie-btn { flex: 1 1 0; padding: 0 12px; }
+}
+
+/* ===== 01-global ===== */
+/* 01 · WSPÓLNA SKALA MOBILNA (telefon, do 719 px)
+   Dotyczy home.css: index.html, rehab-coach.html, aplikacja.html.
+   Tylko zmienne i ogólne elementy. Wnętrza sekcji ustawiają agenci sekcji,
+   najlepiej przez zmienne --m-* zdefiniowane niżej (jedna skala dla całej strony). */
+@media (max-width: 719px) {
+  :root {
+    /* odstępy */
+    --pad: 16px;            /* margines boczny strony, było 20 px */
+    --gap: 6px;             /* odstęp między kaflami, było 8 px */
+    --tp: 14px;             /* wewnętrzny margines kafla, bez zmian (było clamp = 14 px) */
+    --m-sec: 40px;          /* odstęp nad sekcją, było 56 px */
+    --m-sec-h2: 12px;       /* odstęp pod tytułem sekcji, było 18 px */
+    /* skala typograficzna (Sofia Sans Extra Condensed 900, wersaliki) */
+    --m-h2: 40px;           /* tytuł sekcji, było 52 px */
+    --m-h2-tile: 34px;      /* tytuł w otwartym kaflu lub karcie (h2 wewnątrz sekcji), było 52 do 54 px */
+    --m-h3: 28px;           /* tytuł kafla, kroku, wiersza, było 32 do 34 px */
+    --m-num: 30px;          /* cena, liczba w kaflu (display), było 40 do 52 px */
+    /* tekst (Inter) */
+    --m-text: 15px;         /* akapit, było 16 px (w Cenniku 17 px) */
+    --m-lh: 1.5;            /* interlinia akapitu, było 1.6 */
+    --m-lead: 16px;         /* akapit wiodący (np. pod tytułem), było 15 do 18 px */
+    --m-small: 13px;        /* drobny opis, podpis ceny, było 12 do 14 px */
+    /* przyciski */
+    --m-btn: 46px;          /* wysokość przycisku, było 52 px (cel dotyku min. 44 px) */
+  }
+
+  body { font-size: var(--m-text); line-height: var(--m-lh); }
+
+  /* sekcje pod kaflami */
+  .sec { padding-top: var(--m-sec); }
+  .sec > h2 { font-size: var(--m-h2); margin-bottom: var(--m-sec-h2); }
+
+  /* nagłówek nad kaflami ścieżek (Z czym przychodzisz?) w tej samej skali co tytuły sekcji */
+  .lead-in { gap: 6px 14px; padding: 24px var(--pad) var(--m-sec-h2); }
+  .lead-in h2 { font-size: var(--m-h2); }
+
+  /* przyciski: niższe i węższe, nadal co najmniej 44 px wysokości */
+  .btn { min-height: var(--m-btn); padding: 0 18px; font-size: 12px; letter-spacing: 0.09em; }
+
+  /* etykiety w ramce: ten sam rozmiar liter, ciaśniejsza ramka */
+  .tag { padding: 4px 8px; letter-spacing: 0.12em; }
+
+}
+
+/* ===== 02-nawigacja ===== */
+/* 02 · NAWIGACJA NA TELEFONIE: górny pasek, menu, dolny pasek szybkiego kontaktu, stopka.
+   Strony: index.html, rehab-coach.html, aplikacja.html (home.css + home.js).
+   Otwieranie i zamykanie menu robi home.js (klasa .is-open na #top, aria-expanded na #top-menu).
+   02-nawigacja.js dokłada: podświetlenie aktualnej sekcji (.is-here), zamykanie tapnięciem w przyciemnione tło,
+   blokadę przewijania strony pod menu (html.menu-open), chowanie paska przy przewijaniu w dół (html.top-hid),
+   chowanie docka przy stopce (#dock.m-foot) i klasę html.m-nav (skrypt działa). */
+@media (max-width: 719px) {
+
+  /* ---------- GÓRNY PASEK: 48 px zamiast 60 px ---------- */
+  .top {
+    --m-top: 48px;
+    gap: 10px; min-height: var(--m-top); padding: 2px var(--pad);
+    transition: translate 0.3s var(--ease);
+  }
+  .top-logo { font-size: 25px; padding: 0; letter-spacing: 0.005em; }
+
+  /* przycisk Menu: pole dotyku 44 px, widoczna ramka 34 px (lżej wygląda) */
+  #top-menu {
+    position: relative; isolation: isolate; min-height: 44px; padding: 0 12px; border: 0;
+    font-size: 12px; letter-spacing: 0.12em;
+  }
+  #top-menu::before {
+    content: ""; position: absolute; inset: 5px 0; border: 1px solid rgba(242,242,240,0.5);
+    pointer-events: none;
+  }
+  #top-menu[aria-expanded="true"] { background: none; color: var(--ink); }
+  #top-menu[aria-expanded="true"]::before { z-index: -1; background: var(--paper); border-color: var(--paper); }
+  #top-menu:focus-visible { outline-offset: -2px; }
+
+  /* niski ekran bez docka (np. telefon poziomo): przyciski zostają w pasku, węższe, nadal 44 px wysokości */
+  .top-call, .top-cta { min-height: 44px; padding: 0 12px; }
+
+  /* pasek chowa się przy przewijaniu w dół i wraca przy przewijaniu w górę (02-nawigacja.js) */
+  html.top-hid .top { translate: 0 -100%; }
+
+  /* ---------- MENU: panel pod paskiem, duże pozycje w kroju nagłówków ---------- */
+  #top-nav {
+    z-index: 2; top: calc(100% + 1px);
+    max-height: calc(100vh - var(--m-top) - 1px - var(--bar));
+    max-height: calc(100svh - var(--m-top) - 1px - var(--bar));
+    padding: 4px var(--pad) 14px;
+    overscroll-behavior: contain;
+    counter-reset: m;
+    font-size: 16px;
+    /* zamknięte: schowane bez przesuwania strony */
+    visibility: hidden; opacity: 1; translate: none;
+    clip-path: inset(0 0 100% 0);
+    transition: clip-path 0.32s var(--ease), visibility 0s 0.32s;
+  }
+  #top.is-open #top-nav {
+    visibility: visible; opacity: 1; translate: none;
+    clip-path: inset(0 0 0 0);
+    transition: clip-path 0.32s var(--ease), visibility 0s;
+  }
+  #top-nav a {
+    display: flex; align-items: center; gap: 14px;
+    min-height: 52px; padding: 4px 0;
+    border-top: 1px solid rgba(242,242,240,0.14);
+    font: 900 32px/1 var(--display); text-transform: uppercase; letter-spacing: 0.01em;
+    text-decoration: none;
+  }
+  #top-nav a:first-child { border-top: 0; }
+  /* numer pozycji w ramce, jak etykieta .tag */
+  #top-nav a::before {
+    counter-increment: m; content: counter(m, decimal-leading-zero);
+    flex: none; min-width: 32px; padding: 4px 0; border: 1px solid var(--mid-dark);
+    font: 800 11px/1.3 var(--text); letter-spacing: 0.12em; text-align: center; color: var(--mid);
+  }
+  /* aktualna sekcja (przy przewijaniu) albo aktualna podstrona: wypełniona etykieta */
+  #top-nav a.is-here::before, #top-nav a[aria-current]::before {
+    background: var(--silver); border-color: var(--silver); color: var(--ink);
+  }
+  #top-nav a[aria-current] { text-decoration: none; }
+  #top-nav a:focus-visible { outline: 2px solid var(--paper); outline-offset: -2px; }
+  @media (hover: none) { #top-nav a:active { opacity: 0.72; } }
+
+  /* przyciemnione tło pod menu: tapnięcie w nie zamyka menu (02-nawigacja.js) */
+  .top::after {
+    content: ""; position: fixed; left: 0; right: 0; bottom: 0; top: calc(var(--m-top) + 1px); z-index: 1;
+    background: rgba(13,13,13,0.72);
+    visibility: hidden; opacity: 0; pointer-events: none;
+    transition: opacity 0.25s linear, visibility 0s 0.25s;
+  }
+  #top.is-open::after {
+    visibility: visible; opacity: 1; pointer-events: auto;
+    transition: opacity 0.25s linear, visibility 0s;
+  }
+  /* strona pod otwartym menu się nie przewija */
+  html.menu-open { overflow: hidden; }
+
+  /* ---------- STOPKA: linki w trzech kolumnach (strony, profile, informacje), mniejsze odstępy ---------- */
+  footer {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 12px;
+    padding: 14px var(--pad) calc(16px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid rgba(242,242,240,0.14);
+    font-size: 12px; line-height: 1.4;
+  }
+  footer > span:first-child { order: 2; }
+  footer > .tag { order: 3; justify-self: end; }
+  footer .foot-links {
+    order: 1; grid-column: 1 / -1;
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px;
+    font-size: 13px; line-height: 1.3;
+  }
+  footer .foot-links a { min-height: 44px; padding: 4px 0; text-underline-offset: 3px; text-decoration-color: rgba(242,242,240,0.35); }
+  /* dock jest schowany przy stopce, więc zapas na dock pod stopką nie jest potrzebny (tylko gdy działa skrypt) */
+  html.m-nav footer { margin-bottom: calc(-1 * var(--bar)); }
+}
+
+/* ---------- DOLNY PASEK SZYBKIEGO KONTAKTU: 57 px zamiast 65 px ---------- */
+@media (max-width: 719px) and (min-height: 600px) {
+  :root { --bar: calc(57px + env(safe-area-inset-bottom, 0px)); }
+  #dock {
+    z-index: 61; /* nad otwartym menu, żeby Zadzwoń i Umów konsultację były zawsze pod ręką */
+    gap: 6px; padding: 6px var(--pad) calc(6px + env(safe-area-inset-bottom, 0px));
+    border-top-color: rgba(242,242,240,0.14);
+  }
+  #dock .btn { min-height: 44px; padding: 0 10px; font-size: 12px; }
+  /* schowany także przy stopce (formularz chowa go już home.js klasą .off) */
+  #dock.m-foot { translate: 0 110%; visibility: hidden; transition: translate 0.5s var(--ease), visibility 0s 0.5s; }
+}
+
+/* ===== 03-hero ===== */
+/* 03: PIERWSZY EKRAN (#hero) na telefonie. Strona główna, rehab-coach.html, aplikacja.html.
+   Hero nie wypełnia już całego ekranu: ma wysokość treści, więc pod nim od razu widać
+   początek następnej sekcji (na głównej: „Z czym przychodzisz?” i pierwszy kafel).
+   Animacja wysuwania linii h1 (home.css: .motion .is-loading .hero .ln > span) zostaje bez zmian. */
+@media (max-width: 719px) {
+  /* bez wypełniania ekranu (home.css: min-height 100svh minus pasek i dock) */
+  #hero { min-height: 0; gap: 12px; padding-top: 14px; padding-bottom: 22px; }
+  #hero > .tag { margin-bottom: 0; }
+
+  /* Nagłówek: mniejszy, ale wciąż na całą szerokość.
+     home.js (fitH) wpisuje rozmiar w style elementu, dlatego !important.
+     4,4 to zapas na najszerszą linię na trzech stronach („po kontuzji” = 4,13 × rozmiar czcionki),
+     więc żadna linia nie wystaje przy 360 px i węższych. Górny limit 80 px i 10svh na niskie ekrany. */
+  #hero h1 { font-size: min(calc((100vw - 2 * var(--pad)) / 4.4), 80px, 10svh) !important; }
+
+  /* dół: opis i wyraźne przejście dalej */
+  #hero .hero-foot { display: grid; gap: 14px; padding-top: 14px; }
+  #hero .hero-lead { font-size: 15px; line-height: 1.45; }
+
+  /* „Zobacz ścieżki i ceny” jako przycisk na całą szerokość ze strzałką w dół */
+  #hero .hero-more { display: flex; justify-content: space-between; align-items: center; gap: 16px; width: 100%; min-height: 48px; padding: 0 16px; border: 1px solid var(--paper); text-decoration: none; -webkit-tap-highlight-color: transparent; }
+  #hero .hero-more::after { content: ""; flex: none; width: 9px; height: 9px; margin: -5px 2px 0 0; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; rotate: 45deg; }
+  /* reakcja na dotyk: odwrócenie kolorów, bez animacji */
+  #hero .hero-more:active { background: var(--paper); color: var(--ink); }
+
+  /* aplikacja.html: „Zaloguj się” i „Zobacz, jak działa” jeden pod drugim, oba na całą szerokość */
+  #hero .app-hero-row { display: grid; gap: 8px; }
+  #hero .app-hero-row .btn { width: 100%; min-height: 48px; }
+}
+
+/* ===== 04-kafle ===== */
+/* 04 · KAFLE ŚCIEŻEK na stronie głównej (#sciezki + #bento), tylko telefon do 719 px.
+   Kafle stoją w poziomym pasku z przyciąganiem (scroll-snap): trzy ścieżki, potem zdjęcie.
+   Kropki pod paskiem (.k4-nav) i puste miejsca (.k4-ghost) buduje 04-kafle.js.
+   Otwarcie kafla (arkusz na cały ekran) zostaje bez zmian, obsługuje je home.js. */
+@media (max-width: 719px) {
+  /* nagłówek: ciaśniej nad paskiem */
+  #sciezki { padding-bottom: 10px; }
+  #sciezki .f-hint { font-size: 13px; }
+
+  /* pasek kafli: przewija się w poziomie tylko w swoim obrębie, od krawędzi do krawędzi ekranu */
+  #bento {
+    display: flex; align-items: stretch; gap: var(--gap, 8px);
+    margin: 0; padding: 0 var(--pad, 16px);
+    grid-template-areas: none; grid-template-rows: none; grid-template-columns: none;
+    overflow-x: auto; overflow-y: hidden;
+    scroll-snap-type: x mandatory; scroll-padding-inline: var(--pad, 16px);
+    overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  #bento::-webkit-scrollbar { display: none; }
+
+  /* karta: szerokość ekranu minus kawałek następnej, żeby było widać, że pasek się przesuwa */
+  #bento > .tile {
+    flex: 0 0 min(calc(100% - 40px), 400px); min-width: 0;
+    container: tile / inline-size;
+    scroll-snap-align: start; scroll-snap-stop: always;
+    /* bez ozdobnego wejścia kafli na telefonie */
+    clip-path: none; scale: none;
+  }
+  #bento > .t-path:hover { translate: none; }
+
+  /* zdjęcie na końcu paska, węższe */
+  #bento > .t-photo { order: 1; flex-basis: min(62%, 260px); aspect-ratio: auto; }
+  #bento > .t-photo .tile-in { position: absolute; inset: 0; }
+
+  /* twarz kafla: wszystko widać od razu (tytuł, opis, cena), w mniejszej skali */
+  #bento .face { gap: 18px; padding: var(--tp, 14px); }
+  #bento .face-t { font-size: 36px; line-height: 0.9; }
+  #bento .face-d { display: block; margin-top: 8px; font-size: 14px; line-height: 1.45; }
+  #bento .face-p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-top: 12px; }
+  #bento .face-p b { font: 900 32px/0.9 var(--display); white-space: nowrap; }
+  #bento .face-p small { font-size: 13px; line-height: 1.3; }
+  #bento .face-more { display: inline-block; margin-top: 12px; padding-bottom: 3px; border-bottom: 2px solid currentColor; font-size: 12px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; line-height: 1.3; }
+
+  /* puste miejsce za otwartym kaflem: kafel wychodzi z paska (arkusz na cały ekran),
+     a pasek nie przeskakuje, więc po zamknięciu kafel wraca w to samo miejsce */
+  #bento > .k4-ghost { flex: 0 0 0px; margin-left: calc(-1 * var(--gap, 8px)); }
+  #bento > .tile.is-open + .k4-ghost { flex-basis: min(calc(100% - 40px), 400px); margin-left: 0; scroll-snap-align: start; }
+
+  /* kropki pod paskiem: przyciski 44 x 44 px, kwadratowe znaczniki */
+  #bento + .k4-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 2px var(--pad, 16px) 0; }
+  #bento + .k4-nav .k4-dots { display: flex; }
+  #bento + .k4-nav .k4-dot {
+    position: relative; width: 44px; height: 44px; margin: 0; padding: 0;
+    border: 0; border-radius: 0; background: none; color: var(--paper); cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #bento + .k4-nav .k4-dot::before {
+    /* znacznik przy lewej krawędzi przycisku, więc pierwszy stoi równo z kaflem */
+    content: ""; position: absolute; left: 0; top: 50%; width: 10px; height: 10px; translate: 0 -50%;
+    border: 1px solid var(--mid); background: transparent;
+    transition: width 0.3s var(--ease), background 0.2s, border-color 0.2s;
+  }
+  #bento + .k4-nav .k4-dot[aria-current="true"]::before { width: 26px; background: var(--paper); border-color: var(--paper); }
+  #bento + .k4-nav .k4-dot:focus-visible { outline: 2px solid var(--paper); outline-offset: -6px; }
+  #bento + .k4-nav .k4-count { font-size: 12px; font-weight: 800; letter-spacing: 0.1em; color: var(--silver); font-variant-numeric: tabular-nums; }
+}
+
+/* ===== 05-start ===== */
+/* 05: kroki „Jak zaczynamy” (#start na index.html i aplikacja.html) oraz „Jak pracujemy” (#kroki na rehab-coach.html).
+   Na telefonie kroki stoją w poziomym pasku z przyciąganiem (scroll-snap): przesuwasz palcem albo tapiesz Krok 1, 2, 3.
+   Pasek z przyciskami i postępem buduje 05-start.js; bez JS zostaje sam przesuwany pasek z widocznym brzegiem następnego kroku. */
+@media (max-width: 719px) {
+  /* pasek kroków od krawędzi do krawędzi ekranu, przewijanie poziome tylko w nim */
+  #start .steps, #kroki .steps {
+    position: relative; display: flex; gap: var(--gap);
+    margin: 0 calc(-1 * var(--pad)); padding: 0 var(--pad);
+    overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory; scroll-padding-inline: var(--pad);
+    scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  #start .steps::-webkit-scrollbar, #kroki .steps::-webkit-scrollbar { display: none; }
+
+  /* jeden krok: prawie cała szerokość, brzeg następnego wystaje i podpowiada przesunięcie */
+  #start .step, #kroki .step {
+    flex: 0 0 calc(100% - 34px); order: 0;
+    scroll-snap-align: start; scroll-snap-stop: always;
+    clip-path: none; scale: none; /* bez wjazdu przy przewijaniu: kroki poza ekranem w poziomie też mają być widoczne */
+  }
+  #start .step::after, #kroki .step::after { display: none; }
+  #start .steps:focus-visible, #kroki .steps:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
+
+  /* wnętrze kroku: cyfra i etykieta w jednym rzędzie, pod nimi tytuł i tekst na całą szerokość (jak karty w #droga) */
+  #start .step .tile-in, #kroki .step .tile-in {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; gap: 0 12px;
+    height: 100%; min-height: 0; padding: var(--tp) var(--tp) calc(var(--tp) + 4px);
+  }
+  #start .step .tile-in > div, #kroki .step .tile-in > div { display: contents; }
+  #start .step .num, #kroki .step .num { grid-row: 1; grid-column: 1; font-size: 60px; line-height: 0.78; min-width: 0; }
+  #start .step .tag, #kroki .step .tag { grid-row: 1; grid-column: 2; justify-self: end; align-self: start; }
+  #start .step h3, #kroki .step h3 { grid-column: 1 / -1; font-size: var(--m-h3, 28px); margin: 14px 0 6px; }
+  #start .step p, #kroki .step p { grid-column: 1 / -1; max-width: none; font-size: var(--m-text, 15px); line-height: var(--m-lh, 1.5); }
+
+  /* pasek przełączania: Krok 1, 2, 3 z paskiem postępu (budowany przez 05-start.js) */
+  #start .st-nav, #kroki .st-nav { display: flex; gap: var(--gap); margin: 0 0 10px; }
+  #start .st-seg, #kroki .st-seg {
+    position: relative; flex: 1 1 0; min-width: 0; min-height: 44px; margin: 0; padding: 14px 0 6px;
+    border: 0; border-radius: 0; background: none; color: var(--mid); cursor: pointer;
+    font: 800 12px/1.2 var(--text); letter-spacing: 0.12em; text-transform: uppercase; text-align: left; white-space: nowrap;
+    -webkit-tap-highlight-color: transparent; transition: color 0.2s;
+  }
+  #start .st-seg::before, #kroki .st-seg::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--mid-dark);
+    transition: background 0.25s var(--ease);
+  }
+  #start .st-seg.is-done, #kroki .st-seg.is-done { color: var(--silver); }
+  #start .st-seg.is-done::before, #kroki .st-seg.is-done::before { background: var(--silver); }
+  #start .st-seg[aria-current="step"], #kroki .st-seg[aria-current="step"] { color: var(--paper); }
+  #start .st-seg[aria-current="step"]::before, #kroki .st-seg[aria-current="step"]::before { background: var(--paper); }
+  #start .st-seg:focus-visible, #kroki .st-seg:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
+  #start .st-n, #kroki .st-n { display: none; }
+  /* bardzo wąski ekran z 4 krokami: sama cyfra zamiast „Krok 4” */
+  @media (max-width: 339px) {
+    #kroki .st-nav[data-n="4"] .st-l { display: none; }
+    #kroki .st-nav[data-n="4"] .st-n { display: inline; }
+  }
+}
+
+/* ===== 06-droga ===== */
+/* 06: sekcja „Moja droga” (index.html #droga) oraz #czym i #dla-kogo (rehab-coach.html), tylko telefon.
+   Oś czasu: pasek lat (budowany przez 06-droga.js) + karty etapów przesuwane palcem (scroll-snap).
+   Bez JS karty i tak dają się przesuwać, a duże liczby zostają widoczne w kartach. */
+@media (max-width: 719px) {
+
+  /* ===== #droga ===== */
+  #droga .grid { grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
+  /* bez ozdobnego wejścia kafli w tej sekcji (karty poza ekranem w pasku i tak by czekały na wejście) */
+  #droga .rv { clip-path: none; scale: none; }
+
+  /* zdjęcie niższe, kadr na twarz */
+  #droga .droga-photo { aspect-ratio: 16 / 10; min-height: 0; max-height: 240px; }
+  #droga .droga-photo img { object-position: center 13%; }
+
+  /* pasek lat: oś czasu, przełącza karty */
+  #droga .dg-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; border: 1px solid var(--mid-dark); }
+  #droga .dg-nav li + li { border-left: 1px solid var(--mid-dark); }
+  #droga .dg-btn { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; margin: 0; padding: 6px 8px; border: 0; border-radius: 0; background: transparent; color: var(--paper); font: 900 var(--m-num, 30px)/1 var(--display); text-transform: uppercase; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background 0.25s, color 0.25s; }
+  #droga .dg-btn[aria-current="step"] { background: var(--silver); color: var(--ink); }
+  #droga .dg-btn:focus-visible { outline: 2px solid var(--paper); outline-offset: -5px; }
+  #droga .dg-btn[aria-current="step"]:focus-visible { outline-color: var(--ink); }
+  @media (hover: none) { #droga .dg-btn:active { opacity: 0.72; } }
+
+  /* karty etapów w jednym rzędzie, przesuwane palcem; następna wystaje z prawej */
+  #droga .droga-list { display: flex; gap: var(--gap); margin: 0 calc(-1 * var(--pad)); padding: 0 var(--pad); overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scroll-padding-inline: var(--pad); overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  #droga .droga-list::-webkit-scrollbar { display: none; }
+  #droga .droga-list > li { flex: 0 0 84%; scroll-snap-align: start; }
+  #droga .droga-list:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
+
+  /* wnętrze karty: liczba i etykieta w jednym rzędzie, pod nimi tytuł i tekst */
+  #droga .droga-list .tile-in { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; gap: 0 12px; min-height: 0; padding: var(--tp) var(--tp) calc(var(--tp) + 4px); }
+  #droga .droga-list .tile-in > div { display: contents; }
+  #droga .droga-list .big { grid-row: 1; grid-column: 1; font-size: 60px; line-height: 0.8; -webkit-text-stroke-width: 1.5px; }
+  #droga .droga-list .tag { grid-row: 1; grid-column: 2; justify-self: end; align-self: start; font-size: 11px; }
+  #droga .droga-list h3 { grid-column: 1 / -1; font-size: var(--m-h3, 28px); margin: 16px 0 6px; }
+  #droga .droga-list p { grid-column: 1 / -1; font-size: var(--m-text, 15px); line-height: var(--m-lh, 1.5); }
+
+  /* ===== rehab-coach.html #czym: zdjęcie obok pierwszego tekstu, oba teksty widoczne ===== */
+  #czym .grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--gap); }
+  #czym .rv { clip-path: none; scale: none; }
+  #czym .rc-photo { grid-column: 1; grid-row: 1; aspect-ratio: auto; min-height: 0; max-height: none; }
+  #czym .rc-txt { grid-column: 2; }
+  #czym .rc-txt + .rc-txt { grid-column: 1 / -1; }
+  #czym .rc-txt .tile-in { gap: 14px; min-height: 0; padding: var(--tp); }
+  #czym .rc-txt p { font-size: var(--m-text, 15px); line-height: var(--m-lh, 1.5); }
+
+  /* ===== rehab-coach.html #dla-kogo: lista gęściej, „Ważne” rozwijane (pierwsze zdanie zawsze widoczne) ===== */
+  #dla-kogo .rv { clip-path: none; scale: none; }
+  #dla-kogo .rc-who .tile-in, #dla-kogo .rc-note .tile-in { gap: 12px; padding: var(--tp); }
+  #dla-kogo .rc-who-lead { font-size: var(--m-h3, 28px); }
+  #dla-kogo .rc-list li { padding: 9px 0; font-size: var(--m-text, 15px); line-height: 1.45; }
+  #dla-kogo .rc-note p { font-size: var(--m-text, 15px); line-height: var(--m-lh, 1.5); }
+  #dla-kogo .rc-note.dk-cut .dk-rest { display: none; }
+  #dla-kogo .dk-more { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; margin: -4px 0 -8px; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: 800 12px/1.3 var(--text); letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  #dla-kogo .dk-more .plus { width: 24px; height: 24px; }
+  #dla-kogo .dk-more .plus::before, #dla-kogo .dk-more .plus::after { left: 6px; right: 6px; }
+  #dla-kogo .dk-more:focus-visible { outline: 2px solid var(--paper); outline-offset: 4px; }
+}
+
+/* ===== 07-cennik ===== */
+/* 07 · CENNIK (#cennik) NA TELEFONIE (do 719 px)
+   Działa z nowym HTML sekcji (lista .pl, wiersze .pl-row, przycisk szczegółów .pl-more, panel .pl-x),
+   opisanym w 07-cennik.md. Kierunek z makiety source/projekty-2026-12/cennik-podglad.html.
+   Wiersz na telefonie (flex z zawijaniem, .pl-main i .pl-price rozpuszczone przez display: contents):
+     linia 1: NAZWA ............................ CENA
+     linia 2: krótki opis (cała szerokość)
+     linia 3: podpis ceny ............ [ZAPYTAJ] [+]
+     linia 4: szczegóły (rozwijane przyciskiem + albo tapnięciem w wiersz) */
+@media (max-width: 719px) {
+  #cennik .pl { display: grid; gap: var(--gap, 6px); margin: 0; padding: 0; list-style: none; }
+
+  #cennik .pl-row {
+    display: flex; flex-wrap: wrap; align-items: center;
+    padding: 12px var(--tp, 14px);
+    background: var(--paper); color: var(--ink);
+  }
+  #cennik .pl-no { display: none; }
+  #cennik .pl-main, #cennik .pl-price, #cennik .pl-act { display: contents; }
+
+  /* linia 1: nazwa i cena */
+  #cennik .pl-t { order: 1; flex: 1 1 0; min-width: 0; font-size: 24px; line-height: 0.95; }
+  #cennik .pl-p { order: 2; flex: none; margin: 0 10px 0 12px; font: 900 24px/0.95 var(--display); white-space: nowrap; text-align: right; }
+
+  /* linia 2: krótki opis */
+  #cennik .pl-d { order: 3; flex: 0 0 100%; margin: 5px 10px 0 0; font-size: 14px; line-height: 1.38; color: var(--mid-dark); }
+
+  /* linia 3: podpis ceny, Zapytaj, plus */
+  #cennik .pl-s { order: 4; flex: 1 1 0; min-width: 0; margin: 4px 0 0; font: 600 var(--m-small, 13px)/1.25 var(--text); color: var(--mid-dark); text-align: left; white-space: normal; }
+  #cennik .pl-btn { order: 5; flex: none; min-height: 44px; margin: 4px 0 0 8px; padding: 0 16px; }
+
+  /* linia 4: szczegóły */
+
+  /* przycisk szczegółów: pole dotyku 44 × 44, w środku kwadrat .plus z home.css (28 px) */
+
+  /* fokus z klawiatury widoczny na jasnym tle (przycisk .btn ma kolor tekstu paper) */
+  #cennik .pl-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  /* dotyk: krótkie przygaszenie zamiast podświetlenia przeglądarki */
+
+  /* bez ozdobnego wejścia wierszy na telefonie (brief: animacje tylko po dotyku) */
+  .motion #cennik .rv { clip-path: none; scale: none; transition: none; }
+}
+
+/* ===== 08-aplikacja ===== */
+/* 08 · SEKCJA Z TELEFONEM APLIKACJI FITOWA (telefon, do 719 px)
+   #aplikacja: strona główna (index.html), telefon data-fone="basic", 4 rozdziały.
+   #funkcje: podstrona aplikacja.html, telefon data-fone="full", 8 rozdziałów.
+   Rozdziały (.app-ch) stają się jednym poziomym paskiem przycisków z scroll-snap nad telefonem,
+   telefon ma wysokość z ekranu (najwyżej ok. 70% wysokości), a 08-aplikacja.js dodaje
+   przełączanie rozdziałów przesunięciem palcem po telefonie. Korzysta ze zmiennych z 01-global.css
+   (z zapasowymi wartościami, gdyby 01 nie był wczytany). */
+@media (max-width: 719px) {
+  /* nagłówek i akapit: ciaśniej */
+  #aplikacja .app-copy > h2,
+  #funkcje .app-copy > h2 { margin-bottom: 4px; font-size: var(--m-h2, 40px); }
+  #aplikacja .app-copy > p,
+  #funkcje .app-copy > p { margin: 6px 0 8px; font-size: var(--m-text, 15px); line-height: 1.45; }
+
+  /* rozdziały: poziomy pasek przycisków na całą szerokość ekranu, przesuwany palcem */
+  #aplikacja .app-chapters,
+  #funkcje .app-chapters {
+    display: flex; gap: 6px; width: auto;
+    margin: -4px calc(-1 * var(--pad, 20px)) 0; padding: 4px var(--pad, 20px);
+    overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory; scroll-padding-inline: var(--pad, 20px);
+    scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  #aplikacja .app-chapters::-webkit-scrollbar,
+  #funkcje .app-chapters::-webkit-scrollbar { display: none; }
+  #aplikacja .app-chapters > li,
+  #funkcje .app-chapters > li { flex: none; scroll-snap-align: start; }
+  #aplikacja .app-ch,
+  #funkcje .app-ch { display: flex; align-items: center; min-height: 44px; height: 44px; padding: 0 14px; white-space: nowrap; }
+  #aplikacja .app-ch-t,
+  #funkcje .app-ch-t { padding: 0; font-size: 21px; line-height: 1; }
+  #aplikacja .app-ch-d, #aplikacja .app-ch-on,
+  #funkcje .app-ch-d, #funkcje .app-ch-on { display: none; }
+  #aplikacja .app-ch:focus-visible,
+  #funkcje .app-ch:focus-visible { outline-offset: 2px; }
+  #aplikacja .app-ch[aria-pressed="true"]:focus-visible,
+  #funkcje .app-ch[aria-pressed="true"]:focus-visible { outline-color: var(--paper); }
+
+  /* scena z telefonem: mniej powietrza, telefon nie wyższy niż ok. 70% ekranu */
+  #aplikacja .app-stage,
+  #funkcje .app-stage { margin-top: 2px; padding: 10px 14px 8px; gap: 6px; }
+  #aplikacja .fone-screen,
+  #funkcje .fone-screen { height: clamp(400px, calc(64vh - 22px), 530px); height: clamp(400px, calc(64svh - 22px), 530px); }
+  #aplikacja .fone,
+  #funkcje .fone { touch-action: pan-y pinch-zoom; }
+  #aplikacja .fone *,
+  #funkcje .fone * { touch-action: pan-y pinch-zoom; }
+  #aplikacja .app-guide,
+  #funkcje .app-guide { min-height: 40px; gap: 2px; }
+  #aplikacja .app-hint,
+  #funkcje .app-hint { font-size: 14px; line-height: 1.3; }
+  #aplikacja .app-reset,
+  #funkcje .app-reset { display: inline-flex; align-items: center; min-height: 44px; margin: -14px 0 -14px 6px; }
+  #aplikacja .app-reset[hidden],
+  #funkcje .app-reset[hidden] { display: none; }
+  /* podpowiedź o przesuwaniu, dodawana przez 08-aplikacja.js tylko na ekranach dotykowych */
+  #aplikacja .m08-swipe,
+  #funkcje .m08-swipe { font-size: 12px; line-height: 1.4; color: var(--silver); }
+  #aplikacja .m08-swipe[hidden],
+  #funkcje .m08-swipe[hidden] { display: none; }
+
+  /* przyciski pod telefonem */
+  #aplikacja .app-cta,
+  #funkcje .app-cta { margin-top: 6px; gap: 0 18px; }
+  #funkcje .app-after { margin-top: 10px; }
+  #funkcje .app-note { margin: 0 0 6px; font-size: var(--m-small, 13px); line-height: 1.45; }
+}
+
+/* ===== 09-formularz ===== */
+/* 09: formularz kontaktowy (#kontakt) oraz kafle końcowe #konsultacja (rehab-coach.html) i #logowanie (aplikacja.html) na telefonie.
+   Tylko szerokość do 719 px. Klasy m09-* dodaje 09-formularz.js; bez JS formularz zostaje w pełni czytelny i działa jak dziś. */
+@media (max-width: 719px) {
+
+  /* ---------- kafel: mniejsze wcięcia i nagłówek ---------- */
+  #kontakt .kontakt .tile-in,
+  #konsultacja .kontakt .tile-in,
+  #logowanie .kontakt .tile-in { gap: 16px; padding: var(--tp, 14px); }
+  #kontakt .kontakt h2,
+  #konsultacja .kontakt h2,
+  #logowanie .kontakt h2 { font-size: min(var(--m-h2, 40px), 10vw); line-height: 0.92; margin: 10px 0 6px; }
+  #kontakt .kontakt .tile-in > div > p,
+  #konsultacja .kontakt .tile-in > div > p,
+  #logowanie .kontakt .tile-in > div > p { font-size: var(--m-text, 15px); line-height: 1.45; }
+
+  /* telefon i e-mail */
+  #kontakt .tel { font-size: var(--m-h2, 40px); margin: 0 0 2px; padding: 4px 0; }
+  #kontakt .mail { padding: 12px 0; margin: -12px 0; }
+
+  /* ---------- formularz ---------- */
+  #kontakt form { gap: 8px; }
+  #kontakt .f-row { gap: 8px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+  /* Imię i Telefon mieszczą się obok siebie; Poziom i Forma nie (długie opcje), więc zostają jedna pod drugą */
+  #kontakt form > div.f-row:first-of-type { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+
+  /* pole: etykieta w ramce, nad wpisywaną wartością; całe pole reaguje na dotyk */
+  #kontakt label.field { position: relative; display: block; height: 56px; padding: 8px 12px 0; border: 1px solid var(--ink); font-size: 12px; line-height: 1.2; letter-spacing: 0.08em; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+  #kontakt label.field input,
+  #kontakt label.field select { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; padding: 25px 12px 7px; border: 0; background: transparent; font-size: 16px; line-height: 1.3; letter-spacing: normal; text-transform: none; font-weight: 400; color: var(--ink); }
+  #kontakt label.field select { -webkit-appearance: none; appearance: none; padding-right: 36px; text-overflow: ellipsis; }
+  /* strzałka listy (dwie kreski, bez nowych kolorów) */
+  #kontakt label.field:has(select)::after { content: ""; position: absolute; right: 15px; top: 50%; width: 8px; height: 8px; margin-top: -2px; border-right: 2px solid var(--ink); border-bottom: 2px solid var(--ink); rotate: 45deg; pointer-events: none; }
+  /* fokus: obwódka całego pola zamiast samego okienka */
+  #kontakt label.field input:focus-visible,
+  #kontakt label.field select:focus-visible { outline: none; }
+  #kontakt label.field:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+  #kontakt label.field input:-webkit-autofill { -webkit-box-shadow: 0 0 0 40px var(--silver) inset; -webkit-text-fill-color: var(--ink); }
+
+  /* stan błędu: gruba ramka, napis pod polem (m09-bad i .m09-err dodaje JS; :user-invalid działa też bez JS) */
+  #kontakt label.field:has(:user-invalid),
+  #kontakt label.field.m09-bad { border-width: 3px; padding: 6px 10px 0; }
+  #kontakt label.field:has(:user-invalid) :is(input, select),
+  #kontakt label.field.m09-bad :is(input, select) { padding: 23px 10px 5px; }
+  #kontakt .m09-cell { display: grid; gap: 4px; min-width: 0; }
+  #kontakt .m09-err { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; line-height: 1.3; color: var(--ink); }
+  #kontakt .m09-err::before { content: "!"; display: inline-grid; place-items: center; width: 16px; height: 16px; flex-shrink: 0; background: var(--ink); color: var(--silver); font-size: 11px; font-weight: 900; }
+  #kontakt .m09-err[hidden] { display: none; }
+
+  /* ---------- zgoda RODO: checkbox zawsze widoczny, treść zwinięta do jednej linii ---------- */
+  #kontakt .consent { align-items: flex-start; gap: 12px; min-height: 44px; padding: 11px 0; font-size: 13px; line-height: 1.45; }
+  #kontakt .consent input { width: 22px; height: 22px; margin: 0; accent-color: var(--ink); }
+  #kontakt .consent:has(:user-invalid) input,
+  #kontakt .consent.m09-bad input { outline: 3px solid var(--ink); outline-offset: 2px; }
+  #kontakt .m09-consent { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 4px; }
+  #kontakt .m09-consent .m09-err { grid-column: 1 / -1; margin: -4px 0 4px; }
+  #kontakt .m09-consent.is-short .consent > span { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+  #kontakt .m09-consent:not(.is-short) { grid-template-columns: minmax(0, 1fr); }
+  #kontakt .m09-consent:not(.is-short) .m09-more { justify-self: start; margin: -8px 0 0 26px; }
+  #kontakt .m09-more { min-height: 44px; min-width: 44px; padding: 0 2px 0 8px; border: 0; border-radius: 0; background: none; color: var(--ink); font: 800 12px/1 var(--text); letter-spacing: 0.1em; text-transform: uppercase; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  #kontakt .m09-more[hidden] { display: none; }
+
+  /* przycisk wysyłki i komunikat */
+  #kontakt form .btn { width: 100%; min-height: var(--m-btn, 46px); margin-top: 4px; }
+  #kontakt .f-msg { min-height: 0; font-size: 14px; line-height: 1.45; }
+  #kontakt .f-msg:empty { margin-top: -8px; }
+
+  /* ---------- #konsultacja (rehab-coach.html): cena w jednej linii, przyciski na całą szerokość ---------- */
+  #konsultacja .rc-price { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: 6px 12px; }
+  #konsultacja .rc-price b { font-size: var(--m-h2, 40px); }
+  #konsultacja .rc-price small { margin: 0 0 2px; font-size: var(--m-small, 13px); line-height: 1.3; }
+  #konsultacja .rc-price .cta { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 8px; }
+  #konsultacja .rc-price .btn { min-height: var(--m-btn, 46px); padding: 0 14px; }
+
+  /* ---------- #logowanie (aplikacja.html): dwa przyciski obok siebie, gdy się mieszczą ---------- */
+  #logowanie .app-login { gap: 8px; justify-items: stretch; }
+  #logowanie .app-login .cta { gap: 8px; }
+  #logowanie .app-login .btn { flex: 1 1 auto; min-height: var(--m-btn, 46px); padding: 0 14px; }
+}
+
+/* zgoda RODO zawsze w całości */
+@media (max-width: 719px) { #kontakt .m09-more { display: none !important; } }
+
+/* ===== 11-poprawki ===== */
+/* Poprawki po integracji (z 10-audyt.md: K2, K4, K5, K6, K7). Tylko telefon. */
+@media (max-width: 719px) {
+  /* K2: jedno wyłączenie ozdobnego wejścia dla całej strony na telefonie */
+  .motion .rv { clip-path: none !important; scale: none !important; translate: none !important; opacity: 1 !important; transition: none !important; }
+  /* K4: logo z celem dotyku 44 px */
+  .top-logo { min-height: 44px; display: inline-flex; align-items: center; }
+  /* K5: drobne etykiety nie mniejsze niż 12 px */
+  .tag, .row-no { font-size: 12px; }
+  /* K6: podpowiedź gestu czytelna */
+  #aplikacja .m08-swipe, #funkcje .m08-swipe { color: var(--paper); }
+  /* K7: palec na telefonie Fitowa przewija dalej stronę, gdy ekran aplikacji dojdzie do końca */
+  .fv, .fn-scroll { overscroll-behavior-y: auto; }
+}

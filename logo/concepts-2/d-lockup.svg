@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 256">
+<g transform="translate(20,8) scale(0.62)"><g fill="none" stroke="#161616" stroke-width="24">
+<path d="M40 88V244"/><circle cx="84" cy="144" r="44"/>
+<circle cx="220" cy="144" r="44"/><path d="M264 88V200"/>
+<path d="M316 40V200"/>
+<path d="M364 144H452A44 44 0 1 0 439.1 175.1"/>
+<path d="M504 88V216A28 28 0 0 1 476 244H458"/>
+</g>
+<path fill="#161616" fill-rule="evenodd" d="M504 26a24 24 0 1 0 0.01 0z M504 43a7 7 0 1 0 0.01 0z"/></g>
+<text x="390" y="112" font-family="Helvetica, Arial, sans-serif" font-size="22" letter-spacing="6" fill="#161616">SEBASTIAN PALEJ</text>
+<text x="390" y="146" font-family="Helvetica, Arial, sans-serif" font-size="18" letter-spacing="5" fill="#161616" opacity=".55">TRENER PERSONALNY · KRAKÓW</text>
+</svg>

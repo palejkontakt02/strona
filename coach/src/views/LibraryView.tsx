@@ -5,7 +5,7 @@ import { EXERCISE_CATEGORIES } from '../domain';
 import { useStore } from '../data/store';
 import { normalize, uid, nEx } from '../format';
 import { put } from '../data/db';
-import { atlasToAdd } from '../lib/library';
+import { atlasFill, atlasToAdd, fromAtlas } from '../lib/library';
 import { plural } from '../format';
 import { useNav } from '../nav';
 import { del } from '../data/db';
@@ -16,12 +16,25 @@ import type { Plan } from '../domain';
 export function LibraryView() {
   const { db, apply, ask, toast } = useStore();
   const missing = atlasToAdd(db.library.map((e) => e.name));
+  const fill = atlasFill(db.library);
   const addAtlas = async () => {
     const n = missing.length;
-    if (!(await ask(`Dodać ${nEx(n)} z atlasu (nazwy po angielsku)? Ćwiczenia, które już masz (także pod polską nazwą, np. Przysiad ze sztangą = Back Squat), zostaną pominięte.`, { confirm: `Dodaj ${n}`, danger: false }))) return;
-    const items = missing.map(([name, cat]) => ({ id: uid(), name, cat }));
-    if (!(await apply(items.map((x) => put('library', x))))) return;
-    toast(`Dodano ${nEx(n)} z atlasu.`, { label: 'Cofnij', run: () => void apply(items.map((x) => del('library', x.id)), `Cofnięto. Usunięto ${n} ${plural(n, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} z atlasu.`) });
+    const f = fill.length;
+    const parts = [
+      n ? `dodać ${nEx(n)} z atlasu (nazwy po angielsku, z partiami mięśniowymi i typem)` : '',
+      f ? `uzupełnić partie mięśniowe i typ w ${f} ${plural(f, 'ćwiczeniu', 'ćwiczeniach', 'ćwiczeniach')}, które już masz (Twoje ustawienia zostają)` : '',
+    ].filter(Boolean);
+    const skip = n ? ' Ćwiczenia, które już masz (także pod polską nazwą, np. Przysiad ze sztangą = Back Squat), nie zostaną zdublowane.' : '';
+    const confirm = n && f ? `Dodaj ${n} i uzupełnij ${f}` : n ? `Dodaj ${n}` : `Uzupełnij ${f}`;
+    if (!(await ask(`${parts.join(' i ')}?${skip}`.replace(/^./, (c) => c.toUpperCase()), { confirm, danger: false }))) return;
+    const items = missing.map((a) => fromAtlas(a, uid()));
+    const before = new Map(db.library.map((e) => [e.id, e]));
+    if (!(await apply([...items.map((x) => put('library', x)), ...fill.map((x) => put('library', x))]))) return;
+    const done = [n ? `Dodano ${nEx(n)}` : '', f ? `uzupełniono ${f}` : ''].filter(Boolean).join(', ');
+    toast(`${done.replace(/^./, (c) => c.toUpperCase())} z atlasu.`, {
+      label: 'Cofnij',
+      run: () => void apply([...items.map((x) => del('library', x.id)), ...fill.map((x) => put('library', before.get(x.id)!))], 'Cofnięto zmiany z atlasu.'),
+    });
   };
   const { openModal } = useNav();
   const [q, setQ] = useState('');
@@ -49,13 +62,13 @@ export function LibraryView() {
           <p className="muted small">{nEx(db.library.length)} · podpowiadane przy tworzeniu planów i zapisie treningu</p>
         </div>
         <div className="actions">
-          {missing.length > 0 && (
+          {missing.length + fill.length > 0 && (
             <button
               className="btn btn-secondary"
               onClick={() => void addAtlas()}
-              title="Ćwiczenia siłowe, dwubojowe, plyometryczne, kondycyjne i rehabilitacyjne, nazwy po angielsku"
+              title="Ćwiczenia siłowe, dwubojowe, plyometryczne, kondycyjne i rehabilitacyjne, nazwy po angielsku, z partiami mięśniowymi i typem (na stronę / na czas)"
             >
-              + Atlas ćwiczeń ({missing.length})
+              {missing.length ? `+ Atlas ćwiczeń (${missing.length})` : `Uzupełnij z atlasu (${fill.length})`}
             </button>
           )}
           <button className="btn btn-primary" onClick={() => openModal({ kind: 'exercise' })}>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Plan, TrainingSession } from '../domain';
-import { atlasToAdd, exerciseKey, renameCounts, renameIn } from './library';
+import { EXERCISE_CATEGORIES, MUSCLE_GROUPS, type LibraryExercise, type Plan, type TrainingSession } from '../domain';
+import { atlasFill, atlasToAdd, exerciseKey, fromAtlas, renameCounts, renameIn } from './library';
 import { ATLAS } from '../data/atlas';
 
 describe('biblioteka: atlas i zmiana nazwy', () => {
@@ -12,14 +12,48 @@ describe('biblioteka: atlas i zmiana nazwy', () => {
     expect(exerciseKey('Coś innego')).toBe('cos innego');
   });
   it('atlas pomija duplikaty (także po polsku)', () => {
-    const add = atlasToAdd(['Przysiad ze sztangą', 'Przysiad bułgarski', 'hip thrust', 'Deadlift']).map(([n]) => n);
+    const add = atlasToAdd(['Przysiad ze sztangą', 'Przysiad bułgarski', 'hip thrust', 'Deadlift']).map((a) => a.name);
     expect(add).not.toContain('Back Squat');
     expect(add).not.toContain('Bulgarian Split Squat');
     expect(add).not.toContain('Barbell Hip Thrust');
     expect(add).not.toContain('Deadlift');
     expect(add).toContain('Front Squat');
     expect(add.length).toBe(ATLAS.length - 4);
-    expect(atlasToAdd(ATLAS.map(([n]) => n))).toEqual([]);
+    expect(atlasToAdd(ATLAS.map((a) => a.name))).toEqual([]);
+  });
+  it('atlas: poprawne dane, bez duplikatów', () => {
+    const keys = ATLAS.map((a) => exerciseKey(a.name));
+    expect(new Set(keys).size).toBe(keys.length);
+    for (const a of ATLAS) {
+      expect(EXERCISE_CATEGORIES).toContain(a.cat);
+      for (const m of a.muscles) expect(MUSCLE_GROUPS).toContain(m);
+    }
+    const by = (n: string) => ATLAS.find((a) => a.name === n)!;
+    expect(by('Back Squat').muscles).toEqual(['Czworogłowe', 'Pośladki']);
+    expect(by('Bulgarian Split Squat').perSide).toBe(true);
+    expect(by('Plank')).toMatchObject({ timed: true });
+    expect(by('Plank').perSide).toBeUndefined();
+    expect(by('Side Plank')).toMatchObject({ perSide: true, timed: true });
+  });
+  it('fromAtlas kopiuje partie i typ', () => {
+    const a = ATLAS.find((x) => x.name === 'Side Plank')!;
+    expect(fromAtlas(a, 'x')).toEqual({ id: 'x', name: 'Side Plank', cat: 'Core', muscles: ['Brzuch'], perSide: true, timed: true });
+    expect(fromAtlas(ATLAS.find((x) => x.name === 'Zone 2 Cardio')!, 'y')).toEqual({ id: 'y', name: 'Zone 2 Cardio', cat: 'Kondycja' });
+  });
+  it('atlasFill uzupełnia tylko puste pola (także po polsku)', () => {
+    const lib: LibraryExercise[] = [
+      { id: '1', name: 'Przysiad bułgarski', cat: 'Dół ciała' },
+      { id: '2', name: 'Back Squat', cat: 'Dół ciała', muscles: ['Pośladki'] },
+      { id: '3', name: 'Plank', cat: 'Core', timed: false },
+      { id: '4', name: 'Moje ćwiczenie', cat: 'Core' },
+      { id: '5', name: 'Bench Press', cat: 'Góra – pchanie', muscles: ['Klatka'] },
+    ];
+    const out = atlasFill(lib);
+    expect(out.map((e) => e.id)).toEqual(['1', '3']);
+    expect(out[0]).toMatchObject({ name: 'Przysiad bułgarski', muscles: ['Czworogłowe', 'Pośladki'], perSide: true });
+    expect(out[1]).toMatchObject({ muscles: ['Brzuch'], timed: false });
+    expect(lib[0].muscles).toBeUndefined();
+    expect(atlasFill(out.concat(lib.slice(1, 2), lib.slice(3)))).toEqual([]);
   });
   it('zmiana nazwy w planach i historii', () => {
     const plan = { id: 'p', clientId: 'c', name: 'P', weeks: [{ id: 'w', name: 'T1', workouts: [{ id: 'k', name: 'A', exercises: [{ id: 'e', name: 'przysiad', groups: [] }, { id: 'f', name: 'Wiosło', groups: [] }] }] }] } as unknown as Plan;

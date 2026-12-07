@@ -1,5 +1,5 @@
-import type { ExerciseCategory, Plan, TrainingSession } from '../domain';
-import { ATLAS } from '../data/atlas';
+import type { LibraryExercise, Plan, TrainingSession } from '../domain';
+import { ATLAS, type AtlasExercise } from '../data/atlas';
 import { normalize } from '../format';
 
 /* Biblioteka ćwiczeń: atlas bez duplikatów (słownik PL ↔ EN) i zmiana nazwy w planach / historii. */
@@ -80,9 +80,39 @@ for (const [en, pls] of PL_EN) for (const n of [en, ...pls]) ALIAS.set(key(n), k
 export const exerciseKey = (name: string) => ALIAS.get(key(name)) ?? key(name);
 
 /** Ćwiczenia z atlasu, których nie ma w bibliotece — także pod polską nazwą (Przysiad ze sztangą = Back Squat). */
-export function atlasToAdd(libraryNames: string[], atlas: [string, ExerciseCategory][] = ATLAS): [string, ExerciseCategory][] {
+export function atlasToAdd(libraryNames: string[], atlas: AtlasExercise[] = ATLAS): AtlasExercise[] {
   const have = new Set(libraryNames.map(exerciseKey));
-  return atlas.filter(([n]) => !have.has(exerciseKey(n)));
+  return atlas.filter((a) => !have.has(exerciseKey(a.name)));
+}
+
+/** Nowa pozycja biblioteki z atlasu (partie i typ jako domyślne). */
+export function fromAtlas(a: AtlasExercise, id: string): LibraryExercise {
+  const x: LibraryExercise = { id, name: a.name, cat: a.cat };
+  if (a.muscles.length) x.muscles = [...a.muscles];
+  if (a.perSide) x.perSide = true;
+  if (a.timed) x.timed = true;
+  return x;
+}
+
+/**
+ * Ćwiczenia z biblioteki, które są w atlasie (także pod polską nazwą), a nie mają jeszcze partii mięśniowych
+ * ani typu — z uzupełnionymi polami z atlasu. Niczego nie nadpisuje: pola ustawione przez trenera zostają.
+ */
+export function atlasFill(library: LibraryExercise[], atlas: AtlasExercise[] = ATLAS): LibraryExercise[] {
+  const byKey = new Map(atlas.map((a) => [exerciseKey(a.name), a]));
+  const out: LibraryExercise[] = [];
+  for (const e of library) {
+    const a = byKey.get(exerciseKey(e.name));
+    if (!a) continue;
+    const x = { ...e };
+    if (!e.muscles?.length && a.muscles.length) x.muscles = [...a.muscles];
+    if (e.perSide == null && e.timed == null) {
+      if (a.perSide) x.perSide = true;
+      if (a.timed) x.timed = true;
+    }
+    if (x.muscles !== e.muscles || x.perSide !== e.perSide || x.timed !== e.timed) out.push(x);
+  }
+  return out;
 }
 
 /* ---------- zmiana nazwy ---------- */

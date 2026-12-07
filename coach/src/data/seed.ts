@@ -19,7 +19,14 @@ import { addDays, todayISO, weekStart } from '../lib/dates';
 import { computeLsi } from '../lib/tests';
 import { loadFor } from '../lib/strength';
 import type { Db } from './db';
-import { missingFromAtlas } from './atlas';
+import { atlasFill, atlasToAdd, fromAtlas } from '../lib/library';
+
+/** Biblioteka na start: podstawowe ćwiczenia po polsku (z partiami z atlasu) + reszta atlasu bez duplikatów. */
+function seedLibrary(): LibraryExercise[] {
+  const own: LibraryExercise[] = LIBRARY.map(([name, cat]) => ({ id: uid(), name, cat }));
+  const filled = new Map(atlasFill(own).map((e) => [e.id, e]));
+  return [...own.map((e) => filled.get(e.id) ?? e), ...atlasToAdd(LIBRARY.map(([n]) => n)).map((a) => fromAtlas(a, uid()))];
+}
 
 /* Deterministyczny generator — dane przykładowe zawsze takie same względem dzisiejszej daty. */
 function rng(seed: number) {
@@ -531,7 +538,7 @@ export function createEmpty(): Db {
     plans: [],
     sessions: [],
     appointments: [],
-    library: [...LIBRARY, ...missingFromAtlas(LIBRARY.map(([n]) => n))].map(([name, cat]) => ({ id: uid(), name, cat })),
+    library: seedLibrary(),
     locations: [{ id: uid(), name: 'Studio (własne)', kind: 'własne', hue: 165, payouts: [] }],
     trainer_notes: [],
   };
