@@ -251,7 +251,7 @@ export function Dashboard() {
   const kpis = (
     <div className="kpi-grid kpi-strip">
       <Kpi
-        label="Aktywni klienci"
+        label="Aktywni podopieczni"
         value={active.length}
         sub={`${db.clients.length} łącznie`}
       />
@@ -1173,7 +1173,7 @@ export function Dashboard() {
                 <button className="link" onClick={() => openClient(c.id)}>
                   {c.name}
                 </button>
-                <span className="small muted"> · ostatni trening {ago(last)}</span>
+                <span className="small muted"> · {last ? `ostatni trening ${ago(last)}` : 'jeszcze bez treningu'}</span>
                 <span className="small" style={{ display: "block" }}>
                   {reasons.map((r) => r.text).join(" · ")}
                 </span>

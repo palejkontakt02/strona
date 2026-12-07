@@ -4,6 +4,8 @@ import type { Appointment, Client, LibraryExercise, Location, Measurement, Payme
 
 export const SECTIONS = ['Pulpit', 'Kalendarz', 'Klienci', 'Płatności', 'Ćwiczenia', 'Wiadomości'] as const;
 export type Section = (typeof SECTIONS)[number];
+/** Nazwa sekcji na ekranie (identyfikator „Klienci” zostaje w kodzie i w zapisanym stanie). */
+export const sectionLabel = (s: Section): string => (s === 'Klienci' ? 'Podopieczni' : s);
 
 export const CLIENT_TABS = ['Przegląd', 'Plan', 'Treningi', 'Monitoring', 'Nawyki i żywienie', 'Pomiary i testy', 'Płatności', 'Profil'] as const;
 export type ClientTab = (typeof CLIENT_TABS)[number];

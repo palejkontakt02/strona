@@ -755,3 +755,44 @@
 .player { max-width: 100vw; overflow-x: clip; }
 /* wybór wyglądu w ustawieniach podopiecznego: przełącznik nie jest ściskany w kolumnie */
 .seg.style-pick { flex: none; min-height: 44px; }
+
+/* „Coś boli”: trzy wyjścia jako duże wiersze, potem krótka informacja co dalej */
+.pain-three { display: grid; gap: 8px; }
+.pain-opt {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px;
+  padding: 10px 14px; border: 0; border-radius: var(--radius-md, 14px);
+  background: var(--ios-fill, var(--color-surface-2)); color: var(--color-text);
+  font: inherit; font-weight: 600; text-align: left; cursor: pointer;
+}
+.pain-opt small { display: block; font-weight: 400; font-size: 12.5px; color: var(--ios-label-2, var(--color-neutral-400)); }
+.pain-opt:disabled { opacity: 0.45; cursor: default; }
+.pain-thresholds { margin-top: 6px; }
+.pain-ack { display: grid; gap: 10px; padding-top: 4px; }
+.pain-ack h2 { margin: 0; }
+.pain-ack p { margin: 0; }
+.pain-ack-actions { display: grid; gap: 8px; margin-top: 8px; }
+
+/* ---------- paczka 1 z przeglądu: drobne poprawki układu ---------- */
+/* kalendarz tygodniowy na tablecie: kafelki nie wychodzą poza kolumnę dnia */
+.week > .week-day { min-width: 0; overflow: hidden; }
+.week-axis-grid > .week-day { min-width: 0; grid-template-columns: minmax(0, 1fr); overflow: hidden; }
+.week-axis-grid > .week-day > * { min-width: 0; max-width: 100%; }
+.week-axis-grid > .week-day header { overflow: hidden; }
+.week .tile, .week .week-items > * { max-width: 100%; min-width: 0; }
+@media (min-width: 641px) and (max-width: 960px) {
+  .week { gap: 4px; }
+  .week > .week-day { padding: 6px 4px; }
+  .week .tile { font-size: 12px; overflow: hidden; }
+}
+/* komunikat nad dolnym paskiem akcji karty podopiecznego (nie zasłania „Prowadź trening”) */
+@media (max-width: 640px) {
+  body:has(.client-dock) .toasts { bottom: calc(var(--bottombar-h, 64px) + env(safe-area-inset-bottom) + 92px); }
+  /* cele dotyku: co najmniej 44 px na telefonie */
+  .btn-sm, .input-sm, .seg button, .chip, .client-tabs button, .ptab-weeknav .btn, .link.back, .detail-pane .back { min-height: 44px; }
+  .btn-sm { padding-block: 0; display: inline-flex; align-items: center; }
+  .switch { min-height: 44px; }
+  .help-dot, .info-dot { position: relative; }
+  .help-dot::after, .info-dot::after { content: ''; position: absolute; inset: -14px; }
+}
+/* treningi / plan na wąskim telefonie: rzędy przycisków zawijają się */
+.plan-workout-actions, .ptab-head, .session-actions, .row-actions { flex-wrap: wrap; min-width: 0; }

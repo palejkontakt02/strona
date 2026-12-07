@@ -260,7 +260,7 @@ export function ClientProfile({ client }: { client: Client }) {
         }}
       >
         <div className="card-head">
-          <h4>Dane zawodnika</h4>
+          <h4>Dane podopiecznego</h4>
           {dirty ? (
             <button type="submit" className="btn btn-primary btn-sm">
               Zapisz

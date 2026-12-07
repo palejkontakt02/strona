@@ -145,7 +145,10 @@ export function WorkoutDone({ info, onDone }: { info: DoneInfo; onDone: () => vo
           </div>
         )}
       </dl>
-      {info.stoppedForPain ? null : diff ? (
+      {info.stoppedForPain ? null : diff && diff.sets < 0 ? (
+        // krótszy trening niż poprzednio: bez minusów (to nie porażka)
+        <p className="muted small wdone-cmp">Krótszy trening niż poprzednio. Liczy się to, co zrobione.</p>
+      ) : diff ? (
         <div className="wdone-cmp">
           <span className="eyebrow">W porównaniu z poprzednim razem ({new Date(`${diff.date}T12:00:00`).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' })})</span>
           <p>

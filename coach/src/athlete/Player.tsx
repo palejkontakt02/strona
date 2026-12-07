@@ -1,4 +1,5 @@
 import { safeUrl } from '../format';
+import { useTrainerProfile } from '../data/trainerProfile';
 import { MenuButton } from '../components/MenuButton';
 import { todayISO } from '../lib/dates';
 import { currentPlan, nextWorkout } from '../lib/plan';
@@ -205,6 +206,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   const [flash, setFlash] = useState<string | null>(null);
   // „Przerwij, bo boli”: arkusz (indeks ćwiczenia), zgłoszony ból (do podsumowania i zapisu)
   const [painFor, setPainFor] = useState<number | null>(null);
+  // po zgłoszeniu bólu bez przerywania: krótka informacja, co dalej
+  const [painAck, setPainAck] = useState<{ level: number; skipped: boolean } | null>(null);
   const [painStop, setPainStop] = useState<{ level: number; spots: PainSpot[]; exName: string; exIndex: number; stop: boolean } | null>(null);
   // notatka podopiecznego do ćwiczenia (indeks ćwiczenia w edycji)
   const [noteFor, setNoteFor] = useState<number | null>(null);
@@ -366,6 +369,15 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         ? checkRecord(history(), ex.name, res.sets.slice(0, i).filter((x) => x.done && !x.warmup && !x.unit && !x.reps.includes('+')), ds)
         : null;
     res.sets[i] = { ...ds, pr: hit?.text };
+    // puste pole kg przy ćwiczeniu z ciężarem: wpisujemy ciężar z poprzedniego razu (zamiast zapisu bez kilogramów)
+    if (!ds.warmup && !ds.unit && !res.sets[i].load.trim() && !noLoad(k)) {
+      const wi0 = workIndex(ex.sets, i);
+      const prevKg = (wi0 != null ? lastOf(ex.name)[wi0]?.load : undefined) ?? lastOf(ex.name).find((x) => x.load != null)?.load;
+      if (prevKg != null && prevKg > 0) {
+        res.sets[i] = { ...res.sets[i], load: String(prevKg).replace('.', ',') };
+        toast(`Wpisano ciężar jak ostatnio: ${fnum(prevKg)} kg. Popraw, jeśli było inaczej.`);
+      }
+    }
     const next = update((r) => void (r.ex[k].sets = res.sets));
     if (hit) {
       vibrate([80, 60, 80, 60, 160]);
@@ -705,7 +717,9 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     const timed = s.unit === 's';
     const rStep = timed ? 5 : 1;
     const reps = Number(s.reps.trim() || 0);
-    const kg = num(s.load) ?? 0;
+    // puste pole: ± startuje od ciężaru z poprzedniego razu, nie od zera
+    const wiS = workIndex(e.sets, i);
+    const kg = num(s.load) ?? (wiS != null ? lastOf(e.name)[wiS]?.load : undefined) ?? lastOf(e.name).find((x) => x.load != null)?.load ?? 0;
     const per = loadPerOf(e);
     const showKg = !bare && !sidesWide(e);
     if (!showReps && !showKg) return null;
@@ -715,7 +729,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       setSet(k, i, { reps: v > 0 ? String(v) : '', entered: true });
     };
     const setKg = (d: number) => {
-      const v = stepLoad(kg, e.name, per, d);
+      const v = num(s.load) == null && kg > 0 ? kg : stepLoad(kg, e.name, per, d);
       setSet(k, i, { load: v > 0 ? String(v) : '', edited: true });
     };
     return (
@@ -1270,7 +1284,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   };
 
   /** „Przerwij, bo boli”: wiadomość do trenera od razu; potem zakończenie (zapis częściowy) albo pominięcie ćwiczenia. */
-  const reportPain = (k: number, level: number, spots: PainSpot[], stop: boolean) => {
+  const reportPain = (k: number, level: number, spots: PainSpot[], mode: 'stop' | 'skip' | 'go') => {
+    const stop = mode === 'stop';
     const e = run.ex[k];
     if (!e) return;
     const clean = cleanPainMap(spots);
@@ -1280,7 +1295,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     if (!run.editSessionId) painSidRef.current ??= uid();
     const sid = run.editSessionId ?? painSidRef.current ?? undefined;
     const where = painSummary(clean);
-    void sendClientMessage(client.id, `Ból ${level}/10${where ? ` (${where})` : ''} przy „${e.name}”. ${stop ? 'Przerywam trening' : 'Pomijam to ćwiczenie i ćwiczę dalej'}.`, {
+    void sendClientMessage(client.id, `Ból ${level}/10${where ? ` (${where})` : ''} przy „${e.name}”. ${stop ? 'Przerywam trening' : mode === 'go' ? 'Ćwiczę dalej' : 'Pomijam to ćwiczenie i ćwiczę dalej'}.`, {
       sessionId: sid,
       ref: { sessionId: sid, exIndex: k, exName: e.name, workout: run.name, date: run.date },
     });
@@ -1290,6 +1305,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       showFinish(ps);
       return;
     }
+    setPainAck({ level, skipped: mode === 'skip' });
+    if (mode === 'go') return;
     // pomiń: dalej od następnego bloku z niezaliczonymi seriami
     const kb = blocks.findIndex((b) => b.includes(k));
     const nb = blocks.findIndex((b, j) => j > kb && b.some((x) => run.ex[x].sets.some((st) => !st.done)));
@@ -1569,7 +1586,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
           </div>
           {!trainer && (
             <button type="button" className="link small pain-stop-link" onClick={() => setPainFor(painDefault())}>
-              Przerwij, bo boli
+              Coś boli? Daj znać
             </button>
           )}
         </section>
@@ -1716,7 +1733,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
                   setPainFor(painDefault());
                 }}
               >
-                Przerwij, bo boli
+                Coś boli
               </button>
             )}
             {!trainer && <RefComment clientId={client.id} sessionId={run.editSessionId} label="Komentarz do treningu" />}
@@ -1752,10 +1769,12 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
           run={run}
           initial={painFor}
           onClose={() => setPainFor(null)}
-          onStop={(k, level, spots) => reportPain(k, level, spots, true)}
-          onSkip={(k, level, spots) => reportPain(k, level, spots, false)}
+          onStop={(k, level, spots) => reportPain(k, level, spots, 'stop')}
+          onSkip={(k, level, spots) => reportPain(k, level, spots, 'skip')}
+          onGo={(k, level, spots) => reportPain(k, level, spots, 'go')}
         />
       )}
+      {painAck && <PainAckSheet level={painAck.level} skipped={painAck.skipped} onClose={() => setPainAck(null)} />}
       {noteFor != null && run.ex[noteFor] && (
         <ExNoteSheet
           name={run.ex[noteFor].name}
@@ -2508,12 +2527,14 @@ function PainStopSheet({
   onClose,
   onStop,
   onSkip,
+  onGo,
 }: {
   run: Run;
   initial: number;
   onClose: () => void;
   onStop: (k: number, level: number, spots: PainSpot[]) => void;
   onSkip: (k: number, level: number, spots: PainSpot[]) => void;
+  onGo: (k: number, level: number, spots: PainSpot[]) => void;
 }) {
   const [k, setK] = useState(initial);
   const [level, setLevel] = useState<number | null>(null);
@@ -2522,10 +2543,18 @@ function PainStopSheet({
   const spotMax = Math.max(0, ...spots.map((x) => x.level ?? 0));
   const lvl = Math.max(level ?? 0, spotMax);
   const ready = lvl > 0;
+  // nowe miejsce dostaje wartość wybraną na skali (wcześniej zawsze 5, więc „3” zapisywało się jako 5)
+  const key = (x: PainSpot) => `${x.area}|${x.side ?? ''}`;
+  const changeSpots = (next: PainSpot[]) => setSpots(next.map((x) => (level != null && level > 0 && !spots.some((o) => key(o) === key(x)) ? { ...x, level } : x)));
+  const pickLevel = (v: number) => {
+    // miejsca, które miały wartość ze skali, idą za skalą
+    setSpots((cur) => cur.map((x) => (level != null && x.level === level ? { ...x, level: v } : x)));
+    setLevel(v);
+  };
   return (
-    <Sheet label="Przerwij, bo boli" onClose={onClose}>
+    <Sheet label="Coś boli" onClose={onClose}>
       <div className="between sheet-top">
-        <h2>Co boli?</h2>
+        <h2>Coś boli</h2>
         <button className="icon-btn" aria-label="Zamknij" onClick={onClose}>
           <Icon name="x" />
         </button>
@@ -2550,27 +2579,67 @@ function PainStopSheet({
       </div>
       <div className="scale scale-11 scale-fit" role="radiogroup" aria-label="Natężenie bólu">
         {Array.from({ length: 11 }, (_, v) => (
-          <button key={v} type="button" role="radio" aria-checked={level === v} className={level === v ? 'active' : ''} onClick={() => setLevel(v)}>
+          <button key={v} type="button" role="radio" aria-checked={level === v} className={level === v ? 'active' : ''} onClick={() => pickLevel(v)}>
             {v}
           </button>
         ))}
       </div>
+      <p className="muted small pain-thresholds">Do 2: w porządku. 3–5: można ćwiczyć, jeśli nie narasta. 6 i więcej: lepiej skończyć.</p>
       <div className="field pain-where">
         <span>Gdzie boli?</span>
-        <PainMap spots={spots} onChange={setSpots} />
+        <PainMap spots={spots} onChange={changeSpots} />
       </div>
       {!ready && <p className="muted small">Zaznacz, jak mocno boli (od 1 do 10), na skali albo na sylwetce.</p>}
-      <div className="pain-stop-actions">
-        <button type="button" className="btn btn-primary btn-lg btn-block pain-stop-end" disabled={!ready} onClick={() => ready && onStop(k, lvl, spots)}>
-          Zakończ trening
-          <small>zrobione serie zostaną zapisane</small>
+      <div className="pain-stop-actions pain-three">
+        <button type="button" className="pain-opt" disabled={!ready || lvl >= 6} onClick={() => ready && onGo(k, lvl, spots)}>
+          <Icon name="play" size={18} />
+          <span>
+            Ćwiczę dalej
+            <small>{lvl >= 6 ? 'przy bólu 6 i więcej lepiej nie' : 'zapisz i wróć do serii'}</small>
+          </span>
         </button>
-        <button type="button" className="btn btn-secondary btn-block pain-stop-skip" disabled={!ready} onClick={() => ready && onSkip(k, lvl, spots)}>
-          Pomiń to ćwiczenie i kontynuuj
+        <button type="button" className="pain-opt" disabled={!ready} onClick={() => ready && onSkip(k, lvl, spots)}>
+          <Icon name="chevR" size={18} />
+          <span>
+            Pomijam to ćwiczenie
+            <small>przejdź do następnego</small>
+          </span>
         </button>
-        <button type="button" className="btn btn-ghost btn-block" onClick={onClose}>
-          Wróć do treningu
+        <button type="button" className="pain-opt" disabled={!ready} onClick={() => ready && onStop(k, lvl, spots)}>
+          <Icon name="x" size={18} />
+          <span>
+            Kończę trening
+            <small>zrobione serie zostaną zapisane</small>
+          </span>
         </button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** Po zgłoszeniu bólu: uspokojenie, próg i kontakt z trenerem. */
+function PainAckSheet({ level, skipped, onClose }: { level: number; skipped: boolean; onClose: () => void }) {
+  const { profile } = useTrainerProfile();
+  const tel = profile.phone?.replace(/[^\d+]/g, '');
+  return (
+    <Sheet label="Wysłano do trenera" onClose={onClose}>
+      <div className="pain-ack">
+        <h2>Dobrze, że dajesz znać</h2>
+        <p>
+          Trener dostał wiadomość: ból {level}/10. {skipped ? 'To ćwiczenie jest pominięte, reszta treningu zostaje.' : 'Ćwicz dalej spokojnie.'}
+        </p>
+        <p className="muted small">{level <= 2 ? 'Do 2 to zwykle nic groźnego.' : 'Przy 3–5 można ćwiczyć, jeśli ból nie narasta i rano wraca do normy. Jeśli rośnie, pomiń ćwiczenie albo zakończ trening.'}</p>
+        {profile.replyHours && <p className="muted small">Trener: {profile.replyHours}</p>}
+        <div className="pain-ack-actions">
+          <button type="button" className="btn btn-primary btn-lg btn-block" onClick={onClose}>
+            Wracam do treningu
+          </button>
+          {tel && (
+            <a className="btn btn-secondary btn-block" href={`tel:${tel}`}>
+              Zadzwoń do trenera
+            </a>
+          )}
+        </div>
       </div>
     </Sheet>
   );

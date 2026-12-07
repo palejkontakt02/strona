@@ -82,7 +82,7 @@ export function overPackage(n: number): string {
  * `consumes` — czy zapis zużyje kolejne wejście (nowy trening albo zmiana rozliczenia na pakiet).
  */
 export function packageHint(left: number | null, consumes: boolean): string {
-  if (left == null) return 'Klient nie ma wykupionego pakietu.';
+  if (left == null) return 'Podopieczny nie ma wykupionego pakietu.';
   const after = left - (consumes ? 1 : 0);
   if (after < 0) return `Pakiet wykorzystany. Po zapisie: ${overPackage(-after)}.`;
   return consumes ? `W pakiecie zostało ${left} (po zapisie: ${after}).` : `W pakiecie zostało ${left}.`;

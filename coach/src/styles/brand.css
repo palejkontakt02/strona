@@ -206,3 +206,31 @@
 :root:is([data-style='ios'], [data-style='sport']) .hero-ring small {
   font-size: 15px;
 }
+
+/* ---------- kontrast (przegląd 7.12) ---------- */
+/* tryb ciemny: jasne odcienie zieleni / pomarańczu / czerwieni (wcześniej zostawały ciemne z trybu jasnego) */
+:root:is([data-style='ios'], [data-style='sport'])[data-palette='mono'] {
+  --color-ok: #3ccf6e;
+  --ok-fg: #4ade80;
+  --color-warn: #ffb340;
+  --warn-fg: #ffc266;
+  --color-danger: #ff5c57;
+  --danger-fg: #ff7b72;
+  --color-success: #3ccf6e;
+  --color-success-text: #4ade80;
+  --color-warn-text: #ffc266;
+}
+/* tryb jasny: ciemniejszy tekst ostrzeżeń i podpowiedzi w polach */
+:root:is([data-style='ios'], [data-style='sport']):not([data-palette='mono']) {
+  --warn-fg: #8f4b00;
+  --color-warn-text: #8f4b00;
+  --danger-fg: #b3261e;
+}
+:root:is([data-style='ios'], [data-style='sport']):not([data-palette='mono']) .input::placeholder,
+:root:is([data-style='ios'], [data-style='sport']):not([data-palette='mono']) textarea::placeholder {
+  color: #6b6b6b;
+}
+:root:is([data-style='ios'], [data-style='sport']):not([data-palette='mono']) .client-right .cr-red { color: #b3261e; }
+/* ciemny: kafel „Wymaga uwagi” i komórka „zaległy” nie świecą */
+:root[data-palette='mono'] .dash-bento .bt-silver { background: #3a3c40; color: var(--brand-paper, #f2f2f0); }
+:root[data-palette='mono'] .ptab-table .ptab-date-btn { background: transparent; color: inherit; border: 1px dashed rgb(242 242 240 / 0.4); }

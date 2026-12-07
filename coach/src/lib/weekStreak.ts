@@ -51,7 +51,7 @@ function plannedByWeek(plans: Plan[], sessions: TrainingSession[]): Map<ISODate,
   return out;
 }
 
-export function weekStreak(plans: Plan[], sessions: TrainingSession[], today: ISODate, absent?: (monday: ISODate) => boolean, show = 10): WeekStreak {
+export function weekStreak(plans: Plan[], sessions: TrainingSession[], today: ISODate, absent?: (monday: ISODate) => boolean, show = 10, /** Ile treningów ma tydzień planu, który podopieczny teraz realizuje (plan po terminie: daty z kalendarza już minęły). */ liveGoal = 0): WeekStreak {
   const planned = plannedByWeek(plans, sessions);
   const doneBy = new Map<ISODate, number>();
   for (const s of sessions) if (s.date && s.date <= today) doneBy.set(weekStart(s.date), (doneBy.get(weekStart(s.date)) ?? 0) + 1);
@@ -59,7 +59,7 @@ export function weekStreak(plans: Plan[], sessions: TrainingSession[], today: IS
   const firstMon = [...planned.keys(), ...doneBy.keys()].reduce((a, m) => (m < a ? m : a), thisMon);
   const all: WeekCell[] = [];
   for (let m = firstMon; m <= thisMon; m = addDays(m, 7)) {
-    const p = planned.get(m) ?? 0;
+    const p = (planned.get(m) ?? 0) || (m === thisMon ? liveGoal : 0);
     const d = doneBy.get(m) ?? 0;
     const state: WeekState = p === 0 || absent?.(m) ? 'skip' : d >= p ? 'ok' : m === thisMon ? 'live' : 'miss';
     all.push({ monday: m, planned: p, done: d, state });

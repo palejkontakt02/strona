@@ -6,7 +6,7 @@ import { OfflineBadge } from './components/OfflineBadge';
 import type { RunStart } from './athlete/start';
 import { Icon } from './components/ui';
 import { ModalHost } from './modals/ModalHost';
-import { CLIENT_TABS, NavCtx, SECTIONS, type ClientTab, type ModalState, type NavValue, type Section } from './nav';
+import { CLIENT_TABS, NavCtx, SECTIONS, sectionLabel, type ClientTab, type ModalState, type NavValue, type Section } from './nav';
 import { AthleteApp, loadRun } from './athlete/AthleteApp';
 import { LiveSession, PairLive } from './athlete/LiveSession';
 import { groupOf } from './data/ops';
@@ -229,12 +229,12 @@ export function App() {
     <NavCtx.Provider value={nav}>
       <nav className="topbar">
         <button className="logo" onClick={() => go('Pulpit')}>
-          Fitowa <span>/ coach</span>
+          Fitowa
         </button>
         <div className="nav-links">
           {DESKTOP_NAV.filter((s) => SECTIONS.includes(s)).map((s) => (
             <button key={s} className={section === s ? 'active' : ''} aria-current={section === s ? 'page' : undefined} onClick={() => go(s)}>
-              {s}
+              {sectionLabel(s)}
               {s === 'Wiadomości' && <UnreadBadge n={unreadAll} />}
             </button>
           ))}
@@ -310,7 +310,7 @@ export function App() {
         {SECTIONS.slice(0, 2).map((s) => (
           <button key={s} className={section === s ? 'active' : ''} aria-current={section === s ? 'page' : undefined} onClick={() => go(s)}>
             <Icon name={ICON[s]} size={20} />
-            <span>{s}</span>
+            <span>{sectionLabel(s)}</span>
           </button>
         ))}
         <button className="fab" aria-label="Dodaj wizytę" onClick={() => setModal({ kind: 'appt', clientId: section === 'Klienci' ? (clientId ?? undefined) : undefined })}>
@@ -319,7 +319,7 @@ export function App() {
         {(['Klienci', 'Wiadomości'] as const).map((s) => (
           <button key={s} className={`${section === s ? 'active' : ''} bb-${s === 'Wiadomości' ? 'msg' : 'cl'}`} aria-current={section === s ? 'page' : undefined} onClick={() => go(s)}>
             <Icon name={ICON[s]} size={20} />
-            <span>{s}</span>
+            <span>{sectionLabel(s)}</span>
             {s === 'Wiadomości' && <UnreadBadge n={unreadAll} />}
           </button>
         ))}

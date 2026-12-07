@@ -19,7 +19,9 @@ interface AskState {
   confirm: string;
   danger: boolean;
   cancel?: string;
-  resolve: (ok: boolean) => void;
+  /** Druga, łagodniejsza akcja obok głównej (np. „Tylko tę wizytę”). */
+  alt?: string;
+  resolve: (ok: boolean | 'alt') => void;
 }
 
 /** Ostatnie wczytanie danych z chmury (start, powrót do aplikacji) — synchronizacja arkuszy czeka na nie, żeby nie zapisać nieaktualnej kopii. */
@@ -33,6 +35,8 @@ interface StoreValue {
   toast: (message: string, action?: { label: string; run: () => void }) => void;
   /** Własny dialog potwierdzenia (window.confirm bywa blokowany). */
   ask: (message: string, opts?: { confirm?: string; danger?: boolean; cancel?: string }) => Promise<boolean>;
+  /** Pytanie z dwiema akcjami i „Anuluj”: 'confirm', 'alt' albo null (anulowane). */
+  choose: (message: string, opts: { confirm: string; alt: string; danger?: boolean; cancel?: string }) => Promise<'confirm' | 'alt' | null>;
   reset: (mode: 'seed' | 'empty') => Promise<void>;
   importDb: (db: Db) => Promise<void>;
   saveCheckin: (clientId: string, checkin: Checkin) => Promise<void>;
@@ -518,7 +522,14 @@ export function StoreProvider({
   const ask = useCallback(
     (message: string, opts: { confirm?: string; danger?: boolean; cancel?: string } = {}) =>
       new Promise<boolean>((resolve) =>
-        setAsk({ message, confirm: opts.confirm ?? 'Usuń', danger: opts.danger ?? true, cancel: opts.cancel, resolve }),
+        setAsk({ message, confirm: opts.confirm ?? 'Usuń', danger: opts.danger ?? true, cancel: opts.cancel, resolve: (v) => resolve(v === true) }),
+      ),
+    [],
+  );
+  const choose = useCallback(
+    (message: string, opts: { confirm: string; alt: string; danger?: boolean; cancel?: string }) =>
+      new Promise<'confirm' | 'alt' | null>((resolve) =>
+        setAsk({ message, confirm: opts.confirm, alt: opts.alt, danger: opts.danger ?? true, cancel: opts.cancel, resolve: (v) => resolve(v === 'alt' ? 'alt' : v ? 'confirm' : null) }),
       ),
     [],
   );
@@ -547,9 +558,9 @@ export function StoreProvider({
   const value = useMemo(
     () =>
       db
-        ? { db, apply, toast, ask, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, cloud, signOut, pending: pending + callCount, sendPending: () => void sendPending(), rejected, retryRejected, dropRejected }
+        ? { db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, cloud, signOut, pending: pending + callCount, sendPending: () => void sendPending(), rejected, retryRejected, dropRejected }
         : null,
-    [db, apply, toast, ask, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, cloud, signOut, pending, callCount, sendPending, rejected, retryRejected, dropRejected],
+    [db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, cloud, signOut, pending, callCount, sendPending, rejected, retryRejected, dropRejected],
   );
   if (loadError)
     return (
@@ -582,7 +593,7 @@ export function StoreProvider({
       </div>
     );
 
-  const close = (ok: boolean) => {
+  const close = (ok: boolean | 'alt') => {
     askState?.resolve(ok);
     setAsk(null);
   };
@@ -654,7 +665,7 @@ export function useStore(): StoreValue {
 }
 
 /** Okno potwierdzenia: przy usuwaniu fokus startuje na „Anuluj”, Escape anuluje. */
-function AskDialog({ state, onClose }: { state: AskState; onClose: (ok: boolean) => void }) {
+function AskDialog({ state, onClose }: { state: AskState; onClose: (ok: boolean | 'alt') => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useDialog(ref, () => onClose(false), state.danger ? '.ask-cancel' : '.ask-ok');
   return (
@@ -667,6 +678,11 @@ function AskDialog({ state, onClose }: { state: AskState; onClose: (ok: boolean)
           <button className="btn btn-ghost ask-cancel" onClick={() => onClose(false)}>
             {state.cancel ?? 'Anuluj'}
           </button>
+          {state.alt && (
+            <button className="btn btn-secondary ask-alt" onClick={() => onClose('alt')}>
+              {state.alt}
+            </button>
+          )}
           <button className={`${state.danger ? 'btn btn-danger' : 'btn btn-primary'} ask-ok`} onClick={() => onClose(true)}>
             {state.confirm}
           </button>

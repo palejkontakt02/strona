@@ -66,7 +66,7 @@ export function ClientPayments({ client }: { client: Client }) {
         return (
           <Card className="club-note">
             <p>
-              <strong>Rozliczany przez klub{club ? `: ${club.name}` : ''}.</strong> Klient płaci klubowi, a klub wypłaca Ci{' '}
+              <strong>Rozliczany przez klub{club ? `: ${club.name}` : ''}.</strong> Podopieczny płaci klubowi, a klub wypłaca Ci{' '}
               {club?.clubRate ? `${pln(club.clubRate)} za trening` : 'stawkę za trening'}.
             </p>
             <p className="muted small">

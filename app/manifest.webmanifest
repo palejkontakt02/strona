@@ -1,7 +1,7 @@
 {
-  "name": "Fitowa / coach",
+  "name": "Fitowa",
   "short_name": "Fitowa",
-  "description": "Panel trenera i tryb zawodnika",
+  "description": "Panel trenera i aplikacja podopiecznego",
   "lang": "pl",
   "start_url": "/app/",
   "scope": "/app/",

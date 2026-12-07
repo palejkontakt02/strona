@@ -110,7 +110,7 @@ export function MenuButton({
         className={`${className}${children ? '' : ' menu-dots'}`}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={children ? undefined : label}
+        aria-label={label}
         title={children ? undefined : label}
         onClick={toggle}
       >

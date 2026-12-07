@@ -15,7 +15,7 @@ export function StartButtons({ onStart, onTrainer, label = 'Start' }: { onStart:
         <button className="btn btn-primary btn-lg" onClick={onTrainer}>
           <Icon name="play" /> Prowadź trening
         </button>
-        <button className="btn btn-secondary btn-lg" title="Tryb zawodnika: oddajesz telefon podopiecznemu, sam wpisuje serie" onClick={onStart}>
+        <button className="btn btn-secondary btn-lg" title="Tryb podopiecznego: oddajesz telefon podopiecznemu, sam wpisuje serie" onClick={onStart}>
           Daj podopiecznemu
         </button>
       </div>

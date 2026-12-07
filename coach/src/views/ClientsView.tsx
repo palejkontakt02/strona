@@ -146,7 +146,7 @@ export function ClientsView() {
                     const when = next ? `${next.date === today ? 'dziś' : `${fmtWeekday(next.date)} ${fmtDay(next.date)}`} ${next.time}` : '';
                     const unread = (c.inbox ?? []).filter((n) => !n.read && !n.hidden).length;
                     const short = alerts[0]?.text.split(/[:·(,]|\s\d/)[0].trim().toLowerCase().slice(0, 26);
-                    const second = alerts.length && when ? when : unread ? `${unread} ${unread === 1 ? 'wiadomość' : 'wiad.'}` : alerts.length || when ? '' : c.status === 'aktywny' ? `trening ${ago(lastSessionDate(db, c.id))}` : '';
+                    const second = alerts.length && when ? when : unread ? `${unread} ${unread === 1 ? 'wiadomość' : 'wiad.'}` : alerts.length || when ? '' : c.status === 'aktywny' ? (lastSessionDate(db, c.id) ? `trening ${ago(lastSessionDate(db, c.id))}` : 'jeszcze bez treningu') : '';
                     return (
                       <span className="client-right">
                         {alerts.length > 0 ? (
@@ -208,7 +208,7 @@ export function ClientsView() {
                 <button className="btn btn-primary" onClick={() => startLive(selected.id)} title="Prowadź trening 1:1 na żywo, seria po serii">
                   <Icon name="play" size={14} /> Prowadź trening
                 </button>
-                <button className="btn btn-secondary" onClick={() => startAthlete(selected.id)} title="Tryb zawodnika: oddajesz telefon podopiecznemu, sam wpisuje serie">
+                <button className="btn btn-secondary" onClick={() => startAthlete(selected.id)} title="Tryb podopiecznego: oddajesz telefon podopiecznemu, sam wpisuje serie">
                   Daj podopiecznemu
                 </button>
                 <button
@@ -302,7 +302,7 @@ function ClientTabs({ value, onChange }: { value: (typeof CLIENT_TABS)[number]; 
   }, []);
   return (
     <div ref={ref} className="tabs-scroll" data-fade-start={edge.start || undefined} data-fade-end={edge.end || undefined} onScroll={measure}>
-      <Seg options={CLIENT_TABS} value={value} onChange={onChange} label="Zakładki klienta" />
+      <Seg options={CLIENT_TABS} value={value} onChange={onChange} label="Zakładki podopiecznego" />
     </div>
   );
 }
@@ -313,7 +313,7 @@ function ConsentAlerts({ client }: { client: RodoClient }) {
   if (consentWithdrawn(client, 'health')) items.push('Wycofał(a) zgodę na dane o zdrowiu. Usuń urazy, ankietę i samopoczucie albo zakończ współpracę.');
   if (consentWithdrawn(client, 'media')) items.push('Wycofał(a) zgodę na zdjęcia i nagrania. Usuń zdjęcia sylwetki i nagrania techniki.');
   const er = erasureStatus(client);
-  if (er.state !== 'none') items.push('Prośba o usunięcie konta. Usuń klienta w panelu, konto w Supabase (Authentication, Users) i jego pliki w Storage.');
+  if (er.state !== 'none') items.push('Prośba o usunięcie konta. Usuń podopiecznego w panelu, konto w Supabase (Authentication, Users) i jego pliki w Storage.');
   if (!items.length) return null;
   return (
     <div className="consent-alert" role="status">

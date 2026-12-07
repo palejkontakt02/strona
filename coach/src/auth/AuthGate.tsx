@@ -157,7 +157,7 @@ function RoleGate({ email }: { email: string }) {
           <p>
             W aplikacji nie ma jeszcze trenera. Jeśli to Ty prowadzisz treningi, stuknij poniżej. Konto <strong>{email}</strong> dostanie pełny dostęp do panelu.
           </p>
-          <p className="muted small">Robi się to tylko raz. Każda kolejna osoba, która założy konto, będzie klientem.</p>
+          <p className="muted small">Robi się to tylko raz. Każda kolejna osoba, która założy konto, będzie podopiecznym.</p>
           <div className="actions">
             <button
               className="btn btn-primary"
@@ -215,7 +215,7 @@ export function Screen({ title, children }: { title: string; children: React.Rea
     <div className="auth-split">
       <aside className="auth-hero" aria-hidden="true">
         <div className="auth-logo">
-          Fitowa <span>/ coach</span>
+          Fitowa
         </div>
         <div className="auth-sheet">
           <div className="auth-sheet-band">
@@ -272,7 +272,7 @@ export function Screen({ title, children }: { title: string; children: React.Rea
       <main className="auth-side">
         <div className="auth-card">
           <div className="auth-logo auth-logo-mobile">
-            Fitowa <span>/ coach</span>
+            Fitowa
           </div>
           <h2 className="auth-h">{title}</h2>
           {children}

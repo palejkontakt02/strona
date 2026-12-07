@@ -207,7 +207,7 @@ function CancelSheet({ a, preview, onClose }: { a: Appointment; preview?: boolea
 /**
  * Zakładka „Trener”: zwijany blok najbliższych wizyt, pod nim rozmowa na całą wysokość
  * (pole wpisywania przyklejone na dole nad dolnym paskiem, przewinięta do najnowszej wiadomości).
- * `mode="preview"` — trener w trybie zawodnika: pisze jako trener.
+ * `mode="preview"` — trener w trybie podopiecznego: pisze jako trener.
  */
 export function TrainerTab({ client, mode }: { client: Client; mode: 'client' | 'preview' }) {
   const preview = mode === 'preview';

@@ -166,7 +166,7 @@ export function PlanTable({
                     </button>
                   )}
                   {onAthlete && (
-                    <button className="btn btn-ghost btn-sm" title="Tryb zawodnika: oddajesz telefon podopiecznemu, sam wpisuje serie" onClick={() => onAthlete(next.k.id)}>
+                    <button className="btn btn-ghost btn-sm" title="Tryb podopiecznego: oddajesz telefon podopiecznemu, sam wpisuje serie" onClick={() => onAthlete(next.k.id)}>
                       Daj podopiecznemu
                     </button>
                   )}

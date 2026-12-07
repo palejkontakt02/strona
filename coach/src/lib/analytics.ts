@@ -114,9 +114,10 @@ export function templateFromPlan(plan: Plan, name = plan.name): Plan {
  * jednostki z datą przesunięte o tyle samo. Bez znacznika szablonu.
  */
 /** Plan z szablonu albo kopia planu innej osoby (wtedy bez jej kilogramów — zostaje zapis w %, odtwarzacz podpowie z historii). */
-export function planFromTemplate(src: Plan, clientId: string, today: ISODate, active: boolean): Plan {
+export function planFromTemplate(src: Plan, clientId: string, today: ISODate, active: boolean, startAt?: ISODate): Plan {
   const fromPerson = !isTemplate(src) && src.clientId !== clientId;
-  const start = nextMonday(today);
+  // start zawsze w poniedziałek: wskazany tydzień albo najbliższy poniedziałek
+  const start = startAt ? weekStart(startAt) : nextMonday(today);
   const shift = src.startDate ? daysBetween(src.startDate, start) : 0;
   return {
     id: uid(),

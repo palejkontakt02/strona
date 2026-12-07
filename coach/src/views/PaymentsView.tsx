@@ -39,7 +39,7 @@ export function PaymentsView() {
   });
   const [type, setType] = useState<(typeof TYPES)[number]>('Każdy typ');
   const [q, setQ] = useState('');
-  const [tab, setTab] = useState<'Od klientów' | 'Od klubów' | 'Raport'>('Od klientów');
+  const [tab, setTab] = useState<'Od podopiecznych' | 'Od klubów' | 'Raport'>('Od podopiecznych');
   const all = allPayments(db);
   const month = today.slice(0, 7);
   const overdue = all.filter((p) => isOverdue(p, today));
@@ -73,7 +73,7 @@ export function PaymentsView() {
           <AddPaymentButton primary />
         </div>
       </div>
-      <Seg options={['Od klientów', 'Od klubów', 'Raport'] as const} value={tab} onChange={setTab} label="Rozliczenia" />
+      <Seg options={['Od podopiecznych', 'Od klubów', 'Raport'] as const} value={tab} onChange={setTab} label="Rozliczenia" />
       <div className="section-gap-sm" />
       {tab === 'Raport' ? (
         <PaymentsReport />
@@ -102,7 +102,7 @@ export function PaymentsView() {
             </option>
           ))}
         </select>
-        <input className="input input-sm pay-search" type="search" placeholder="Szukaj klienta…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Szukaj klienta" />
+        <input className="input input-sm pay-search" type="search" placeholder="Szukaj podopiecznego…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Szukaj podopiecznego" />
         {overdue.length > 0 && (
           <button type="button" className="btn btn-ghost btn-sm pay-remind-all" onClick={() => setBulkRemind(true)}>
             <Icon name="mail" size={16} /> Przypomnij wszystkim zaległym ({overdue.length})

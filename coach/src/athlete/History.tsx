@@ -179,7 +179,7 @@ export function SessionSheet({
   const ton = tonnage(s);
   const nVid = sessionVideos(s).length;
   const load = sessionLoad(s);
-  // widok podopiecznego (także podgląd trenera w trybie zawodnika) — komentarze piszę jako podopieczny
+  // widok podopiecznego (także podgląd trenera w trybie podopiecznego) — komentarze piszę jako podopieczny
   const athleteView = plain || (!onReview && !onAssign);
   return (
     <Sheet label={`Trening ${fmtDay(s.date)}`} onClose={onClose}>

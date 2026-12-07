@@ -20,7 +20,7 @@ import { useTrainerProfile } from '../data/trainerProfile';
 import { hhmm, nextFree, dowShort } from '../lib/freeSlots';
 
 export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
-  const { db, apply, ask, toast } = useStore();
+  const { db, apply, ask, choose, toast } = useStore();
   const { closeModal, openModal, startLive } = useNav();
   const { profile } = useTrainerProfile();
   const editing = m.appt;
@@ -165,8 +165,9 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
     if (!editing) return;
     let whole = false;
     if (editing.seriesId) {
-      whole = await ask('To wizyta cykliczna. Usunąć też kolejne zaplanowane wizyty z tej serii?', { confirm: 'Usuń całą serię' });
-      if (!whole && !(await ask('Usunąć tylko tę wizytę?'))) return;
+      const what = await choose('To wizyta cykliczna. Co usunąć?', { confirm: 'Tę i kolejne', alt: 'Tylko tę wizytę' });
+      if (!what) return;
+      whole = what === 'confirm';
     } else if (!(await ask('Usunąć tę wizytę?'))) return;
     const others = group.filter((x) => x.status === 'planned' && !x.sessionId);
     const withPartners = others.length > 0 && (await ask(`To trening w parze. Usunąć też wizytę: ${others.map((x) => clientById(db, x.clientId)?.name ?? '—').join(', ')}?`, { confirm: 'Usuń też', cancel: 'Tylko tę' }));

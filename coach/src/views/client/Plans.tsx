@@ -391,7 +391,7 @@ export function ClientPlans({ client }: { client: Client }) {
                       <button className="btn btn-secondary btn-sm" title="Prowadzisz trening 1:1 na swoim telefonie, seria po serii" onClick={() => startLive(client.id, undefined, undefined, { planId: extra!.id, workoutId: k.id })}>
                         <Icon name="play" size={14} /> Prowadź trening
                       </button>
-                      <button className="btn btn-ghost btn-sm" title="Tryb zawodnika: oddajesz telefon podopiecznemu, sam wpisuje serie" onClick={() => startAthlete(client.id, { planId: extra!.id, workoutId: k.id })}>
+                      <button className="btn btn-ghost btn-sm" title="Tryb podopiecznego: oddajesz telefon podopiecznemu, sam wpisuje serie" onClick={() => startAthlete(client.id, { planId: extra!.id, workoutId: k.id })}>
                         Daj podopiecznemu
                       </button>
                     </span>
@@ -431,6 +431,9 @@ function NewPlanStart({ client, first, onClose, onImport }: { client: Client; fi
   const { openModal } = useNav();
   const [mode, setMode] = useState<'copy' | null>(null);
   const [src, setSrc] = useState('');
+  // domyślnie: dziś, gdy jest poniedziałek; inaczej najbliższy poniedziałek
+  const [start, setStart] = useState(() => (weekStart(todayISO()) === todayISO() ? todayISO() : nextMonday(todayISO())));
+  const startMon = weekStart(start || todayISO());
   const tpls = templatesOf(db.plans);
   const who = (x: Plan) => db.clients.find((c) => c.id === x.clientId)?.name ?? '';
   const others = db.plans
@@ -443,8 +446,8 @@ function NewPlanStart({ client, first, onClose, onImport }: { client: Client; fi
     const from = t ?? o;
     if (!from) return;
     // start od najbliższego poniedziałku (nie data innego podopiecznego); daty jednostek przesunięte o tyle samo
-    const msg = t ? `Plan „${from.name}” z szablonu, start ${fmtDate(nextMonday(todayISO()))}. Możesz go dopasować.` : `Skopiowano plan „${from.name}” (bez kilogramów tamtej osoby, zapis w % zostaje; odtwarzacz podpowie ciężar z historii). Możesz go dopasować.`;
-    if (await apply(savePlan(db, planFromTemplate(from, client.id, todayISO(), first)), msg)) onClose();
+    const msg = t ? `Plan „${from.name}” z szablonu, start ${fmtDate(startMon)}. Możesz go dopasować.` : `Skopiowano plan „${from.name}”, start ${fmtDate(startMon)} (bez kilogramów tamtej osoby, zapis w % zostaje; odtwarzacz podpowie ciężar z historii). Możesz go dopasować.`;
+    if (await apply(savePlan(db, planFromTemplate(from, client.id, todayISO(), first, startMon)), msg)) onClose();
   };
   return (
     <Modal title="Nowy plan" onClose={onClose} onSubmit={mode === 'copy' ? () => void create() : undefined} submitLabel="Utwórz plan">
@@ -457,7 +460,7 @@ function NewPlanStart({ client, first, onClose, onImport }: { client: Client; fi
         <button type="button" className={`start-tile ${mode === 'copy' ? 'on' : ''}`} aria-pressed={mode === 'copy'} disabled={!canCopy} onClick={() => setMode(mode === 'copy' ? null : 'copy')}>
           <Icon name="copy" size={20} />
           <b>Z szablonu lub od innego podopiecznego</b>
-          <span className="start-tile-hint">{canCopy ? 'kopia od najbliższego poniedziałku, oryginał bez zmian' : 'brak szablonów i planów innych osób'}</span>
+          <span className="start-tile-hint">{canCopy ? 'kopia z wybraną datą startu, oryginał bez zmian' : 'brak szablonów i planów innych osób'}</span>
         </button>
         <div className="start-tile start-tile-split">
           <button type="button" className="start-tile-main" onClick={onImport}>
@@ -493,6 +496,15 @@ function NewPlanStart({ client, first, onClose, onImport }: { client: Client; fi
               </optgroup>
             )}
           </select>
+        </Field>
+      )}
+      {mode === 'copy' && (
+        <Field label="Start planu" wide>
+          <input className="input" type="date" value={start} onChange={(e) => setStart(e.target.value)} aria-label="Start planu" required />
+          <span className="muted small">
+            Tydzień 1 zaczyna się w poniedziałek {fmtDate(startMon)}
+            {startMon < weekStart(todayISO()) ? ' (w przeszłości)' : startMon === weekStart(todayISO()) ? ' (bieżący tydzień)' : ''}.
+          </span>
         </Field>
       )}
     </Modal>

@@ -104,7 +104,7 @@ export function PaymentsReport() {
           <Card title="Wg rodzaju">
             <Buckets list={r.byKind} total={r.total} />
           </Card>
-          <Card title="Wg klienta" className="pay-rep-clients">
+          <Card title="Wg podopiecznego" className="pay-rep-clients">
             <Buckets list={r.byClient} total={r.total} />
           </Card>
         </div>

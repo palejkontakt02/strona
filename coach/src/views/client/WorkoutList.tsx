@@ -131,7 +131,7 @@ export function WorkoutList({ client }: { client: Client }) {
                           <button className="btn btn-secondary btn-sm" title="Prowadzisz trening 1:1 na swoim telefonie, seria po serii" onClick={() => startLive(client.id, undefined, undefined, { planId: g.plan.id, workoutId: k.id })}>
                             <Icon name="play" size={14} /> Prowadź trening
                           </button>
-                          <button className="btn btn-ghost btn-sm" title="Tryb zawodnika: oddajesz telefon podopiecznemu, sam wpisuje serie" onClick={() => startAthlete(client.id, { planId: g.plan.id, workoutId: k.id })}>
+                          <button className="btn btn-ghost btn-sm" title="Tryb podopiecznego: oddajesz telefon podopiecznemu, sam wpisuje serie" onClick={() => startAthlete(client.id, { planId: g.plan.id, workoutId: k.id })}>
                             Daj podopiecznemu
                           </button>
                         </>
@@ -180,7 +180,7 @@ export function WorkoutList({ client }: { client: Client }) {
                       <button className="btn btn-secondary btn-sm" title="Prowadzisz trening 1:1 na swoim telefonie, seria po serii" onClick={() => startLive(client.id, undefined, undefined, { repeatSessionId: s.id })}>
                         <Icon name="play" size={14} /> Prowadź trening
                       </button>
-                      <button className="btn btn-ghost btn-sm" title="Tryb zawodnika: oddajesz telefon podopiecznemu, sam wpisuje serie" onClick={() => startAthlete(client.id, { repeatSessionId: s.id })}>
+                      <button className="btn btn-ghost btn-sm" title="Tryb podopiecznego: oddajesz telefon podopiecznemu, sam wpisuje serie" onClick={() => startAthlete(client.id, { repeatSessionId: s.id })}>
                         Daj podopiecznemu
                       </button>
                     </>

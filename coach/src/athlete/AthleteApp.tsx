@@ -620,7 +620,7 @@ export function AthleteApp({
         </div>
       ) : (
         <div className="ath-preview">
-          <span>Podgląd trybu zawodnika · {client.name}</span>
+          <span>Podgląd trybu podopiecznego · {client.name}</span>
           <span className="row-inline">
             <button
               className="btn btn-ghost btn-sm"

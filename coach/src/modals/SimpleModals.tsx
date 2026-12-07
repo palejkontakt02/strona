@@ -570,7 +570,7 @@ export function DataModal() {
       <h4 className="form-section">Dane</h4>
       {cloud ? (
         <p className="small">
-          Dane są <strong>w chmurze</strong>. Klienci widzą tylko swoje treningi i plany.
+          Dane są <strong>w chmurze</strong>. Podopieczni widzą tylko swoje treningi i plany.
         </p>
       ) : (
         <p className="small">

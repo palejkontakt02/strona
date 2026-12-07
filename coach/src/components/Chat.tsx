@@ -282,7 +282,7 @@ export function useSendMessage(client: Client, asCoach: boolean) {
 /**
  * Rozmowa podopieczny ↔ trener (dymki, dni, nowe wiadomości, pole na dole, zdjęcia / wideo / głos).
  * - `side="client"` — aplikacja podopiecznego (wiadomość idzie przez `sendClientMessage`, z e-mailem do trenera);
- *   `asTrainer` — podgląd trybu zawodnika: widok podopiecznego, ale piszesz jako trener.
+ *   `asTrainer` — podgląd trybu podopiecznego: widok podopiecznego, ale piszesz jako trener.
  * - `side="coach"` — panel trenera: odpowiedź zapisuje się w `replies`, wiadomości podopiecznego oznacza jako przeczytane.
  * - `full` — rozmowa na całą wysokość (zakładka „Trener”): przewija się strona, pole wpisywania przyklejone na dole.
  */
