@@ -6,6 +6,7 @@ import { OfflineBadge } from './components/OfflineBadge';
 import type { RunStart } from './athlete/start';
 import { Icon } from './components/ui';
 import { ModalHost } from './modals/ModalHost';
+import { useBack } from './lib/backStack';
 import { CLIENT_TABS, NavCtx, SECTIONS, sectionLabel, type ClientTab, type ModalState, type NavValue, type Section } from './nav';
 import { AthleteApp, loadRun } from './athlete/AthleteApp';
 import { LiveSession, PairLive } from './athlete/LiveSession';
@@ -115,6 +116,10 @@ export function App() {
     if (s !== 'Klienci') setClientId(null);
     window.scrollTo(0, 0);
   }, []);
+
+  // systemowy „Wstecz”: karta podopiecznego → lista → Pulpit (okna i trening mają własne wpisy)
+  useBack(section !== 'Pulpit', () => go('Pulpit'));
+  useBack(!!clientId, () => setClientId(null));
 
   const nav = useMemo<NavValue>(
     () => ({

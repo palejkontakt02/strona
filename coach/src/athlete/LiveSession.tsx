@@ -1,3 +1,4 @@
+import { useBack } from '../lib/backStack';
 import { liveMarkActive } from '../lib/liveMark';
 import type { Client as LiveClient } from '../domain';
 import { useEffect, useRef, useState } from 'react';
@@ -149,6 +150,18 @@ export function LiveSession({
     return () => document.body.classList.remove('athlete-mode');
   }, []);
 
+  // wyjście do panelu (przycisk i systemowy „Wstecz”): trening zostaje „w toku”, przy poprawkach pytamy
+  const leaveRef = useRef(async () => {});
+  leaveRef.current = async () => {
+    if (editing && run && !(await ask('Wyjść bez zapisywania poprawek? Zapisany trening zostanie bez zmian.', { confirm: 'Wyjdź' }))) return;
+    // trening uruchomiony sam i nieruszony — nie zostawiamy go na pasku „W toku”
+    if (run && autoRun.current && run.ex === autoRun.current.ex && !run.ex.some((e) => e.sets.some((x) => x.done))) storeRun(clientId, null, 'live');
+    onExit();
+  };
+  useBack(!pair, () => {
+    void leaveRef.current();
+    return false;
+  });
   if (!client) return null;
   const plans = plansOf(db, clientId);
   const plan = plans.find((p) => p.id === planId) ?? currentPlan(plans);
@@ -188,12 +201,7 @@ export function LiveSession({
         </span>
         <button
           className="btn btn-ghost btn-sm"
-          onClick={async () => {
-            if (editing && run && !(await ask('Wyjść bez zapisywania poprawek? Zapisany trening zostanie bez zmian.', { confirm: 'Wyjdź' }))) return;
-            // trening uruchomiony sam i nieruszony — nie zostawiamy go na pasku „W toku”
-            if (run && autoRun.current && run.ex === autoRun.current.ex && !run.ex.some((e) => e.sets.some((x) => x.done))) storeRun(clientId, null, 'live');
-            onExit();
-          }}
+          onClick={() => void leaveRef.current()}
         >
           <Icon name="chevL" size={16} /> Wróć do panelu <span className="muted small live-back-note">(trening trwa)</span>
         </button>
@@ -394,6 +402,7 @@ export function PairLive({ people: initial, onExit }: { people: { clientId: stri
   const [done, setDone] = useState<string[]>([]);
   const [, setTick] = useState(0);
   const [adding, setAdding] = useState(false);
+  useBack(true, onExit);
   // przerwy osób (koniec, ms) — odliczanie na zakładce osoby, której nie widać
   const [rests, setRests] = useState<Record<string, number | null>>({});
   const restCb = useRef<Record<string, (end: number | null) => void>>({});

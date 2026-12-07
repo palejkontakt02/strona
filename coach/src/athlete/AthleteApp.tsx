@@ -1,3 +1,4 @@
+import { useBack } from "../lib/backStack";
 import { downloadXlsx } from "../lib/xlsxWrite";
 import { planWorkbook, xlsxName } from "../lib/excelExport";
 import { liveMarkActive, markNeedsUpdate, wantedMark } from "../lib/liveMark";
@@ -334,6 +335,20 @@ export function AthleteApp({
   const [lateOpen, setLateOpen] = useState(false);
   /** Trening czekający na krótki check-in samopoczucia (krok przed Start). */
   const [pre, setPre] = useState<Run | null>(null);
+
+  // systemowy „Wstecz”: podgląd trenera → panel; trening → pytanie; ankieta i zakładki → Dziś
+  useBack(mode !== "client", onExit);
+  useBack(screen === "home" && tab !== "today", () => {
+    setTabState("today");
+    window.scrollTo(0, 0);
+  });
+  useBack(screen === "intake", () => setScreen("home"));
+  useBack(screen === "run" && !!run, () => {
+    void ask("Wyjść z treningu? Zaliczone serie zostają, wrócisz do niego z ekranu Dziś.", { confirm: "Wyjdź", cancel: "Zostaję", danger: false }).then((ok) => {
+      if (ok) setScreen("home");
+    });
+    return false;
+  });
 
   useEffect(() => {
     storeRun(clientId, run);
