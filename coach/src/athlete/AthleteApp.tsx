@@ -1,3 +1,4 @@
+import { SetGroup } from "../components/SetGroup";
 import { useBack } from "../lib/backStack";
 import { downloadXlsx } from "../lib/xlsxWrite";
 import { planWorkbook, xlsxName } from "../lib/excelExport";
@@ -653,36 +654,34 @@ export function AthleteApp({
       {look && (
         <Sheet label="Ustawienia" onClose={() => setLook(false)}>
           <SheetTop title="Ustawienia" onClose={() => setLook(false)} />
-          {mode === "client" && <PushSettings role="client" />}
-          <h3 className="form-section">Plan</h3>
-          <button
-            className="btn btn-secondary btn-block ath-set-row"
-            onClick={() => {
-              setLook(false);
-              setAbsOpen(true);
-            }}
-          >
-            <Icon name="cal" size={18} /> Wypadam z planu
-          </button>
-          <h3 className="form-section">Kolory</h3>
-          <PalettePicker />
-          <h3 className="form-section">Ankieta</h3>
-          <button
-            className="btn btn-secondary btn-block ath-set-row"
-            onClick={openIntake}
-          >
-            <Icon name="clipboard" size={18} />{" "}
-            {mode === "preview" ? "Ankieta podopiecznego" : "Moja ankieta"}
-          </button>
-          {mode === "client" && <MyData client={client} />}
-          {mode === "client" && (
-            <button
-              className="btn btn-ghost btn-block ath-logout"
-              onClick={onExit}
-            >
-              Wyloguj
-            </button>
-          )}
+          <div className="set-groups">
+            <SetGroup icon="eye" title="Wygląd i powiadomienia" hint="Kolory, powiadomienia na telefonie" open>
+              {mode === "client" && <PushSettings role="client" />}
+              <PalettePicker />
+            </SetGroup>
+            <SetGroup icon="cal" title="Plan" hint="Urlop, choroba, przerwa w treningach">
+              <button
+                className="btn btn-secondary btn-block ath-set-row"
+                onClick={() => {
+                  setLook(false);
+                  setAbsOpen(true);
+                }}
+              >
+                <Icon name="cal" size={18} /> Wypadam z planu
+              </button>
+            </SetGroup>
+            <SetGroup icon="user" title="Dane i konto" hint="Ankieta, zgody, pobranie danych, wylogowanie">
+              <button className="btn btn-secondary btn-block ath-set-row" onClick={openIntake}>
+                <Icon name="clipboard" size={18} /> {mode === "preview" ? "Ankieta podopiecznego" : "Moja ankieta"}
+              </button>
+              {mode === "client" && <MyData client={client} />}
+              {mode === "client" && (
+                <button className="btn btn-ghost btn-block ath-logout" onClick={onExit}>
+                  Wyloguj
+                </button>
+              )}
+            </SetGroup>
+          </div>
         </Sheet>
       )}
       {lateOpen && (

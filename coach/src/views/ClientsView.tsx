@@ -2,7 +2,7 @@ import { consentWithdrawn, erasureStatus } from '../lib/rodo';
 import type { Client as RodoClient } from '../domain';
 import { AccountBadge } from '../components/accounts';
 import { useAccounts } from '../data/accounts';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Avatar, Dot, Icon, Seg, Tag, type Tone } from '../components/ui';
 import type { ClientStatus } from '../domain';
@@ -13,7 +13,7 @@ import { ago, ageOf, fmtDay, fmtWeekday, normalize } from '../format';
 import { clientAlerts } from '../lib/alerts';
 import { healthFlags, trainerNotesOf } from './client/Health';
 import { todayISO } from '../lib/dates';
-import { CLIENT_TABS, useNav } from '../nav';
+import { useNav, type ClientTab } from '../nav';
 import { MenuButton } from '../components/MenuButton';
 import { ClientHabits, ClientTargets } from './client/Habits';
 import { ClientOverview } from './client/Overview';
@@ -226,6 +226,9 @@ export function ClientsView() {
             {/* telefon (wygląd Nowoczesny / Sportowy): jedna główna akcja pod kciukiem, reszta pod „⋯” */}
             {createPortal(
             <div className="client-dock">
+              <button className="btn btn-secondary btn-lg client-dock-back" aria-label="Wróć do listy podopiecznych" onClick={closeClient}>
+                <Icon name="chevL" size={18} />
+              </button>
               <button className="btn btn-primary btn-lg" onClick={() => startLive(selected.id)}>
                 <Icon name="play" size={16} /> Prowadź trening
               </button>
@@ -274,36 +277,56 @@ export function ClientsView() {
   );
 }
 
-/** Zakładki karty klienta: wygaszanie przy krawędzi, gdy jest coś do przewinięcia, i aktywna zakładka zawsze w widoku. */
-function ClientTabs({ value, onChange }: { value: (typeof CLIENT_TABS)[number]; onChange: (t: (typeof CLIENT_TABS)[number]) => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [edge, setEdge] = useState({ start: false, end: false });
-  const measure = () => {
-    const el = ref.current;
-    if (!el) return;
-    const start = el.scrollLeft > 2;
-    const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
-    setEdge((e) => (e.start === start && e.end === end ? e : { start, end }));
-  };
-  useEffect(() => {
-    const el = ref.current;
-    const btn = el?.querySelector<HTMLElement>('button.active');
-    if (el && btn) {
-      const left = btn.getBoundingClientRect().left - el.getBoundingClientRect().left + el.scrollLeft;
-      const pad = 32;
-      if (left - pad < el.scrollLeft) el.scrollLeft = Math.max(0, left - pad);
-      else if (left + btn.offsetWidth + pad > el.scrollLeft + el.clientWidth) el.scrollLeft = left + btn.offsetWidth + pad - el.clientWidth;
-    }
-    measure();
-  }, [value]);
-  useEffect(() => {
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, []);
+/** Zakładki karty podopiecznego: 5 pozycji mieści się na telefonie bez przewijania; reszta pod „Więcej”. */
+const PROGRESS_TABS = ['Monitoring', 'Pomiary i testy'] as const;
+const MORE_TABS: { tab: ClientTab; text: string; icon: string; hint: string }[] = [
+  { tab: 'Nawyki i żywienie', text: 'Nawyki i żywienie', icon: 'check', hint: 'Nawyki, cele żywieniowe' },
+  { tab: 'Płatności', text: 'Płatności', icon: 'money', hint: 'Pakiety, wpłaty, rozliczenie' },
+  { tab: 'Profil', text: 'Dane i konto', icon: 'user', hint: 'Kontakt, zdrowie, ankieta, dostęp do aplikacji' },
+];
+function ClientTabs({ value, onChange }: { value: ClientTab; onChange: (t: ClientTab) => void }) {
+  const inProgress = (PROGRESS_TABS as readonly string[]).includes(value);
+  const more = MORE_TABS.find((m) => m.tab === value);
+  const tab = (t: ClientTab, text: string, on: boolean) => (
+    <button key={text} type="button" role="tab" aria-selected={on} className={on ? 'active' : ''} onClick={() => onChange(t)}>
+      {text}
+    </button>
+  );
   return (
-    <div ref={ref} className="tabs-scroll" data-fade-start={edge.start || undefined} data-fade-end={edge.end || undefined} onScroll={measure}>
-      <Seg options={CLIENT_TABS} value={value} onChange={onChange} label="Zakładki podopiecznego" />
-    </div>
+    <>
+      <div className="tabs-scroll client-tabs5">
+        <div className="seg" role="tablist" aria-label="Zakładki podopiecznego">
+          {tab('Przegląd', 'Przegląd', value === 'Przegląd')}
+          {tab('Plan', 'Plan', value === 'Plan')}
+          {tab('Treningi', 'Treningi', value === 'Treningi')}
+          {tab(inProgress ? value : 'Monitoring', 'Postępy', inProgress)}
+          <MenuButton
+            label="Więcej"
+            title="Więcej"
+            className={`client-more${more ? ' active' : ''}`}
+            items={[
+              ...MORE_TABS.map((m) => ({ icon: m.icon, text: m.text, hint: m.hint, run: () => onChange(m.tab) })),
+              {
+                icon: 'heart',
+                text: 'Zdrowie',
+                hint: 'Urazy, przeciwwskazania, ankieta',
+                run: () => {
+                  onChange('Profil');
+                  window.setTimeout(() => document.getElementById('client-health')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 150);
+                },
+              },
+            ]}
+          >
+            {more ? more.text : 'Więcej'} <span aria-hidden="true">▾</span>
+          </MenuButton>
+        </div>
+      </div>
+      {inProgress && (
+        <div className="client-subtabs">
+          <Seg options={PROGRESS_TABS} value={value as (typeof PROGRESS_TABS)[number]} onChange={onChange} label="Postępy" />
+        </div>
+      )}
+    </>
   );
 }
 

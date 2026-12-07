@@ -1,3 +1,4 @@
+import { SetGroup } from '../components/SetGroup';
 import { GoogleSheetsSettings } from '../components/GoogleSheets';
 import { AccountsPanel } from '../components/accounts';
 import { useEffect, useRef, useState } from 'react';
@@ -548,26 +549,36 @@ export function DataModal() {
 
   return (
     <Modal title="Ustawienia" onClose={closeModal}>
-      <h4>Mój profil</h4>
-      <TrainerProfileSummary />
-      <h4 className="form-section">Kolory</h4>
-      <PalettePicker />
-      <PushSettings role="trainer" />
-      <h4 className="form-section">Arkusze Google</h4>
-      <GoogleSheetsSettings />
-      <h4 className="form-section">Konta w aplikacji</h4>
-      <AccountsPanel />
-      <h4 className="form-section">Miejsca treningów</h4>
-      <p className="muted small">{db.locations.map((l) => l.name).join(' · ') || 'Brak zapisanych miejsc.'}</p>
-      <button type="button" className="btn btn-secondary" onClick={() => openModal({ kind: 'locations' })}>
-        Miejsca i kluby…
-      </button>
-      <h4 className="form-section">Automatyczne wiadomości</h4>
-      <p className="muted small">Rekord, przerwa w treningach, koniec pakietu, urodziny. Wysyłane same, raz.</p>
-      <button type="button" className="btn btn-secondary" onClick={() => openModal({ kind: 'autoMessages' })}>
-        Automatyczne wiadomości…
-      </button>
-      <h4 className="form-section">Dane</h4>
+      <div className="set-groups">
+      <SetGroup icon="user" title="Konto" hint="Twój profil, konta podopiecznych, wylogowanie" open>
+        <TrainerProfileSummary />
+        <h4 className="form-section">Konta w aplikacji</h4>
+        <AccountsPanel />
+        {signOut && (
+          <button type="button" className="btn btn-ghost" onClick={signOut}>
+            Wyloguj
+          </button>
+        )}
+      </SetGroup>
+      <SetGroup icon="eye" title="Wygląd i powiadomienia" hint="Kolory, styl, powiadomienia na telefonie">
+        <PalettePicker />
+        <PushSettings role="trainer" />
+      </SetGroup>
+      <SetGroup icon="dumbbell" title="Miejsca i kluby" hint={db.locations.map((l) => l.name).join(' · ') || 'Brak zapisanych miejsc'}>
+        <p className="muted small">Miejsce oznacza wizyty i treningi. Przy klubie ustawisz stawkę, którą klub Ci wypłaca.</p>
+        <button type="button" className="btn btn-secondary" onClick={() => openModal({ kind: 'locations' })}>
+          Miejsca i kluby…
+        </button>
+      </SetGroup>
+      <SetGroup icon="repeat" title="Automaty i integracje" hint="Automatyczne wiadomości, Arkusze Google">
+        <p className="muted small">Rekord, przerwa w treningach, koniec pakietu, urodziny. Wysyłane same, raz.</p>
+        <button type="button" className="btn btn-secondary" onClick={() => openModal({ kind: 'autoMessages' })}>
+          Automatyczne wiadomości…
+        </button>
+        <h4 className="form-section">Arkusze Google</h4>
+        <GoogleSheetsSettings />
+      </SetGroup>
+      <SetGroup icon="download" title="Dane" hint="Kopia zapasowa, import, czyszczenie">
       {cloud ? (
         <p className="small">
           Dane są <strong>w chmurze</strong>. Podopieczni widzą tylko swoje treningi i plany.
@@ -588,12 +599,6 @@ export function DataModal() {
           Wczytaj kopię z pliku…
         </button>
         <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onImport(e.target.files[0])} />
-
-        {signOut && (
-          <button type="button" className="btn btn-ghost" onClick={signOut}>
-            Wyloguj
-          </button>
-        )}
       </div>
       {/* osobno i zwinięte — z dala od kopii zapasowej, żeby nie kliknąć przez pomyłkę */}
       <details className="danger-zone">
@@ -628,6 +633,8 @@ export function DataModal() {
         </button>
         </div>
       </details>
+      </SetGroup>
+      </div>
     </Modal>
   );
 }

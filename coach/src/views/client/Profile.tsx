@@ -251,7 +251,9 @@ export function ClientProfile({ client }: { client: Client }) {
     <div className="stack profile-stack">
       <AccountStatusCard client={client} />
       <ClientIntakeCard client={client} />
-      <ClientHealth client={client} />
+      <div id="client-health" className="scroll-anchor">
+        <ClientHealth client={client} />
+      </div>
       <form
         className="card"
         onSubmit={(e) => {

@@ -6,6 +6,7 @@ import { planGrid, type GridCell, type GridSlot } from '../lib/planGrid';
 import { cardioByName } from '../lib/run';
 import { NOT_RUN, planRunTotals, targetText, zoneOf } from '../lib/running';
 import { Icon, Seg, Tag } from './ui';
+import { useMedia } from './MenuButton';
 import { rpeLevel } from '../lib/dataColors';
 import { fmtWeekdayDate } from '../lib/planGrid';
 
@@ -290,6 +291,8 @@ function GridTable({
   runTotals?: boolean;
 }) {
   const { cols, rows } = slot;
+  // telefon, widok jednego tygodnia: nazwa ćwiczenia w osobnym wierszu na całą szerokość, pod nią same serie
+  const stack = useMedia('(max-width: 640px)') && side !== undefined;
   const scroll = useRef<HTMLDivElement>(null);
   // telefon / wąsko: przewiń do kolumny „▶ następny” (kolumny ćwiczenia i serii są przyklejone)
   useLayoutEffect(() => {
@@ -329,12 +332,14 @@ function GridTable({
   const cls = (id: string, deload: boolean) => `${id === nextId ? 'is-next' : ''} ${done?.has(id) && id !== nextId ? 'is-done' : ''} ${deload ? 'ptab-deload' : ''}`;
   return (
     <div className="ptab-scroll" ref={scroll}>
-      <table className={`ptab-table ${noRest ? 'ptab-norest' : ''} ${span === 1 ? 'ptab-span1' : ''} ${side ? 'ptab-hasside' : ''}`}>
+      <table className={`ptab-table ${noRest ? 'ptab-norest' : ''} ${span === 1 ? 'ptab-span1' : ''} ${side ? 'ptab-hasside' : ''} ${stack ? 'ptab-stack' : ''}`}>
         <thead>
           <tr>
-            <th className="ptab-ex" rowSpan={2}>
-              Ćwiczenie
-            </th>
+            {!stack && (
+              <th className="ptab-ex" rowSpan={2}>
+                Ćwiczenie
+              </th>
+            )}
             <th className="ptab-no" rowSpan={2}>
               {noRestProp ? 'Nr' : 'Seria'}
             </th>
@@ -427,10 +432,22 @@ function GridTable({
             return [
             startBlock && (
               <tr key={`${r.name}-block`} className="ptab-blockhead">
-                <th colSpan={2 + (noRest ? 0 : 1) + (cols.length + (side ? 1 : 0)) * span} scope="rowgroup">
+                <th colSpan={(stack ? 1 : 2) + (noRest ? 0 : 1) + (cols.length + (side ? 1 : 0)) * span} scope="rowgroup">
                   <span className="ptab-blockhead-txt">
                     <span className="ex-label">{bk}</span> {size === 2 ? 'Superseria' : size === 3 ? 'Triseria' : `Obwód`}: {size} ćwiczenia na zmianę{roundRest ? ` · przerwa po rundzie ${roundRest}` : ''}
                   </span>
+                </th>
+              </tr>
+            ),
+            stack && (
+              <tr key={`${r.name}-ex`} className={`ptab-exrow ${bk ? 'ptab-inblock' : ''}`}>
+                <th colSpan={1 + (noRest ? 0 : 1) + (cols.length + (side ? 1 : 0)) * span} scope="rowgroup">
+                  <span className="ex-label">{r.label}</span> {r.name}
+                  {(() => {
+                    const rest = fmtRest(r.rest);
+                    const extra = [r.loadPer && `kg: ${r.loadPer}`, rest && `${restWord} ${rest}`, r.notes && !r.notesVary && r.notes].filter(Boolean).join(' · ');
+                    return extra ? <span className="ptab-note">{extra}</span> : null;
+                  })()}
                 </th>
               </tr>
             ),
@@ -442,7 +459,7 @@ function GridTable({
               const rest = fmtRest(r.rest);
               return (
                 <tr key={`${r.name}-${i}`} className={`${inCls} ${i === r.lines.length - 1 && !r.notesVary ? 'ptab-lastline' : ''} ${i === 0 ? 'ptab-first' : ''} ${line.no.startsWith('R') || (r.cardio && first?.warm) ? 'ptab-warmline' : ''} ${r.cardio ? 'ptab-runline' : ''}`}>
-                  {i === 0 && (
+                  {i === 0 && !stack && (
                     <th scope="row" className="ptab-ex" rowSpan={r.lines.length}>
                       <span className="ex-label">{r.label}</span> {r.name}
                       {r.loadPer && <span className="ptab-note">kg: {r.loadPer}</span>}

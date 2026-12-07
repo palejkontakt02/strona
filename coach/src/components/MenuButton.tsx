@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Sheet } from './Sheet';
 import { Icon } from './ui';
 
@@ -58,7 +59,7 @@ export function MenuButton({
   useEffect(() => {
     if (!open || phone) return;
     const down = (e: MouseEvent) => {
-      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+      if (!wrap.current?.contains(e.target as Node) && !list.current?.contains(e.target as Node)) setOpen(false);
     };
     const close = () => setOpen(false);
     document.addEventListener('mousedown', down);
@@ -116,7 +117,8 @@ export function MenuButton({
       >
         {children ?? <Icon name="more" size={18} />}
       </button>
-      {open && !phone && (
+      {/* lista w <body>: style otoczenia (np. pigułki zakładek) nie przechodzą na pozycje menu */}
+      {open && !phone && createPortal(
         <div ref={list} className="menu-pop" style={pos} role="menu" aria-label={label} onKeyDown={onKey}>
           {items.map((it) => (
             <button key={it.text} type="button" role="menuitem" className={`menu-item${it.danger ? ' is-danger' : ''}`} onClick={() => pick(it)}>
@@ -127,19 +129,25 @@ export function MenuButton({
               </span>
             </button>
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
-      {open && phone && (
+      {open && phone && createPortal(
         <Sheet label={label} onClose={() => setOpen(false)}>
           <strong className="pl-sheet-title">{title ?? label}</strong>
           <div className="pl-sheet-list">
             {items.map((it) => (
               <button key={it.text} type="button" className={`btn btn-ghost pl-sheet-btn ${it.danger ? 'is-danger' : ''}`} onClick={() => pick(it)}>
-                {it.icon && <Icon name={it.icon} size={18} />} {it.text}
+                {it.icon && <Icon name={it.icon} size={18} />}
+                <span className="menu-item-text">
+                  {it.text}
+                  {it.hint && <span className="menu-item-hint">{it.hint}</span>}
+                </span>
               </button>
             ))}
           </div>
-        </Sheet>
+        </Sheet>,
+        document.body,
       )}
     </span>
   );

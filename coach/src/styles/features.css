@@ -796,3 +796,92 @@
 }
 /* treningi / plan na wąskim telefonie: rzędy przycisków zawijają się */
 .plan-workout-actions, .ptab-head, .session-actions, .row-actions { flex-wrap: wrap; min-width: 0; }
+
+/* ---------- karta podopiecznego: 5 zakładek bez przewijania, „Więcej” jako menu ---------- */
+.client-tabs5 .seg > .menu-wrap { display: flex; flex: 0 0 auto; }
+.client-tabs5 .seg > .menu-wrap > .client-more { white-space: nowrap; }
+.client-subtabs { margin: 8px 0 4px; }
+.client-subtabs .seg { width: 100%; }
+.client-subtabs .seg button { flex: 1 1 0; }
+.scroll-anchor { scroll-margin-top: 72px; }
+@media (max-width: 640px) {
+  :root:is([data-style='ios'], [data-style='sport'], [data-style='lookbook']) .tabs-scroll.client-tabs5 { overflow: visible; padding-left: 12px; padding-right: 12px; mask-image: none; -webkit-mask-image: none; }
+  :root:is([data-style='ios'], [data-style='sport'], [data-style='lookbook']) .tabs-scroll.client-tabs5 .seg { display: flex; width: 100%; gap: 4px; }
+  :root:is([data-style='ios'], [data-style='sport'], [data-style='lookbook']) .tabs-scroll.client-tabs5 .seg > button,
+  :root:is([data-style='ios'], [data-style='sport'], [data-style='lookbook']) .tabs-scroll.client-tabs5 .seg > .menu-wrap { flex: 1 1 auto; }
+  :root:is([data-style='ios'], [data-style='sport'], [data-style='lookbook']) .tabs-scroll.client-tabs5 .seg > button,
+  :root:is([data-style='ios'], [data-style='sport'], [data-style='lookbook']) .tabs-scroll.client-tabs5 .seg > .menu-wrap > button { padding: 0 4px; font-size: 13.5px; min-height: 44px; justify-content: center; white-space: nowrap; }
+  :root:is([data-style='ios'], [data-style='sport'], [data-style='lookbook']) .tabs-scroll.client-tabs5 .seg > .menu-wrap > button { width: 100%; }
+  .client-subtabs { margin: 8px 12px 4px; }
+  /* jeden dolny pasek na karcie: Wróć · Prowadź trening · ⋯ (menu sekcji i „+” wracają po wyjściu z karty) */
+  :root:is([data-style='ios'], [data-style='sport']) body:has(.client-dock) .bottombar,
+  :root:is([data-style='ios'], [data-style='sport']) body:has(.client-dock) .fab { display: none; }
+  :root:is([data-style='ios'], [data-style='sport']) .client-dock { bottom: calc(env(safe-area-inset-bottom) + 12px); }
+  :root:is([data-style='ios'], [data-style='sport']) .client-dock .client-dock-back { flex: 0 0 52px; padding: 0; border-radius: 999px; }
+  :root:is([data-style='ios'], [data-style='sport']) body:has(.client-dock) .detail-pane .back { display: none; }
+  body:has(.client-dock) .toasts { bottom: calc(env(safe-area-inset-bottom) + 84px); }
+}
+.client-dock .client-dock-back { display: none; }
+@media (max-width: 640px) {
+  :root:is([data-style='ios'], [data-style='sport']) .client-dock .client-dock-back { display: inline-flex; align-items: center; justify-content: center; }
+}
+.pl-sheet-btn .menu-item-text { display: grid; text-align: left; }
+
+/* ---------- plan na telefonie, jeden tydzień: nazwa ćwiczenia nad seriami, miękkie linie ---------- */
+.ptab-table.ptab-stack { width: 100%; border: 0; border-collapse: collapse; table-layout: fixed; }
+.ptab-table.ptab-stack th, .ptab-table.ptab-stack td { border: 0; border-bottom: 1px solid var(--ios-sep, var(--color-border)); background: none; box-shadow: none; }
+.ptab-table.ptab-stack thead th { position: static; font-size: 12px; font-weight: 600; color: var(--color-text-muted, #55585d); padding: 6px 4px; }
+.ptab-table.ptab-stack thead .ptab-week { font-size: 13px; color: var(--color-text); text-align: center; }
+.ptab-table.ptab-stack thead .ptab-week.ptab-side { border-left: 1px solid var(--ios-sep, var(--color-border)); }
+.ptab-table.ptab-stack .ptab-no { position: static; left: auto; width: 34px; min-width: 34px; text-align: center; color: var(--color-text-muted, #55585d); font-weight: 600; }
+.ptab-table.ptab-stack tbody td { padding: 9px 4px; font-size: 15px; text-align: center; min-width: 0; }
+.ptab-table.ptab-stack tbody td.ptab-side:first-of-type, .ptab-table.ptab-stack tbody td.ptab-side.ptab-wk { border-left: 1px solid var(--ios-sep, var(--color-border)); }
+.ptab-table.ptab-stack .ptab-exrow th { text-align: left; padding: 16px 4px 6px; font-size: 16px; font-weight: 700; line-height: 1.25; border-bottom: 0; white-space: normal; }
+.ptab-table.ptab-stack .ptab-exrow .ptab-note { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 500; color: var(--color-text-muted, #55585d); }
+.ptab-table.ptab-stack .ptab-lastline td { border-bottom-color: transparent; }
+.ptab-table.ptab-stack .ptab-blockhead th { text-align: left; padding: 14px 4px 0; border-bottom: 0; font-size: 12.5px; }
+.ptab-table.ptab-stack .rpe-cue { display: none; }
+
+/* ---------- ustawienia: grupy na jednym ekranie ---------- */
+.set-groups { display: grid; gap: 8px; }
+.set-group { border-radius: var(--radius-lg, 14px); background: var(--ios-fill, var(--color-surface-2)); overflow: hidden; }
+.set-group > summary { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 14px; cursor: pointer; list-style: none; }
+.set-group > summary::-webkit-details-marker { display: none; }
+.set-group-ico { flex: 0 0 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: var(--color-surface); }
+.set-group-txt { flex: 1 1 auto; min-width: 0; display: grid; }
+.set-group-txt .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.set-group-chev { flex: 0 0 auto; color: var(--color-text-muted, #55585d); transition: transform 0.18s; }
+.set-group[open] > summary .set-group-chev { transform: rotate(90deg); }
+.set-group-body { padding: 4px 14px 14px; display: grid; gap: 10px; }
+.set-group-body > .form-section:first-child { margin-top: 0; }
+.set-group-body > .btn { justify-self: start; }
+.set-group-body > .btn-block { justify-self: stretch; }
+
+/* ---------- jeden wzór pigułek-filtrów i jeden wzór okna od dołu (Nowoczesny / Sportowy) ---------- */
+:root:is([data-style='ios'], [data-style='sport']) :is(button.chip, button.chip-btn) {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ios-fill);
+  color: var(--color-text);
+  font-size: 15px;
+  font-weight: 500;
+  box-shadow: none;
+}
+:root:is([data-style='ios'], [data-style='sport']) :is(button.chip, button.chip-btn):is(.active, [aria-pressed='true']) {
+  background: var(--color-text);
+  color: var(--color-bg);
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  :root:is([data-style='ios'], [data-style='sport']) :is(button.chip, button.chip-btn) { min-height: 44px; }
+  :root:is([data-style='ios'], [data-style='sport']) .modal .modal-head h3 {
+    font-family: var(--font-display);
+    font-size: 1.625rem;
+    font-weight: 600;
+    line-height: 1.1;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+}
