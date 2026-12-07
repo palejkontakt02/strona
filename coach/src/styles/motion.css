@@ -53,7 +53,7 @@
 /* wejście ekranu: elementy pojawiają się po kolei */
 :root[data-style='ios'] .main > * > *,
 :root[data-style='ios'] .ath .ath-home > * {
-  animation: m-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: m-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 :root[data-style='ios'] .main > * > *:nth-child(2),
 :root[data-style='ios'] .ath .ath-home > *:nth-child(2) {

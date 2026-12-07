@@ -748,3 +748,10 @@
   .ptab-byweek .ptab-table.ptab-hasside thead .ptab-sub { font-size: 0.625rem; }
   .ptab-byweek .ptab-table.ptab-hasside .rpe-cue { display: none; }
 }
+
+/* ---------- poprawki po przeglądzie zespołu (7.12) ---------- */
+/* odtwarzacz: narzędzia ćwiczenia zawijają się zamiast poszerzać ekran */
+.player .ex-tools { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.player { max-width: 100vw; overflow-x: clip; }
+/* wybór wyglądu w ustawieniach podopiecznego: przełącznik nie jest ściskany w kolumnie */
+.seg.style-pick { flex: none; min-height: 44px; }
