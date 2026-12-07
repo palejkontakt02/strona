@@ -440,7 +440,8 @@
   });
   chapters.forEach(function (c, i) { c.addEventListener('click', function () {
     used(); st.ch = i; go((c.getAttribute('data-v') || 'dzis').split(' ')[0], c.getAttribute('data-at'));
-    if (root.scrollIntoView) root.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+    var box = window.matchMedia && window.matchMedia('(min-width: 960px)').matches ? (scope.querySelector('.grid') || root) : root;
+    if (box.scrollIntoView) box.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
   }); });
   if (resetBtn) resetBtn.addEventListener('click', function () {
     stopRest(); st = fresh(); toast.hidden = true; root.classList.remove('is-used'); resetBtn.hidden = true; paint(); show('dzis');
