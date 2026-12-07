@@ -915,3 +915,42 @@
 .pw-rest { margin: 0; padding: 14px; border-radius: 14px; background: var(--color-surface); }
 .pw-away { justify-self: start; min-height: 44px; }
 .pw-section { margin: 8px 0 0; font-size: 20px; }
+
+/* ---------- trening na żywo: jeden górny pasek ---------- */
+.live-top { position: sticky; top: 0; z-index: 5; gap: 6px; padding: 6px 0; background: var(--color-bg); }
+.live-top .actions { gap: 4px; flex-wrap: nowrap; }
+.live-top-back { font-weight: 700; min-height: 44px; }
+.live-top-who { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-ctx-chip.live-ctx-mini { margin: 0; min-height: 40px; padding: 0 12px; white-space: nowrap; }
+@media (min-width: 1000px) { .live-ctx-chip.live-ctx-mini { display: none; } }
+@media (max-width: 640px) {
+  .live-top .btn-txt { display: none; }
+  .live-top .more-btn, .live-top .live-layout-btn { min-width: 44px; min-height: 44px; padding: 0 10px; justify-content: center; }
+  .live-top + .player-head h1 { font-size: 28px; line-height: 1.05; }
+  .live-top + .player-head { margin-top: 0; }
+}
+/* trener: narzędzia ćwiczenia w jednym rzędzie (przewijanym w bok), pierwsza seria wyżej na ekranie */
+.ex-tools.ex-tools-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -4px; padding-inline: 4px; }
+.ex-tools.ex-tools-row::-webkit-scrollbar { display: none; }
+.ex-tools.ex-tools-row > * { flex: 0 0 auto; }
+
+/* ---------- trener: podsumowanie po treningu (plan a wykonanie) ---------- */
+.tdone { display: grid; gap: 14px; padding: 16px 0 32px; }
+.tdone-head h1 { margin: 2px 0 4px; }
+.tdone-card { display: grid; padding: 6px 14px; border-radius: 16px; background: var(--color-surface); }
+.tdone-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.1fr); gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--ios-sep, var(--color-divider)); font-size: 14.5px; }
+.tdone-row:last-child { border-bottom: 0; }
+.tdone-th { font-size: 12px; font-weight: 600; color: var(--color-text-muted, #55585d); padding: 8px 0 6px; }
+.tdone-name { font-weight: 600; overflow-wrap: anywhere; }
+.tdone-plan { color: var(--color-text-muted, #55585d); }
+.tdone-done { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tdone-row.is-part .tdone-done { color: var(--warn-fg, #8f4b00); }
+.tdone-row.is-skip .tdone-done { color: var(--color-text-muted, #55585d); font-weight: 500; }
+.tdone-next { gap: 10px; padding: 14px; }
+.tdone-visit { display: flex; align-items: center; gap: 8px; margin: 0; }
+
+/* ---------- krótka karta wizyty ---------- */
+.appt-quick { display: grid; gap: 6px; }
+.appt-quick-name { font-size: 22px; line-height: 1.15; }
+.appt-quick-when { margin: 0; font-size: 17px; font-weight: 600; }
+.appt-quick-actions { display: grid; gap: 8px; margin-top: 10px; }

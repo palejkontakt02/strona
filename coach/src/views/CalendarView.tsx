@@ -640,7 +640,7 @@ function ApptTile({
             }
           : undefined
       }
-      onClick={() => openModal({ kind: "appt", appt: a })}
+      onClick={() => openModal({ kind: "appt", appt: a, quick: true })}
     >
       <span className="tile-time">
         {clash && (

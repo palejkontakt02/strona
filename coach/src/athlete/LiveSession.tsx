@@ -195,7 +195,7 @@ export function LiveSession({
 
   return (
     <div className="ath" style={hidden ? { display: 'none' } : undefined}>
-      {!pair && <div className="ath-preview live-bar">
+      {!pair && !run && <div className="ath-preview live-bar">
         <span className="row-inline">
           <Avatar name={client.name} size={24} /> Trening na żywo · {client.name}
         </span>
@@ -210,6 +210,7 @@ export function LiveSession({
       {run ? (
         <Player
           mode="trainer"
+          onBack={pair ? undefined : () => void leaveRef.current()}
           onRest={onRest}
           client={client}
           run={run}

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Empty, IconBtn } from '../components/ui';
 import { EXERCISE_CATEGORIES } from '../domain';
 import { useStore } from '../data/store';
-import { normalize, uid, nEx } from '../format';
+import { fuzzyMatch, uid, nEx } from '../format';
 import { put } from '../data/db';
 import { atlasToAdd } from '../lib/library';
 import { plural } from '../format';
@@ -27,7 +27,7 @@ export function LibraryView() {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
   const list = db.library
-    .filter((e) => (!cat || e.cat === cat) && normalize(e.name).includes(normalize(q.trim())))
+    .filter((e) => (!cat || e.cat === cat) && fuzzyMatch(e.name, q))
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   // ćwiczenia z aktywnych planów bez filmu i bez wskazówek — podopieczny nie ma podpowiedzi „Jak wykonać”
   const noHelp = (() => {

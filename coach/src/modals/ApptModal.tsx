@@ -21,7 +21,8 @@ import { hhmm, nextFree, dowShort } from '../lib/freeSlots';
 
 export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
   const { db, apply, ask, choose, toast } = useStore();
-  const { closeModal, openModal, startLive } = useNav();
+  const { closeModal, openModal, startLive, openClient } = useNav();
+  const [quick, setQuick] = useState(!!m.quick && !!m.appt);
   const { profile } = useTrainerProfile();
   const editing = m.appt;
   const [clientId, setClientId] = useState(editing?.clientId ?? m.clientId ?? '');
@@ -194,6 +195,62 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
   };
   const tomorrow = addDays(todayISO(), 1);
   const plusOne = editing ? addDays(editing.date, 1) : '';
+
+  // krótka karta wizyty (dotknięcie w kalendarzu): co, kiedy, gdzie i najczęstsze akcje; formularz dopiero pod „Edytuj”
+  if (quick && editing) {
+    const place = db.locations.find((l) => l.id === editing.locationId)?.name ?? editing.location ?? '';
+    const st = APPT_STATUS[editing.status];
+    return (
+      <Modal
+        title="Wizyta"
+        onClose={closeModal}
+        extraActions={
+          <button type="button" className="btn btn-secondary" onClick={() => setQuick(false)}>
+            Edytuj
+          </button>
+        }
+      >
+        <div className="appt-quick">
+          <b className="appt-quick-name">{cl?.name ?? 'Podopieczny'}</b>
+          <p className="appt-quick-when">
+            {fmtWeekday(editing.date)} {fmtShort(editing.date)} · {editing.time} · {editing.duration} min
+          </p>
+          <p className="muted small">{[place, st.label].filter(Boolean).join(' · ')}</p>
+          {editing.note && <p className="pre small">{editing.note}</p>}
+          <div className="appt-quick-actions">
+            {linkedSession ? (
+              <button type="button" className="btn btn-primary btn-lg" onClick={() => openModal({ kind: 'session', session: linkedSession })}>
+                Pokaż trening
+              </button>
+            ) : (
+              editing.status === 'planned' && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-lg"
+                  onClick={() => {
+                    closeModal();
+                    startLive(editing.clientId, editing.id);
+                  }}
+                >
+                  Prowadź trening
+                </button>
+              )
+            )}
+            <button
+              type="button"
+              className="btn btn-secondary btn-lg"
+              onClick={() => {
+                closeModal();
+                openClient(editing.clientId);
+              }}
+            >
+              Karta podopiecznego
+            </button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal

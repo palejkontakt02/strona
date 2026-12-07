@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { Client, CoachReply, WeeklyReport } from '../domain';
 import { Chat } from '../components/Chat';
 import { BarChart, LineChart } from '../components/charts';
@@ -227,7 +227,9 @@ const KIND_ICON: Record<ReviewKind, string> = { pain: 'alert', wellness: 'heart'
 const BULK_KINDS: ReviewKind[] = ['record', 'food', 'wellness'];
 
 function ReviewQueue({ items }: { items: ReviewItem[] }) {
-  const { db, apply } = useStore();
+  const { db, apply , toast } = useStore();
+  const dbRef = useRef(db);
+  dbRef.current = db;
   const { openClient, openModal } = useNav();
   const today = todayISO();
   const [pos, setPos] = useState(0);
@@ -291,10 +293,24 @@ function ReviewQueue({ items }: { items: ReviewItem[] }) {
       const reviewed = of.filter((x) => x.clientId === cid).reduce((r, x) => withReviewed(r, x.key), base.reviewed);
       return [put('clients', { ...base, reviewed })];
     });
+    // do cofnięcia: poprzedni stan „przejrzane” każdej osoby
+    const before = [...new Set(of.map((x) => x.clientId))].map((id) => ({ id, reviewed: db.clients.find((x) => x.id === id)?.reviewed }));
     setBusy(true);
-    const ok = await apply(changes, `Przejrzane: ${REVIEW_LABEL[k].toLowerCase()} (${of.length}).`);
+    const ok = await apply(changes);
     setBusy(false);
-    if (ok) goTo(0);
+    if (!ok) return;
+    toast(`Przejrzane: ${REVIEW_LABEL[k].toLowerCase()} (${of.length}).`, {
+      label: 'Cofnij',
+      run: () =>
+        void apply(
+          before.flatMap((b) => {
+            const cur = dbRef.current.clients.find((x) => x.id === b.id);
+            return cur ? [put('clients', { ...cur, reviewed: b.reviewed })] : [];
+          }),
+          'Cofnięte. Elementy wróciły do przejrzenia.',
+        ),
+    });
+    goTo(0);
   };
 
   const sendReply = async () => {

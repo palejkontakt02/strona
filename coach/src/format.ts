@@ -59,6 +59,41 @@ export function normalize(s: string): string {
   return s.toLocaleLowerCase('pl-PL').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l');
 }
 
+/** Odległość edycyjna z limitem (0, 1, 2 albo „więcej”). */
+function editDistance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      best = Math.min(best, cur[j]);
+    }
+    if (best > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/**
+ * Wyszukiwanie odporne na literówki: każde słowo zapytania musi być w tekście jako fragment
+ * albo różnić się od początku któregoś słowa o 1 znak (słowa od 4 liter; od 8 liter o 2 znaki).
+ */
+export function fuzzyMatch(text: string, query: string): boolean {
+  const t = normalize(text);
+  const words = t.split(/[^a-z0-9]+/).filter(Boolean);
+  return normalize(query.trim())
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((q) => {
+      if (t.includes(q)) return true;
+      if (q.length < 4) return false;
+      const max = q.length >= 8 ? 2 : 1;
+      return words.some((w) => [q.length - 1, q.length, q.length + 1].some((n) => n > 0 && editDistance(w.slice(0, n), q, max) <= max));
+    });
+}
+
 export function uid(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 }

@@ -11,7 +11,7 @@ export const CLIENT_TABS = ['Przegląd', 'Plan', 'Treningi', 'Monitoring', 'Nawy
 export type ClientTab = (typeof CLIENT_TABS)[number];
 
 export type ModalState =
-  | { kind: 'appt'; appt?: Appointment; date?: string; time?: string; clientId?: string }
+  | { kind: 'appt'; appt?: Appointment; date?: string; time?: string; clientId?: string; /** Istniejąca wizyta: najpierw krótka karta (podgląd i akcje), formularz pod „Edytuj”. */ quick?: boolean }
   | { kind: 'session'; session?: TrainingSession; clientId?: string; appt?: Appointment; date?: string; /** Otwórz od razu z polem „Wklej z notatki”. */ paste?: boolean }
   | { kind: 'client'; client?: Client }
   | { kind: 'measurement'; clientId: string; /** Edycja pomiaru trenera (pomiaru podopiecznego trener nie zmienia — może go tylko ukryć). */ measurement?: Measurement }

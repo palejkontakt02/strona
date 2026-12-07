@@ -22,7 +22,7 @@ import { planLoads } from '../lib/planLoads';
 import { fnum } from '../format';
 import { useStore } from '../data/store';
 import { fmtDay, uid } from '../format';
-import { addDays, todayISO } from '../lib/dates';
+import { addDays, daysBetween, todayISO } from '../lib/dates';
 import { exerciseLabels, moveInBlocks, removeFromBlocks, setCountLabel, undatedWorkouts, WEEKDAYS, workoutDate } from '../lib/plan';
 import { useNav, type ModalState } from '../nav';
 
@@ -65,7 +65,9 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
   // Rozwinięty tylko pierwszy tydzień — reszta na kliknięcie (długie plany).
   const [open, setOpen] = useState<Set<string>>(() => {
     const focus = m.focusWorkoutId && m.plan.weeks.find((w) => w.workouts.some((k) => k.id === m.focusWorkoutId));
-    return new Set((focus ? [focus] : m.plan.weeks.slice(0, 1)).map((w) => w.id));
+    // bez wskazanego treningu: bieżący tydzień planu (liczony od daty startu), a nie zawsze pierwszy
+    const idx = m.plan.startDate && !m.isNew ? Math.min(m.plan.weeks.length - 1, Math.max(0, Math.floor(daysBetween(m.plan.startDate, todayISO()) / 7))) : 0;
+    return new Set((focus ? [focus] : m.plan.weeks.slice(idx, idx + 1)).map((w) => w.id));
   });
   // poza planem: przy edycji jednego treningu pokazujemy tylko jego (reszta listy na żądanie)
   const [showAll, setShowAll] = useState(false);
