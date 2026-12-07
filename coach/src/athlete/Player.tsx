@@ -1983,7 +1983,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
                 <PainMap spots={finish.painMap} onChange={(painMap) => setFinish({ ...finish, painMap })} />
               </div>
             )}
-            {(trainer || editing || db.appointments.some((a) => a.clientId === client.id && a.date === run.date && a.status !== 'cancel')) && (
+            {(trainer || editing || db.appointments.some((a) => a.clientId === client.id && a.date === run.date && a.status !== 'cancel' && !a.kind)) && (
             <div className="field">
               <span>Z kim był trening?</span>
               <div className="seg" role="radiogroup" aria-label="Z kim był trening">

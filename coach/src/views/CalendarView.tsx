@@ -661,8 +661,9 @@ function ApptTile({
         ) : (
           (c?.name ?? "—")
         )}
+        {a.kind && <span className="tile-kind"> · {a.kind}</span>}
       </span>
-      {unit && (
+      {unit && !a.kind && (
         <span
           className="tile-unit"
           data-kind={unit.kind}

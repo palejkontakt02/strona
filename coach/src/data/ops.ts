@@ -147,7 +147,7 @@ export function saveSession(db: Db, s: SessionSave): { changes: Change[]; messag
   const appt =
     db.appointments.find((a) => a.id === s.appointmentId) ??
     // trening samodzielny nie „zjada” zaplanowanej wizyty z trenerem tego dnia
-    (s.matchAppointment === false || session.solo ? undefined : db.appointments.find((a) => a.clientId === session.clientId && a.date === session.date && a.status === 'planned'));
+    (s.matchAppointment === false || session.solo ? undefined : db.appointments.find((a) => a.clientId === session.clientId && a.date === session.date && a.status === 'planned' && !a.kind));
   if (appt) changes.push(put('appointments', { ...appt, status: 'done', sessionId: session.id }));
 
   const client = clientById(db, session.clientId);
@@ -616,7 +616,7 @@ export function scheduleWorkout(db: Db, plan: Plan, workoutId: string, date: str
     return changes;
   }
   if (!t) return changes;
-  const sameDay = db.appointments.find((a) => open(a) && a.date === date && !a.planRef);
+  const sameDay = db.appointments.find((a) => open(a) && a.date === date && !a.planRef && !a.kind);
   if (sameDay) changes.push(put('appointments', { ...sameDay, time: t, planRef: { planId: plan.id, workoutId } }));
   else changes.push(put('appointments', { id: uid(), clientId: plan.clientId, date, time: t, duration: 60, status: 'planned', locationId: client?.locationId, planRef: { planId: plan.id, workoutId } }));
   return changes;

@@ -13,8 +13,8 @@ const localIso = (ms: number) => {
  * (nieodwołana) zaczyna się w oknie ±2 h od startu treningu. Trening wpisywany po fakcie (start nie tego dnia,
  * którego dotyczy trening) — godziny nie da się porównać, więc wystarczy wizyta tego dnia.
  */
-export function soloByDefault(appointments: Pick<Appointment, 'clientId' | 'date' | 'time' | 'status'>[], clientId: string, date: string, startedAt: number): boolean {
-  const day = appointments.filter((a) => a.clientId === clientId && a.date === date && a.status !== 'cancel' && a.status !== 'noshow');
+export function soloByDefault(appointments: Pick<Appointment, 'clientId' | 'date' | 'time' | 'status' | 'kind'>[], clientId: string, date: string, startedAt: number): boolean {
+  const day = appointments.filter((a) => a.clientId === clientId && a.date === date && a.status !== 'cancel' && a.status !== 'noshow' && !a.kind);
   if (!day.length) return true;
   if (localIso(startedAt) !== date) return false;
   return !day.some((a) => {

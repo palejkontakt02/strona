@@ -52,6 +52,6 @@ export function moveVisit(db: Db, appt: Appointment, date: ISODate, time: string
 
 /** Ile wizyt zostało w pakiecie po odjęciu już zaplanowanych (do „Powtarzaj… do końca pakietu”). */
 export function visitsLeftInPackage(db: Db, clientId: string, left: number, today: ISODate): number {
-  const planned = db.appointments.filter((a) => a.clientId === clientId && a.status === 'planned' && !a.sessionId && a.date >= today).length;
+  const planned = db.appointments.filter((a) => a.clientId === clientId && a.status === 'planned' && !a.kind && !a.sessionId && a.date >= today).length;
   return Math.max(0, left - planned);
 }

@@ -333,7 +333,7 @@ export function Dashboard() {
             const row = (
               <Row
                 key={a.id}
-                className={`row dash-visit ${nearest ? "is-nearest" : ""}`}
+                className={`row dash-visit ${nearest && !a.kind ? "is-nearest" : ""}`}
                 data-status={a.status}
               >
                 <button
@@ -362,11 +362,12 @@ export function Dashboard() {
                           .join(", ")}
                       </span>
                     )}
+                    {a.kind && <span className="visit-kind-tag">{a.kind}</span>}
                     <LocationTag id={a.locationId} short />
                   </span>
                   {a.status !== "planned" && <ApptStatusTag status={a.status} />}
                 </button>
-                {nearest && (
+                {nearest && !a.kind && (
                   <button
                     className="btn btn-primary btn-sm"
                     onClick={() => startLive(a.clientId, a.id, undefined, apptStart(a))}

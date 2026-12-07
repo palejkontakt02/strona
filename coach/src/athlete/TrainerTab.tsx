@@ -99,6 +99,7 @@ export function Visits({ client, preview }: { client: Client; preview?: boolean 
                   <span className="visit-time">{a.time}</span>
                   <div className="grow">
                     <span className="first-cap">{a.date === today ? 'Dziś' : fmtLong(a.date)}</span>
+                    {a.kind && <span className="visit-kind-tag">{a.kind}</span>}
                     <div className="small muted">
                       <LocationTag id={a.locationId} />
                       {!a.locationId && a.location}

@@ -1014,7 +1014,10 @@ function TodayTab({
   const nx = nextWorkout(plan, sessions);
   const extra = extraPlanOf(db, clientId);
 
-  const visit = upcomingVisits(db.appointments, clientId)[0];
+  const upcoming = upcomingVisits(db.appointments, clientId);
+  // trening z trenerem (wizyta treningowa) osobno od innych terminów: konsultacja, masaż…
+  const visit = upcoming.find((a) => !a.kind);
+  const otherVisit = upcoming.find((a) => !!a.kind);
   const visitText =
     visit &&
     `${visit.date === today ? "dziś" : fmtLong(visit.date)}, ${visit.time}`;
@@ -1566,6 +1569,21 @@ function TodayTab({
         </section>
       )}
 
+      {otherVisit && (
+        <section className="acard next-visit" aria-label={`Następna wizyta: ${otherVisit.kind}`}>
+          <Icon name="cal" size={20} />
+          <span>
+            <span className="eyebrow">{otherVisit.kind}</span>
+            <strong className="next-visit-when first-cap">
+              {otherVisit.date === today ? "dziś" : fmtLong(otherVisit.date)}, {otherVisit.time}
+            </strong>
+            {db.locations.find((l) => l.id === otherVisit.locationId)?.name && (
+              <span className="muted small"> · {db.locations.find((l) => l.id === otherVisit.locationId)?.name}</span>
+            )}
+          </span>
+        </section>
+      )}
+
       {visit && !visitInHero && (
         <section className="acard next-visit" aria-label="Następna wizyta">
           <Icon name="cal" size={20} />
@@ -1939,7 +1957,7 @@ function plannedByDay(
   for (const a of db.appointments.filter(
     (x) => x.clientId === clientId && x.status === "planned",
   ))
-    add(a.date, { kind: "visit", text: `Wizyta z trenerem ${a.time}` });
+    add(a.date, { kind: "visit", text: `${a.kind || "Wizyta z trenerem"} ${a.time}` });
   return out;
 }
 

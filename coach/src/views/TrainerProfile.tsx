@@ -1,3 +1,4 @@
+import { DEFAULT_VISIT_TYPES } from '../lib/appts';
 import { useEffect, useRef, useState } from 'react';
 import { Field, Icon, Modal } from '../components/ui';
 import type { Appointment } from '../domain';
@@ -121,6 +122,12 @@ export function TrainerProfileModal() {
   const [d, setD] = useState<Draft>(() => toDraft(profile));
   const [photo, setPhoto] = useState<string | undefined>(profile.photo);
   const [busy, setBusy] = useState(false);
+  const toTypes = (p: TrainerProfile) => (p.visitTypes ?? DEFAULT_VISIT_TYPES).map((t) => ({ name: t.name, min: t.duration ? String(t.duration) : '' }));
+  const [types, setTypesRaw] = useState(() => toTypes(profile));
+  const setTypes = (next: { name: string; min: string }[]) => {
+    touched.current = true;
+    setTypesRaw(next);
+  };
   const [toCancel, setToCancel] = useState<Appointment[] | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const fileRef = useRef<HTMLInputElement>(null);
@@ -130,6 +137,7 @@ export function TrainerProfileModal() {
     if (loaded && !touched.current) {
       setD(toDraft(profile));
       setPhoto(profile.photo);
+      setTypesRaw(toTypes(profile));
     }
   }, [loaded, profile]);
   const set = (k: string, v: string) => {
@@ -137,7 +145,7 @@ export function TrainerProfileModal() {
     setD((x) => ({ ...x, [k]: v }));
   };
   const inp = (k: string, extra: Record<string, unknown> = {}) => <input className="input" value={d[k]} onChange={(e) => set(k, e.target.value)} {...extra} />;
-  const draft = fromDraft({ ...profile, photo }, d);
+  const draft = fromDraft({ ...profile, photo, visitTypes: types.map((t) => ({ name: t.name, duration: num(t.min) ?? undefined })) }, d);
   const problems = profileProblems(draft);
   if (d.vacFrom && d.vacTo && d.vacTo < d.vacFrom) problems.push('Urlop: data końca przed datą początku.');
   const days = d.whDays.split(',').filter(Boolean).map(Number);
@@ -280,6 +288,22 @@ export function TrainerProfileModal() {
         <Field label="Domyślna długość wizyty (min)">{inp('duration', { inputMode: 'numeric', placeholder: '60' })}</Field>
         <Field label="Od">{inp('whFrom', { type: 'time' })}</Field>
         <Field label="Do">{inp('whTo', { type: 'time' })}</Field>
+      </div>
+      <div className="field field-wide visit-types">
+        <span>Rodzaje wizyt (poza treningiem)</span>
+        {types.map((t, i) => (
+          <div key={i} className="visit-type-row">
+            <input className="input" maxLength={40} placeholder="np. Masaż" aria-label="Nazwa rodzaju wizyty" value={t.name} onChange={(e) => setTypes(types.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+            <input className="input visit-type-min" inputMode="numeric" placeholder="min" aria-label={`Czas w minutach: ${t.name || 'rodzaj wizyty'}`} value={t.min} onChange={(e) => setTypes(types.map((x, j) => (j === i ? { ...x, min: e.target.value } : x)))} />
+            <button type="button" className="icon-btn" aria-label={`Usuń rodzaj: ${t.name || 'pusty'}`} onClick={() => setTypes(types.filter((_, j) => j !== i))}>
+              ×
+            </button>
+          </div>
+        ))}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTypes([...types, { name: '', min: '' }])}>
+          + dodaj rodzaj wizyty
+        </button>
+        <span className="muted small">Wybierasz je przy dodawaniu wizyty. To sam termin w kalendarzu: bez treningu i bez zdejmowania z pakietu. Usunięcie rodzaju nie zmienia wizyt już zapisanych.</span>
       </div>
       <div className="tp-days" role="group" aria-label="Dni pracy">
         {WEEKDAYS.map(([n, l]) => {

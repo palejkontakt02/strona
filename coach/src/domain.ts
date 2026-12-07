@@ -577,6 +577,8 @@ export interface Appointment {
   location?: string;
   note?: string;
   status: AppointmentStatus;
+  /** Rodzaj wizyty inny niż trening (nazwa z listy trenera: „Konsultacja”, „Masaż”, własne). Brak = trening. */
+  kind?: string;
   sessionId?: string;
   seriesId?: string;
   /** Trening w parze / małej grupie: wizyty z tym samym `groupId` i datą to jeden termin (każdy ma swój status i rozliczenie). */

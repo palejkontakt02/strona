@@ -1412,7 +1412,9 @@ declare r record; n int := 0; today date := (now() at time zone 'Europe/Warsaw')
 begin
   for r in
     select c.id,
-      (select min(a.data ->> 'time') from appointments a where a.client_id = c.id and a.data ->> 'date' = today::text and a.data ->> 'status' = 'planned') appt_time,
+      (select min(a.data ->> 'time') from appointments a where a.client_id = c.id and a.data ->> 'date' = today::text and a.data ->> 'status' = 'planned' and coalesce(a.data ->> 'kind', '') = '') appt_time,
+      -- wizyta inna niż trening (konsultacja, masaż, własne): osobny tekst przypomnienia
+      (select (a.data ->> 'kind') || ' o ' || coalesce(a.data ->> 'time', '') from appointments a where a.client_id = c.id and a.data ->> 'date' = today::text and a.data ->> 'status' = 'planned' and coalesce(a.data ->> 'kind', '') <> '' order by a.data ->> 'time' limit 1) other_visit,
       (select k ->> 'name' from plans p,
               jsonb_array_elements(case when jsonb_typeof(p.data -> 'weeks') = 'array' then p.data -> 'weeks' else '[]'::jsonb end) with ordinality wk(w, wi),
               jsonb_array_elements(case when jsonb_typeof(w -> 'workouts') = 'array' then w -> 'workouts' else '[]'::jsonb end) k
@@ -1428,9 +1430,14 @@ begin
       and not exists (select 1 from sessions s where s.client_id = c.id and s.data ->> 'date' = today::text)
       and not client_absent(c.data, today)
   loop
-    continue when r.appt_time is null and r.wo_name is null;
-    perform push_send('client', r.id, 'Masz dziś trening',
-      case when r.appt_time is not null then 'Wizyta o ' || r.appt_time else r.wo_name end, '/app/', 'daily', 'daily-' || today);
+    continue when r.appt_time is null and r.wo_name is null and r.other_visit is null;
+    if r.appt_time is null and r.wo_name is null then
+      perform push_send('client', r.id, 'Masz dziś wizytę', r.other_visit, '/app/', 'daily', 'daily-' || today);
+    else
+      perform push_send('client', r.id, 'Masz dziś trening',
+        case when r.appt_time is not null then 'Wizyta o ' || r.appt_time else r.wo_name end
+          || case when r.other_visit is not null then '. Także: ' || r.other_visit else '' end, '/app/', 'daily', 'daily-' || today);
+    end if;
     n := n + 1;
   end loop;
   return n;
@@ -2072,7 +2079,7 @@ begin
       and (pd ->> 'startDate') ~ '^\d{4}-\d{2}-\d{2}$' and (k ->> 'day') ~ '^[1-7]$'
     union all
     -- wizyty z trenerem
-    select (a.data ->> 'date')::date, 0, 'wizyta ' || coalesce(a.data ->> 'time', '')
+    select (a.data ->> 'date')::date, 0, coalesce(nullif(lower(trim(a.data ->> 'kind')), ''), 'wizyta') || ' ' || coalesce(a.data ->> 'time', '')
     from appointments a
     where a.client_id = p_client_id and a.data ->> 'status' = 'planned' and (a.data ->> 'date') ~ '^\d{4}-\d{2}-\d{2}$'
   )

@@ -18,12 +18,13 @@ import { ClientSelect } from './ModalHost';
 import { LocationSelect } from '../components/location';
 import { useTrainerProfile } from '../data/trainerProfile';
 import { hhmm, nextFree, dowShort } from '../lib/freeSlots';
+import { DEFAULT_VISIT_TYPES, cleanVisitTypes } from '../lib/appts';
 
 export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
   const { db, apply, ask, choose, toast } = useStore();
   const { closeModal, openModal, startLive, openClient } = useNav();
   const [quick, setQuick] = useState(!!m.quick && !!m.appt);
-  const { profile } = useTrainerProfile();
+  const { profile, save: saveProfile } = useTrainerProfile();
   const editing = m.appt;
   const [clientId, setClientId] = useState(editing?.clientId ?? m.clientId ?? '');
   // nowa wizyta bez dnia: dziś, chyba że dziś nie ma już wolnej godziny (wieczorem) — wtedy jutro
@@ -55,6 +56,25 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
   const [location, setLocation] = useState(editing?.location ?? '');
   const [note, setNote] = useState(editing?.note ?? '');
   const [status, setStatus] = useState<AppointmentStatus>(editing?.status ?? 'planned');
+  // rodzaj wizyty: '' = trening; inne (konsultacja, masaż, własne) to sam termin — bez treningu, planu i pakietu
+  const [kind, setKind] = useState(editing?.kind ?? '');
+  const [newKind, setNewKind] = useState<string | null>(null);
+  const visitTypes = profile.visitTypes ?? DEFAULT_VISIT_TYPES;
+  const kindOpts = kind && !visitTypes.some((t) => t.name === kind) ? [...visitTypes, { name: kind }] : visitTypes;
+  const pickKind = (name: string) => {
+    setKind(name);
+    if (editing || slotTouched.current) return;
+    const d = name ? visitTypes.find((t) => t.name === name)?.duration : (profile.defaultDuration ?? 60);
+    if (d) setDuration(String(d));
+  };
+  const addKind = () => {
+    const name = (cleanVisitTypes([{ name: newKind ?? '' }]) ?? [])[0]?.name;
+    if (!name) return toast('Wpisz nazwę rodzaju wizyty, np. Masaż.');
+    const have = visitTypes.find((t) => t.name.toLowerCase() === name.toLowerCase());
+    if (!have) void saveProfile({ ...profile, visitTypes: [...visitTypes, { name, duration: numIn(duration, 5, 600) ?? undefined }] });
+    setKind(have?.name ?? name);
+    setNewKind(null);
+  };
   const [repeat, setRepeat] = useState(false);
   // trening na wizytę: „plan|planId|workoutId”, „rep|sessionId” albo „” (następny z planu przy starcie)
   const [link, setLink] = useState(() => (editing?.planRef ? `plan|${editing.planRef.planId}|${editing.planRef.workoutId}` : editing?.repeatOf ? `rep|${editing.repeatOf}` : ''));
@@ -116,17 +136,19 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
     location: location.trim() || db.locations.find((l) => l.id === locationId)?.name || undefined,
     note: note.trim() || undefined,
     status,
-    groupId: partners.length ? editing?.groupId : undefined,
-    planRef: eff.startsWith('plan|') ? { planId: eff.split('|')[1], workoutId: eff.split('|')[2] } : undefined,
-    repeatOf: eff.startsWith('rep|') ? eff.split('|')[1] : undefined,
+    kind: kind || undefined,
+    groupId: partners.length && !kind ? editing?.groupId : undefined,
+    planRef: !kind && eff.startsWith('plan|') ? { planId: eff.split('|')[1], workoutId: eff.split('|')[2] } : undefined,
+    repeatOf: !kind && eff.startsWith('rep|') ? eff.split('|')[1] : undefined,
   };
   // Kolizje sprawdzamy dla każdego terminu serii (wizyty cykliczne), nie tylko pierwszego.
   const repeatN = repeat && !editing ? Math.min(24, Math.max(2, num(weeks) ?? 8)) : 1;
   // „do końca pakietu”: pozostałe treningi minus już zaplanowane wizyty
-  const untilPkg = pk && !editing ? Math.min(24, visitsLeftInPackage(db, clientId, pk.left, todayISO())) : 0;
+  const untilPkg = pk && !editing && !kind ? Math.min(24, visitsLeftInPackage(db, clientId, pk.left, todayISO())) : 0;
   const dateRef = useRef<HTMLInputElement>(null);
   const clash = weeklyDates(draft.date, repeatN).flatMap((d) => clashes({ ...draft, date: d }, db.appointments)).filter((c) => !partners.includes(c.clientId) || c.date !== draft.date || c.time !== draft.time);
 
+  const linkedSessionId = editing?.sessionId;
   const save = async () => {
     if (!clientId) return;
     if (duration.trim() && numIn(duration, 5, 600) == null) return toast('Czas wizyty: od 5 do 600 minut.');
@@ -134,18 +156,20 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
     const seriesChanged = !!editing?.seriesId && (editing.date !== draft.date || editing.time !== draft.time || (editing.duration ?? 60) !== draft.duration || editing.locationId !== draft.locationId);
     const allNext = seriesChanged && (await ask(editing.date !== draft.date ? 'To wizyta cykliczna. Przesunąć także kolejne zaplanowane wizyty z tej serii (o tyle samo dni, z tą godziną, czasem i miejscem)?' : 'To wizyta cykliczna. Zmienić godzinę / czas / miejsce także w kolejnych zaplanowanych wizytach z tej serii?', { confirm: 'Ta i następne', danger: false }));
     // nieobecność / późne odwołanie: opcjonalnie 1 trening z pakietu
-    const chargeNow = charged && (draft.status === 'noshow' || draft.status === 'cancel');
+    const chargeNow = !kind && charged && (draft.status === 'noshow' || draft.status === 'cancel');
     const wasCharged = !!cl?.noShowCharges?.includes(draft.id);
     const chargeChange = cl && chargeNow !== wasCharged ? [put('clients', { ...cl, noShowCharges: chargeNow ? [...(cl.noShowCharges ?? []), draft.id] : (cl.noShowCharges ?? []).filter((x) => x !== draft.id) })] : [];
+    if (kind && linkedSessionId) return toast('Do tej wizyty jest zapisany trening, więc zostaje treningiem. Usuń trening, żeby zmienić rodzaj.');
     if (partners.includes(clientId)) return toast('Ta sama osoba jest wybrana dwa razy.');
     // wizyta z zapisanym treningiem: odwołanie / nieobecność rozjechałyby się z treningiem (pakiet, płatność)
     const linkedS = editing?.sessionId ? db.sessions.find((x) => x.id === editing.sessionId) : undefined;
     if (linkedS && (draft.status === 'cancel' || draft.status === 'noshow'))
       return toast('Do tej wizyty jest zapisany trening. Najpierw usuń trening („Pokaż trening”, potem „Usuń trening”), wtedy odwołasz wizytę.');
-    const grouped = partners.length > 0 || !!editing?.groupId;
-    const d2: Appointment = { ...draft, groupId: partners.length ? (editing?.groupId ?? uid()) : undefined };
-    const main = grouped ? saveGroupAppointments(db, d2, partners, allNext ? 1 : n, editing) : saveAppointment(d2, n);
-    const pairMsg = partners.length ? ` W parze z: ${partners.map((id) => clientById(db, id)?.name.split(' ')[0]).join(', ')}.` : '';
+    const pp = kind ? [] : partners;
+    const grouped = pp.length > 0 || (!kind && !!editing?.groupId);
+    const d2: Appointment = { ...draft, groupId: pp.length ? (editing?.groupId ?? uid()) : undefined };
+    const main = grouped ? saveGroupAppointments(db, d2, pp, allNext ? 1 : n, editing) : saveAppointment(d2, n);
+    const pairMsg = pp.length ? ` W parze z: ${partners.map((id) => clientById(db, id)?.name.split(' ')[0]).join(', ')}.` : '';
     const msg = n > 1 ? `Dodano ${n} ${plural(n, 'wizytę', 'wizyty', 'wizyt')} (co tydzień).` : allNext ? 'Zmieniono tę i kolejne wizyty z serii.' : chargeNow && !wasCharged ? 'Wizyta zapisana. 1 trening z pakietu.' : editing ? 'Wizyta zapisana.' : 'Wizyta dodana.';
     // zmiana daty wizyty z zapisanym treningiem — trening przechodzi razem z nią (jedna para wizyta + trening)
     const moveSession = linkedS && editing && editing.date !== draft.date ? [put('sessions', { ...linkedS, date: draft.date })] : [];
@@ -153,7 +177,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
     if (editing && draft.status === 'planned') moveSession.push(...followPlan(db, editing, draft.date));
     if (!(await apply([...main, ...(allNext && editing ? seriesEdit(db, editing, d2) : []), ...chargeChange, ...moveSession], msg + pairMsg + (moveSession.length ? ' Zapisany trening przeniesiony na ten sam dzień.' : '')))) return;
     // „Odbyta” bez zapisanego treningu nie zejdzie z pakietu ani nie doliczy się klubowi
-    if (draft.status === 'done' && !draft.sessionId && editing?.status !== 'done') {
+    if (!kind && draft.status === 'done' && !draft.sessionId && editing?.status !== 'done') {
       if (await ask('Wizyta odbyta bez zapisanego treningu: nie zejdzie z pakietu ani nie doliczy się klubowi. Zapisać trening teraz?', { confirm: 'Wpisz wykonany trening', danger: false })) {
         openModal({ kind: 'session', appt: draft, clientId: draft.clientId, date: draft.date });
         return;
@@ -202,7 +226,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
     const st = APPT_STATUS[editing.status];
     return (
       <Modal
-        title="Wizyta"
+        title={editing.kind || 'Wizyta'}
         onClose={closeModal}
         extraActions={
           <button type="button" className="btn btn-secondary" onClick={() => setQuick(false)}>
@@ -223,7 +247,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
                 Pokaż trening
               </button>
             ) : (
-              editing.status === 'planned' && (
+              editing.status === 'planned' && !editing.kind && (
                 <button
                   type="button"
                   className="btn btn-primary btn-lg"
@@ -254,7 +278,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
 
   return (
     <Modal
-      title={editing ? 'Wizyta' : 'Nowa wizyta'}
+      title={editing ? kind || 'Wizyta' : 'Nowa wizyta'}
       onClose={closeModal}
       onSubmit={save}
       submitLabel="Zapisz wizytę"
@@ -269,7 +293,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
                 Pokaż trening
               </button>
             ) : (
-              status !== 'cancel' && (
+              status !== 'cancel' && !kind && (
                 <>
                 <button
                   type="button"
@@ -315,6 +339,50 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
           />
         </Field>
         <div className="field field-wide">
+          <span>Rodzaj wizyty</span>
+          <div className="repeat-chips visit-kinds" role="group" aria-label="Rodzaj wizyty">
+            <button type="button" className={`chip-btn${!kind ? ' active' : ''}`} aria-pressed={!kind} onClick={() => pickKind('')}>
+              Trening
+            </button>
+            {kindOpts.map((t) => (
+              <button key={t.name} type="button" className={`chip-btn${kind === t.name ? ' active' : ''}`} aria-pressed={kind === t.name} onClick={() => pickKind(t.name)}>
+                {t.name}
+              </button>
+            ))}
+            {newKind == null && (
+              <button type="button" className="chip-btn chip-add" onClick={() => setNewKind('')}>
+                + własny
+              </button>
+            )}
+          </div>
+          {newKind != null && (
+            <div className="visit-kind-new">
+              <input
+                className="input"
+                autoFocus
+                maxLength={40}
+                placeholder="np. Fizjoterapia, Pomiary"
+                aria-label="Nazwa własnego rodzaju wizyty"
+                value={newKind}
+                onChange={(e) => setNewKind(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addKind();
+                  }
+                }}
+              />
+              <button type="button" className="btn btn-secondary btn-sm" onClick={addKind}>
+                Dodaj
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setNewKind(null)}>
+                Anuluj
+              </button>
+            </div>
+          )}
+          {kind && <span className="muted small">To sam termin w kalendarzu: bez treningu i bez zdejmowania z pakietu. Listę rodzajów zmienisz w Ustawieniach, w profilu trenera.</span>}
+        </div>
+        {!kind && <div className="field field-wide">
           <span>Trening w parze / grupie</span>
           <div className="pair-chips">
             {partners.map((id) => {
@@ -347,7 +415,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
             )}
           </div>
           {partners.length > 0 && <span className="muted small">Każda osoba ma swoją wizytę, status, trening i rozliczenie. Godzina, czas i miejsce są wspólne.</span>}
-        </div>
+        </div>}
         <Field label="Data">
           <input ref={dateRef} className="input" type="date" value={date} onChange={(e) => (setDate(e.target.value), resuggest(clientId, e.target.value))} required />
         </Field>
@@ -381,7 +449,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
             </div>
           </div>
         )}
-        {linkOpts && !linkedSession && (
+        {linkOpts && !linkedSession && !kind && (
           <Field label="Trening na tę wizytę" wide hint="Po „Prowadź trening” od razu otworzy się ten trening.">
             <select className="input" value={eff} onChange={(e) => setLink(e.target.value)} aria-label="Trening na tę wizytę">
               <option value="">{linkOpts.hasPlan ? 'Następny z planu (w dniu wizyty)' : 'Bez przypisanego treningu'}</option>
@@ -453,18 +521,18 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
               {(Object.keys(APPT_STATUS) as AppointmentStatus[]).map((s) => (
                 <option key={s} value={s}>
                   {APPT_STATUS[s].label}
-                  {s === 'done' ? ' (rozliczenie przy zapisie treningu)' : s === 'cancel' || s === 'noshow' ? ' (nie schodzi z pakietu, chyba że zaznaczysz niżej)' : ''}
+                  {kind ? '' : s === 'done' ? ' (rozliczenie przy zapisie treningu)' : s === 'cancel' || s === 'noshow' ? ' (nie schodzi z pakietu, chyba że zaznaczysz niżej)' : ''}
                 </option>
               ))}
             </select>
           </Field>
         )}
-        {editing && (status === 'noshow' || status === 'cancel') && pk && (
+        {editing && !kind && (status === 'noshow' || status === 'cancel') && pk && (
           <label className="check field-wide">
             <input type="checkbox" checked={charged} onChange={(e) => setCharged(e.target.checked)} /> Pobierz 1 trening z pakietu (nieobecność / późne odwołanie)
           </label>
         )}
-        {!editing && repeat && pk && pk.left < repeatN && (
+        {!editing && !kind && repeat && pk && pk.left < repeatN && (
           <p className="small warn-text field-wide">Pakiet: zostało {pk.left} {pk.left === 1 ? 'trening' : 'treningów'}, a dodajesz {repeatN} {plural(repeatN, 'wizytę', 'wizyty', 'wizyt')}. Przypomnij o nowym pakiecie.</p>
         )}
         <Field label="Notatka" wide>

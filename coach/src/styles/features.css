@@ -961,3 +961,29 @@
 .update-bar-btn { min-height: 40px; padding: 0 16px; border-radius: 999px; border: 0; background: var(--color-bg); color: var(--color-text); font-weight: 700; }
 .update-bar-x { width: 40px; height: 40px; border: 0; border-radius: 50%; background: none; color: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
 body:has(.player) .update-bar { display: none; }
+
+/* ---------- Rodzaje wizyt (konsultacja, masaż, własne) ---------- */
+.visit-kind-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  vertical-align: middle;
+}
+.tile .tile-kind { font-weight: 500; opacity: 0.8; }
+.visit-kinds { flex-wrap: wrap; }
+.visit-kinds .chip-add { border-style: dashed; }
+.visit-kind-new { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.visit-kind-new .input { flex: 1; min-width: 0; }
+.visit-types { margin-bottom: 14px; }
+.visit-type-row { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+.visit-type-row .input { flex: 1; min-width: 0; }
+.visit-type-row .visit-type-min { flex: 0 0 76px; }
+.dash-visit .visit-kind-tag { margin-left: 0; align-self: flex-start; }
+.dash-today .dash-visit .visit-kind-tag { color: inherit; background: color-mix(in srgb, currentColor 16%, transparent); }

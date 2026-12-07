@@ -46,6 +46,7 @@ export function Upcoming({ clientId, limit = 4 }: { clientId: string; limit?: nu
             <span className="row-time">{a.time}</span>
             <div className="grow">
               <span className="first-cap">{a.date === today ? 'Dziś' : fmtLong(a.date)}</span>
+              {a.kind && <span className="visit-kind-tag">{a.kind}</span>}
               <div>
                 <LocationTag id={a.locationId} />
               </div>

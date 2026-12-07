@@ -19,6 +19,8 @@ export interface TrainerProfile {
   bankName?: string;
   blikPhone?: string;
   prices?: { single?: number; package?: { sessions: number; price: number }; subscription?: number };
+  /** Rodzaje wizyt poza treningiem (konsultacja, masaż, własne). Brak = lista startowa. */
+  visitTypes?: { name: string; duration?: number }[];
   /** Domyślna długość wizyty w minutach. */
   defaultDuration?: number;
   /** Godziny pracy; days: 1 = poniedziałek … 7 = niedziela. */

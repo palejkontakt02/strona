@@ -1,6 +1,7 @@
 import type { Appointment, Client, CoachReply, ISODate } from '../domain';
 import type { TrainerProfile } from '../data/trainerProfile';
 import { addDays, todayISO } from './dates';
+import { cleanVisitTypes } from './appts';
 
 /* Profil trenera: porządkowanie zapisu, urlop, podpowiedzi stawek. Logika bez Reacta (testy: trainerProfile.test.ts). */
 
@@ -42,6 +43,8 @@ export function normalizeProfile(raw: unknown): TrainerProfile {
     }
     if (Object.keys(prices).length) p.prices = prices;
   }
+  const vt = cleanVisitTypes(raw.visitTypes);
+  if (vt) p.visitTypes = vt;
   const dur = raw.defaultDuration;
   if (typeof dur === 'number' && Number.isInteger(dur) && dur >= 5 && dur <= 600) p.defaultDuration = dur;
   if (isRec(raw.workHours) && isTime(raw.workHours.from) && isTime(raw.workHours.to) && Array.isArray(raw.workHours.days)) {
