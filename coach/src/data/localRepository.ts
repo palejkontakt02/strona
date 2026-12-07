@@ -1,4 +1,4 @@
-import { moveWorkoutInPlan } from '../lib/plan';
+import { moveWorkoutInPlan, skipWorkoutInPlan, unskipWorkoutInPlan } from '../lib/plan';
 import { apptWithReply } from '../lib/appts';
 import { applyChanges, normalizeDb, withEntry, type Db, type Repository } from './db';
 import { createSeed } from './seed';
@@ -103,6 +103,10 @@ export function createLocalRepository(): Repository {
     },
     async movePlanWorkout(planId, workoutId, date, from) {
       db = { ...db, plans: db.plans.map((p) => (p.id === planId ? moveWorkoutInPlan(p, workoutId, date, from, 'client') : p)) };
+      persist();
+    },
+    async skipPlanWorkout(planId, workoutId, reason, undo) {
+      db = { ...db, plans: db.plans.map((p) => (p.id === planId ? (undo ? unskipWorkoutInPlan(p, workoutId) : skipWorkoutInPlan(p, workoutId, reason, 'client')) : p)) };
       persist();
     },
     async setAthleteLive(clientId, mark) {

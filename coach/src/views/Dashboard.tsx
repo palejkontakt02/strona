@@ -28,6 +28,7 @@ import { markPaid } from "../data/payActions";
 import { useStore } from "../data/store";
 import { ago, fmtDate, fmtDay, fmtLong, plural, pln } from "../format";
 import { clientAlerts } from "../lib/alerts";
+import { skipAlerts } from "../lib/plan";
 import { dropReasons } from "../lib/adherence";
 import { healthFlags, trainerNotesOf } from "./client/Health";
 import { isOverdue, packageStatus, PACKAGE_WARN_AT } from "../lib/billing";
@@ -214,7 +215,7 @@ export function Dashboard() {
       c,
       sessionsOf(db, c.id),
       today,
-      healthFlags(trainerNotesOf(db.trainer_notes, c.id).health, c.intake),
+      [...healthFlags(trainerNotesOf(db.trainer_notes, c.id).health, c.intake), ...skipAlerts(plansOf(db, c.id), today)],
     ).map((a) => ({ ...a, client: c })),
   );
   alerts.sort((a, b) => (a.level === b.level ? 0 : a.level === "red" ? -1 : 1));
@@ -719,6 +720,14 @@ export function Dashboard() {
                 >
                   {c?.name ?? "—"}
                 </button>
+                {a.kind ? (
+                  <button
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => void apply([put("appointments", { ...a, status: "done" })], `${a.kind}: odbyta.`)}
+                  >
+                    {a.kind}: odbyta
+                  </button>
+                ) : (
                 <button
                   className="btn btn-secondary btn-sm"
                   onClick={() =>
@@ -732,6 +741,7 @@ export function Dashboard() {
                 >
                   Wpisz jako odbyty
                 </button>
+                )}
                 <IconBtn
                   icon="cal"
                   label="Szczegóły wizyty"

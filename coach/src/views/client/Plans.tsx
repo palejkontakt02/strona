@@ -10,9 +10,9 @@ import { useState } from 'react';
 import { del, put } from '../../data/db';
 import { useStore } from '../../data/store';
 import { fmtDate, fmtShort, plural, uid } from '../../format';
-import { daysBetween, todayISO, weekStart } from '../../lib/dates';
+import { addDays as addDaysISO, daysBetween, todayISO, weekStart } from '../../lib/dates';
 import { isTemplate, nextMonday, planFromTemplate, templateFromPlan, templatesOf } from '../../lib/analytics';
-import { doneInPass, nextDate, nextWorkout, planCompleted, planStatus, workoutDate } from '../../lib/plan';
+import { inPlanPass, markSkipsSeen, nextDate, nextWorkout, passState, planCompleted, planStatus, recentSkips, repeatWeek, unskipWorkoutInPlan, workoutDate } from '../../lib/plan';
 import { MenuButton, useMedia, type MenuItem } from '../../components/MenuButton';
 import { fmtWeekdayDate } from '../../lib/planGrid';
 import { useNav } from '../../nav';
@@ -89,6 +89,8 @@ export function ClientPlans({ client }: { client: Client }) {
   // „Termin” jednostki planu: dzień + godzina wizyty
   const [sched, setSched] = useState<{ plan: Plan; k: PlanWorkout; date: string; time: string; from?: string } | null>(null);
   const [importing, setImporting] = useState(false);
+  // „Powtórz tydzień”: plan i wybrany tydzień
+  const [repeating, setRepeating] = useState<{ plan: Plan; week: number } | null>(null);
   /** Okno „Nowy plan”: od zera, z szablonu / od innego podopiecznego, z arkusza. */
   const [starting, setStarting] = useState(false);
   /** Plan, do którego wczytujemy zmiany z arkusza. */
@@ -167,8 +169,19 @@ export function ClientPlans({ client }: { client: Client }) {
     { icon: 'up', text: 'Wczytaj zmiany z arkusza', hint: 'Excel albo CSV tego planu, z podglądem', run: () => setSyncing(p) },
   ];
   // rzadkie akcje pod „⋯”
+  // tygodnie, w których coś już zrobiono albo odpuszczono w bieżącym przejściu — tylko te można „powtórzyć”
+  const repeatableWeeks = (p: Plan): number[] =>
+    p.weeks.flatMap((w, i) => (w.workouts.some((k) => k.skipped || sessions.some((s) => s.planId === p.id && s.workoutId === k.id && inPlanPass(p, s))) ? [i] : []));
+  const doRepeat = async () => {
+    if (!repeating) return;
+    const r = repeatWeek(repeating.plan, repeating.week, sessions);
+    const name = repeating.plan.weeks[repeating.week]?.name ?? 'Tydzień';
+    const ok = await apply([...savePlan(db, r.plan), ...r.sessions.map((s) => put('sessions', s))], `${name} jest od nowa do zrobienia. ${r.sessions.length ? `${r.sessions.length} ${plural(r.sessions.length, 'trening przeszedł', 'treningi przeszły', 'treningów przeszło')} do historii jako poza planem.` : ''}`);
+    if (ok) setRepeating(null);
+  };
   const rareItems = (p: Plan): MenuItem[] => [
     { icon: 'copy', text: `Duplikuj jako „${nextBlockName(p.name)}”`, run: () => dupPlan(p) },
+    ...(p.active && !p.extra && repeatableWeeks(p).length ? [{ icon: 'repeat' as const, text: 'Powtórz tydzień…', run: () => setRepeating({ plan: p, week: repeatableWeeks(p).at(-1)! }) }] : []),
     { icon: 'lib', text: 'Zapisz jako szablon', run: () => saveTemplate(p) },
     { icon: 'trash', text: 'Usuń plan', run: () => void removePlan(p), danger: true },
   ];
@@ -187,7 +200,8 @@ export function ClientPlans({ client }: { client: Client }) {
       <div className="stack">
         {plans.map((p) => {
           const nx = nextWorkout(p, sessions);
-          const done = doneInPass(p, sessions);
+          // odpuszczone („Nie dam rady”) nie mają ptaszka — są w osobnym panelu nad tabelą
+          const done = passState(p, sessions).done;
           const st = p.active && !p.extra ? planStatus(p, today) : null;
           let late: ReturnType<typeof planLate> = null;
           const nd = nx && p.active ? nextDate(p, nx, today) : undefined;
@@ -282,6 +296,41 @@ export function ClientPlans({ client }: { client: Client }) {
               {isOpen && p.active && <AbsenceNotice client={client} plan={p} sessions={sessions} onShift={(from, days) => setShift({ planId: p.id, preset: { from, days } })} />}
               {p.active && shift?.planId === p.id && <ShiftPanel key={JSON.stringify(shift.preset ?? null)} plan={p} sessions={sessions} preset={shift.preset} onClose={() => setShift(null)} />}
               {isOpen && p.active && <LoadSuggestPanel plan={p} sessions={sessions} />}
+              {p.active && !p.extra && (() => {
+                const month = recentSkips(p, addDaysISO(today, -28));
+                const open = p.weeks.flatMap((w) => w.workouts.filter((k) => k.skipped).map((k) => ({ w, k })));
+                if (!open.length) return null;
+                const unseen = open.some((x) => !x.k.skipped!.seen && x.k.skipped!.by === 'client');
+                return (
+                  <div className="skips-panel" role="status">
+                    <div className="skips-head">
+                      <b>Odpuszczone treningi</b>
+                      <span className="muted small"> · {month.length} w ostatnich 4 tygodniach</span>
+                      {unseen && (
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => void apply(savePlan(db, markSkipsSeen(p)))} title="Znika z „Wymaga uwagi” na pulpicie">
+                          Przyjąłem
+                        </button>
+                      )}
+                    </div>
+                    <ul className="rows">
+                      {open.map(({ w, k }) => (
+                        <li key={k.id} className="row">
+                          <span className="grow">
+                            <strong>{k.name}</strong> <span className="muted small">({w.name})</span>
+                            <div className="muted small">
+                              {fmtShort(k.skipped!.at.slice(0, 10))}
+                              {k.skipped!.reason ? ` · ${k.skipped!.reason}` : ''} · {k.skipped!.by === 'client' ? 'odpuścił podopieczny' : 'odpuszczony przez Ciebie'}
+                            </div>
+                          </span>
+                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void apply(savePlan(db, unskipWorkoutInPlan(p, k.id)), `„${k.name}” wraca do zrobienia.`)}>
+                            Przywróć
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })()}
               {isOpen && (
                 <PlanTable
                   plan={p}
@@ -307,6 +356,24 @@ export function ClientPlans({ client }: { client: Client }) {
           );
         })}
       </div>
+      {repeating && (
+        <Modal title="Powtórz tydzień" onClose={() => setRepeating(null)} submitLabel="Powtórz tydzień" onSubmit={doRepeat}>
+          <p className="small muted">
+            Treningi już zrobione z tego tygodnia zostaną w historii jako treningi poza planem (wyniki bez zmian), a cały tydzień będzie od nowa do zrobienia. Plan się nie przesuwa.
+          </p>
+          <div className="form-grid">
+            <Field label="Tydzień" wide>
+              <select className="input" value={repeating.week} onChange={(e) => setRepeating({ ...repeating, week: Number(e.target.value) })} aria-label="Tydzień do powtórzenia">
+                {repeatableWeeks(repeating.plan).map((i) => (
+                  <option key={i} value={i}>
+                    {repeating.plan.weeks[i].name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+        </Modal>
+      )}
       {sched && (
         <Modal
           title={`Termin: ${sched.k.name}`}

@@ -138,6 +138,11 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
       if (error && /function|schema cache|does not exist/i.test(error.message)) throw new Error('DB_OUTDATED');
       if (error) throw error;
     },
+    async skipPlanWorkout(planId, workoutId, reason, undo) {
+      const { error } = await supabase.rpc('skip_plan_workout', { p_plan_id: planId, p_workout_id: workoutId, p_reason: reason ?? null, p_undo: undo });
+      if (error && /function|schema cache|does not exist/i.test(error.message)) throw new Error('DB_OUTDATED');
+      if (error) throw error;
+    },
     async setAthleteLive(clientId, mark) {
       const { error } = await supabase.rpc('set_athlete_live', { p_client_id: clientId, p_mark: mark });
       if (error && /function|schema cache|does not exist/i.test(error.message)) throw new Error('DB_OUTDATED');

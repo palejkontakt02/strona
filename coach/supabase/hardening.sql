@@ -2415,6 +2415,93 @@ create trigger guard_plan_moves before update on public.plans
   for each row execute function public.guard_plan_moves();
 notify pgrst, 'reload schema';
 
+-- 40. „Nie dam rady”: podopieczny odpuszcza jeden trening z planu (albo cofa odpuszczenie). Jednostka dostaje
+--     skipped: { at, by, reason } — nie jest zaległa, plan idzie dalej, ale nie liczy się jako wykonana.
+--     Trener dostaje powiadomienie i może ją przywrócić (wtedy zapisuje unskipped = skipped.at).
+--     Wyzwalacz guard_plan_moves pilnuje też odpuszczeń: zapis planu ze starej kopii ich nie kasuje.
+--     Można uruchomić ponownie.
+create or replace function public.skip_plan_workout(p_plan_id text, p_workout_id text, p_reason text default null, p_undo boolean default false)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  pl record;
+  trainer boolean := is_trainer();
+  wname text;
+  was jsonb;
+  nd jsonb;
+  why text := nullif(left(trim(coalesce(p_reason, '')), 80), '');
+begin
+  if auth.uid() is null then raise exception 'Brak dostępu'; end if;
+  select id, client_id, data into pl from plans where id = p_plan_id for update;
+  if pl.id is null then raise exception 'Nie ma takiego planu'; end if;
+  if not (trainer or pl.client_id in (select my_client_ids())) then raise exception 'Brak dostępu'; end if;
+  if (pl.data ->> 'template') = 'true' then raise exception 'To szablon, nie plan'; end if;
+  select k ->> 'name', k -> 'skipped' into wname, was
+  from jsonb_array_elements(case when jsonb_typeof(pl.data -> 'weeks') = 'array' then pl.data -> 'weeks' else '[]'::jsonb end) wk,
+       jsonb_array_elements(case when jsonb_typeof(wk -> 'workouts') = 'array' then wk -> 'workouts' else '[]'::jsonb end) k
+  where k ->> 'id' = p_workout_id limit 1;
+  if wname is null then raise exception 'Nie ma takiego treningu w planie'; end if;
+  if p_undo and was is null then return jsonb_build_object('skipped', false); end if;
+  nd := jsonb_set(pl.data, '{weeks}', coalesce((
+    select jsonb_agg(case when jsonb_typeof(wk -> 'workouts') = 'array' then jsonb_set(wk, '{workouts}', coalesce((
+             select jsonb_agg(case when k ->> 'id' = p_workout_id
+                                   then case when p_undo
+                                             then (k - 'skipped') || jsonb_build_object('unskipped', was -> 'at')
+                                             else (k - 'skipped' - 'unskipped') || jsonb_build_object('skipped',
+                                                    jsonb_strip_nulls(jsonb_build_object('at', to_jsonb(now()), 'by', case when trainer then 'trainer' else 'client' end, 'reason', why)))
+                                        end
+                                   else k end order by o2)
+             from jsonb_array_elements(wk -> 'workouts') with ordinality t2(k, o2)), '[]'::jsonb))
+           else wk end order by o1)
+    from jsonb_array_elements(pl.data -> 'weeks') with ordinality t1(wk, o1)), '[]'::jsonb))
+    || jsonb_build_object('updatedAt', to_jsonb(now()));
+  update plans set data = nd, updated_at = now() where id = p_plan_id;
+  if not trainer then
+    begin
+      perform push_send('trainer', pl.client_id,
+        case when p_undo then 'Jednak zrobi trening: ' else 'Odpuszczony trening: ' end || push_first_name(pl.client_id),
+        wname || coalesce(' · ' || why, ''), '/app/?c=' || pl.client_id || '&t=Plan', 'skip-' || pl.client_id);
+    exception when others then null; -- bez powiadomień — zapis i tak zostaje
+    end;
+  end if;
+  return jsonb_build_object('skipped', not p_undo);
+end $$;
+revoke all on function public.skip_plan_workout from public, anon;
+grant execute on function public.skip_plan_workout to authenticated;
+
+create or replace function public.guard_plan_moves() returns trigger
+language plpgsql set search_path = public as $$
+declare
+  moves jsonb;
+  skips jsonb;
+begin
+  if jsonb_typeof(new.data -> 'weeks') <> 'array' then return new; end if;
+  select coalesce(jsonb_object_agg(k ->> 'id', jsonb_build_object('date', k -> 'date', 'moved', k -> 'moved')) filter (where (k -> 'moved' ->> 'by') = 'client'), '{}'::jsonb),
+         coalesce(jsonb_object_agg(k ->> 'id', k -> 'skipped') filter (where (k -> 'skipped' ->> 'by') = 'client'), '{}'::jsonb)
+    into moves, skips
+  from jsonb_array_elements(case when jsonb_typeof(old.data -> 'weeks') = 'array' then old.data -> 'weeks' else '[]'::jsonb end) wk,
+       jsonb_array_elements(case when jsonb_typeof(wk -> 'workouts') = 'array' then wk -> 'workouts' else '[]'::jsonb end) k;
+  if moves = '{}'::jsonb and skips = '{}'::jsonb then return new; end if;
+  new.data := jsonb_set(new.data, '{weeks}', coalesce((
+    select jsonb_agg(case when jsonb_typeof(wk -> 'workouts') = 'array' then jsonb_set(wk, '{workouts}', coalesce((
+             select jsonb_agg(
+               (case when moves ? (k ->> 'id')
+                          and coalesce(k -> 'moved' ->> 'at', '') < (moves -> (k ->> 'id') -> 'moved' ->> 'at')
+                     then (k - 'date' - 'moved') || jsonb_strip_nulls(jsonb_build_object('date', moves -> (k ->> 'id') -> 'date', 'moved', moves -> (k ->> 'id') -> 'moved'))
+                     else k end)
+               -- odpuszczenie podopiecznego zostaje, chyba że zapis świadomie je cofa (unskipped = skipped.at)
+               || (case when skips ? (k ->> 'id') and not (k ? 'skipped')
+                             and coalesce(k ->> 'unskipped', '') <> (skips -> (k ->> 'id') ->> 'at')
+                        then jsonb_build_object('skipped', skips -> (k ->> 'id'))
+                        else '{}'::jsonb end)
+               order by o2)
+             from jsonb_array_elements(wk -> 'workouts') with ordinality t2(k, o2)), '[]'::jsonb))
+           else wk end order by o1)
+    from jsonb_array_elements(new.data -> 'weeks') with ordinality t1(wk, o1)), '[]'::jsonb));
+  return new;
+end $$;
+notify pgrst, 'reload schema';
+
 -- 39. Naprawa bazy na żywo (przegląd 12.2026): brakował wyzwalacz guard_client_owned (sekcja 11)
 --     i tabela trainer_notes (sekcja 15). Blokada zapisu dla połączonych aplikacji (sekcja 33) obejmuje
 --     też tabele dodane później — ta pętla musi zostać NA KOŃCU pliku.

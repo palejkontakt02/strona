@@ -12,7 +12,7 @@ import { healthFlags, requestPrivateNotesFocus, trainerNotesOf } from './Health'
 import { packageStatus } from '../../lib/billing';
 import { addDays, todayISO } from '../../lib/dates';
 import { loadVsBaseline } from '../../lib/load';
-import { currentPlan, nextWorkout } from '../../lib/plan';
+import { currentPlan, nextWorkout, skipAlerts } from '../../lib/plan';
 import { useNav } from '../../nav';
 import { APPT_STATUS } from '../CalendarView';
 import { BILLING_LABEL } from '../../components/location';
@@ -25,7 +25,7 @@ export function ClientOverview({ client }: { client: Client }) {
   const today = todayISO();
   const sessions = sessionsOf(db, client.id);
   const lb = loadVsBaseline(sessions, today);
-  const alerts = clientAlerts(client, sessions, today, healthFlags(trainerNotesOf(db.trainer_notes, client.id).health, client.intake));
+  const alerts = clientAlerts(client, sessions, today, [...healthFlags(trainerNotesOf(db.trainer_notes, client.id).health, client.intake), ...skipAlerts(plansOf(db, client.id), today)]);
   const pk = packageStatus(client, sessions);
   const last4w = sessions.filter((s) => s.date > addDays(today, -28)).length;
   const next = db.appointments

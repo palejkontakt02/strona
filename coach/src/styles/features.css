@@ -987,3 +987,20 @@ body:has(.player) .update-bar { display: none; }
 .visit-type-row .visit-type-min { flex: 0 0 76px; }
 .dash-visit .visit-kind-tag { margin-left: 0; align-self: flex-start; }
 .dash-today .dash-visit .visit-kind-tag { color: inherit; background: color-mix(in srgb, currentColor 16%, transparent); }
+
+/* ---------- „Nie dam rady”: przenieś / odpuść / wypadam na dłużej ---------- */
+.cant-opts { display: grid; gap: 8px; margin-top: 12px; }
+.cant-opt {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 12px 14px; text-align: left;
+  border: 0; border-radius: 16px; background: var(--color-surface-2, var(--color-surface)); color: inherit; font: inherit; cursor: pointer;
+}
+.cant-opt span { display: grid; gap: 2px; }
+.cant-opt small { color: var(--color-text-muted, var(--muted)); font-size: 13px; }
+.cant-reasons { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.cant-actions { display: flex; gap: 8px; }
+.cant-actions .btn { flex: 1; min-height: 48px; }
+.pw-skipped { opacity: 0.92; border: 1px dashed color-mix(in srgb, currentColor 30%, transparent); }
+.skip-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: color-mix(in srgb, currentColor 12%, transparent); white-space: nowrap; }
+.skips-panel { margin: 10px 0; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--color-warn, #c98a00) 10%, transparent); }
+.skips-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 4px; }
+.skips-head .btn { margin-left: auto; }

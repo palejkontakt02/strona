@@ -434,6 +434,13 @@ export interface PlanWorkout {
   day?: number;
   /** Przeniesiona na inny dzień (`date`) przez podopiecznego albo trenera: kiedy, z jakiego dnia, kto. */
   moved?: { at: string; from?: ISODate; by: 'client' | 'trainer' };
+  /**
+   * Odpuszczona („Nie dam rady”): nie jest zaległa i plan idzie dalej, ale nie liczy się jako wykonana.
+   * `seen` — trener już to widział (znika z „Wymaga uwagi”).
+   */
+  skipped?: { at: string; by: 'client' | 'trainer'; reason?: string; seen?: boolean };
+  /** Trener przywrócił odpuszczoną jednostkę: znacznik `skipped.at`, który cofnął (ochrona przed zapisem ze starej kopii). */
+  unskipped?: string;
   exercises: PlanExercise[];
 }
 

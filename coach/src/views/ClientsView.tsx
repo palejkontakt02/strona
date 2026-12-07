@@ -6,11 +6,12 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Avatar, Dot, Icon, Seg, Tag, type Tone } from '../components/ui';
 import type { ClientStatus } from '../domain';
-import { lastSessionDate, sessionsOf } from '../data/ops';
+import { lastSessionDate, sessionsOf, plansOf } from '../data/ops';
 import { useStore } from '../data/store';
 import { needsReview } from '../data/videos';
 import { ago, ageOf, fmtDay, fmtWeekday, normalize } from '../format';
 import { clientAlerts } from '../lib/alerts';
+import { skipAlerts } from '../lib/plan';
 import { healthFlags, trainerNotesOf } from './client/Health';
 import { todayISO } from '../lib/dates';
 import { useNav, type ClientTab } from '../nav';
@@ -69,7 +70,7 @@ export function ClientsView() {
       filter === 'Aktywni'
         ? c.status === 'aktywny'
         : filter === 'Z alertem'
-          ? c.status === 'aktywny' && clientAlerts(c, sessionsOf(db, c.id), today, healthFlags(trainerNotesOf(db.trainer_notes, c.id).health, c.intake)).length > 0
+          ? c.status === 'aktywny' && clientAlerts(c, sessionsOf(db, c.id), today, [...healthFlags(trainerNotesOf(db.trainer_notes, c.id).health, c.intake), ...skipAlerts(plansOf(db, c.id), today)]).length > 0
           : filter === 'Dziś'
             ? db.appointments.some((a) => a.clientId === c.id && a.date === today && a.status !== 'cancel')
             : true,
@@ -94,7 +95,7 @@ export function ClientsView() {
         </div>
         <ul className="client-list">
           {list.map((c) => {
-            const alerts = c.status === 'aktywny' ? clientAlerts(c, sessionsOf(db, c.id), today, healthFlags(trainerNotesOf(db.trainer_notes, c.id).health, c.intake)) : [];
+            const alerts = c.status === 'aktywny' ? clientAlerts(c, sessionsOf(db, c.id), today, [...healthFlags(trainerNotesOf(db.trainer_notes, c.id).health, c.intake), ...skipAlerts(plansOf(db, c.id), today)]) : [];
             const red = alerts.some((a) => a.level === 'red');
             // najbliższa zaplanowana wizyta — tylko do wyświetlenia na karcie
             const next = db.appointments

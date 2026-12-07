@@ -119,6 +119,10 @@ export function WorkoutList({ client }: { client: Client }) {
                         <Tag tone="warn">
                           <span title="Trening przerwany z powodu bólu. Jednostka niezaliczona">przerwany {fmtDate(stopped.date)}</span>
                         </Tag>
+                      ) : !g.plan.extra && k.skipped && inPass.has(k.id) && !dn ? (
+                        <Tag tone="warn">
+                          <span title="Podopieczny odpuścił ten trening („Nie dam rady”). Przywrócisz go w zakładce Plan">odpuszczony{k.skipped.reason ? ` · ${k.skipped.reason.toLowerCase()}` : ''}</span>
+                        </Tag>
                       ) : dn && !isNext ? (
                         <Tag tone="ok"><Icon name="check" size={12} /> {fmtDate(dn)}</Tag>
                       ) : null}

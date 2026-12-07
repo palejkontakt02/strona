@@ -1,4 +1,4 @@
-import { moveWorkoutInPlan } from '../lib/plan';
+import { moveWorkoutInPlan, skipWorkoutInPlan, unskipWorkoutInPlan } from '../lib/plan';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Checkin, ClientNote, DayLog, Measurement, ProgressPhoto, WeeklyReport } from '../domain';
 import type { Intake } from '../lib/intake';
@@ -54,6 +54,8 @@ interface StoreValue {
   setAthleteLive: (clientId: string, mark: { name: string; workoutId?: string } | null) => Promise<void>;
   /** Przeniesienie treningu z planu na inny dzień; false — nie udało się (komunikat już pokazany). */
   movePlanWorkout: (planId: string, workoutId: string, date: string, from?: string) => Promise<boolean>;
+  /** „Nie dam rady”: podopieczny odpuszcza trening z planu (albo cofa). */
+  skipPlanWorkout: (planId: string, workoutId: string, reason?: string, undo?: boolean) => Promise<boolean>;
   /** true — dane w chmurze (Supabase), false — tylko w tej przeglądarce. */
   cloud: boolean;
   /** Zapisy zrobione bez internetu, które czekają na wysłanie (kolejka offline). */
@@ -524,6 +526,23 @@ export function StoreProvider({
     },
     [repo, db, toast],
   );
+  const skipPlanWorkout = useCallback(
+    async (planId: string, workoutId: string, reason?: string, undo = false) => {
+      if (!repo.skipPlanWorkout) return false;
+      const before = db?.plans.find((p) => p.id === planId);
+      if (!before) return false;
+      setDb((cur) => (cur ? { ...cur, plans: cur.plans.map((p) => (p.id === planId ? (undo ? unskipWorkoutInPlan(p, workoutId) : skipWorkoutInPlan(p, workoutId, reason, 'client')) : p)) } : cur));
+      try {
+        await repo.skipPlanWorkout(planId, workoutId, reason, undo);
+        return true;
+      } catch (e) {
+        setDb((cur) => (cur ? { ...cur, plans: cur.plans.map((p) => (p.id === planId ? before : p)) } : cur));
+        toast(navigator.onLine === false ? 'Brak internetu. Zmiana nie została zapisana.' : scopeRef.current.startsWith('client') ? 'Nie udało się zapisać. Spróbuj za chwilę albo napisz do trenera.' : `Nie udało się zapisać: ${(e as Error)?.message ?? 'błąd'}`);
+        return false;
+      }
+    },
+    [repo, db, toast],
+  );
   const setAthleteLive = useCallback(
     async (clientId: string, mark: { name: string; workoutId?: string } | null) => {
       if (!repo.setAthleteLive) return;
@@ -577,9 +596,9 @@ export function StoreProvider({
   const value = useMemo(
     () =>
       db
-        ? { db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, cloud, signOut, pending: pending + callCount, sendPending: () => void sendPending(), rejected, retryRejected, dropRejected }
+        ? { db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, cloud, signOut, pending: pending + callCount, sendPending: () => void sendPending(), rejected, retryRejected, dropRejected }
         : null,
-    [db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, cloud, signOut, pending, callCount, sendPending, rejected, retryRejected, dropRejected],
+    [db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, cloud, signOut, pending, callCount, sendPending, rejected, retryRejected, dropRejected],
   );
   if (loadError)
     return (

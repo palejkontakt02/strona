@@ -14,6 +14,8 @@ export interface PlanDayItem {
   exercises?: string[];
   /** Można przenieść na inny dzień (trening z głównego planu). */
   movable?: boolean;
+  /** Odpuszczony („Nie dam rady”) — z powodem; można cofnąć. */
+  skipped?: { reason?: string };
 }
 
 const DOW = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd'];
@@ -26,7 +28,8 @@ export function PlanWeek({
   today,
   canStart,
   onStart,
-  onMove,
+  onCant,
+  onUnskip,
   onAbsence,
 }: {
   planned: Map<string, PlanDayItem[]>;
@@ -35,7 +38,9 @@ export function PlanWeek({
   /** Nie ma treningu w toku — można zacząć. */
   canStart: boolean;
   onStart: (it: PlanDayItem) => void;
-  onMove: (it: PlanDayItem, from: string) => void;
+  /** „Nie dam rady”: przenieś / odpuść / wypadam na dłużej. */
+  onCant: (it: PlanDayItem, from: string) => void;
+  onUnskip: (it: PlanDayItem) => void;
   onAbsence: () => void;
 }) {
   const thisWeek = weekStart(today);
@@ -64,7 +69,7 @@ export function PlanWeek({
       </div>
       <div className="pw-strip" role="tablist" aria-label="Dni tygodnia">
         {days.map((d, i) => {
-          const has = (planned.get(d) ?? []).some((x) => x.kind !== 'visit');
+          const has = (planned.get(d) ?? []).some((x) => x.kind !== 'visit' && !x.skipped);
           const visit = (planned.get(d) ?? []).some((x) => x.kind === 'visit');
           const isDone = (done.get(d) ?? []).length > 0;
           return (
@@ -101,6 +106,18 @@ export function PlanWeek({
             <p key={i} className="pw-visit">
               <Icon name="cal" size={16} /> {it.text}
             </p>
+          ) : it.skipped ? (
+            <div key={i} className="pw-card pw-skipped">
+              <b className="pw-name">
+                <Icon name="x" size={16} /> Odpuszczony: {it.text}
+              </b>
+              <span className="muted small">{it.skipped.reason ? `Powód: ${it.skipped.reason}. ` : ''}Nie jest zaległy. Trener wie.</span>
+              <div className="pw-actions">
+                <button type="button" className="btn btn-secondary" onClick={() => onUnskip(it)}>
+                  Jednak zrobię
+                </button>
+              </div>
+            </div>
           ) : (
             <div key={i} className="pw-card">
               <b className="pw-name">
@@ -120,8 +137,8 @@ export function PlanWeek({
                   </button>
                 )}
                 {it.movable && sel >= today && (
-                  <button type="button" className="btn btn-secondary" onClick={() => onMove(it, sel)}>
-                    Przenieś
+                  <button type="button" className="btn btn-secondary" onClick={() => onCant(it, sel)}>
+                    Nie dam rady
                   </button>
                 )}
               </div>

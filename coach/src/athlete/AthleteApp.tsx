@@ -56,6 +56,7 @@ import { num, numIn, repsN } from "../lib/parse";
 import {
   currentPlan,
   doneInPass,
+  skippedInPass,
   nextDate,
   nextWorkout,
   planCompleted,
@@ -69,6 +70,7 @@ import { fmtDur, fmtKm, planRunTotals, runVolume } from "../lib/running";
 import { e1Series, exerciseE1, records } from "../lib/strength";
 import { activeAbsence, streakWithAbsences } from "../lib/absence";
 import { AbsenceLink, AbsenceSheet, AbsenceToday } from "./Absence";
+import { CantSheet } from "./CantSheet";
 import { readiness, readinessNorm, WELLNESS_ENDS, WELLNESS_ITEMS } from "../lib/wellness";
 import { hasConsent } from "../lib/rodo";
 import { painMorningDue } from "../lib/painModel";
@@ -312,7 +314,7 @@ export function AthleteApp({
   /** Podgląd trenera: „Prowadź jako trener” przełącza do treningu na żywo. */
   onTrainer?: (st: RunStart) => void;
 }) {
-  const { db, toast, ask, apply, saveCheckin, movePlanWorkout } = useStore();
+  const { db, toast, ask, apply, saveCheckin, movePlanWorkout, skipPlanWorkout } = useStore();
   const client = clientById(db, clientId);
   const [run, setRun] = useState<Run | null>(() => loadRun(clientId));
   // ankieta startowa: przy pierwszym wejściu podopiecznego; „Uzupełnię później” odkłada pełny ekran o 3 dni
@@ -336,6 +338,7 @@ export function AthleteApp({
   const [absOpen, setAbsOpen] = useState(false);
   const [lateOpen, setLateOpen] = useState(false);
   const [moveItem, setMoveItem] = useState<{ it: PlanDayItem; from: string } | null>(null);
+  const [cantItem, setCantItem] = useState<{ it: PlanDayItem; from: string } | null>(null);
   /** Trening czekający na krótki check-in samopoczucia (krok przed Start). */
   const [pre, setPre] = useState<Run | null>(null);
 
@@ -803,11 +806,33 @@ export function AthleteApp({
                 today={todayISO()}
                 canStart={!run}
                 done={sessions.reduce((m, s) => m.set(s.date, [...(m.get(s.date) ?? []), s.workoutName || "Trening"]), new Map<string, string[]>())}
-                planned={plannedByDay(db, clientId, plan, extraPlanOf(db, clientId), sessions, todayISO())}
+                planned={plannedByDay(db, clientId, plan, extraPlanOf(db, clientId), sessions, todayISO(), true)}
                 onStart={(it) => (it.planId === plan?.id ? void start(it.workoutId) : void startFrom({ planId: it.planId!, workoutId: it.workoutId! }))}
-                onMove={(it, from) => setMoveItem({ it, from })}
+                onCant={(it, from) => setCantItem({ it, from })}
+                onUnskip={async (it) => {
+                  if (await skipPlanWorkout(it.planId!, it.workoutId!, undefined, true)) toast("Trening wraca do planu. Trener to zobaczy.");
+                }}
                 onAbsence={() => setAbsOpen(true)}
               />
+              {cantItem && (
+                <CantSheet
+                  name={cantItem.it.text}
+                  onClose={() => setCantItem(null)}
+                  onMove={() => {
+                    setMoveItem(cantItem);
+                    setCantItem(null);
+                  }}
+                  onSkip={async (reason) => {
+                    const c = cantItem;
+                    setCantItem(null);
+                    if (await skipPlanWorkout(c.it.planId!, c.it.workoutId!, reason)) toast("Trening odpuszczony. Plan idzie dalej, trener dostał informację.");
+                  }}
+                  onAbsence={() => {
+                    setCantItem(null);
+                    setAbsOpen(true);
+                  }}
+                />
+              )}
               {moveItem && plan && (
                 <MoveWorkoutSheet
                   name={moveItem.it.text}
@@ -1001,9 +1026,11 @@ function TodayTab({
     ask,
     saveCheckin,
     movePlanWorkout,
+    skipPlanWorkout,
     toast: notifyToast,
   } = useStore();
   const [moving, setMoving] = useState(false);
+  const [cant, setCant] = useState(false);
   const { profile } = useTrainerProfile();
   const client = clientById(db, clientId)!;
   const today = todayISO();
@@ -1407,10 +1434,29 @@ function TodayTab({
                   <button
                     type="button"
                     className="link small ath-move-btn"
-                    onClick={() => setMoving(true)}
+                    onClick={() => setCant(true)}
                   >
-                    Przenieś na inny dzień
+                    Nie dam rady
                   </button>
+                )}
+                {cant && plan && (
+                  <CantSheet
+                    name={nx.workout.name}
+                    onClose={() => setCant(false)}
+                    onMove={() => {
+                      setCant(false);
+                      setMoving(true);
+                    }}
+                    onSkip={async (reason) => {
+                      setCant(false);
+                      if (await skipPlanWorkout(plan.id, nx.workout.id, reason))
+                        notifyToast(`„${nx.workout.name}” odpuszczony. Plan idzie dalej, trener dostał informację.`);
+                    }}
+                    onAbsence={() => {
+                      setCant(false);
+                      onAbsence();
+                    }}
+                  />
                 )}
                 {moving && plan && (
                   <MoveWorkoutSheet
@@ -1891,6 +1937,7 @@ function plannedByDay(
   extra: Plan | undefined,
   sessions: TrainingSession[],
   today: string,
+  withSkipped = false,
 ): Map<string, DayItem[]> {
   const out = new Map<string, DayItem[]>();
   const add = (d: string, it: DayItem) =>
@@ -1903,6 +1950,7 @@ function plannedByDay(
     // jak u trenera (zakładka Plan, kalendarz): bieżące przejście planu, następny trening na najbliższej dacie,
     // jednostki przed następnym i inne minione daty pominięte; dni nieobecności („Wypadam z planu”) bez treningów
     const done = doneInPass(plan, sessions);
+    const skippedIds = skippedInPass(plan, sessions);
     const nx = nextWorkout(plan, sessions);
     const seq = planSequence(plan).map((x) => x.workout.id);
     const ni = nx ? seq.indexOf(nx.workout.id) : 0;
@@ -1913,6 +1961,21 @@ function plannedByDay(
     plan.weeks.forEach((w, wi) =>
       w.workouts.forEach((k) => {
         const isNext = nx?.workout.id === k.id;
+        // odpuszczony („Nie dam rady”): widać go w dniu, na który przypadał (nie wcześniej niż dzień odpuszczenia)
+        if (skippedIds.has(k.id) && k.skipped) {
+          if (!withSkipped) return;
+          const at = k.skipped.at.slice(0, 10);
+          const od = workoutDate(plan, wi, k);
+          add(od && od >= at ? od : at, {
+            kind: "plan",
+            text: `${k.name} (${w.name})`,
+            run: isRunWorkout(k),
+            planId: plan.id,
+            workoutId: k.id,
+            skipped: { reason: k.skipped.reason },
+          });
+          return;
+        }
         const d = isNext ? nextDate(plan, nx, today) : workoutDate(plan, wi, k);
         // następny liczy się zawsze (po przerobieniu planu jest „zrobiony” z poprzedniego przejścia)
         if (

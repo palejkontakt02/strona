@@ -140,6 +140,8 @@ export interface Repository {
   respondAppointment?(id: string, kind: 'confirm' | 'cancel', reason?: string): Promise<Appointment | null>;
   /** Przeniesienie treningu z planu na inny dzień (funkcja move_plan_workout, sekcja 32 — także dla podopiecznego). */
   movePlanWorkout?(planId: string, workoutId: string, date: string, from?: string): Promise<void>;
+  /** „Nie dam rady”: odpuszczenie jednostki planu albo cofnięcie (funkcja skip_plan_workout, sekcja 40). */
+  skipPlanWorkout?(planId: string, workoutId: string, reason: string | undefined, undo: boolean): Promise<void>;
   /** Podopieczny: znacznik „trenuje teraz u siebie” (null = koniec). Sekcja 27 w hardening.sql. */
   setAthleteLive?(clientId: string, mark: { name: string; workoutId?: string } | null): Promise<void>;
   /** Lekki odczyt znaczników treningu w toku (trener / podopieczny) — bez pobierania całej bazy. */
