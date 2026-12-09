@@ -85,15 +85,28 @@ export function passState(plan: Plan, sessions: TrainingSession[]): { done: Set<
     .filter((s) => s.planId === plan.id && s.workoutId && pos.has(s.workoutId) && counts(s) && inPlanPass(plan, s))
     .sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || pos.get(a.workoutId!)! - pos.get(b.workoutId!)!);
   // odpuszczone („Nie dam rady”) zajmują miejsce w kolejce jak wykonane, ale tylko w przejściu, w którym je odpuszczono
-  const skipAt = steps.map((x) => (x.workout.skipped?.at ?? '').slice(0, 10));
+  const skipFull = steps.map((x) => x.workout.skipped?.at ?? '');
+  // dzień odpuszczenia w lokalnej strefie (daty treningów też są lokalne)
+  const skipAt = skipFull.map((at) => (at ? todayISO(new Date(at)) : ''));
   let passStart = plan.passFrom ?? '';
   let done = new Set<number>();
   const skips = () => new Set(skipAt.flatMap((at, i) => (at && at >= passStart && !done.has(i) ? [i] : [])));
+  // odpuszczenie zrobione już po komplecie (po ostatnim treningu przejścia) otwiera nowe przejście: dzień najwcześniejszego takiego
+  const freshSkip = (prev: TrainingSession | undefined): string | null => {
+    if (!prev) return null;
+    const days = skipAt.filter((d, i) => d && done.has(i) && (d > prev.date || (d === prev.date && !!prev.createdAt && skipFull[i] > prev.createdAt)));
+    return days.length ? days.sort()[0] : null;
+  };
   let last = -1;
+  let prev: TrainingSession | undefined;
   for (const s of list) {
     const i = pos.get(s.workoutId!)!;
     // nowe przejście: komplet zrobiony (albo odpuszczony) albo duży skok wstecz (z końca planu na początek)
-    if (done.size + skips().size >= seq.length || (last >= 0 && last - i > seq.length / 2)) {
+    if (done.size + skips().size >= seq.length) {
+      const fs = freshSkip(prev);
+      done = new Set();
+      passStart = fs && fs <= s.date ? fs : s.date;
+    } else if (last >= 0 && last - i > seq.length / 2) {
       done = new Set();
       passStart = s.date;
     }
@@ -101,15 +114,25 @@ export function passState(plan: Plan, sessions: TrainingSession[]): { done: Set<
     else if (done.has(i)) continue;
     done.add(i);
     last = i;
+    prev = s;
+  }
+  if (done.size > 0 && done.size + skips().size >= seq.length) {
+    const fs = freshSkip(prev);
+    if (fs) {
+      done = new Set();
+      passStart = fs;
+      last = -1;
+    }
   }
   const sk = skips();
   const taken = (i: number) => done.has(i) || sk.has(i);
-  const completed = seq.length > 0 && done.size > 0 && done.size + sk.size >= seq.length;
-  // kolejka idzie za ostatnią wykonaną albo odpuszczoną
-  const lastTaken = Math.max(last, ...sk);
+  // przejście zamknięte (zrobione + odpuszczone = komplet): kolejka wraca na początek; „ukończony” tylko gdy wszystko zrobione
+  const closed = seq.length > 0 && done.size > 0 && done.size + sk.size >= seq.length;
+  const completed = closed && done.size >= seq.length;
+  // kolejka idzie za ostatnią WYKONANĄ; odpuszczone są po drodze pomijane (odpuszczenie z wyprzedzeniem nie przeskakuje wcześniejszych)
   let next = 0;
-  if (!completed && (done.size || sk.size)) {
-    const after = seq.findIndex((_, i) => i > lastTaken && !taken(i));
+  if (!closed && (done.size || sk.size)) {
+    const after = seq.findIndex((_, i) => i > last && !taken(i));
     next = after >= 0 ? after : seq.findIndex((_, i) => !taken(i));
   }
   return { done: new Set([...done].map((i) => seq[i])), skipped: new Set([...sk].map((i) => seq[i])), next: Math.max(0, next), completed, last };
@@ -136,6 +159,11 @@ export function doneInPass(plan: Plan | null, sessions: TrainingSession[]): Set<
   const st = passState(plan, sessions);
   // odpuszczone nie są „do zrobienia” — dla kolejki i terminów zachowują się jak zamknięte (osobno: skippedInPass)
   return new Set([...st.done, ...st.skipped]);
+}
+
+/** Jednostki faktycznie wykonane w bieżącym przejściu (do ptaszków; odpuszczone się nie liczą). */
+export function madeInPass(plan: Plan | null, sessions: TrainingSession[]): Set<string> {
+  return plan ? passState(plan, sessions).done : new Set<string>();
 }
 
 /** Jednostki odpuszczone w bieżącym przejściu („Nie dam rady”) — nie wykonane i nie zaległe. */
@@ -176,7 +204,7 @@ export function markSkipsSeen(plan: Plan): Plan {
 
 /** Odpuszczone jednostki planu z datą odpuszczenia od `since` (do licznika i „Wymaga uwagi”). */
 export function recentSkips(plan: Plan, since: string): { week: PlanWeek; workout: PlanWorkout }[] {
-  return plan.weeks.flatMap((week) => week.workouts.filter((k) => k.skipped && k.skipped.at.slice(0, 10) >= since).map((workout) => ({ week, workout })));
+  return plan.weeks.flatMap((week) => week.workouts.filter((k) => k.skipped && todayISO(new Date(k.skipped.at)) >= since).map((workout) => ({ week, workout })));
 }
 
 /**
@@ -195,8 +223,9 @@ export function repeatWeek(plan: Plan, weekIndex: number, sessions: TrainingSess
         : {
             ...w,
             workouts: w.workouts.map((k) => {
-              if (!k.skipped) return k;
-              const { skipped, ...rest } = k;
+              const redo = { ...k, redoFrom: todayISO() };
+              if (!redo.skipped) return redo;
+              const { skipped, ...rest } = redo;
               return { ...rest, unskipped: skipped.at };
             }),
           },

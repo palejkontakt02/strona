@@ -1,7 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { ClientEntry } from './ClientEntry';
-import { cloudMode } from '../data/config';
+import { cloudMode, SUPABASE_URL } from '../data/config';
 import { createLocalRepository } from '../data/localRepository';
 import { createEmpty } from '../data/seed';
 import { StoreProvider } from '../data/store';
@@ -9,14 +9,14 @@ import { supabase } from '../data/supabase';
 import { createSupabaseRepository } from '../data/supabaseRepository';
 import type { Db } from '../data/db';
 import { LoginScreen, NewPassword } from './LoginScreen';
+import { lazyChunk } from '../lib/lazyChunk';
 
 // panel trenera w osobnej paczce: podopieczny go nie pobiera (szybszy start na telefonie)
-const App = lazy(() => import('../App').then((m) => ({ default: m.App })));
+const App = lazy(() => lazyChunk(() => import('../App')).then((m) => ({ default: m.App })));
 const Loading = () => <div className="center-screen muted">Wczytywanie…</div>;
 import { Icon } from '../components/ui';
 import { OAuthConsent, pendingAuthorizationId } from './OAuthConsent';
 import { clearSnapshots } from '../data/snapshot';
-import { isNetworkError } from '../data/outbox';
 
 /** Punkt wejścia: lokalnie (podgląd) bez logowania, na stronie — logowanie przez Supabase. */
 export function Root() {
@@ -40,16 +40,33 @@ export function Root() {
   return <CloudGate />;
 }
 
+/** Sesja zapisana w przeglądarce (bez sieci i bez odświeżania tokenu). */
+function storedSession(): Session | null {
+  try {
+    const raw = localStorage.getItem(`sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`);
+    const s = raw ? (JSON.parse(raw) as Session) : null;
+    return s?.user?.id && s.refresh_token ? s : null;
+  } catch {
+    return null;
+  }
+}
+
 function CloudGate() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [recovery, setRecovery] = useState(false);
   const [oauthId, setOauthId] = useState(pendingAuthorizationId);
 
   useEffect(() => {
-    void supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    // bez internetu wygasły token się nie odświeży i biblioteka oddaje „brak sesji” — wtedy zostaje sesja zapisana
+    // na urządzeniu (start z ostatnich danych zamiast ekranu logowania na siłowni bez zasięgu)
+    const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+    void supabase.auth
+      .getSession()
+      .then(({ data, error }) => setSession(data.session ?? (offline() || error?.name === 'AuthRetryableFetchError' ? storedSession() : null)))
+      .catch(() => setSession(storedSession()));
     const { data } = supabase.auth.onAuthStateChange((event, s) => {
       if (event === 'PASSWORD_RECOVERY') setRecovery(true);
-      setSession(s);
+      setSession(s ?? (event !== 'SIGNED_OUT' && offline() ? storedSession() : null));
     });
     return () => data.subscription.unsubscribe();
   }, []);
@@ -88,11 +105,9 @@ export function errorText(e: unknown): string {
 const seedEmpty = (db: Db) => (Object.values(db).some((v) => Array.isArray(v) && v.length > 0) ? null : createEmpty());
 
 function RoleGate({ email }: { email: string }) {
-  const [role, setRole] = useState<Role>({ kind: 'loading' });
-
   // rola zapamiętana na tym urządzeniu — bez internetu aplikacja startuje z ostatnimi danymi zamiast ekranu błędu
   const roleKey = `fitowa-role:${email}`;
-  const remember = (r: Role) => {
+  const rememberRole = (r: Role) => {
     try {
       if (r.kind === 'trainer' || r.kind === 'client') localStorage.setItem(roleKey, JSON.stringify(r));
     } catch {
@@ -108,8 +123,13 @@ function RoleGate({ email }: { email: string }) {
       return null;
     }
   };
+  // start od zapamiętanej roli (bez czekania na sieć); sprawdzenie w chmurze idzie w tle i poprawia, gdy coś się zmieniło
+  const [role, setRole] = useState<Role>(() => remembered() ?? { kind: 'loading' });
   const resolve = useCallback(async () => {
-    setRole({ kind: 'loading' });
+    const known = remembered();
+    const same = (a: Role, b: Role | null) => !!b && a.kind === b.kind && (a.kind !== 'client' || (b.kind === 'client' && a.clientId === b.clientId));
+    const remember = (r: Role) => (same(r, known) ? undefined : rememberRole(r));
+    if (!known) setRole({ kind: 'loading' });
     try {
       const t = await supabase.rpc('is_trainer');
       if (t.error) throw t.error;
@@ -119,10 +139,16 @@ function RoleGate({ email }: { email: string }) {
       if (c.data && c.data.length) return remember({ kind: 'client', clientId: (c.data[0] as { id: string }).id });
       const ex = await supabase.rpc('trainer_exists');
       if (ex.error) throw ex.error;
+      try {
+        localStorage.removeItem(roleKey);
+      } catch {
+        // bez localStorage
+      }
       setRole({ kind: ex.data ? 'nolink' : 'unclaimed' });
     } catch (e) {
-      const r = isNetworkError(e) ? remembered() : null;
-      setRole(r ?? { kind: 'error', message: errorText(e) });
+      // zapamiętana rola zostaje na ekranie (słaby zasięg, chwilowy błąd) — bez niej ekran błędu
+      if (known) return;
+      setRole({ kind: 'error', message: errorText(e) });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roleKey]);

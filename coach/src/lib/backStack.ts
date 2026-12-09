@@ -39,6 +39,8 @@ let wired = false;
 function wire() {
   if (wired || typeof window === 'undefined') return;
   wired = true;
+  // po przeładowaniu strony w historii zostają nasze wpisy z poprzedniego uruchomienia — liczymy je, żeby „Wstecz” nie był martwy
+  hist = depthOf(history.state);
   window.addEventListener('popstate', (e) => {
     const depth = depthOf(e.state);
     const own = pending;
@@ -76,4 +78,10 @@ export function useBack(active: boolean, onBack: () => boolean | void) {
       schedule();
     };
   }, [active]);
+}
+
+// start aplikacji: wpisy z poprzedniego uruchomienia (przeładowanie strony) zdejmujemy od razu, zanim otworzy się jakakolwiek warstwa
+if (typeof window !== 'undefined' && typeof history !== 'undefined') {
+  wire();
+  if (hist > 0) schedule();
 }

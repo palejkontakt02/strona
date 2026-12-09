@@ -3,7 +3,7 @@ import type { Client, Plan } from '../../domain';
 import { extraPlanOf, extraState, plansOf, savePlan, sessionsOf } from '../../data/ops';
 import { useStore } from '../../data/store';
 import { fmtDate, plural } from '../../format';
-import { currentPlan, doneInPass, nextDate, nextWorkout, planSequence, workoutDate } from '../../lib/plan';
+import { currentPlan, madeInPass, skippedInPass, nextDate, nextWorkout, planSequence, workoutDate } from '../../lib/plan';
 import { fmtWeekdayDate } from '../../lib/planGrid';
 import { addDays, daysBetween, todayISO } from '../../lib/dates';
 import { planWorkoutSummary } from '../../lib/sessionBadges';
@@ -28,7 +28,8 @@ export function WorkoutList({ client }: { client: Client }) {
   const extra = extraPlanOf(db, client.id);
   const nx = nextWorkout(plan, sessions);
   // „zrobione” jak w zakładce Plan: tylko w bieżącym przejściu planu (przerwany z bólu się nie liczy)
-  const inPass = doneInPass(plan, sessions);
+  const inPass = madeInPass(plan, sessions);
+  const skippedNow = skippedInPass(plan, sessions);
   const today = todayISO();
   const nxWeek = plan && nx ? plan.weeks.indexOf(nx.week) : -1;
   const [showPast, setShowPast] = useState(false);
@@ -119,7 +120,7 @@ export function WorkoutList({ client }: { client: Client }) {
                         <Tag tone="warn">
                           <span title="Trening przerwany z powodu bólu. Jednostka niezaliczona">przerwany {fmtDate(stopped.date)}</span>
                         </Tag>
-                      ) : !g.plan.extra && k.skipped && inPass.has(k.id) && !dn ? (
+                      ) : !g.plan.extra && k.skipped && skippedNow.has(k.id) && !dn ? (
                         <Tag tone="warn">
                           <span title="Podopieczny odpuścił ten trening („Nie dam rady”). Przywrócisz go w zakładce Plan">odpuszczony{k.skipped.reason ? ` · ${k.skipped.reason.toLowerCase()}` : ''}</span>
                         </Tag>

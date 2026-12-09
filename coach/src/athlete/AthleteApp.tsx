@@ -57,6 +57,7 @@ import {
   currentPlan,
   doneInPass,
   skippedInPass,
+  madeInPass,
   nextDate,
   nextWorkout,
   planCompleted,
@@ -534,7 +535,7 @@ export function AthleteApp({
       id !== nx.workout.id &&
       !sameDay &&
       !(await ask(
-        doneInPass(plan, sessions).has(id)
+        madeInPass(plan, sessions).has(id)
           ? `Ten trening jest już zrobiony w tym przejściu planu (następny: ${nx.workout.name}). Zrobić go jeszcze raz? Plan się nie przesunie.`
           : `To nie jest następny trening z planu (następny: ${nx.workout.name}). Po zapisie plan pójdzie dalej od wybranego. Zacząć mimo to?`,
         { confirm: "Zacznij ten" },
@@ -2535,7 +2536,7 @@ function Workouts({
     )?.date;
   // Plan idzie po kolei: ✓ tylko dla jednostek przed „następną” (bieżące przejście planu); dalsze to poprzednie przejście.
   // plan przerobiony do końca — wszystkie ✓ zostają (nowe przejście ruszy od pierwszego treningu)
-  const passDone = plan ? doneInPass(plan, sessions) : new Set<string>();
+  const passDone = madeInPass(plan ?? null, sessions);
   // minione tygodnie (przed tygodniem następnej jednostki) — zwinięte
   const openWk = plan ? firstOpenWeek(plan.weeks, nextId) : 0;
   const item = (k: PlanWorkout, planId: string, isNext: boolean) => {
@@ -2655,7 +2656,7 @@ function Workouts({
       {open && plan && cmp && (
         <PlanTable
           plan={plan}
-          done={doneInPass(plan, sessions)}
+          done={madeInPass(plan, sessions)}
           sessions={sessions}
           nextId={nextId}
           nextDate={

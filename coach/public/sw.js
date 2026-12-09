@@ -1,7 +1,8 @@
 // Service worker aplikacji: działa offline po pierwszym wejściu.
 // Pliki z hashem w nazwie (assets/) i fonty — z pamięci podręcznej; strona główna — najpierw sieć.
-const CACHE = 'fitowa-coach-v5';
+const CACHE = 'fitowa-coach-v6';
 const FONTS = 'fitowa-fonts-v1';
+const GEN = '/app/__assets.json';
 const SHELL = ['/app/', '/app/manifest.webmanifest', '/app/icon-192.png'];
 
 // instalacja: strona i WSZYSTKIE paczki aktualnej wersji od razu w pamięci — offline działa już po pierwszym wejściu
@@ -57,8 +58,15 @@ const pruneAssets = (html) =>
     }
     // wszystkie moduły aktualnej wersji od razu do pamięci (też te ładowane później, np. import z zegarka) — działają offline
     for (const p of live) if (!(await c.match(p))) await fetch(p).then((res) => res.ok && c.put(p, res)).catch(() => undefined);
+    // otwarta jeszcze poprzednia wersja strony dociąga swoje paczki później — zostają do następnego wdrożenia
+    const meta = await c.match(GEN).then((r) => (r ? r.json() : null)).catch(() => null);
+    const cur = (meta && meta.cur) || [];
+    const sameGen = cur.length === live.size && cur.every((x) => live.has(x));
+    const prev = sameGen ? (meta && meta.prev) || [] : cur;
+    if (!sameGen) await c.put(GEN, new Response(JSON.stringify({ cur: [...live], prev }), { headers: { 'content-type': 'application/json' } }));
+    const keepSet = new Set([...live, ...prev]);
     const reqs = await c.keys();
-    await Promise.all(reqs.filter((r) => new URL(r.url).pathname.startsWith('/app/assets/') && !live.has(new URL(r.url).pathname)).map((r) => c.delete(r)));
+    await Promise.all(reqs.filter((r) => new URL(r.url).pathname.startsWith('/app/assets/') && !keepSet.has(new URL(r.url).pathname)).map((r) => c.delete(r)));
   });
 
 self.addEventListener('fetch', (e) => {
@@ -75,7 +83,8 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   // strona główna: zawsze świeża z serwera (z pominięciem pamięci przeglądarki — po wdrożeniu nowa wersja od razu)
-  const isPage = e.request.mode === 'navigate' || url.pathname === '/app/' || url.pathname === '/app/index.html';
+  // tylko sama aplikacja — inne strony pod /app/ (np. zgoda OAuth) nie mogą zająć jej miejsca w pamięci
+  const isPage = url.pathname === '/app/' || url.pathname === '/app/index.html';
   const net = (isPage ? fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(e.request)).then((res) => {
     // strona zawsze pod jednym kluczem /app/ — bez parametrów (np. kodu OAuth) i bez rosnącej pamięci
     keep(CACHE, isPage ? '/app/' : e.request, res);

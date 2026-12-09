@@ -17,6 +17,8 @@ export function planAdherence(plans: Plan[], sessions: TrainingSession[], today:
         if (!k.exercises.some((e) => e.name.trim())) return;
         const d = workoutDate(p, wi, k);
         if (!d || d < from || d >= today || (p.startDate && d < p.startDate)) return;
+        // odpuszczone („Nie dam rady”) mają własny sygnał, a tydzień „do powtórzenia” nie jest zaległy za stary termin
+        if (k.skipped || (k.redoFrom && d < k.redoFrom)) return;
         planned++;
         if (sessions.some((s) => s.planId === p.id && s.workoutId === k.id && s.date >= addDays(d, -7))) done++;
       }),

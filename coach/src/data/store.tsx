@@ -58,6 +58,8 @@ interface StoreValue {
   skipPlanWorkout: (planId: string, workoutId: string, reason?: string, undo?: boolean) => Promise<boolean>;
   /** true — dane w chmurze (Supabase), false — tylko w tej przeglądarce. */
   cloud: boolean;
+  /** Dane na ekranie pochodzą ze świeżego pobrania z chmury (nie z kopii na urządzeniu) — dopiero wtedy wolno zapisywać automatycznie. */
+  fresh: boolean;
   /** Zapisy zrobione bez internetu, które czekają na wysłanie (kolejka offline). */
   pending: number;
   /** Ponów wysyłkę czekających zapisów teraz. */
@@ -96,6 +98,9 @@ export function StoreProvider({
   const hasDb = useRef(false);
   /** Kiedy ostatnio pobierano dane z chmury (ms) — powrót do aplikacji nie odświeża częściej niż co 90 s. */
   const lastFresh = useRef(0);
+  const [fresh, setFresh] = useState(!cloud);
+  /** Zmiany zrobione przed chwilą na tym urządzeniu — pobranie, które ruszyło przed ich zapisem, nie może ich zdjąć z ekranu. */
+  const recent = useRef<{ at: number; changes: Change[] }[]>([]);
   hasDb.current = db != null;
   // kolejka zapisów offline tego konta (tworzona przy pierwszym wczytaniu, gdy znamy konto)
   const outbox = useRef<Outbox | null>(null);
@@ -145,17 +150,28 @@ export function StoreProvider({
           setDb(applyCalls(outbox.current.merge(cached), callsRef.current));
         }
       }
-      lastFresh.current = Date.now();
+      const t0 = Date.now();
+      lastFresh.current = t0;
       let next = await repo.load();
+      if (repo.stale) {
+        // brak sieci: load() oddał kopię z urządzenia — to, co już jest na ekranie, jest co najmniej tak samo świeże
+        lastFresh.current = 0;
+        if (hasDb.current) return;
+      }
       const seeded = onEmpty?.(next);
       if (seeded) {
         await repo.replaceAll(seeded);
         next = seeded;
       }
       // zapisy offline, które jeszcze nie doszły do serwera, zostają na ekranie
-      setDb(applyCalls(outbox.current.merge(next), callsRef.current));
+      recent.current = recent.current.filter((r) => r.at > t0 - 20_000);
+      const mine = recent.current.flatMap((r) => r.changes);
+      const merged = applyCalls(outbox.current.merge(next), callsRef.current);
+      setDb(mine.length ? applyChanges(merged, mine) : merged);
+      if (!repo.stale) setFresh(true);
       setLoadError(null);
     } catch (e) {
+      lastFresh.current = 0;
       // gdy dane już są (np. chwilowy brak sieci) — zostają na ekranie, bez ekranu błędu
       if (hasDb.current) {
         setToasts((t) => [...t, { id: ++toastId.current, text: 'Brak połączenia. Pokazuję ostatnie dane.' }]);
@@ -168,6 +184,13 @@ export function StoreProvider({
   useEffect(() => {
     void load();
   }, [load]);
+
+  // kopia na urządzeniu nadąża za zmianami (nie tylko po pobraniu) — start z kopii nie cofa tego, co przed chwilą zapisano
+  useEffect(() => {
+    if (!cloud || !db || !repo.saveCached) return;
+    const t = setTimeout(() => void repo.saveCached!(db).catch(() => {}), 1500);
+    return () => clearTimeout(t);
+  }, [cloud, db, repo]);
 
   // Tryb lokalny: zmiana zapisana w innej karcie tej przeglądarki — wczytaj ją tutaj.
   useEffect(() => {
@@ -212,8 +235,13 @@ export function StoreProvider({
   useEffect(() => {
     if (!cloud) return;
     const onVis = () => document.visibilityState === 'visible' && Date.now() - lastFresh.current > 90_000 && void load();
+    const onOnline = () => Date.now() - lastFresh.current > 90_000 && void load();
     document.addEventListener('visibilitychange', onVis);
-    return () => document.removeEventListener('visibilitychange', onVis);
+    window.addEventListener('online', onOnline);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('online', onOnline);
+    };
   }, [cloud, load]);
 
   const toast = useCallback((raw: string, action?: { label: string; run: () => void }) => {
@@ -323,6 +351,8 @@ export function StoreProvider({
     window.addEventListener('focus', go);
     document.addEventListener('visibilitychange', onVis);
     const t = setInterval(go, 30_000);
+    // od razu przy starcie (krótkie otwarcie aplikacji też wysyła zaległe zapisy)
+    go();
     return () => {
       window.removeEventListener('online', go);
       window.removeEventListener('focus', go);
@@ -339,6 +369,8 @@ export function StoreProvider({
         before = cur;
         return cur ? applyChanges(cur, changes) : cur;
       });
+      const mark = { at: Date.now(), changes };
+      recent.current.push(mark);
       try {
         // brak sieci: zmiana zostaje na ekranie i w kolejce na tym urządzeniu, wyśle się sama
         const had = outbox.current?.items.length ?? 0;
@@ -349,6 +381,7 @@ export function StoreProvider({
         return true;
       } catch {
         toast('Nie udało się zapisać. Sprawdź internet i spróbuj ponownie.');
+        recent.current = recent.current.filter((r) => r !== mark);
         // cofamy podgląd zmiany, żeby ponowny zapis nie zdublował treningu
         if (before) setDb(before);
         if (typeof navigator === 'undefined' || navigator.onLine) void load();
@@ -596,9 +629,9 @@ export function StoreProvider({
   const value = useMemo(
     () =>
       db
-        ? { db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, cloud, signOut, pending: pending + callCount, sendPending: () => void sendPending(), rejected, retryRejected, dropRejected }
+        ? { db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, cloud, fresh, signOut, pending: pending + callCount, sendPending: () => void sendPending(), rejected, retryRejected, dropRejected }
         : null,
-    [db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, cloud, signOut, pending, callCount, sendPending, rejected, retryRejected, dropRejected],
+    [db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, cloud, fresh, signOut, pending, callCount, sendPending, rejected, retryRejected, dropRejected],
   );
   if (loadError)
     return (

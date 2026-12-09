@@ -171,7 +171,8 @@ export function ClientPlans({ client }: { client: Client }) {
   // rzadkie akcje pod „⋯”
   // tygodnie, w których coś już zrobiono albo odpuszczono w bieżącym przejściu — tylko te można „powtórzyć”
   const repeatableWeeks = (p: Plan): number[] =>
-    p.weeks.flatMap((w, i) => (w.workouts.some((k) => k.skipped || sessions.some((s) => s.planId === p.id && s.workoutId === k.id && inPlanPass(p, s))) ? [i] : []));
+    // tylko ostatni taki tydzień (bieżący): powtórzenie wcześniejszego nic by nie zmieniło w kolejce
+    p.weeks.flatMap((w, i) => (w.workouts.some((k) => k.skipped || sessions.some((s) => s.planId === p.id && s.workoutId === k.id && inPlanPass(p, s))) ? [i] : [])).slice(-1);
   const doRepeat = async () => {
     if (!repeating) return;
     const r = repeatWeek(repeating.plan, repeating.week, sessions);

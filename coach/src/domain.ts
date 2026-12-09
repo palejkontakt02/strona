@@ -441,6 +441,8 @@ export interface PlanWorkout {
   skipped?: { at: string; by: 'client' | 'trainer'; reason?: string; seen?: boolean };
   /** Trener przywrócił odpuszczoną jednostkę: znacznik `skipped.at`, który cofnął (ochrona przed zapisem ze starej kopii). */
   unskipped?: string;
+  /** „Powtórz tydzień”: jednostka od tego dnia jest od nowa do zrobienia — wcześniejszy termin nie liczy się jako opuszczony. */
+  redoFrom?: ISODate;
   exercises: PlanExercise[];
 }
 

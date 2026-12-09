@@ -74,12 +74,12 @@ export function apptIcs(a: Appointment, opts: { title?: string; location?: strin
     `DTSTAMP:${stamp(opts.now ?? new Date())}`,
     `DTSTART;TZID=Europe/Warsaw:${local(a.date, start)}`,
     `DTEND;TZID=Europe/Warsaw:${local(a.date, start + dur)}`,
-    `SUMMARY:${icsEscape(opts.title ?? 'Trening z trenerem')}`,
+    `SUMMARY:${icsEscape(opts.title ?? (a.kind ? `${a.kind} u trenera` : 'Trening z trenerem'))}`,
     ...(opts.location || a.location ? [`LOCATION:${icsEscape(opts.location || a.location || '')}`] : []),
     ...(a.note ? [`DESCRIPTION:${icsEscape(a.note)}`] : []),
     'BEGIN:VALARM',
     'ACTION:DISPLAY',
-    'DESCRIPTION:Trening za godzinę',
+    `DESCRIPTION:${icsEscape(a.kind ? `${a.kind} za godzinę` : 'Trening za godzinę')}`,
     'TRIGGER:-PT1H',
     'END:VALARM',
     'END:VEVENT',
@@ -89,4 +89,4 @@ export function apptIcs(a: Appointment, opts: { title?: string; location?: strin
 }
 
 /** Nazwa pliku: „trening-2026-10-27.ics”. */
-export const icsName = (a: Pick<Appointment, 'date'>) => `trening-${a.date}.ics`;
+export const icsName = (a: Pick<Appointment, 'date' | 'kind'>) => `${a.kind ? 'wizyta' : 'trening'}-${a.date}.ics`;

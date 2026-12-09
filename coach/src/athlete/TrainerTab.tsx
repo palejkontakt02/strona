@@ -23,7 +23,7 @@ async function addToCalendar(a: Appointment, location?: string) {
   const file = new File([ics], name, { type: 'text/calendar' });
   try {
     if (navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], title: 'Trening z trenerem' });
+      await navigator.share({ files: [file], title: a.kind ? `${a.kind} u trenera` : 'Trening z trenerem' });
       return;
     }
   } catch (e) {

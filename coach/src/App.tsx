@@ -56,7 +56,7 @@ export function App() {
   const [athlete, setAthlete] = useState<{ id: string; start?: RunStart } | null>(null);
   const [live, setLive] = useState<{ clientId: string; appointmentId?: string; editSessionId?: string; start?: RunStart; pair?: { clientId: string; appointmentId?: string }[] } | null>(null);
   const [bannerOpen, setBannerOpen] = useState(false);
-  const { db, apply, ask, cloud } = useStore();
+  const { db, apply, ask, cloud, fresh } = useStore();
   // arkusze Google podopiecznych: synchronizacja w tle (po połączeniu konta Google w Ustawieniach)
   useSheetSync(cloud);
   // trening prowadzony na żywo jest tylko w pamięci telefonu trenera — znacznik w danych klienta
@@ -69,7 +69,8 @@ export function App() {
   // każdy blok próbujemy włączyć raz na uruchomienie aplikacji — odrzucony zapis (cofnięcie) nie zapętla prób
   const autoTried = useRef(new Set<string>());
   useEffect(() => {
-    if (activating.current) return;
+    // tylko na świeżych danych z chmury: kopia z urządzenia mogłaby nadpisać nowsze zmiany planu
+    if (!fresh || activating.current) return;
     const today = todayISO();
     const due = [...new Set(db.plans.filter((p) => p.autoStart && !p.active).map((p) => p.clientId))]
       .map((cid) => dueBlock(db.plans.filter((p) => p.clientId === cid && !p.parallel), today))
@@ -86,10 +87,10 @@ export function App() {
     void apply(changes, due.length === 1 ? `Włączono „${due[0].name}”. Blok startuje dziś.` : `Włączono ${due.length} przygotowane bloki. Start dziś.`).finally(() => {
       activating.current = false;
     });
-  }, [db, apply]);
+  }, [db, apply, fresh]);
   useEffect(() => {
     const sync = async () => {
-      if (syncing.current || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+      if (!fresh || syncing.current || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
       const now = Date.now();
       const todo = dbRef.current.clients.filter((c) => markNeedsUpdate(c, wantedMark(loadRun(c.id, 'live')), now));
       if (!todo.length) return;
@@ -108,7 +109,7 @@ export function App() {
     void sync();
     const t = setInterval(() => void sync(), 10_000);
     return () => clearInterval(t);
-  }, [apply, live]);
+  }, [apply, live, fresh]);
   const unreadAll = db.clients.reduce((a, c) => a + trainerUnread(c), 0);
 
   const go = useCallback((s: Section) => {

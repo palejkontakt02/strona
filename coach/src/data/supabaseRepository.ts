@@ -57,7 +57,11 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
 
     async loadCached() {
       const snap = await readSnapshot(`snap:${await repo.outboxScope!()}`).catch(() => null);
-      return snap?.db ?? null;
+      return snap?.db ? normalizeDb(snap.db) : null;
+    },
+
+    async saveCached(db: Db) {
+      await saveSnapshot(`snap:${await repo.outboxScope!()}`, db);
     },
 
     async load() {
@@ -66,11 +70,15 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
         const lists = await Promise.all(TABLES.map(selectAll));
         const db = normalizeDb(Object.fromEntries(TABLES.map((t, i) => [t, lists[i]])) as Partial<Db>);
         void saveSnapshot(scope, db);
+        repo.stale = false;
         return db;
       } catch (e) {
         // bez internetu: ostatnie dane z tego urządzenia (zapisy idą do kolejki i wyślą się po powrocie sieci)
         const snap = isNetworkError(e) ? await readSnapshot(scope) : null;
-        if (snap) return snap.db;
+        if (snap) {
+          repo.stale = true;
+          return normalizeDb(snap.db);
+        }
         throw e;
       }
     },

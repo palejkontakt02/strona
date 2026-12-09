@@ -58,3 +58,27 @@ describe('powtórz tydzień', () => {
     expect(r.plan.startDate).toBe('2026-11-23');
   });
 });
+
+describe('odpuszczenie — przypadki z przeglądu', () => {
+  const all = [ses('s1', '2026-11-23', 'a1'), ses('s2', '2026-11-25', 'b1'), ses('s3', '2026-11-30', 'a2'), ses('s4', '2026-12-02', 'b2')];
+  it('odpuszczenie z wyprzedzeniem nie przeskakuje wcześniejszych treningów', () => {
+    const p = skipWorkoutInPlan(plan(), 'b2', 'Wyjazd', 'client');
+    expect(nextWorkout(p, [])?.workout.id).toBe('a1');
+    expect(nextWorkout(p, [ses('s1', '2026-11-23', 'a1')])?.workout.id).toBe('b1');
+  });
+  it('po komplecie odpuszczenie pierwszego treningu nowego przejścia działa', () => {
+    const p = skipWorkoutInPlan(plan(), 'a1', 'Praca', 'client'); // odpuszczone dziś, po ostatnim treningu
+    expect(nextWorkout(p, all)?.workout.id).toBe('b1');
+    expect(nextWorkout(p, [...all, ses('s5', '2099-01-01', 'b1')])?.workout.id).toBe('a2');
+  });
+  it('plan z odpuszczoną ostatnią jednostką nie jest „ukończony”, ale kolejka wraca na początek', () => {
+    const p = skipWorkoutInPlan(plan(), 'b2', 'Praca', 'client');
+    const st = passState(p, all.slice(0, 3));
+    expect(st.completed).toBe(false);
+    expect(nextWorkout(p, all.slice(0, 3))?.workout.id).toBe('a1');
+  });
+  it('powtórzony tydzień oznacza jednostki jako „od nowa”', () => {
+    const r = repeatWeek(plan(), 0, all.slice(0, 2));
+    expect(r.plan.weeks[0].workouts.every((k) => !!k.redoFrom)).toBe(true);
+  });
+});

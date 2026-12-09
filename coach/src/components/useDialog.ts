@@ -13,7 +13,11 @@ export function useDialog(ref: RefObject<HTMLElement | null>, onClose?: () => vo
   const close = useRef(onClose);
   close.current = onClose;
   // systemowy „Wstecz” zamyka wierzchnie okno
-  useBack(!!onClose, () => close.current?.());
+  // zawsze `false`: okno samo zdejmie swój wpis, gdy się zamknie; gdy zostaje (pytanie o niezapisane zmiany), wpis wraca
+  useBack(!!onClose, () => {
+    close.current?.();
+    return false;
+  });
   useEffect(() => {
     const el = ref.current;
     if (!el) return;

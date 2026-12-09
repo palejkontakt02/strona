@@ -425,7 +425,7 @@ export function cloneWeek(w: Plan['weeks'][number], name: string, mode: Progress
   return {
     id: uid(),
     name,
-    workouts: w.workouts.map((k) => ({
+    workouts: w.workouts.map(({ skipped: _s, unskipped: _u, redoFrom: _r, moved: _m, ...k }) => ({
       ...k,
       id: uid(),
       exercises: k.exercises.map((e) => {

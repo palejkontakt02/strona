@@ -229,6 +229,7 @@ export function CalendarView() {
         if (
           db.appointments.some(
             (a) =>
+              !a.kind &&
               a.clientId === p.clientId &&
               a.date === d &&
               a.status !== "cancel",

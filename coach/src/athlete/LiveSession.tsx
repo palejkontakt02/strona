@@ -8,7 +8,7 @@ import { useStore } from '../data/store';
 import { dropUnsavedVideos } from '../data/videos';
 import { fmtDay, nEx, nSets } from '../format';
 import { todayISO } from '../lib/dates';
-import { currentPlan, doneInPass, nextWorkout, planSequence } from '../lib/plan';
+import { currentPlan, doneInPass, madeInPass, nextWorkout, planSequence } from '../lib/plan';
 import { buildRun, buildRunExercise, emptyRun, sessionToRun, type Run } from '../lib/run';
 import type { Db } from '../data/db';
 import { loadRun, storeRun } from './AthleteApp';
@@ -177,7 +177,7 @@ export function LiveSession({
   };
   const done: Record<string, string> = {};
   for (const s of sessions) if (plan && s.planId === plan.id && s.workoutId && !done[s.workoutId]) done[s.workoutId] = s.date; // sesje od najnowszej
-  const inPass = doneInPass(plan ?? null, sessions);
+  const inPass = madeInPass(plan ?? null, sessions);
 
   const start = async (workoutId: string | null) => {
     if (!workoutId || !plan) {

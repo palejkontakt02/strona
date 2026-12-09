@@ -117,6 +117,10 @@ export interface Repository {
   load(): Promise<Db>;
   /** Ostatnie dane zapisane na urządzeniu (start aplikacji bez czekania na sieć); null, gdy ich nie ma. */
   loadCached?(): Promise<Db | null>;
+  /** Zapis bieżącego stanu jako kopii na urządzeniu (start offline pokazuje też zmiany zrobione po ostatnim pobraniu). */
+  saveCached?(db: Db): Promise<void>;
+  /** Ostatnie `load()` oddało kopię z urządzenia (brak sieci), a nie świeże dane z chmury. */
+  stale?: boolean;
   apply(changes: Change[]): Promise<void>;
   replaceAll(db: Db): Promise<void>;
   /** Check-in samopoczucia (klient zapisuje tylko to w swoim profilu). */

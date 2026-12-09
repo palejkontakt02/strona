@@ -293,6 +293,7 @@ export function Dashboard() {
   const nearestId = (
     todayAppts.find(
       (a) =>
+        !a.kind &&
         a.status === "planned" &&
         toMin(a.time) + (a.duration || 60) > nowMin,
     )
@@ -379,7 +380,7 @@ export function Dashboard() {
                     <span className="hide-xs">Prowadź trening</span>
                   </button>
                 )}
-                {(nearest || late) && (
+                {(nearest || late) && !a.kind && (
                   <IconBtn
                     icon="edit"
                     label="Wpisz wykonany trening"
