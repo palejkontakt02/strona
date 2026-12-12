@@ -18,7 +18,7 @@ import { defaultCharge } from './lib/billing';
 import { dueBlock } from './lib/plan';
 import { todayISO } from './lib/dates';
 import type { Plan } from './domain';
-import { markNeedsUpdate, wantedMark } from './lib/liveMark';
+import { deviceId, markNeedsUpdate, wantedMark } from './lib/liveMark';
 import { CalendarView } from './views/CalendarView';
 import { ClientsView } from './views/ClientsView';
 import { Dashboard } from './views/Dashboard';
@@ -92,14 +92,14 @@ export function App() {
     const sync = async () => {
       if (!fresh || syncing.current || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
       const now = Date.now();
-      const todo = dbRef.current.clients.filter((c) => markNeedsUpdate(c, wantedMark(loadRun(c.id, 'live')), now));
+      const todo = dbRef.current.clients.filter((c) => markNeedsUpdate(c, wantedMark(loadRun(c.id, 'live')), now, deviceId()));
       if (!todo.length) return;
       syncing.current = true;
       try {
         await apply(
           todo.map((c) => {
             const want = wantedMark(loadRun(c.id, 'live'));
-            return put('clients', { ...c, liveBy: want ? { ...want, at: new Date(now).toISOString() } : undefined });
+            return put('clients', { ...c, liveBy: want ? { ...want, at: new Date(now).toISOString(), dev: deviceId() } : undefined });
           }),
         );
       } finally {

@@ -137,6 +137,11 @@ export function nextBlock(plan: Plan, today: ISODate = todayISO()): Plan {
         id: uid(),
         date: k.date ? addDays(k.date, shift) : undefined,
         assignedAt: undefined,
+        // stan bieżącego bloku (odpuszczenia, przeniesienia, powtórki) nie przechodzi na nowy blok
+        skipped: undefined,
+        unskipped: undefined,
+        redoFrom: undefined,
+        moved: undefined,
         exercises: k.exercises.map((e) => ({ ...structuredClone(e), id: uid() })),
       })),
     })),

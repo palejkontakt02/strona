@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import type { Appointment, Client } from '../domain';
-import { put } from '../data/db';
-import { clientById } from '../data/ops';
+import { clientById, undoChanges } from '../data/ops';
 import { useStore } from '../data/store';
 import { moveVisit } from '../lib/calendarMove';
 import { todayISO } from '../lib/dates';
@@ -31,12 +30,11 @@ export function MoveApptBar({ client, onReply }: { client: Client; onReply: (tex
     if (hit.length && !(await ask(`Kolizja: ${hit.map((x) => `${clientById(db, x.clientId)?.name ?? '—'} ${x.time}`).join(', ')}. Przesunąć mimo to?`, { confirm: 'Przesuń mimo to', danger: false }))) return;
     setBusy(true);
     const changes = moveVisit(db, a, d, t);
-    const ids = changes.map((c) => (c as { item: Appointment }).item.id);
-    const before = db.appointments.filter((x) => ids.includes(x.id));
+    const undo = undoChanges(db, changes);
     const ok = await apply(changes);
     setBusy(false);
     if (!ok) return;
-    toast(`Wizyta przeniesiona na ${whenLabel(d, t, today)}.`, { label: 'Cofnij', run: () => void apply(before.map((x) => put('appointments', x)), 'Cofnięto przeniesienie.') });
+    toast(`Wizyta przeniesiona na ${whenLabel(d, t, today)}.`, { label: 'Cofnij', run: () => void apply(undo, 'Cofnięto przeniesienie.') });
     onReply(moveReply(d, t, today));
     setOpen(false);
     setCustom(false);

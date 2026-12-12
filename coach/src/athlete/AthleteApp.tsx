@@ -58,6 +58,7 @@ import {
   doneInPass,
   skippedInPass,
   madeInPass,
+  skipDay,
   nextDate,
   nextWorkout,
   planCompleted,
@@ -1965,7 +1966,7 @@ function plannedByDay(
         // odpuszczony („Nie dam rady”): widać go w dniu, na który przypadał (nie wcześniej niż dzień odpuszczenia)
         if (skippedIds.has(k.id) && k.skipped) {
           if (!withSkipped) return;
-          const at = k.skipped.at.slice(0, 10);
+          const at = skipDay(k);
           const od = workoutDate(plan, wi, k);
           add(od && od >= at ? od : at, {
             kind: "plan",

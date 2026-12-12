@@ -25,7 +25,7 @@ export function ClientOverview({ client }: { client: Client }) {
   const today = todayISO();
   const sessions = sessionsOf(db, client.id);
   const lb = loadVsBaseline(sessions, today);
-  const alerts = clientAlerts(client, sessions, today, [...healthFlags(trainerNotesOf(db.trainer_notes, client.id).health, client.intake), ...skipAlerts(plansOf(db, client.id), today)]);
+  const alerts = clientAlerts(client, sessions, today, [...healthFlags(trainerNotesOf(db.trainer_notes, client.id).health, client.intake), ...skipAlerts(plansOf(db, client.id), today, sessions)]);
   const pk = packageStatus(client, sessions);
   const last4w = sessions.filter((s) => s.date > addDays(today, -28)).length;
   const next = db.appointments

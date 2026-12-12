@@ -33,6 +33,7 @@ async function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRe
 }
 
 export async function saveSnapshot(scope: string, db: Db): Promise<void> {
+  if (blocked) return;
   try {
     await tx('readwrite', (s) => s.put({ at: new Date().toISOString(), db }, scope));
   } catch {
@@ -48,7 +49,11 @@ export async function readSnapshot(scope: string): Promise<{ at: string; db: Db 
   }
 }
 
+/** Po wylogowaniu kopia nie może wrócić (zapis w tle po wyczyszczeniu). */
+let blocked = false;
+
 export async function clearSnapshots(): Promise<void> {
+  blocked = true;
   try {
     await tx('readwrite', (s) => s.clear());
   } catch {

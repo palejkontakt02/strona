@@ -21,6 +21,7 @@ import {
   groupOf,
   isSolo,
   type ExtraState,
+  undoChanges,
 } from "../data/ops";
 import { useStore } from "../data/store";
 import { fmtMonth, fmtShort, fmtWeekday } from "../format";
@@ -42,7 +43,6 @@ import {
 } from "../lib/dataColors";
 import type { Db } from "../data/db";
 import { LocationTag, locStyle } from "../components/location";
-import { put } from "../data/db";
 import { canMove, moveVisit } from "../lib/calendarMove";
 import {
   axisRange,
@@ -268,8 +268,9 @@ export function CalendarView() {
         { confirm: "Ta i następne", cancel: "Tylko ta", danger: false },
       ));
     const changes = moveVisit(db, a, date, a.time, all);
-    const ids = changes.map((c) => (c as { item: Appointment }).item.id);
-    const before = db.appointments.filter((x) => ids.includes(x.id));
+    const ids = changes.filter((c) => c.col === 'appointments').map((c) => (c as { item: Appointment }).item.id);
+    const undo = undoChanges(db, changes);
+    const moved = changes.filter((c) => c.col === 'appointments' && (c as { item: Appointment }).item.seriesId === a.seriesId).length;
     const clash = clashes(
       { ...a, date },
       db.appointments.filter((x) => !ids.includes(x.id)),
@@ -277,12 +278,12 @@ export function CalendarView() {
     if (!(await apply(changes))) return;
     const who = clientById(db, a.clientId)?.name.split(" ")[0] ?? "Wizyta";
     toast(
-      `${who}: przeniesiono na ${fmtWeekday(date)} ${fmtShort(date)}, ${a.time}${all ? ` (i ${ids.length - 1} kolejne)` : ""}.${clash.length ? ` Uwaga: kolizja z ${clash.map((c) => `${clientById(db, c.clientId)?.name.split(" ")[0] ?? "—"} ${c.time}`).join(", ")}.` : ""}`,
+      `${who}: przeniesiono na ${fmtWeekday(date)} ${fmtShort(date)}, ${a.time}${all ? ` (i ${moved - 1} kolejne)` : ""}.${clash.length ? ` Uwaga: kolizja z ${clash.map((c) => `${clientById(db, c.clientId)?.name.split(" ")[0] ?? "—"} ${c.time}`).join(", ")}.` : ""}`,
       {
         label: "Cofnij",
         run: () =>
           void apply(
-            before.map((x) => put("appointments", x)),
+            undo,
             "Cofnięto przeniesienie.",
           ),
       },

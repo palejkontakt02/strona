@@ -77,7 +77,7 @@ export const inPlanPass = (plan: Pick<Plan, 'passFrom'>, s: { date?: string }) =
  * Następna: pierwsza niezrobiona po ostatniej wykonanej; gdy za nią wszystko zrobione — najwcześniejsza pominięta;
  * komplet — pierwsza (nowe przejście), `completed`. Treningi przerwane z bólu się nie liczą.
  */
-export function passState(plan: Plan, sessions: TrainingSession[]): { done: Set<string>; skipped: Set<string>; next: number; completed: boolean; last: number } {
+export function passState(plan: Plan, sessions: TrainingSession[]): { done: Set<string>; skipped: Set<string>; next: number; completed: boolean; closed: boolean; last: number; passStart: string } {
   const steps = planSequence(plan);
   const seq = steps.map((x) => x.workout.id);
   const pos = new Map(seq.map((id, i) => [id, i]));
@@ -101,6 +101,13 @@ export function passState(plan: Plan, sessions: TrainingSession[]): { done: Set<
   let prev: TrainingSession | undefined;
   for (const s of list) {
     const i = pos.get(s.workoutId!)!;
+    // odpuszczona w tym przejściu, a jednak zrobiona — zalicza się w tym samym przejściu (nie otwiera nowego)
+    if (!done.has(i) && skips().has(i)) {
+      done.add(i);
+      last = i;
+      prev = s;
+      continue;
+    }
     // nowe przejście: komplet zrobiony (albo odpuszczony) albo duży skok wstecz (z końca planu na początek)
     if (done.size + skips().size >= seq.length) {
       const fs = freshSkip(prev);
@@ -135,7 +142,7 @@ export function passState(plan: Plan, sessions: TrainingSession[]): { done: Set<
     const after = seq.findIndex((_, i) => i > last && !taken(i));
     next = after >= 0 ? after : seq.findIndex((_, i) => !taken(i));
   }
-  return { done: new Set([...done].map((i) => seq[i])), skipped: new Set([...sk].map((i) => seq[i])), next: Math.max(0, next), completed, last };
+  return { done: new Set([...done].map((i) => seq[i])), skipped: new Set([...sk].map((i) => seq[i])), next: Math.max(0, next), completed, closed, last, passStart };
 }
 
 /** Następny trening z planu (patrz `passState`). Bez historii — pierwszy. */
@@ -202,9 +209,19 @@ export function markSkipsSeen(plan: Plan): Plan {
   return { ...plan, weeks: plan.weeks.map((w) => ({ ...w, workouts: w.workouts.map((k) => (k.skipped && !k.skipped.seen ? { ...k, skipped: { ...k.skipped, seen: true } } : k)) })) };
 }
 
+/** Dzień odpuszczenia w lokalnej strefie (Warszawa), nie w UTC. */
+export const skipDay = (k: PlanWorkout): string => (k.skipped ? todayISO(new Date(k.skipped.at)) : '');
+
+/** Odpuszczenie nadal aktualne: podopieczny nie zrobił tego treningu po odpuszczeniu. */
+export function skipStands(plan: Plan, k: PlanWorkout, sessions: TrainingSession[]): boolean {
+  if (!k.skipped) return false;
+  const d = skipDay(k);
+  return !sessions.some((s) => s.planId === plan.id && s.workoutId === k.id && s.date >= d && !s.stoppedForPain);
+}
+
 /** Odpuszczone jednostki planu z datą odpuszczenia od `since` (do licznika i „Wymaga uwagi”). */
-export function recentSkips(plan: Plan, since: string): { week: PlanWeek; workout: PlanWorkout }[] {
-  return plan.weeks.flatMap((week) => week.workouts.filter((k) => k.skipped && todayISO(new Date(k.skipped.at)) >= since).map((workout) => ({ week, workout })));
+export function recentSkips(plan: Plan, since: string, sessions: TrainingSession[] = []): { week: PlanWeek; workout: PlanWorkout }[] {
+  return plan.weeks.flatMap((week) => week.workouts.filter((k) => skipStands(plan, k, sessions) && todayISO(new Date(k.skipped!.at)) >= since).map((workout) => ({ week, workout })));
 }
 
 /**
@@ -213,7 +230,9 @@ export function recentSkips(plan: Plan, since: string): { week: PlanWeek; workou
  */
 export function repeatWeek(plan: Plan, weekIndex: number, sessions: TrainingSession[]): { plan: Plan; sessions: TrainingSession[] } {
   const ids = new Set((plan.weeks[weekIndex]?.workouts ?? []).map((k) => k.id));
-  const freed = sessions.filter((s) => s.planId === plan.id && !!s.workoutId && ids.has(s.workoutId) && inPlanPass(plan, s)).map((s) => ({ ...s, planId: '', workoutId: '' }));
+  // tylko treningi bieżącego przejścia planu (poprzednie, ukończone przejścia zostają w planie)
+  const from = passState(plan, sessions).passStart;
+  const freed = sessions.filter((s) => s.planId === plan.id && !!s.workoutId && ids.has(s.workoutId) && inPlanPass(plan, s) && s.date >= from).map((s) => ({ ...s, planId: '', workoutId: '' }));
   const next: Plan = {
     ...plan,
     updatedAt: new Date().toISOString(),
@@ -393,11 +412,11 @@ export function undatedWorkouts(plan: Plan): string[] {
  * Sygnały dla trenera („Wymaga uwagi”): świeże odpuszczenia, których jeszcze nie widział (7 dni),
  * i licznik, gdy w 4 tygodniach uzbierały się co najmniej 2.
  */
-export function skipAlerts(plans: Plan[], today: string): { level: 'yellow'; text: string }[] {
+export function skipAlerts(plans: Plan[], today: string, sessions: TrainingSession[] = []): { level: 'yellow'; text: string }[] {
   const active = plans.filter((p) => p.active && !p.template);
-  const d = (iso: string) => `${Number(iso.slice(8, 10))}.${iso.slice(5, 7)}`;
-  const week = active.flatMap((p) => recentSkips(p, addDays(today, -7))).filter((x) => x.workout.skipped!.by === 'client' && !x.workout.skipped!.seen);
-  const month = active.flatMap((p) => recentSkips(p, addDays(today, -28)));
+  const d = (iso: string) => { const l = todayISO(new Date(iso)); return `${Number(l.slice(8, 10))}.${l.slice(5, 7)}`; };
+  const week = active.flatMap((p) => recentSkips(p, addDays(today, -7), sessions)).filter((x) => x.workout.skipped!.by === 'client' && !x.workout.skipped!.seen);
+  const month = active.flatMap((p) => recentSkips(p, addDays(today, -28), sessions));
   const out: { level: 'yellow'; text: string }[] = week.map((x) => ({
     level: 'yellow',
     text: `Odpuszczony trening: ${x.workout.name}${x.workout.skipped!.reason ? ` (${x.workout.skipped!.reason.toLowerCase()})` : ''}, ${d(x.workout.skipped!.at)}`,

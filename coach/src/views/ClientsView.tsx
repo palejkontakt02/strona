@@ -70,7 +70,7 @@ export function ClientsView() {
       filter === 'Aktywni'
         ? c.status === 'aktywny'
         : filter === 'Z alertem'
-          ? c.status === 'aktywny' && clientAlerts(c, sessionsOf(db, c.id), today, [...healthFlags(trainerNotesOf(db.trainer_notes, c.id).health, c.intake), ...skipAlerts(plansOf(db, c.id), today)]).length > 0
+          ? c.status === 'aktywny' && clientAlerts(c, sessionsOf(db, c.id), today, [...healthFlags(trainerNotesOf(db.trainer_notes, c.id).health, c.intake), ...skipAlerts(plansOf(db, c.id), today, sessionsOf(db, c.id))]).length > 0
           : filter === 'Dziś'
             ? db.appointments.some((a) => a.clientId === c.id && a.date === today && a.status !== 'cancel')
             : true,
@@ -95,7 +95,7 @@ export function ClientsView() {
         </div>
         <ul className="client-list">
           {list.map((c) => {
-            const alerts = c.status === 'aktywny' ? clientAlerts(c, sessionsOf(db, c.id), today, [...healthFlags(trainerNotesOf(db.trainer_notes, c.id).health, c.intake), ...skipAlerts(plansOf(db, c.id), today)]) : [];
+            const alerts = c.status === 'aktywny' ? clientAlerts(c, sessionsOf(db, c.id), today, [...healthFlags(trainerNotesOf(db.trainer_notes, c.id).health, c.intake), ...skipAlerts(plansOf(db, c.id), today, sessionsOf(db, c.id))]) : [];
             const red = alerts.some((a) => a.level === 'red');
             // najbliższa zaplanowana wizyta — tylko do wyświetlenia na karcie
             const next = db.appointments

@@ -17,6 +17,7 @@ const Loading = () => <div className="center-screen muted">Wczytywanie…</div>;
 import { Icon } from '../components/ui';
 import { OAuthConsent, pendingAuthorizationId } from './OAuthConsent';
 import { clearSnapshots } from '../data/snapshot';
+import { disablePush } from '../data/push';
 
 /** Punkt wejścia: lokalnie (podgląd) bez logowania, na stronie — logowanie przez Supabase. */
 export function Root() {
@@ -80,15 +81,25 @@ function CloudGate() {
 
 type Role = { kind: 'loading' } | { kind: 'trainer' } | { kind: 'client'; clientId: string } | { kind: 'unclaimed' } | { kind: 'nolink' } | { kind: 'error'; message: string };
 
-const signOut = () => {
+const signOut = async () => {
+  // powiadomienia tego konta przestają przychodzić na to urządzenie (najwyżej 3 s — bez sieci nie czekamy)
+  await Promise.race([disablePush().catch(() => undefined), new Promise((ok) => setTimeout(ok, 3000))]);
   // dane z urządzenia (kopia do pracy offline, zapamiętana rola) nie zostają po wylogowaniu
-  void clearSnapshots();
+  await clearSnapshots();
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith('fitowa-role:')) localStorage.removeItem(k);
   } catch {
     // bez localStorage
   }
-  void supabase.auth.signOut();
+  // bez sieci biblioteka potrafi nie wylogować (wygasły token) — sesję z urządzenia usuwamy sami
+  await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+  try {
+    localStorage.removeItem(`sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`);
+  } catch {
+    // bez localStorage
+  }
+  // czysty start (bez danych poprzedniego konta w pamięci karty)
+  location.replace(location.pathname);
 };
 
 /** Czytelny opis błędu (błędy Supabase to zwykłe obiekty, nie Error). */

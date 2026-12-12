@@ -215,7 +215,7 @@ export function Dashboard() {
       c,
       sessionsOf(db, c.id),
       today,
-      [...healthFlags(trainerNotesOf(db.trainer_notes, c.id).health, c.intake), ...skipAlerts(plansOf(db, c.id), today)],
+      [...healthFlags(trainerNotesOf(db.trainer_notes, c.id).health, c.intake), ...skipAlerts(plansOf(db, c.id), today, sessionsOf(db, c.id))],
     ).map((a) => ({ ...a, client: c })),
   );
   alerts.sort((a, b) => (a.level === b.level ? 0 : a.level === "red" ? -1 : 1));

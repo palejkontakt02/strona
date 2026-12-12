@@ -148,15 +148,22 @@ export function saveSession(db: Db, s: SessionSave): { changes: Change[]; messag
     db.appointments.find((a) => a.id === s.appointmentId) ??
     // trening samodzielny nie „zjada” zaplanowanej wizyty z trenerem tego dnia
     (s.matchAppointment === false || session.solo ? undefined : db.appointments.find((a) => a.clientId === session.clientId && a.date === session.date && a.status === 'planned' && !a.kind));
-  if (appt) changes.push(put('appointments', { ...appt, status: 'done', sessionId: session.id }));
+  // wizyta ma już inny zapisany trening (np. wpisany ręcznie w trakcie treningu na żywo) — powiązanie zostaje przy pierwszym
+  const linkedElsewhere = !!appt?.sessionId && appt.sessionId !== session.id && db.sessions.some((x) => x.id === appt.sessionId);
+  if (appt && !linkedElsewhere) changes.push(put('appointments', { ...appt, status: 'done', sessionId: session.id }));
 
-  const client = clientById(db, session.clientId);
+  let client = clientById(db, session.clientId);
+  // wizyta była „Nieobecność” z pobraniem z pakietu, a trening się jednak odbył — pobranie znika (inaczej schodzą 2 wejścia)
+  const dropCharge = !!appt && !linkedElsewhere && !!client?.noShowCharges?.includes(appt.id);
+  if (client && dropCharge) client = { ...client, noShowCharges: client.noShowCharges!.filter((x) => x !== appt!.id) };
   if (client && session.charge === 'pojedyncza' && s.amount) {
     const pay = singleSessionPayment(uid(), session.date, s.amount, !!s.paidNow, `Sesja ${fmtDay(session.date)}`);
     session = { ...session, paymentId: pay.id };
-    changes.push(put('clients', { ...client, payments: [...client.payments, pay] }));
+    client = { ...client, payments: [...client.payments, pay] };
+    changes.push(put('clients', client));
     message = s.paidNow ? 'Trening zapisany i opłacony.' : 'Trening zapisany, płatność czeka w „Do zapłaty”.';
   }
+  else if (client && dropCharge) changes.push(put('clients', client));
   if (client && session.charge === 'pakiet') {
     const pk = packageStatus(client, sessionsOf(db, client.id));
     if (pk) message = packageMessage(pk.left);
@@ -352,6 +359,11 @@ export function saveGroupAppointments(db: Db, draft: Appointment, partnerIds: st
   for (const cid of ids) {
     const prev = before.find((x) => x.clientId === cid);
     const same = { date: main.date, time: main.time, duration: main.duration, locationId: main.locationId, location: main.location, groupId };
+    // partner, który odwołał albo ma już zapisany trening, zostaje w swoim terminie (jak przy szybkim przesunięciu)
+    if (prev && (prev.status !== 'planned' || prev.sessionId)) {
+      changes.push(put('appointments', prev.date === main.date && prev.time === main.time ? { ...prev, groupId } : { ...prev, groupId: undefined }));
+      continue;
+    }
     changes.push(put('appointments', prev ? { ...prev, ...same } : { ...main, ...same, id: uid(), clientId: cid, status: 'planned', sessionId: undefined, seriesId: undefined, note: undefined, planRef: undefined, repeatOf: undefined }));
   }
   for (const x of before.filter((x) => !ids.includes(x.clientId))) changes.push(...dropPartner(x));
@@ -375,14 +387,33 @@ export function updateSeries(db: Db, appt: Appointment): Change[] {
   ];
 }
 
+/** „Cofnij” po zapisie zmian: poprzednie wersje zmienionych wizyt i planów (przesunięcie wizyty przesuwa też jednostkę planu). */
+export function undoChanges(db: Db, changes: Change[]): Change[] {
+  const out: Change[] = [];
+  for (const c of changes) {
+    if (c.op !== 'put' || (c.col !== 'appointments' && c.col !== 'plans')) continue;
+    const id = (c.item as { id: string }).id;
+    const prev = c.col === 'appointments' ? db.appointments.find((x) => x.id === id) : db.plans.find((x) => x.id === id);
+    out.push(prev ? put(c.col, prev) : del(c.col, id));
+  }
+  return out;
+}
+
 /** Usunięcie wizyty albo całej przyszłej części serii. */
 export function deleteAppointment(db: Db, appt: Appointment, wholeSeries: boolean, withPartners = false): Change[] {
   // partnerzy z pary: ich zaplanowane wizyty bez treningu (w tym terminie albo w całej serii)
   const partners = withPartners && appt.groupId
     ? db.appointments.filter((a) => a.groupId === appt.groupId && a.id !== appt.id && a.status === 'planned' && !a.sessionId && (wholeSeries ? a.date >= appt.date : a.date === appt.date))
     : [];
-  const own = !wholeSeries || !appt.seriesId ? [appt] : db.appointments.filter((a) => a.seriesId === appt.seriesId && a.date >= appt.date && a.status === 'planned');
-  return [...own, ...partners.filter((p) => !own.some((o) => o.id === p.id))].map((a) => del('appointments', a.id));
+  // „tę i kolejne”: wskazana wizyta zawsze, z dalszych tylko zaplanowane
+  const own = !wholeSeries || !appt.seriesId ? [appt] : db.appointments.filter((a) => a.seriesId === appt.seriesId && a.date >= appt.date && (a.id === appt.id || a.status === 'planned'));
+  const gone = [...own, ...partners.filter((p) => !own.some((o) => o.id === p.id))];
+  // usunięta wizyta nie zostawia pobrania z pakietu (nieobecność / późne odwołanie) — wejście wraca
+  const ids = new Set(gone.map((a) => a.id));
+  const refunds = db.clients
+    .filter((c) => c.noShowCharges?.some((x) => ids.has(x)))
+    .map((c) => put('clients', { ...c, noShowCharges: c.noShowCharges!.filter((x) => !ids.has(x)) }));
+  return [...gone.map((a) => del('appointments', a.id)), ...refunds];
 }
 
 /* ---------- plany ---------- */

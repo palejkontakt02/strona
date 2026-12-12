@@ -52,7 +52,7 @@ describe('.ics', () => {
     expect(apptIcs(appt({ time: '23:30', duration: 60 }))).toContain('DTEND;TZID=Europe/Warsaw:20261028T003000');
   });
   it('escape i łamanie długich linii (UTF-8)', () => {
-    expect(icsEscape('a;b,c\\d\ne')).toBe('a\;b\\,c\\\\d\\ne');
+    expect(icsEscape('a;b,c\\d\ne')).toBe('a\\;b\\,c\\\\d\\ne');
     const long = 'DESCRIPTION:' + 'ż'.repeat(60);
     const folded = icsFold(long);
     expect(folded.split('\r\n ').join('')).toBe(long);

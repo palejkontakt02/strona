@@ -12,7 +12,7 @@ import { useStore } from '../../data/store';
 import { fmtDate, fmtShort, plural, uid } from '../../format';
 import { addDays as addDaysISO, daysBetween, todayISO, weekStart } from '../../lib/dates';
 import { isTemplate, nextMonday, planFromTemplate, templateFromPlan, templatesOf } from '../../lib/analytics';
-import { inPlanPass, markSkipsSeen, nextDate, nextWorkout, passState, planCompleted, planStatus, recentSkips, repeatWeek, unskipWorkoutInPlan, workoutDate } from '../../lib/plan';
+import { madeInPass, skipDay, skipStands, skippedInPass, markSkipsSeen, nextDate, nextWorkout, passState, planCompleted, planStatus, recentSkips, repeatWeek, unskipWorkoutInPlan, workoutDate } from '../../lib/plan';
 import { MenuButton, useMedia, type MenuItem } from '../../components/MenuButton';
 import { fmtWeekdayDate } from '../../lib/planGrid';
 import { useNav } from '../../nav';
@@ -172,7 +172,11 @@ export function ClientPlans({ client }: { client: Client }) {
   // tygodnie, w których coś już zrobiono albo odpuszczono w bieżącym przejściu — tylko te można „powtórzyć”
   const repeatableWeeks = (p: Plan): number[] =>
     // tylko ostatni taki tydzień (bieżący): powtórzenie wcześniejszego nic by nie zmieniło w kolejce
-    p.weeks.flatMap((w, i) => (w.workouts.some((k) => k.skipped || sessions.some((s) => s.planId === p.id && s.workoutId === k.id && inPlanPass(p, s))) ? [i] : [])).slice(-1);
+    p.weeks.flatMap((w, i) => {
+      const made = madeInPass(p, sessions);
+      const sk = skippedInPass(p, sessions);
+      return w.workouts.some((k) => made.has(k.id) || sk.has(k.id)) ? [i] : [];
+    }).slice(-1);
   const doRepeat = async () => {
     if (!repeating) return;
     const r = repeatWeek(repeating.plan, repeating.week, sessions);
@@ -298,8 +302,8 @@ export function ClientPlans({ client }: { client: Client }) {
               {p.active && shift?.planId === p.id && <ShiftPanel key={JSON.stringify(shift.preset ?? null)} plan={p} sessions={sessions} preset={shift.preset} onClose={() => setShift(null)} />}
               {isOpen && p.active && <LoadSuggestPanel plan={p} sessions={sessions} />}
               {p.active && !p.extra && (() => {
-                const month = recentSkips(p, addDaysISO(today, -28));
-                const open = p.weeks.flatMap((w) => w.workouts.filter((k) => k.skipped).map((k) => ({ w, k })));
+                const month = recentSkips(p, addDaysISO(today, -28), sessions);
+                const open = p.weeks.flatMap((w) => w.workouts.filter((k) => skipStands(p, k, sessions)).map((k) => ({ w, k })));
                 if (!open.length) return null;
                 const unseen = open.some((x) => !x.k.skipped!.seen && x.k.skipped!.by === 'client');
                 return (
@@ -319,7 +323,7 @@ export function ClientPlans({ client }: { client: Client }) {
                           <span className="grow">
                             <strong>{k.name}</strong> <span className="muted small">({w.name})</span>
                             <div className="muted small">
-                              {fmtShort(k.skipped!.at.slice(0, 10))}
+                              {fmtShort(skipDay(k))}
                               {k.skipped!.reason ? ` · ${k.skipped!.reason}` : ''} · {k.skipped!.by === 'client' ? 'odpuścił podopieczny' : 'odpuszczony przez Ciebie'}
                             </div>
                           </span>

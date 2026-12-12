@@ -174,6 +174,8 @@ export interface LiveMark {
   at: string;
   name: string;
   workoutId?: string;
+  /** Urządzenie trenera, które ustawiło znacznik (inne urządzenie go nie kasuje). */
+  dev?: string;
 }
 
 export interface Client {

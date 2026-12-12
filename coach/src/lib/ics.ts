@@ -24,7 +24,7 @@ const VTIMEZONE = [
 ];
 
 /** Tekst w polu iCalendar: \\ ; , i nowe linie. */
-export const icsEscape = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+export const icsEscape = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 
 /** Łamanie linii po 75 bajtach (UTF-8), kontynuacja od spacji. */
 export function icsFold(line: string): string {

@@ -44,6 +44,10 @@ export function isNetworkError(e: unknown, online: boolean = typeof navigator ==
   // chwilowe: wygasłe logowanie (odświeży się samo), limit zapytań, przeciążenie / awaria serwera — spróbuj później
   if (code === 'PGRST301' || code === 'PGRST303' || /jwt expired|token.*expired|too many requests|rate limit/i.test(text)) return true;
   if (typeof err.status === 'number' && (err.status === 401 || err.status === 408 || err.status === 429 || err.status >= 500)) return true;
+  // chwilowe po stronie serwera: PostgREST bez bazy / cache schematu (restart), brak połączenia z bazą, przeciążenie, przekroczony czas, konflikt serializacji
+  if (/^(PGRST00[0-3]|08...|53...|57014|57P0[1-3]|40001|40P01)$/.test(code)) return true;
+  // odpowiedź bez kodu i nie z bazy (np. strona HTML z 502 od bramki) — też chwilowe
+  if (!code && /<html|bad gateway|service unavailable|gateway time-?out|upstream/i.test(text)) return true;
   // kod z bazy / PostgREST (np. 42501, 23514) = serwer odpowiedział odmową — ponawianie nic nie da
   if (/^(\d{5}|[A-Z]{5}|PGRST\d+)$/.test(code)) return false;
   if (typeof err.status === 'number' && err.status >= 400 && err.status < 500) return false;
@@ -91,6 +95,9 @@ export interface FlushResult {
 export class Outbox {
   items: Change[];
   private running: Promise<FlushResult> | null = null;
+  /** Numer zapisu i ostatni wysłany numer per rekord — spóźniony (timeout) starszy zapis nie wraca do kolejki nad nowszym. */
+  private seq = 0;
+  private sentSeq = new Map<string, number>();
   /** Zmiana odrzucona przez bazę przy wysyłce z kolejki — trafia na listę „Niewysłane” (nie znika po cichu). */
   onFailed?: (ch: Change, e: unknown) => void;
 
@@ -122,12 +129,16 @@ export class Outbox {
    */
   async submit(changes: Change[]): Promise<'sent' | 'queued'> {
     if (!this.items.length && !this.running) {
+      const my = ++this.seq;
       try {
         await withTimeout(this.repo.apply(changes), this.timeoutMs);
+        for (const ch of changes) this.sentSeq.set(changeKey(ch), Math.max(my, this.sentSeq.get(changeKey(ch)) ?? 0));
         return 'sent';
       } catch (e) {
         if (!this.isNet(e)) throw e;
-        this.set(enqueue(this.items, changes));
+        // w międzyczasie poszła albo czeka nowsza wersja tego rekordu — starszej nie kolejkujemy
+        const keep = changes.filter((ch) => (this.sentSeq.get(changeKey(ch)) ?? 0) < my && !this.items.some((x) => changeKey(x) === changeKey(ch)));
+        if (keep.length) this.set(enqueue(this.items, keep));
         return 'queued';
       }
     }
@@ -150,6 +161,7 @@ export class Outbox {
         const ch = this.items[0];
         try {
           await withTimeout(this.repo.apply([ch]), this.timeoutMs);
+          this.sentSeq.set(changeKey(ch), ++this.seq);
           res.sent++;
         } catch (e) {
           if (this.isNet(e)) {

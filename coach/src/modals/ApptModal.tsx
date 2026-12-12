@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Field, Icon, Modal } from '../components/ui';
 import type { Appointment, AppointmentStatus } from '../domain';
 import { put } from '../data/db';
-import { apptStart, clientById, deleteAppointment, extraPlanOf, extraState, followPlan, groupOf, parallelPlansOf, plansOf, saveAppointment, saveGroupAppointments, sessionsOf } from '../data/ops';
+import { apptStart, clientById, deleteAppointment, undoChanges, extraPlanOf, extraState, followPlan, groupOf, parallelPlansOf, plansOf, saveAppointment, saveGroupAppointments, sessionsOf } from '../data/ops';
 import { currentPlan, doneInPass, nextWorkout } from '../lib/plan';
 import { canMove, moveVisit, seriesEdit, visitsLeftInPackage } from '../lib/calendarMove';
 import { packageStatus } from '../lib/billing';
@@ -208,13 +208,13 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
     const later = !!editing.seriesId && db.appointments.some((x) => x.seriesId === editing.seriesId && x.date > editing.date && x.status === 'planned');
     const all = later && (await ask('To wizyta cykliczna. Przesunąć też kolejne zaplanowane wizyty z tej serii o tyle samo dni?', { confirm: 'Ta i następne', cancel: 'Tylko ta', danger: false }));
     const changes = moveVisit(db, editing, to, editing.time, all);
-    const ids = changes.map((c) => (c as { item: Appointment }).item.id);
-    const before = db.appointments.filter((x) => ids.includes(x.id));
+    const undo = undoChanges(db, changes);
+    const moved = changes.filter((c) => c.col === 'appointments' && (c as { item: Appointment }).item.seriesId === editing!.seriesId).length;
     if (!(await apply(changes))) return;
     closeModal();
-    toast(`Przeniesiono na ${fmtWeekday(to)} ${fmtShort(to)}, ${editing.time}${all ? ` (i ${ids.length - 1} kolejne)` : ''}.`, {
+    toast(`Przeniesiono na ${fmtWeekday(to)} ${fmtShort(to)}, ${editing.time}${all ? ` (i ${moved - 1} kolejne)` : ''}.`, {
       label: 'Cofnij',
-      run: () => void apply(before.map((x) => put('appointments', x)), 'Cofnięto przeniesienie.'),
+      run: () => void apply(undo, 'Cofnięto przeniesienie.'),
     });
   };
   const tomorrow = addDays(todayISO(), 1);

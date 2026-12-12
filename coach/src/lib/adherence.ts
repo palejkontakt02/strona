@@ -1,7 +1,7 @@
 import type { Client, ISODate, Plan, TrainingSession } from '../domain';
 import { reportExpected, reportFor } from './comms';
 import { addDays, daysBetween, todayISO } from './dates';
-import { workoutDate } from './plan';
+import { skipStands, workoutDate } from './plan';
 
 /**
  * Realizacja planu z ostatnich `days` dni: jednostki z datą w tym oknie (bez dzisiejszej) i ile z nich zrobiono.
@@ -18,7 +18,7 @@ export function planAdherence(plans: Plan[], sessions: TrainingSession[], today:
         const d = workoutDate(p, wi, k);
         if (!d || d < from || d >= today || (p.startDate && d < p.startDate)) return;
         // odpuszczone („Nie dam rady”) mają własny sygnał, a tydzień „do powtórzenia” nie jest zaległy za stary termin
-        if (k.skipped || (k.redoFrom && d < k.redoFrom)) return;
+        if (skipStands(p, k, sessions) || (k.redoFrom && d < k.redoFrom)) return;
         planned++;
         if (sessions.some((s) => s.planId === p.id && s.workoutId === k.id && s.date >= addDays(d, -7))) done++;
       }),
