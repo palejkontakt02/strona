@@ -15,7 +15,7 @@ import { PlateCalc } from '../components/PlateCalc';
 import { PainMap } from '../components/PainMap';
 import { cleanPainMap, painSummary } from '../lib/painMap';
 import { RunBuilder, RunTargetList } from '../components/RunBuilder';
-import { chargeProblem, isSolo, plansOf, savePlan, savedSameDay, saveSession, sessionsOf } from '../data/ops';
+import { chargeProblem, isSolo, plansOf, savePlan, savedSameDay, saveSession, sessionsOf, dupText } from '../data/ops';
 import { useStore } from '../data/store';
 import { doneOn, dueOn } from '../lib/habits';
 import { fmtDay, fmtRest, fnum, plural, uid } from '../format';
@@ -529,6 +529,9 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     };
     // przerwany z bólu: zapis także bez zaliczonej serii (trener widzi, że trening się zaczął i dlaczego się skończył)
     if (session.exercises.length === 0 && !session.stoppedForPain) return toast('Zalicz przynajmniej jedną serię (✓), zanim zapiszesz trening.');
+    // ten sam trening z planu zapisany już tego dnia (np. przez trenera w trakcie) — drugi zapis tylko po potwierdzeniu
+    const dupS = session.planId && session.workoutId ? db.sessions.find((x) => x.id !== session.id && x.clientId === client.id && x.planId === session.planId && x.workoutId === session.workoutId && x.date === session.date) : undefined;
+    if (dupS && !(await ask(dupText(dupS), { confirm: 'Zapisz drugi raz', danger: false }))) return;
     // trening bez planu (własny, pusty, powtórka), a ćwiczenia w większości jak następny z planu — zaliczyć go w planie?
     if (!session.planId && !session.stoppedForPain) {
       const cur = currentPlan(plansOf(db, client.id));
@@ -1365,14 +1368,20 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   /** Trener pomija ćwiczenie: powód trafia do notatki ćwiczenia (zapis treningu), dalej następny blok. */
   const skipEx = (k: number, why: string) => {
     const name = run.ex[k].name;
+    const kb = blocks.findIndex((b) => b.includes(k));
+    const nb = blocks.findIndex((b, j) => j > kb && b.some((x) => run.ex[x].sets.some((st) => !st.done)));
+    // jedna zmiana: notatka i przejście dalej (osobne go() nadpisałoby notatkę starą wersją)
     update((r) => {
       const x = r.ex[k];
       x.notes = [x.notes, `Pominięte: ${why.toLowerCase()}`].filter(Boolean).join('. ');
+      if (nb >= 0) r.idx = blocks[nb][0];
     });
-    const kb = blocks.findIndex((b) => b.includes(k));
-    const nb = blocks.findIndex((b, j) => j > kb && b.some((x) => run.ex[x].sets.some((st) => !st.done)));
     toast(`„${name}” pominięte (${why.toLowerCase()}).`);
-    if (nb >= 0) go(nb);
+    if (nb >= 0) {
+      setHintNext(null);
+      setNextSet(null);
+      window.scrollTo(0, 0);
+    }
   };
   /** Powrót z podsumowania do ćwiczeń: przerwanie z bólu staje się zwykłym zgłoszeniem (trening trwa dalej). */
   const closeFinish = () => {

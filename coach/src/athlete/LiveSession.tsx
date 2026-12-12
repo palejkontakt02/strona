@@ -92,7 +92,7 @@ export function LiveSession({
   const [planId, setPlanId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!editing) storeRun(clientId, run, 'live');
+    if (!editing) storeRun(clientId, run?.editSessionId ? null : run, 'live');
     onChange?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId, run, editing]);

@@ -419,7 +419,7 @@ export function InjuryModal({ m }: { m: Extract<ModalState, { kind: 'injury' }> 
 
 /* ---------- ćwiczenie w bibliotece ---------- */
 export function ExerciseModal({ m }: { m: Extract<ModalState, { kind: 'exercise' }> }) {
-  const { apply, ask, db } = useStore();
+  const { apply, ask, db, toast } = useStore();
   const { closeModal } = useNav();
   const e = m.exercise;
   const [name, setName] = useState(e?.name ?? m.name ?? '');
@@ -451,6 +451,8 @@ export function ExerciseModal({ m }: { m: Extract<ModalState, { kind: 'exercise'
       }
       onSubmit={async () => {
         if (!name.trim()) return;
+        const clash = db.library.find((x) => x.id !== e?.id && x.name.trim().toLowerCase() === name.trim().toLowerCase());
+        if (clash) return toast(`W bibliotece jest już ćwiczenie „${clash.name}”. Zmień nazwę albo edytuj tamto ćwiczenie.`);
         const altList = [...new Set(alts.split(/[,;\n]/).map((x) => x.trim()).filter((x) => x && x.toLowerCase() !== name.trim().toLowerCase()))].slice(0, 6);
         const item = put('library', {
           id: e?.id ?? uid(),
@@ -468,7 +470,13 @@ export function ExerciseModal({ m }: { m: Extract<ModalState, { kind: 'exercise'
         if (e && n && (n.plans || n.sessions)) {
           const all = await ask(`Zmienić nazwę „${e.name}” → „${name.trim()}” też w planach (${n.plans}) i historii treningów (${n.sessions})? Dzięki temu historia i rekordy ćwiczenia zostaną razem.`, { confirm: 'Zmień wszędzie', cancel: 'Tylko w bibliotece', danger: false });
           const r = all ? renameIn(db.plans, db.sessions, e.name, name.trim()) : { plans: [], sessions: [] };
-          await apply([item, ...r.plans.map((p) => put('plans', p)), ...r.sessions.map((s) => put('sessions', s))], all ? `Zmieniono nazwę w bibliotece, ${n.plans} ${plural(n.plans, 'planie', 'planach', 'planach')} i ${n.sessions} ${plural(n.sessions, 'treningu', 'treningach', 'treningach')}.` : 'Zapisano ćwiczenie (plany i historia bez zmian).');
+          // zamienniki w innych ćwiczeniach wskazują nową nazwę
+          const altFix = all
+            ? db.library
+                .filter((x) => x.id !== e.id && x.alts?.some((a) => a.trim().toLowerCase() === e.name.trim().toLowerCase()))
+                .map((x) => put('library', { ...x, alts: x.alts!.map((a) => (a.trim().toLowerCase() === e.name.trim().toLowerCase() ? name.trim() : a)) }))
+            : [];
+          await apply([item, ...altFix, ...r.plans.map((p) => put('plans', p)), ...r.sessions.map((s) => put('sessions', s))], all ? `Zmieniono nazwę w bibliotece, ${n.plans} ${plural(n.plans, 'planie', 'planach', 'planach')} i ${n.sessions} ${plural(n.sessions, 'treningu', 'treningach', 'treningach')}.` : 'Zapisano ćwiczenie (plany i historia bez zmian).');
           return closeModal();
         }
         await apply([item], 'Zapisano ćwiczenie.');

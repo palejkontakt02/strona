@@ -5,6 +5,8 @@ import { fmtDay } from '../format';
 
 /** Pozycja dnia w planie podopiecznego (trening z planu, zadany przez trenera albo wizyta). */
 export interface PlanDayItem {
+  /** Wizyta innego rodzaju niż trening (masaż, konsultacja) — nie liczy się jako dzień treningowy. */
+  other?: boolean;
   kind: 'plan' | 'extra' | 'visit';
   text: string;
   run?: boolean;

@@ -465,7 +465,7 @@ export function runToExercises(run: Run) {
     const top = work[0];
     // Tekst powtórzeń z jednostką (np. „45 s”) zostaje w podsumowaniu.
     const topSet = e.sets.find((x) => x.done && !x.warmup);
-    const topRaw = topSet && (topSet.unit && !timeUnit(topSet.reps) ? `${topSet.reps.trim()} ${topSet.unit}` : topSet.reps.trim());
+    const topRaw = topSet && (topSet.unit && topSet.reps.trim() && !timeUnit(topSet.reps) ? `${topSet.reps.trim()} ${topSet.unit}` : topSet.reps.trim());
     return {
       name: e.name,
       label: e.label,

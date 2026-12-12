@@ -148,6 +148,17 @@ export function TrainerProfileModal() {
   const draft = fromDraft({ ...profile, photo, visitTypes: types.map((t) => ({ name: t.name, duration: num(t.min) ?? undefined })) }, d);
   const problems = profileProblems(draft);
   if (d.vacFrom && d.vacTo && d.vacTo < d.vacFrom) problems.push('Urlop: data końca przed datą początku.');
+  if (d.whFrom && d.whTo && !d.whDays.split(',').filter(Boolean).length) problems.push('Godziny pracy: zaznacz dni pracy.');
+  if (!!d.whFrom !== !!d.whTo && d.whDays.split(',').filter(Boolean).length) problems.push('Godziny pracy: wpisz godzinę od i do.');
+  for (const t of types) {
+    const raw = String(t.min ?? '').trim();
+    if (!raw || !t.name.trim()) continue;
+    const v = num(raw);
+    if (v == null || !Number.isInteger(v) || v < 5 || v > 600) {
+      problems.push(`„${t.name.trim()}”: czas wizyty w pełnych minutach, od 5 do 600.`);
+      break;
+    }
+  }
   const days = d.whDays.split(',').filter(Boolean).map(Number);
   const nameOf = (id: string) => db.clients.find((c) => c.id === id)?.name ?? '—';
 

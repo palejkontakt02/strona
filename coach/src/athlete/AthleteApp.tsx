@@ -783,7 +783,16 @@ export function AthleteApp({
               onOwn={startOwn}
               onRepeat={(s) => startFrom({ repeatSessionId: s.id })}
               onStartFrom={startFrom}
-              onResume={() => setScreen("run")}
+              onResume={async () => {
+                if (mode === "client" && !run?.editSessionId && liveMarkActive(client.liveBy)) {
+                  const ok = await ask(
+                    `Trener prowadzi teraz Twój trening „${client.liveBy.name}” i zapisze go u siebie. Jeśli dokończysz tutaj, powstaną dwa zapisy tego samego treningu.`,
+                    { confirm: "Kontynuuj mimo to" },
+                  );
+                  if (!ok) return;
+                }
+                setScreen("run");
+              }}
               onIntake={openIntake}
               onAbsence={() => setAbsOpen(true)}
               onLate={() => setLateOpen(true)}
@@ -1079,7 +1088,7 @@ function TodayTab({
   const strip = weekStrip(
     today,
     sessions.map((s) => s.date),
-    [...planned.keys()],
+    [...planned].filter(([, its]) => its.some((it) => !it.other)).map(([d]) => d),
   );
   const thisWeek = sessions.filter((s) => s.date >= weekStart(today)).length;
   // cel tygodnia: tyle treningów, ile ma tydzień planu (następnej jednostki), inaczej z profilu
@@ -1299,10 +1308,10 @@ function TodayTab({
           })()}
           <p className="muted small">
             {run.ex.reduce(
-              (a, e) => a + e.sets.filter((s) => s.done).length,
+              (a, e) => a + e.sets.filter((s) => s.done && !s.warmup).length,
               0,
             )}{" "}
-            z {run.ex.reduce((a, e) => a + e.sets.length, 0)} serii · rozpoczęty{" "}
+            z {run.ex.reduce((a, e) => a + e.sets.filter((s) => !s.warmup).length, 0)} serii · rozpoczęty{" "}
             {run.date !== todayISO() ? `${fmtDay(run.date)}, ` : ""}
             {new Date(run.startedAt).toLocaleTimeString("pl-PL", {
               hour: "2-digit",
@@ -1987,10 +1996,11 @@ function plannedByDay(
           away(d)
         )
           return;
-        // dalsze jednostki dopiero po terminie następnej (zaległa przeniesiona na najbliższy dzień nie dubluje się z kolejną)
+        // dalsze jednostki dopiero po terminie następnej (zaległa przeniesiona na najbliższy dzień nie dubluje się z kolejną);
+        // następny przeniesiony ręcznie na późniejszy dzień: kolejne zostają na swoich dniach
         if (
           !isNext &&
-          (seq.indexOf(k.id) < ni || d < today || (nxD && d <= nxD))
+          (seq.indexOf(k.id) < ni || d < today || (nxD && d <= nxD && !nx?.workout.moved))
         )
           return;
         add(d, {
@@ -2022,7 +2032,7 @@ function plannedByDay(
   for (const a of db.appointments.filter(
     (x) => x.clientId === clientId && x.status === "planned",
   ))
-    add(a.date, { kind: "visit", text: `${a.kind || "Wizyta z trenerem"} ${a.time}` });
+    add(a.date, { kind: "visit", text: `${a.kind || "Wizyta z trenerem"} ${a.time}`, other: !!a.kind });
   return out;
 }
 

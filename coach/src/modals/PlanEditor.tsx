@@ -2,6 +2,7 @@ import { cardioByName, isTimed, loadPerOf, perSideByName } from '../lib/run';
 import { LoadPerToggle } from '../components/LoadPerToggle';
 import { emptyRunExercise, parseDur, parseKm, RUN_TEMPLATES } from '../lib/running';
 import { RunBuilder, RunTargetList } from '../components/RunBuilder';
+import { keepClientChanges } from '../lib/planMerge';
 
 const CARDIO_TYPES: SetType[] = ['Rozgrzewka', 'Robocze', 'Schłodzenie'];
 const PL = new Intl.PluralRules('pl');
@@ -132,7 +133,10 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
       }
     const focused = clean.weeks.flatMap((w) => w.workouts).find((k) => k.id === m.focusWorkoutId);
     // przy błędzie zapisu edytor zostaje otwarty — zmiany nie przepadają
-    if (await apply(savePlan(db, clean), clean.extra ? (only && focused ? `Zapisano „${focused.name}”${focused.date ? ` na ${fmtDay(focused.date)}` : ''}.` : 'Treningi poza planem zapisane.') : tpl ? 'Szablon zapisany.' : m.isNew ? 'Plan utworzony.' : 'Plan zapisany.')) closeModal();
+    // podopieczny w trakcie edycji odpuścił albo przeniósł trening — jego zmiany zostają (trener ich tu nie ruszał)
+    const merged = m.isNew ? { plan: clean, kept: 0 } : keepClientChanges(m.plan, db.plans.find((x) => x.id === clean.id), clean);
+    const note = merged.kept ? ` Podopieczny w trakcie edycji zmienił ${merged.kept === 1 ? 'jeden trening' : `${merged.kept} treningi`} (odpuszczenie lub termin). Jego zmiany zostały.` : '';
+    if (await apply(savePlan(db, merged.plan), (clean.extra ? (only && focused ? `Zapisano „${focused.name}”${focused.date ? ` na ${fmtDay(focused.date)}` : ''}.` : 'Treningi poza planem zapisane.') : tpl ? 'Szablon zapisany.' : m.isNew ? 'Plan utworzony.' : 'Plan zapisany.') + note)) closeModal();
   };
 
   const close = async () => {

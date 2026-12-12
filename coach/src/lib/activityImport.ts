@@ -333,6 +333,11 @@ export function decodeFit(buf: ArrayBuffer | Uint8Array): { session: FitMsg[]; l
     }
     const local = h & 0x0f;
     if (h & 0x40) {
+      // ucięta definicja (przerwany zapis lub kopiowanie z zegarka): zostaje to, co już odczytane
+      if (pos + 5 > end || pos + 5 + u8[pos + 4] * 3 > end) {
+        if (out.record.length || out.session.length || out.lap.length) break;
+        throw new Error('Uszkodzony plik FIT (ucięty).');
+      }
       const little = u8[pos + 1] === 0;
       const global = little ? dv.getUint16(pos + 2, true) : dv.getUint16(pos + 2, false);
       const n = u8[pos + 4];

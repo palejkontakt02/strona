@@ -223,7 +223,7 @@ export function App() {
   // Treningi prowadzone na żywo, które czekają na dokończenie (np. po przejściu do kalendarza).
   const running = db.clients
     .map((c) => ({ c, run: loadRun(c.id, 'live') }))
-    .filter((x) => x.run);
+    .filter((x) => x.run && !x.run.editSessionId);
 
   if (athlete) {
     return (
