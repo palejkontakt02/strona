@@ -850,6 +850,8 @@
 
 /* telefon, tydzień: nagłówek dnia przyklejony podczas przewijania długiej listy */
 @media (max-width: 900px) {
+  /* overflow: hidden robi z dnia osobny obszar przewijania — nagłówek kleił się wtedy w środku dnia i zasłaniał 1. wizytę */
+  .week:not(.week-one) > .week-day { overflow: clip; }
   .week:not(.week-one) .week-day header {
     position: sticky;
     top: var(--topbar-h);

@@ -1,3 +1,4 @@
+import { nextAppointment } from '../../lib/moveAppt';
 import { printReport } from '../../lib/print';
 import { ClientInbox } from './Habits';
 import { CoachReports } from '../../components/WeeklyReport';
@@ -28,9 +29,8 @@ export function ClientOverview({ client }: { client: Client }) {
   const alerts = clientAlerts(client, sessions, today, [...healthFlags(trainerNotesOf(db.trainer_notes, client.id).health, client.intake), ...skipAlerts(plansOf(db, client.id), today, sessions)]);
   const pk = packageStatus(client, sessions);
   const last4w = sessions.filter((s) => s.date > addDays(today, -28)).length;
-  const next = db.appointments
-    .filter((a) => a.clientId === client.id && a.status === 'planned' && a.date >= today)
-    .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
+  // najbliższa wizyta jeszcze przed nami (dzisiejsza, która już minęła, się nie liczy)
+  const next = nextAppointment(db.appointments, client.id, today);
   const plan = currentPlan(plansOf(db, client.id));
   const nx = nextWorkout(plan, sessions);
   const unpaid = client.payments.filter((p) => p.status !== 'paid').reduce((a, p) => a + p.amount, 0);

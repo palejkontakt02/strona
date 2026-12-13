@@ -713,8 +713,10 @@ button.start-tile:hover:not(:disabled),
 @media (max-width: 600px) {
   .page-pay .pay-filters .pay-status {
     flex: 1 0 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
+    flex-wrap: wrap;
+  }
+  .page-pay .pay-filters .pay-status .chip {
+    white-space: nowrap;
   }
   .pay-type-select {
     flex: 1;
