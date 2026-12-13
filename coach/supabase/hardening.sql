@@ -2520,3 +2520,26 @@ begin
   end loop;
 end $$;
 notify pgrst, 'reload schema';
+
+-- 2026-12-13: stała ścieżka schematu dla funkcji pomocniczych i strażników; RPC i funkcje wyzwalaczy niedostępne bez logowania
+alter function public.auto_e1(jsonb,jsonb,jsonb) set search_path = public, extensions;
+alter function public.auto_ex(jsonb) set search_path = public, extensions;
+alter function public.auto_fill(text,jsonb) set search_path = public, extensions;
+alter function public.auto_fmt(numeric) set search_path = public, extensions;
+alter function public.auto_num(jsonb) set search_path = public, extensions;
+alter function public.auto_reps(jsonb) set search_path = public, extensions;
+alter function public.auto_treningi(integer) set search_path = public, extensions;
+alter function public.client_absent(jsonb,date) set search_path = public, extensions;
+alter function public.guard_client_athlete_live() set search_path = public, extensions;
+alter function public.guard_client_auto_replies() set search_path = public, extensions;
+alter function public.guard_client_consents() set search_path = public, extensions;
+alter function public.guard_client_entries26() set search_path = public, extensions;
+alter function public.guard_client_intake() set search_path = public, extensions;
+alter function public.guard_client_owned() set search_path = public, extensions;
+alter function public.push_dm(text) set search_path = public, extensions;
+revoke execute on function public.save_habit_day(text,text,jsonb) from public, anon;
+grant execute on function public.save_habit_day(text,text,jsonb) to authenticated;
+revoke execute on function public.push_on_appointments() from public, anon, authenticated;
+revoke execute on function public.push_on_clients() from public, anon, authenticated;
+revoke execute on function public.push_on_plans() from public, anon, authenticated;
+revoke execute on function public.push_on_sessions() from public, anon, authenticated;
