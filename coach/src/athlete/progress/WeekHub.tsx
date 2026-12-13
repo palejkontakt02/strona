@@ -33,7 +33,7 @@ export function usePlanStreak(client: Client) {
   }, [db.plans, sessions, client.id, client.absences, today]);
 }
 
-const WEEKDAYS = ['pn', 'wt', 'śr', 'cz', 'pt', 'so', 'ni'];
+const WEEKDAYS = ['pn', 'wt', 'śr', 'cz', 'pt', 'so', 'nd'];
 
 function cellLabel(c: WeekCell) {
   const when = `tydzień od ${fmtShort(c.monday)}`;

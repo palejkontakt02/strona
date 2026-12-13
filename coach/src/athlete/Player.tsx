@@ -295,6 +295,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     return isNoLoad(e, { cat: db.library.find((l) => l.name.toLowerCase() === e.name.toLowerCase())?.cat, last: lastOf(e.name) });
   };
 
+  /** Dawne nazwy ćwiczenia z biblioteki (notatki podopiecznego zapisane przed zmianą nazwy). */
+  const akaOf = (name: string) => db.library.find((x) => x.name.trim().toLowerCase() === name.trim().toLowerCase())?.aka ?? [];
   const update = (fn: (r: Run) => void) => {
     const next = structuredClone(run);
     fn(next);
@@ -1071,7 +1073,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       return i >= 0 ? i : e.sets.length - 1;
     })();
     const kind = [e.cardio && 'cardio', e.timed && 'na czas', e.perSide && 'na każdą stronę'].filter(Boolean).join(' · ');
-    const note = exNoteFor(client.exNotes, e.name);
+    const note = exNoteFor(client.exNotes, e.name, akaOf(e.name));
     // jedna linia meta: rodzaj, przerwa, tempo, wskazówka z planu
     const meta = [!trainer && kind, rest && `przerwa ${fmtRest(rest)}`, e.tempo && `tempo ${e.tempoStr}`].filter(Boolean).join(' · ');
     const cam = bare && camAt >= 0 && !e.cardio;
@@ -1473,7 +1475,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         {cur.map((e) => {
           const s = past.find((x) => x.exercises.some((y) => y.name.trim().toLowerCase() === e.name.trim().toLowerCase() && !y.cardio));
           const logs = lastOf(e.name);
-          const note = exNoteFor(client.exNotes, e.name);
+          const note = exNoteFor(client.exNotes, e.name, akaOf(e.name));
           return (
             <section key={e.name} className="live-ctx-sec">
               <h3>
@@ -1897,7 +1899,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       {noteFor != null && run.ex[noteFor] && (
         <ExNoteSheet
           name={run.ex[noteFor].name}
-          text={exNoteFor(client.exNotes, run.ex[noteFor].name)?.text ?? ''}
+          text={exNoteFor(client.exNotes, run.ex[noteFor].name, akaOf(run.ex[noteFor].name))?.text ?? ''}
           onClose={() => setNoteFor(null)}
           onSave={async (text) => {
             if (await saveClientEntry(client.id, 'exNotes', exNoteEntry(run.ex[noteFor].name, text), text.trim() ? 'Notatka zapisana.' : 'Notatka usunięta.')) setNoteFor(null);

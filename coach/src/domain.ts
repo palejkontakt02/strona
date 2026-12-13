@@ -641,6 +641,8 @@ export interface LibraryExercise {
   timed?: boolean;
   /** Zamienniki „gdy maszyna zajęta” — podopieczny wybiera na jeden trening. */
   alts?: string[];
+  /** Dawne nazwy (po „Zmień wszędzie”): prywatne notatki podopiecznego zapisane pod starą nazwą dalej się pokazują. */
+  aka?: string[];
 }
 
 export const MUSCLE_GROUPS = ['Klatka', 'Plecy', 'Barki', 'Biceps', 'Triceps', 'Czworogłowe', 'Dwugłowe uda', 'Pośladki', 'Łydki', 'Brzuch', 'Przedramiona'] as const;

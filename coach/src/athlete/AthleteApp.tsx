@@ -1517,7 +1517,7 @@ function TodayTab({
             className="btn btn-primary btn-lg"
             onClick={() => onStart(nx.workout.id)}
           >
-            <Icon name="play" /> {withTrainer ? "Start samodzielnie" : "Start"}
+            <Icon name="play" /> {visitInHero ? "Start samodzielnie" : "Start"}
           </button>
           {peek &&
             (() => {

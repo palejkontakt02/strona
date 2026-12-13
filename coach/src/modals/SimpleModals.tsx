@@ -454,7 +454,7 @@ export function ExerciseModal({ m }: { m: Extract<ModalState, { kind: 'exercise'
         const clash = db.library.find((x) => x.id !== e?.id && x.name.trim().toLowerCase() === name.trim().toLowerCase());
         if (clash) return toast(`W bibliotece jest już ćwiczenie „${clash.name}”. Zmień nazwę albo edytuj tamto ćwiczenie.`);
         const altList = [...new Set(alts.split(/[,;\n]/).map((x) => x.trim()).filter((x) => x && x.toLowerCase() !== name.trim().toLowerCase()))].slice(0, 6);
-        const item = put('library', {
+        const row = {
           id: e?.id ?? uid(),
           name: name.trim(),
           cat,
@@ -464,7 +464,9 @@ export function ExerciseModal({ m }: { m: Extract<ModalState, { kind: 'exercise'
           perSide: perSide || undefined,
           timed: timed || undefined,
           alts: altList.length ? altList : undefined,
-        });
+          aka: e?.aka,
+        };
+        const item = put('library', row);
         // zmiana nazwy: ta sama nazwa w planach i historii — inaczej rozetnie historię i rekordy ćwiczenia
         const n = e && e.name.trim() !== name.trim() ? renameCounts(db.plans, db.sessions, e.name) : null;
         if (e && n && (n.plans || n.sessions)) {
@@ -476,7 +478,9 @@ export function ExerciseModal({ m }: { m: Extract<ModalState, { kind: 'exercise'
                 .filter((x) => x.id !== e.id && x.alts?.some((a) => a.trim().toLowerCase() === e.name.trim().toLowerCase()))
                 .map((x) => put('library', { ...x, alts: x.alts!.map((a) => (a.trim().toLowerCase() === e.name.trim().toLowerCase() ? name.trim() : a)) }))
             : [];
-          await apply([item, ...altFix, ...r.plans.map((p) => put('plans', p)), ...r.sessions.map((s) => put('sessions', s))], all ? `Zmieniono nazwę w bibliotece, ${n.plans} ${plural(n.plans, 'planie', 'planach', 'planach')} i ${n.sessions} ${plural(n.sessions, 'treningu', 'treningach', 'treningach')}.` : 'Zapisano ćwiczenie (plany i historia bez zmian).');
+          // dawna nazwa zostaje w bibliotece jako „aka”: notatki podopiecznych do ćwiczenia dalej się pokazują
+          const akaItem = all ? put('library', { ...row, aka: [...new Set([...(e.aka ?? []), e.name.trim()])].filter((x) => x.toLowerCase() !== name.trim().toLowerCase()).slice(-5) }) : item;
+          await apply([akaItem, ...altFix, ...r.plans.map((p) => put('plans', p)), ...r.sessions.map((s) => put('sessions', s))], all ? `Zmieniono nazwę w bibliotece, ${n.plans} ${plural(n.plans, 'planie', 'planach', 'planach')} i ${n.sessions} ${plural(n.sessions, 'treningu', 'treningach', 'treningach')}.` : 'Zapisano ćwiczenie (plany i historia bez zmian).');
           return closeModal();
         }
         await apply([item], 'Zapisano ćwiczenie.');

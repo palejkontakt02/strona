@@ -47,3 +47,12 @@ describe('poprawki bez zmian', () => {
     expect(isUnchangedEdit(sessionToRun(s), s)).toBe(true);
   });
 });
+
+import { exNoteFor } from './exNotes';
+describe('notatki podopiecznego po zmianie nazwy ćwiczenia', () => {
+  it('notatka pod dawną nazwą dalej się pokazuje', () => {
+    const notes = [{ id: 'przysiad bulgarski', name: 'Przysiad bułgarski', text: 'ławka na 3', at: '2026-12-01' }];
+    expect(exNoteFor(notes, 'Bulgarian split squat')).toBeNull();
+    expect(exNoteFor(notes, 'Bulgarian split squat', ['Przysiad bułgarski'])?.text).toBe('ławka na 3');
+  });
+});

@@ -5,7 +5,7 @@ describe('weekStrip', () => {
   it('Pn–Nd z dzisiejszym dniem i stanami', () => {
     // 2026-10-25 to niedziela
     const s = weekStrip('2026-10-25', ['2026-10-19', '2026-10-21'], ['2026-10-21', '2026-10-23']);
-    expect(s.map((d) => d.label)).toEqual(['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'Sb', 'Nd']);
+    expect(s.map((d) => d.label)).toEqual(['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd']);
     expect(s[0].date).toBe('2026-10-19');
     expect(s.map((d) => d.state)).toEqual(['done', 'rest', 'done', 'rest', 'planned', 'rest', 'rest']);
     expect(s.filter((d) => d.today).map((d) => d.date)).toEqual(['2026-10-25']);
