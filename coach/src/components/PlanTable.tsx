@@ -100,8 +100,9 @@ export function PlanTable({
   const wk = Math.min(plan.weeks.length - 1, wkPick ?? refWeek);
   const byWeek = view === 'Tydzień osobno' && plan.weeks.length > 0;
   const wkId = plan.weeks[wk]?.id;
+  const wrap = useRef<HTMLDivElement>(null);
   return (
-    <div className={`ptab-wrap ${byWeek ? 'ptab-byweek' : ''}`}>
+    <div className={`ptab-wrap ${byWeek ? 'ptab-byweek' : ''}`} ref={wrap}>
       {plan.weeks.length > 1 && (
         <div className="ptab-view">
           <Seg options={VIEWS} value={view} onChange={setView} label="Widok planu" />
@@ -120,6 +121,22 @@ export function PlanTable({
           )}
         </div>
       )}
+      {plan.weeks.length > 1 && slots.length > 0 && (
+        <PlanMap
+          plan={plan}
+          slots={slots}
+          done={done}
+          sessions={sessions}
+          nextId={nextId}
+          nextDate={nextDate}
+          picked={byWeek ? wkId : undefined}
+          onPick={(slot, weekIdx) => {
+            setWkPick(weekIdx);
+            // po przerysowaniu (widok tygodnia mógł się zmienić) przewiń do tabeli tego treningu
+            requestAnimationFrame(() => wrap.current?.querySelector<HTMLElement>(`[data-slot="${CSS.escape(slot)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+          }}
+        />
+      )}
       {showWeekRun && (
         <p className="muted small ptab-runweek">
           Bieg w tygodniu:{' '}
@@ -136,7 +153,7 @@ export function PlanTable({
         const next = cols.find((c) => c.k.id === nextId);
         const showWarm = warmOpen.has(slot);
         return (
-          <section key={slot} className="ptab">
+          <section key={slot} className="ptab" data-slot={slot}>
             <div className="ptab-head">
               {(() => {
                 // typ jednostki: cienki pasek w kolorze danych przy nazwie (siła, dwubój, bieg, rehab, inne)
@@ -194,6 +211,94 @@ export function PlanTable({
           </section>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * Mapa planu: treningi w wierszach, tygodnie w kolumnach; kafelek mówi, co zrobione, co następne, co odpuszczone.
+ * Kliknięcie przewija do tabeli tego treningu (w widoku „Tydzień osobno” ustawia też tydzień).
+ */
+function PlanMap({
+  plan,
+  slots,
+  done,
+  sessions,
+  nextId,
+  nextDate,
+  picked,
+  onPick,
+}: {
+  plan: Plan;
+  slots: GridSlot[];
+  done: Set<string>;
+  sessions?: TrainingSession[];
+  nextId?: string;
+  nextDate?: string;
+  /** Tydzień pokazany w widoku „Tydzień osobno”. */
+  picked?: string;
+  onPick: (slot: string, weekIdx: number) => void;
+}) {
+  const short = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
+  return (
+    <div className="pmap-scroll">
+      <table className="pmap" aria-label="Mapa planu: treningi w tygodniach">
+        <thead>
+          <tr>
+            <td />
+            {plan.weeks.map((w, wi) => (
+              <th key={w.id} scope="col" className={`${isDeload(w.name) ? 'pmap-dl' : ''} ${w.id === picked ? 'is-picked' : ''}`}>
+                <span className="pmap-wname">{isDeload(w.name) ? weekLabel(w.name) : w.name}</span>
+                <span className="pmap-wshort" aria-hidden="true">T{wi + 1}</span>
+                {isDeload(w.name) && <span className="ptab-deload-lbl">deload</span>}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {slots.map((s) => {
+            const acts = sessions ? colActuals(plan, s.cols, sessions) : [];
+            return (
+              <tr key={s.name}>
+                <th scope="row" title={s.name}>
+                  {s.name}
+                </th>
+                {plan.weeks.map((w, wi) => {
+                  const ci = s.cols.findIndex((c) => c.week.id === w.id);
+                  if (ci < 0) return <td key={w.id} className="pmap-none">—</td>;
+                  const { k, date } = s.cols[ci];
+                  // wykonanie liczy się tylko w bieżącym przejściu planu (jak w tabeli niżej)
+                  const a = done.has(k.id) ? acts[ci] : null;
+                  const isNext = k.id === nextId;
+                  const st = isNext ? 'next' : a ? 'done' : done.has(k.id) ? 'done' : k.skipped ? 'skip' : 'plan';
+                  const late = isNext && !!nextDate && !!date && nextDate !== date && !k.date;
+                  const d = isNext && nextDate ? nextDate : a ? a.session.date : date;
+                  const label = st === 'next' ? 'następny' : st === 'done' ? 'zrobione' : st === 'skip' ? 'odpuszczony' : 'plan';
+                  const mark = st === 'next' ? '▶' : st === 'done' ? '✓' : st === 'skip' ? '✕' : '';
+                  return (
+                    <td key={w.id}>
+                      <button
+                        type="button"
+                        className={`pmap-tile pmap-${st} ${isDeload(w.name) ? 'pmap-dl' : ''}`}
+                        onClick={() => onPick(s.name, wi)}
+                        aria-label={`${s.name}, ${w.name}: ${label}${d ? `, ${fmtWeekdayDate(d)}` : ''}${late ? ', zaległy' : ''}`}
+                      >
+                        <b>
+                          {mark} <i>{label}</i>
+                        </b>
+                        <span>
+                          {d ? short(d) : 'bez daty'}
+                          {late && <em className="pmap-late"> · zaległy</em>}
+                        </span>
+                      </button>
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
