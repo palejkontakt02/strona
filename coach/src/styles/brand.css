@@ -27,6 +27,50 @@
   --color-neutral-400: var(--brand-mid);
   --btn-2: var(--brand-silver);
 }
+/* Ciemne motywy kolorowe w tych wyglądach dostają jasne tło marki (reguła wyżej) — reszta ich barw musi iść za nim,
+   inaczej zostaje ciemny napis na ciemnym przycisku głównym i jasne szarości na jasnym tle. Wartości jak w „Białym”. */
+:root:is([data-style='ios'], [data-style='sport']):is([data-palette='morski'], [data-palette='kobalt'], [data-palette='fiolet'], [data-palette='grafit']) {
+  --on-accent: #ffffff;
+  --on-ok: #ffffff;
+  --color-divider: color-mix(in srgb, #111 12%, transparent);
+  --color-accent-100: #000000;
+  --color-accent-200: #111111;
+  --color-accent-300: #262626;
+  --color-accent-400: #111111;
+  --color-accent-500: #3d3d3d;
+  --color-accent-600: #595959;
+  --color-accent-700: #8a8a8a;
+  --color-accent-800: #cfcfcf;
+  --color-accent-900: #ededed;
+  --color-neutral-100: #141414;
+  --color-neutral-200: #2b2b2b;
+  --color-neutral-300: #454545;
+  --color-neutral-500: #8c8c8c;
+  --color-neutral-600: #ababab;
+  --color-neutral-700: #c9c9c9;
+  --color-neutral-800: #e2e2e2;
+  --color-neutral-900: #f0f0f0;
+  --color-ok: #1a7f37;
+  --color-warn: #b26a00;
+  --color-danger: #d1242f;
+  --color-cyan: #6b6b6b;
+  --ok-fg: #116329;
+  --warn-fg: #7d4a00;
+  --danger-fg: #a40e26;
+  --toast-bg: #111111;
+  --toast-fg: #ffffff;
+  --overlay: rgb(0 0 0 / 0.45);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 4px 16px rgb(0 0 0 / 0.06);
+  --shadow-lg: 0 8px 30px rgb(0 0 0 / 0.18);
+  --tile-l: 40%;
+  --tile-s: 0%;
+  --card-border: color-mix(in srgb, #111 10%, transparent);
+  --band: #111111;
+  --band-fg: #ffffff;
+  --zebra: color-mix(in srgb, #111 3%, transparent);
+  --focus: color-mix(in srgb, #111 55%, transparent);
+  color-scheme: light;
+}
 :root:is([data-style='ios'], [data-style='sport'])[data-palette='mono'] {
   --color-bg: var(--brand-ink);
   --color-surface: #1a1a1b;
