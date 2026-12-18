@@ -1,7 +1,8 @@
 import { SESSION_KIND_LABEL, sessionKind } from '../lib/dataColors';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Plan, PlanWorkout, RunProfile, TrainingSession } from '../domain';
 import { colActuals, type ColActual } from '../lib/planActuals';
+import { passState } from '../lib/plan';
 import { planGrid, type GridCell, type GridSlot } from '../lib/planGrid';
 import { cardioByName } from '../lib/run';
 import { NOT_RUN, planRunTotals, targetText, zoneOf } from '../lib/running';
@@ -239,10 +240,12 @@ function PlanMap({
   picked?: string;
   onPick: (slot: string, weekIdx: number) => void;
 }) {
+  // odpuszczone liczą się tylko w bieżącym przejściu planu (jak kolejka treningów)
+  const skipped = passState(plan, sessions ?? []).skipped;
   const short = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
   return (
     <div className="pmap-scroll">
-      <table className="pmap" aria-label="Mapa planu: treningi w tygodniach">
+      <table className="pmap" aria-label="Mapa planu: treningi w tygodniach" style={{ "--pmap-n": plan.weeks.length } as CSSProperties}>
         <thead>
           <tr>
             <td />
@@ -270,7 +273,7 @@ function PlanMap({
                   // wykonanie liczy się tylko w bieżącym przejściu planu (jak w tabeli niżej)
                   const a = done.has(k.id) ? acts[ci] : null;
                   const isNext = k.id === nextId;
-                  const st = isNext ? 'next' : a ? 'done' : done.has(k.id) ? 'done' : k.skipped ? 'skip' : 'plan';
+                  const st = isNext ? 'next' : a ? 'done' : done.has(k.id) ? 'done' : skipped.has(k.id) ? 'skip' : 'plan';
                   const late = isNext && !!nextDate && !!date && nextDate !== date && !k.date;
                   const d = isNext && nextDate ? nextDate : a ? a.session.date : date;
                   const label = st === 'next' ? 'następny' : st === 'done' ? 'zrobione' : st === 'skip' ? 'odpuszczony' : 'plan';

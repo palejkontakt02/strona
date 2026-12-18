@@ -54,7 +54,7 @@
   color: var(--color-danger);
 }
 .dash-fold-badge.tone-warn {
-  color: var(--color-warn);
+  color: color-mix(in srgb, var(--color-warn) 70%, var(--color-text));
 }
 .dash-fold-chev {
   display: inline-flex;

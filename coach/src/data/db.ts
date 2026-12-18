@@ -109,6 +109,20 @@ export function applyChanges(db: Db, changes: Change[]): Db {
   return next as unknown as Db;
 }
 
+/** Cofa na ekranie TYLKO rekordy z nieudanego zapisu (do stanu `before`); reszta zmian zrobionych w międzyczasie zostaje. */
+export function revertChanges(cur: Db, before: Db, changes: Change[]): Db {
+  const next = { ...cur } as Record<Collection, { id: string }[]>;
+  for (const ch of changes) {
+    const id = ch.op === 'del' ? ch.id : ch.item.id;
+    const old = (before[ch.col] as { id: string }[]).find((x) => x.id === id);
+    const now = next[ch.col].find((x) => x.id === id);
+    // rekord zmieniony już przez nowszy zapis — nie ruszamy
+    if (ch.op === 'put' ? now !== ch.item : now !== undefined) continue;
+    next[ch.col] = old ? (now ? next[ch.col].map((x) => (x.id === id ? old : x)) : [...next[ch.col], old]) : next[ch.col].filter((x) => x.id !== id);
+  }
+  return next as unknown as Db;
+}
+
 /**
  * Warstwa danych. Implementacja localStorage teraz; Supabase później
  * (każda kolekcja = tabela, `Change` = upsert/delete wiersza).
@@ -121,7 +135,8 @@ export interface Repository {
   saveCached?(db: Db): Promise<void>;
   /** Ostatnie `load()` oddało kopię z urządzenia (brak sieci), a nie świeże dane z chmury. */
   stale?: boolean;
-  apply(changes: Change[]): Promise<void>;
+  /** `signal` — przerwanie zapytania, na które aplikacja już nie czeka (kolejka offline po przekroczeniu czasu). */
+  apply(changes: Change[], signal?: AbortSignal): Promise<void>;
   replaceAll(db: Db): Promise<void>;
   /** Check-in samopoczucia (klient zapisuje tylko to w swoim profilu). */
   saveCheckin(clientId: string, checkin: Checkin): Promise<void>;

@@ -6,7 +6,7 @@ import { uid } from '../format';
 import { withDay } from '../lib/habits';
 import { emailTrainer } from './mail';
 import { useDialog } from '../components/useDialog';
-import { applyChanges, withEntry, type Change, type ClientEntryKind, type Db, type Repository } from './db';
+import { applyChanges, revertChanges, withEntry, type Change, type ClientEntryKind, type Db, type Repository } from './db';
 import { createEmpty, createSeed } from './seed';
 import { Outbox, isNetworkError } from './outbox';
 import { changeLabel, enqueueCall, errorText, readCalls, readRejected, writeCalls, writeRejected, type QueuedCall, type Rejected } from './callQueue';
@@ -100,8 +100,20 @@ export function StoreProvider({
   const lastFresh = useRef(0);
   const [fresh, setFresh] = useState(!cloud);
   /** Zmiany zrobione przed chwilą na tym urządzeniu — pobranie, które ruszyło przed ich zapisem, nie może ich zdjąć z ekranu. */
-  const recent = useRef<{ at: number; changes: Change[] }[]>([]);
+  const recent = useRef<{ at: number; changes?: Change[]; fx?: (db: Db) => Db }[]>([]);
+  /** Zmiana zapisana w bazie inną drogą niż apply() (funkcja bazy, kolejka offline) — też zostaje na ekranie po trwającym pobraniu. */
+  const keep = useCallback((fx: (db: Db) => Db) => {
+    // lista nie rośnie bez końca, gdy aplikacja jest długo otwarta (sprzątało ją dotąd tylko pobranie)
+    recent.current = recent.current.filter((r) => r.at > Date.now() - 600_000);
+    recent.current.push({ at: Date.now(), fx });
+  }, []);
+  /** Numer pobrania — wynik starszego pobrania, które skończyło się po nowszym, jest pomijany. */
+  const loadSeq = useRef(0);
+  const shownSeq = useRef(0);
   hasDb.current = db != null;
+  /** Dane z ostatniego rysowania — do sprawdzenia po await, co jest teraz na ekranie. */
+  const dbRef = useRef<Db | null>(null);
+  dbRef.current = db;
   // kolejka zapisów offline tego konta (tworzona przy pierwszym wczytaniu, gdy znamy konto)
   const outbox = useRef<Outbox | null>(null);
   const [pending, setPending] = useState(0);
@@ -123,18 +135,20 @@ export function StoreProvider({
     setCallCount(list.length);
   }, []);
 
-  const load = useCallback(async () => {
-    const p = loadInner();
+  const load = useCallback(async (quiet = false) => {
+    const p = loadInner(quiet);
     lastLoad = p;
     return p;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repo, onEmpty, addRejected]);
-  const loadInner = async () => {
+  const loadInner = async (quiet: boolean) => {
+    const seq = ++loadSeq.current;
     try {
       if (!outbox.current) {
         const scope = (await repo.outboxScope?.().catch(() => null)) ?? 'local';
         outbox.current = new Outbox(repo, scope, setPending);
         outbox.current.onFailed = (ch, e) => addRejected({ label: changeLabel(ch), error: errorText(e), change: ch });
+        outbox.current.onSent = (ch) => void recent.current.push({ at: Date.now(), changes: [ch] });
         setPending(outbox.current.items.length);
         scopeRef.current = scope;
         callsRef.current = readCalls(scope);
@@ -153,6 +167,8 @@ export function StoreProvider({
       const t0 = Date.now();
       lastFresh.current = t0;
       let next = await repo.load();
+      // nowsze pobranie już pokazało dane — to (starsze) nie może ich cofnąć
+      if (seq < shownSeq.current) return;
       if (repo.stale) {
         // brak sieci: load() oddał kopię z urządzenia — to, co już jest na ekranie, jest co najmniej tak samo świeże
         lastFresh.current = 0;
@@ -165,16 +181,16 @@ export function StoreProvider({
       }
       // zapisy offline, które jeszcze nie doszły do serwera, zostają na ekranie
       recent.current = recent.current.filter((r) => r.at > t0 - 20_000);
-      const mine = recent.current.flatMap((r) => r.changes);
       const merged = applyCalls(outbox.current.merge(next), callsRef.current);
-      setDb(mine.length ? applyChanges(merged, mine) : merged);
+      shownSeq.current = seq;
+      setDb(recent.current.reduce((d, r) => (r.fx ? r.fx(d) : applyChanges(d, r.changes ?? [])), merged));
       if (!repo.stale) setFresh(true);
       setLoadError(null);
     } catch (e) {
       lastFresh.current = 0;
       // gdy dane już są (np. chwilowy brak sieci) — zostają na ekranie, bez ekranu błędu
       if (hasDb.current) {
-        setToasts((t) => [...t, { id: ++toastId.current, text: 'Brak połączenia. Pokazuję ostatnie dane.' }]);
+        if (!quiet) setToasts((t) => [...t, { id: ++toastId.current, text: 'Brak połączenia. Pokazuję ostatnie dane.' }]);
         return;
       }
       setLoadError(e && typeof e === 'object' && 'message' in e ? [(e as { code?: string }).code, (e as { message: string }).message].filter(Boolean).join(' · ') : String(e));
@@ -184,6 +200,15 @@ export function StoreProvider({
   useEffect(() => {
     void load();
   }, [load]);
+
+  // pierwsze pobranie się nie udało (dane z kopii): ponawiaj co 30 s, aż dojdą świeże — bez czekania na schowanie aplikacji
+  useEffect(() => {
+    if (!cloud || fresh) return;
+    const t = setInterval(() => {
+      if (document.visibilityState === 'visible' && navigator.onLine !== false && Date.now() - lastFresh.current > 30_000) void load(true);
+    }, 30_000);
+    return () => clearInterval(t);
+  }, [cloud, fresh, load]);
 
   // kopia na urządzeniu nadąża za zmianami (nie tylko po pobraniu) — start z kopii nie cofa tego, co przed chwilą zapisano
   useEffect(() => {
@@ -269,6 +294,7 @@ export function StoreProvider({
         try {
           await runCall(c);
           sent++;
+          keep((d) => applyCalls(d, [c]));
         } catch (e) {
           if (isNetworkError(e)) break;
           failed++;
@@ -283,7 +309,7 @@ export function StoreProvider({
     return run.finally(() => {
       flushingCalls.current = null;
     });
-  }, [runCall, addRejected, setCalls]);
+  }, [runCall, addRejected, setCalls, keep]);
 
   /** Wpis podopiecznego: od razu do bazy, bez zasięgu — do kolejki ('queued'). Odmowa bazy — wyjątek. */
   const viaQueue = useCallback(
@@ -298,6 +324,7 @@ export function StoreProvider({
       }
       try {
         await runCall(c);
+        keep((d) => applyCalls(d, [c]));
         return 'sent';
       } catch (e) {
         if (!isNetworkError(e)) throw e;
@@ -305,7 +332,7 @@ export function StoreProvider({
         return 'queued';
       }
     },
-    [cloud, runCall, setCalls, flushCalls],
+    [cloud, runCall, setCalls, flushCalls, keep],
   );
 
   const sendPending = useCallback(async () => {
@@ -383,7 +410,8 @@ export function StoreProvider({
         toast('Nie udało się zapisać. Sprawdź internet i spróbuj ponownie.');
         recent.current = recent.current.filter((r) => r !== mark);
         // cofamy podgląd zmiany, żeby ponowny zapis nie zdublował treningu
-        if (before) setDb(before);
+        const was = before as Db | null;
+        if (was) setDb((cur) => (cur ? revertChanges(cur, was, changes) : cur));
         if (typeof navigator === 'undefined' || navigator.onLine) void load();
         return false;
       }
@@ -437,7 +465,8 @@ export function StoreProvider({
         if (r === 'queued') toast('Brak internetu. Zapisane na tym telefonie, wyślę, gdy wróci połączenie.');
         return true;
       } catch (e) {
-        setDb((cur) => (cur ? { ...cur, clients: cur.clients.map((c) => (c.id === clientId ? { ...c, intake: prev } : c)) } : cur));
+        // cofamy tylko, gdy na ekranie dalej jest ta (nieudana) wersja — nowszej nie ruszamy
+        setDb((cur) => (cur ? { ...cur, clients: cur.clients.map((c) => (c.id === clientId && c.intake === intake ? { ...c, intake: prev } : c)) } : cur));
         toast(e instanceof Error && e.message === 'DB_OUTDATED' ? 'Pliki w ankiecie się nie zapisały. Baza wymaga aktualizacji po stronie trenera (Supabase, sekcja 18 w hardening.sql).' : 'Nie udało się zapisać ankiety. Sprawdź połączenie i spróbuj ponownie.');
         return false;
       }
@@ -447,7 +476,8 @@ export function StoreProvider({
 
   const saveClientEntry = useCallback(
     async (clientId: string, kind: ClientEntryKind, entry: WeeklyReport | ProgressPhoto | DayLog | import('../domain').ConsentEntry | import('../domain').Absence | import('../domain').ExNote, okMessage?: string) => {
-      const prev = db?.clients.find((c) => c.id === clientId)?.[kind];
+      const ekey = (x: { id?: string; date?: string }) => x.id ?? x.date;
+      const prevEntry = ((db?.clients.find((c) => c.id === clientId)?.[kind] ?? []) as { id?: string; date?: string }[]).find((x) => ekey(x) === ekey(entry as { id?: string; date?: string }));
       const upd = (list: unknown) => withEntry((list ?? []) as { id?: string; date?: string }[], entry as { id?: string; date?: string });
       setDb((cur) => (cur ? { ...cur, clients: cur.clients.map((c) => (c.id === clientId ? { ...c, [kind]: upd(c[kind]) } : c)) } : cur));
       try {
@@ -457,7 +487,14 @@ export function StoreProvider({
         else if (okMessage) toast(okMessage);
         return true;
       } catch (e) {
-        setDb((cur) => (cur ? { ...cur, clients: cur.clients.map((c) => (c.id === clientId ? { ...c, [kind]: prev } : c)) } : cur));
+        // cofamy tylko ten jeden wpis (inne, zapisane w międzyczasie, zostają)
+        const undo = (list: unknown) => {
+          const l = (list ?? []) as { id?: string; date?: string }[];
+          if (!l.includes(entry as { id?: string; date?: string })) return l;
+          const rest = l.filter((x) => x !== entry);
+          return prevEntry ? withEntry(rest, prevEntry) : rest;
+        };
+        setDb((cur) => (cur ? { ...cur, clients: cur.clients.map((c) => (c.id === clientId ? { ...c, [kind]: undo(c[kind]) } : c)) } : cur));
         const m = (e as Error).message;
         toast(m === 'DB_OUTDATED' || m === 'DB_OUTDATED_22' ? `Nie zapisało się. Baza wymaga aktualizacji po stronie trenera (Supabase, sekcja ${m === 'DB_OUTDATED_22' ? '22' : kind === 'consents' ? '24' : kind === 'absences' || kind === 'exNotes' ? '26' : '19'} w hardening.sql).` : 'Nie udało się zapisać. Sprawdź połączenie i spróbuj ponownie.');
         return false;
@@ -523,7 +560,11 @@ export function StoreProvider({
       if (!repo.respondAppointment) return false;
       try {
         const saved = await repo.respondAppointment(id, kind, reason);
-        if (saved) setDb((cur) => (cur ? { ...cur, appointments: cur.appointments.map((a) => (a.id === id ? { ...a, ...saved, id: a.id, clientId: a.clientId } : a)) } : cur));
+        if (saved) {
+          const fx = (cur: Db): Db => ({ ...cur, appointments: cur.appointments.map((a) => (a.id === id ? { ...a, ...saved, id: a.id, clientId: a.clientId } : a)) });
+          keep(fx);
+          setDb((cur) => (cur ? fx(cur) : cur));
+        }
         return true;
       } catch (e) {
         const m = (e as Error).message;
@@ -531,7 +572,7 @@ export function StoreProvider({
         return false;
       }
     },
-    [repo, toast],
+    [repo, toast, keep],
   );
 
   const movePlanWorkout = useCallback(
@@ -539,12 +580,17 @@ export function StoreProvider({
       if (!repo.movePlanWorkout) return false;
       const before = db?.plans.find((p) => p.id === planId);
       if (!before) return false;
-      setDb((cur) => (cur ? { ...cur, plans: cur.plans.map((p) => (p.id === planId ? moveWorkoutInPlan(p, workoutId, date, from, 'client') : p)) } : cur));
+      const fx = (d: Db): Db => ({ ...d, plans: d.plans.map((p) => (p.id === planId ? moveWorkoutInPlan(p, workoutId, date, from, 'client') : p)) });
+      const mine = moveWorkoutInPlan(before, workoutId, date, from, 'client');
+      setDb((cur) => (cur ? { ...cur, plans: cur.plans.map((p) => (p.id === planId ? (p === before ? mine : moveWorkoutInPlan(p, workoutId, date, from, 'client')) : p)) } : cur));
       try {
         await repo.movePlanWorkout(planId, workoutId, date, from);
+        keep(fx);
         return true;
       } catch (e) {
-        setDb((cur) => (cur ? { ...cur, plans: cur.plans.map((p) => (p.id === planId ? before : p)) } : cur));
+        // plan zmieniony w międzyczasie inną (zapisaną) zmianą — nie cofamy go do starej kopii, tylko pobieramy stan z bazy
+        if (dbRef.current?.plans.find((p) => p.id === planId) === mine) setDb((cur) => (cur ? { ...cur, plans: cur.plans.map((p) => (p === mine ? before : p)) } : cur));
+        else void load(true);
         toast(
           (e as Error)?.message === 'DB_OUTDATED'
             ? 'Przenoszenie treningów wymaga aktualizacji bazy przez trenera (sekcja 32). Napisz do trenera, kiedy zrobisz trening.'
@@ -557,24 +603,28 @@ export function StoreProvider({
         return false;
       }
     },
-    [repo, db, toast],
+    [repo, db, toast, keep, load],
   );
   const skipPlanWorkout = useCallback(
     async (planId: string, workoutId: string, reason?: string, undo = false) => {
       if (!repo.skipPlanWorkout) return false;
       const before = db?.plans.find((p) => p.id === planId);
       if (!before) return false;
-      setDb((cur) => (cur ? { ...cur, plans: cur.plans.map((p) => (p.id === planId ? (undo ? unskipWorkoutInPlan(p, workoutId) : skipWorkoutInPlan(p, workoutId, reason, 'client')) : p)) } : cur));
+      const one = (p: Db['plans'][number]) => (undo ? unskipWorkoutInPlan(p, workoutId) : skipWorkoutInPlan(p, workoutId, reason, 'client'));
+      const mine = one(before);
+      setDb((cur) => (cur ? { ...cur, plans: cur.plans.map((p) => (p.id === planId ? (p === before ? mine : one(p)) : p)) } : cur));
       try {
         await repo.skipPlanWorkout(planId, workoutId, reason, undo);
+        keep((d) => ({ ...d, plans: d.plans.map((p) => (p.id === planId ? one(p) : p)) }));
         return true;
       } catch (e) {
-        setDb((cur) => (cur ? { ...cur, plans: cur.plans.map((p) => (p.id === planId ? before : p)) } : cur));
+        if (dbRef.current?.plans.find((p) => p.id === planId) === mine) setDb((cur) => (cur ? { ...cur, plans: cur.plans.map((p) => (p === mine ? before : p)) } : cur));
+        else void load(true);
         toast(navigator.onLine === false ? 'Brak internetu. Zmiana nie została zapisana.' : scopeRef.current.startsWith('client') ? 'Nie udało się zapisać. Spróbuj za chwilę albo napisz do trenera.' : `Nie udało się zapisać: ${(e as Error)?.message ?? 'błąd'}`);
         return false;
       }
     },
-    [repo, db, toast],
+    [repo, db, toast, keep, load],
   );
   const setAthleteLive = useCallback(
     async (clientId: string, mark: { name: string; workoutId?: string } | null) => {

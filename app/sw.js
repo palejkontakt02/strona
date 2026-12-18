@@ -22,9 +22,12 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
+    // stare pamięci usuwamy dopiero, gdy nowa ma stronę — po nieudanej instalacji (słaby zasięg) zostaje działająca kopia offline
     caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== FONTS).map((k) => caches.delete(k))))
+      .open(CACHE)
+      .then((c) => c.match('/app/'))
+      .then((ready) => (ready ? caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== FONTS).map((k) => caches.delete(k)))) : undefined))
+      .catch(() => undefined)
       .then(() => self.clients.claim()),
   );
 });

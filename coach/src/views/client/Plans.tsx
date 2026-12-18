@@ -147,7 +147,7 @@ export function ClientPlans({ client }: { client: Client }) {
     const target = weekStart(today) === today ? today : nextMonday(today);
     const days = p.startDate ? daysBetween(weekStart(p.startDate), target) : 0;
     if (!first || days <= 0) return openModal({ kind: 'plan', plan: p });
-    const moved = { ...shiftPlanFrom(p, first, days), passFrom: today };
+    const moved = { ...shiftPlanFrom(p, first, days), passFrom: today, passFromAt: new Date().toISOString() };
     const firstK = p.weeks[0]?.workouts[0];
     if (!(await ask(`Plan „${p.name}” od nowa: ${p.weeks[0]?.name ?? 'Tydzień 1'}${firstK ? ` · ${firstK.name}` : ''} od ${fmtDate(moved.startDate ?? target)}, kolejne tygodnie co 7 dni. Dotychczasowe treningi zostają w historii, ale nie odhaczają jednostek nowego przejścia.`, { confirm: 'Zacznij od nowa', danger: false }))) return;
     if (!(await apply(savePlan(db, moved)))) return;
@@ -415,6 +415,7 @@ export function ClientPlans({ client }: { client: Client }) {
           clientId={client.id}
           active={syncing.active}
           target={syncing}
+          align
           onClose={() => setSyncing(null)}
           onDone={(plan) => {
             setSyncing(null);
@@ -522,7 +523,7 @@ function NewPlanStart({ client, first, onClose, onImport }: { client: Client; fi
     if (await apply(savePlan(db, planFromTemplate(from, client.id, todayISO(), first, startMon)), msg)) onClose();
   };
   return (
-    <Modal title="Nowy plan" onClose={onClose} onSubmit={mode === 'copy' ? () => void create() : undefined} submitLabel="Utwórz plan">
+    <Modal title="Nowy plan" onClose={onClose} onSubmit={mode === 'copy' ? create : undefined} submitLabel="Utwórz plan">
       <div className="start-tiles" role="group" aria-label="Z czego plan">
         <button type="button" className="start-tile" onClick={() => (onClose(), openModal({ kind: 'plan', plan: newPlan(client.id), isNew: true }))}>
           <Icon name="plus" size={20} />

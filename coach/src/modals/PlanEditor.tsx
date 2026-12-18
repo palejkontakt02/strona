@@ -23,7 +23,14 @@ import { planLoads } from '../lib/planLoads';
 import { fnum } from '../format';
 import { useStore } from '../data/store';
 import { fmtDay, uid } from '../format';
-import { addDays, daysBetween, todayISO } from '../lib/dates';
+import { addDays, daysBetween, todayISO, weekStart } from '../lib/dates';
+
+/** Pierwsza wolna nazwa „Trening A/B/C…” w tygodniu (po usunięciu jednostki nie powstaje druga o tej samej nazwie). */
+const freeName = (taken: string[]) => {
+  let i = 0;
+  while (taken.includes(`Trening ${String.fromCharCode(65 + i)}`)) i++;
+  return `Trening ${String.fromCharCode(65 + i)}`;
+};
 import { exerciseLabels, moveInBlocks, removeFromBlocks, setCountLabel, undatedWorkouts, WEEKDAYS, workoutDate } from '../lib/plan';
 import { useNav, type ModalState } from '../nav';
 
@@ -67,7 +74,7 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
   const [open, setOpen] = useState<Set<string>>(() => {
     const focus = m.focusWorkoutId && m.plan.weeks.find((w) => w.workouts.some((k) => k.id === m.focusWorkoutId));
     // bez wskazanego treningu: bieżący tydzień planu (liczony od daty startu), a nie zawsze pierwszy
-    const idx = m.plan.startDate && !m.isNew ? Math.min(m.plan.weeks.length - 1, Math.max(0, Math.floor(daysBetween(m.plan.startDate, todayISO()) / 7))) : 0;
+    const idx = m.plan.startDate && !m.isNew ? Math.min(m.plan.weeks.length - 1, Math.max(0, Math.floor(daysBetween(weekStart(m.plan.startDate), todayISO()) / 7))) : 0;
     return new Set((focus ? [focus] : m.plan.weeks.slice(idx, idx + 1)).map((w) => w.id));
   });
   // poza planem: przy edycji jednego treningu pokazujemy tylko jego (reszta listy na żądanie)
@@ -536,7 +543,7 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
             <button
               type="button"
               className="btn pe-add pe-add-unit"
-              onClick={() => upd((d) => void d.weeks[wi].workouts.push({ id: uid(), name: p.extra ? `Trening dodatkowy ${extraCount + 1}` : `Trening ${String.fromCharCode(65 + d.weeks[wi].workouts.length)}`, exercises: [] }))}
+              onClick={() => upd((d) => void d.weeks[wi].workouts.push({ id: uid(), name: p.extra ? `Trening dodatkowy ${extraCount + 1}` : freeName(d.weeks[wi].workouts.map((k) => k.name)), exercises: [] }))}
             >
               {p.extra ? '+ Trening poza planem' : '+ Trening w tym tygodniu'}
             </button>

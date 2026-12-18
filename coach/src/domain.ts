@@ -475,6 +475,8 @@ export interface Plan {
   autoStart?: boolean;
   /** „Ustaw daty od nowa”: nowe przejście planu od tego dnia — wcześniejsze treningi zostają w historii, ale nie odhaczają jednostek. */
   passFrom?: ISODate;
+  /** Chwila „Ustaw daty od nowa” (ISO): trening zapisany tego samego dnia, ale wcześniej, zostaje w starym przejściu. */
+  passFromAt?: string;
   /** Połączony arkusz Google (Arkusze Google ↔ plan): id pliku i czas ostatniej wysyłki / pobrania. */
   gsheet?: { id: string; at?: string };
   weeks: PlanWeek[];

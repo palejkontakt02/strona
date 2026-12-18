@@ -65,10 +65,13 @@ export function ClientsView() {
   const today = todayISO();
 
   const q = normalize(query.trim());
+  const words = q.split(/\s+/).filter(Boolean);
+  const digits = query.replace(/\D/g, '');
   const list = db.clients
     .filter((c) =>
+      // wpisana fraza szuka we wszystkich statusach (podopieczny na pauzie też się znajdzie)
       filter === 'Aktywni'
-        ? c.status === 'aktywny'
+        ? !!q || c.status === 'aktywny'
         : filter === 'Z alertem'
           ? c.status === 'aktywny' && clientAlerts(c, sessionsOf(db, c.id), today, [...healthFlags(trainerNotesOf(db.trainer_notes, c.id).health, c.intake), ...skipAlerts(plansOf(db, c.id), today, sessionsOf(db, c.id))]).length > 0
           : filter === 'Dziś'
@@ -76,7 +79,11 @@ export function ClientsView() {
             : true,
     )
     // szukanie także po celu, poziomie, urazach, notatkach, kontakcie i miejscu (np. „ACL”, „powrót”, „online”)
-    .filter((c) => !q || normalize([c.name, c.sport, c.position, c.goal, c.level, c.injuries, c.notes, c.phone, c.email, db.locations.find((l) => l.id === c.locationId)?.name].filter(Boolean).join(' ')).includes(q))
+    .filter((c) => {
+      if (!q) return true;
+      const hay = normalize([c.name, c.sport, c.position, c.goal, c.level, c.injuries, c.notes, c.phone, c.email, db.locations.find((l) => l.id === c.locationId)?.name].filter(Boolean).join(' '));
+      return words.every((w) => hay.includes(w)) || (digits.length >= 4 && (c.phone ?? '').replace(/\D/g, '').includes(digits));
+    })
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   const selected = db.clients.find((c) => c.id === clientId);
 

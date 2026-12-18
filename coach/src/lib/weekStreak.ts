@@ -1,7 +1,7 @@
 import type { ISODate, Plan, TrainingSession } from '../domain';
 import { addDays, weekStart } from './dates';
 import { tonnage } from './load';
-import { workoutDate } from './plan';
+import { skipStands, workoutDate } from './plan';
 import { workingSets } from './progressMuscles';
 import { runTotals } from './running';
 import { records } from './strength';
@@ -42,6 +42,8 @@ function plannedByWeek(plans: Plan[], sessions: TrainingSession[]): Map<ISODate,
         if (!p.active && !doneIds.has(k.id)) continue;
         const d = workoutDate(p, wi, k);
         if (!d || seen.has(k.id)) continue;
+        // jednostka sprzed startu planu i odpuszczona („Nie dam rady”) nie są zaplanowane w tym tygodniu
+        if ((p.startDate && d < p.startDate) || skipStands(p, k, sessions)) continue;
         seen.add(k.id);
         const mon = weekStart(d);
         out.set(mon, (out.get(mon) ?? 0) + 1);

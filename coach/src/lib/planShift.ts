@@ -1,7 +1,7 @@
 import type { ISODate, Plan, TrainingSession } from '../domain';
 import { fmtShort, uid } from '../format';
 import { addDays, daysBetween, todayISO, weekStart } from './dates';
-import { nextWorkout, workoutDate } from './plan';
+import { inPlanPass, nextWorkout, workoutDate } from './plan';
 
 /** Dzień tygodnia 1 (pon.) … 7 (niedz.). */
 const isoDay = (iso: ISODate) => ((new Date(`${iso}T12:00:00`).getDay() + 6) % 7) + 1;
@@ -19,9 +19,9 @@ export function planDates(plan: Plan): { wi: number; ki: number; date: ISODate }
 }
 
 /** Id jednostek tego planu, które już mają zapisany trening (nie przesuwamy ich i nie liczymy). Przerwane z bólu się nie liczą. */
-export function doneWorkoutIds(plan: Plan, sessions?: (Pick<TrainingSession, 'planId' | 'workoutId' | 'stoppedForPain'> & { date?: string })[]): Set<string> {
+export function doneWorkoutIds(plan: Plan, sessions?: (Pick<TrainingSession, 'planId' | 'workoutId' | 'stoppedForPain'> & { date?: string; createdAt?: string })[]): Set<string> {
   const out = new Set<string>();
-  for (const s of sessions ?? []) if (s.planId === plan.id && s.workoutId && !s.stoppedForPain && (!plan.passFrom || (s.date ?? '') >= plan.passFrom)) out.add(s.workoutId);
+  for (const s of sessions ?? []) if (s.planId === plan.id && s.workoutId && !s.stoppedForPain && inPlanPass(plan, s)) out.add(s.workoutId);
   return out;
 }
 
@@ -124,7 +124,7 @@ export function nextBlock(plan: Plan, today: ISODate = todayISO()): Plan {
     name: nextBlockName(plan.name),
     active: false,
     // włączy się sam w dniu startu; nowe przejście i połączony arkusz należą do oryginału
-    autoStart: true,
+    autoStart: !plan.parallel,
     passFrom: undefined,
     gsheet: undefined,
     startDate: start ?? plan.startDate,

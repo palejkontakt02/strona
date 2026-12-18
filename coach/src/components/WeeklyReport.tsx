@@ -6,7 +6,7 @@ import { useStore } from '../data/store';
 import { parallelPlansOf, plansOf, sessionsOf } from '../data/ops';
 import { weekCount, weekCountText } from '../lib/adherence';
 import { fnum, uid } from '../format';
-import { addDays, todayISO } from '../lib/dates';
+import { addDays, todayISO, weekStart } from '../lib/dates';
 import { numIn } from '../lib/parse';
 import { reportDue, reportsDesc, reportWeek, reportWeights, weekLabel } from '../lib/comms';
 import { LineChart } from './charts';
@@ -78,7 +78,7 @@ function ReportForm({ client, onClose }: { client: Client; onClose: () => void }
       </div>
       <div className="wr-form">
         <p className="wr-count">
-          <span className="muted small">Treningi w tym tygodniu</span>
+          <span className="muted small">{week === weekStart(todayISO()) ? "Treningi w tym tygodniu" : "Treningi w tygodniu raportu"}</span>
           <b>{weekCountText(count)}</b>
           <span className="muted small">Liczone z planu i zapisanych treningów.</span>
         </p>

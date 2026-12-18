@@ -340,7 +340,7 @@
   background-color: var(--color-surface-2);
 }
 .ptab-table thead .ptab-sub.ptab-deload:not(.is-next) {
-  background: color-mix(in srgb, var(--band) 35%, var(--color-surface-2));
+  background: color-mix(in srgb, var(--band) 70%, var(--color-surface-2));
 }
 .ptab-deload-lbl {
   display: inline-block;
@@ -587,7 +587,8 @@
 
 /* ---------- mapa planu: treningi × tygodnie ---------- */
 .pmap-scroll { overflow-x: auto; margin-bottom: 16px; }
-.pmap { border-collapse: separate; border-spacing: 4px; width: 100%; table-layout: fixed; }
+.pmap { border-collapse: separate; border-spacing: 4px; width: 100%; table-layout: fixed; min-width: calc(var(--pmap-n, 4) * 84px + 150px); }
+.ptab[data-slot] { scroll-margin-top: 72px; }
 .pmap thead th { font-size: 12px; font-weight: 600; color: var(--color-text-muted, color-mix(in srgb, var(--color-text) 62%, transparent)); padding: 2px 4px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pmap thead th.is-picked { color: var(--color-text); text-decoration: underline; text-underline-offset: 3px; }
 .pmap thead th .ptab-deload-lbl { margin-left: 4px; }
@@ -610,10 +611,10 @@
 .pmap-tile:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .pmap-tile.pmap-dl { background: color-mix(in srgb, var(--color-text) 6%, var(--color-surface)); }
 .pmap-tile.pmap-done { background: color-mix(in srgb, var(--color-ok) 13%, var(--color-surface)); border-color: transparent; }
-.pmap-tile.pmap-done b { color: var(--color-ok); }
+.pmap-tile.pmap-done b { color: color-mix(in srgb, var(--color-ok) 62%, var(--color-text)); }
 .pmap-tile.pmap-next { background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface)); border-color: var(--color-accent); border-width: 2px; padding: 5px 7px; }
 .pmap-tile.pmap-skip { background: color-mix(in srgb, var(--color-warn) 13%, var(--color-surface)); border-color: transparent; }
-.pmap-tile.pmap-skip b { color: var(--color-warn); }
+.pmap-tile.pmap-skip b { color: color-mix(in srgb, var(--color-warn) 62%, var(--color-text)); }
 @media (max-width: 640px) {
   .pmap thead td:first-child, .pmap tbody th { width: 22%; font-size: 14px; }
   .pmap td { min-width: 64px; }
@@ -626,4 +627,6 @@
   .pmap-wshort { display: inline; }
   .pmap tbody th { white-space: normal; line-height: 1.15; }
   .pmap td { min-width: 52px; }
+  .pmap { min-width: calc(var(--pmap-n, 4) * 58px + 76px); }
+  .pmap thead td:first-child, .pmap tbody th { width: 72px; }
 }

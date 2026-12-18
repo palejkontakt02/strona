@@ -1,4 +1,4 @@
-import { applyChanges, type Change, type Db, type Repository } from './db';
+import { applyChanges, type Change, type Db } from './db';
 
 /**
  * Kolejka zapisów offline („skrzynka nadawcza”): zmiana, której nie udało się wysłać z powodu braku sieci,
@@ -11,10 +11,14 @@ const PREFIX = 'fitowa-outbox:';
 /** Zapis, który nie odpowie w tym czasie, traktujemy jak brak sieci (słaby zasięg na sali) — trafia do kolejki. */
 export const APPLY_TIMEOUT_MS = 15_000;
 
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+function withTimeout<T>(p: Promise<T>, ms: number, onTimeout?: () => void): Promise<T> {
   if (!(ms > 0)) return p;
   return new Promise<T>((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error('Request timed out')), ms);
+    const t = setTimeout(() => {
+      // zapytanie, na które już nie czekamy, nie może dojść do bazy później (i nadpisać nowszej wersji)
+      onTimeout?.();
+      reject(new Error('Request timed out'));
+    }, ms);
     p.then(
       (v) => (clearTimeout(t), resolve(v)),
       (e) => (clearTimeout(t), reject(e)),
@@ -98,11 +102,17 @@ export class Outbox {
   /** Numer zapisu i ostatni wysłany numer per rekord — spóźniony (timeout) starszy zapis nie wraca do kolejki nad nowszym. */
   private seq = 0;
   private sentSeq = new Map<string, number>();
+  /** Numer zapisu wersji, która czeka w kolejce (per rekord) — starsza wersja nie blokuje wejścia nowszej. */
+  private queuedSeq = new Map<string, number>();
+  /** Zapisy idą do bazy jeden po drugim (dwa zapytania w locie mogłyby dojść w odwrotnej kolejności). */
+  private chain: Promise<unknown> = Promise.resolve();
+  /** Zmiana z kolejki doszła do bazy (store pilnuje, żeby trwające pobranie nie zdjęło jej z ekranu). */
+  onSent?: (ch: Change) => void;
   /** Zmiana odrzucona przez bazę przy wysyłce z kolejki — trafia na listę „Niewysłane” (nie znika po cichu). */
   onFailed?: (ch: Change, e: unknown) => void;
 
   constructor(
-    private repo: Pick<Repository, 'apply'>,
+    private repo: { apply(changes: Change[], signal?: AbortSignal): Promise<void> },
     readonly scope: string,
     private onChange: (n: number) => void = () => undefined,
     private st: Storage | undefined = storage(),
@@ -110,6 +120,16 @@ export class Outbox {
     private timeoutMs: number = APPLY_TIMEOUT_MS,
   ) {
     this.items = readOutbox(scope, st);
+  }
+
+  /** Jedno zapytanie naraz; po czasie `timeoutMs` jest przerywane i kolejka idzie dalej. */
+  private send(changes: Change[]): Promise<void> {
+    const run = this.chain.then(() => {
+      const ac = typeof AbortController === 'undefined' ? undefined : new AbortController();
+      return withTimeout(this.repo.apply(changes, ac?.signal), this.timeoutMs, () => ac?.abort());
+    });
+    this.chain = run.catch(() => undefined);
+    return run;
   }
 
   private set(next: Change[]) {
@@ -131,19 +151,25 @@ export class Outbox {
     if (!this.items.length && !this.running) {
       const my = ++this.seq;
       try {
-        await withTimeout(this.repo.apply(changes), this.timeoutMs);
+        await withTimeout(this.send(changes), this.timeoutMs);
         for (const ch of changes) this.sentSeq.set(changeKey(ch), Math.max(my, this.sentSeq.get(changeKey(ch)) ?? 0));
+        // starsza wersja tego rekordu, która w międzyczasie trafiła do kolejki, nie może pójść po nowszej
+        const stale = (x: Change) => changes.some((ch) => changeKey(ch) === changeKey(x)) && (this.queuedSeq.get(changeKey(x)) ?? 0) < my;
+        if (this.items.some(stale)) this.set(this.items.filter((x) => !stale(x)));
         return 'sent';
       } catch (e) {
         if (!this.isNet(e)) throw e;
         // w międzyczasie poszła albo czeka nowsza wersja tego rekordu — starszej nie kolejkujemy
-        const keep = changes.filter((ch) => (this.sentSeq.get(changeKey(ch)) ?? 0) < my && !this.items.some((x) => changeKey(x) === changeKey(ch)));
+        const keep = changes.filter((ch) => (this.sentSeq.get(changeKey(ch)) ?? 0) < my && (this.queuedSeq.get(changeKey(ch)) ?? 0) < my);
+        for (const ch of keep) this.queuedSeq.set(changeKey(ch), my);
         if (keep.length) this.set(enqueue(this.items, keep));
         return 'queued';
       }
     }
     // kolejka czeka na sieć — nowa zmiana staje za starszymi; na wysyłkę czekamy najwyżej chwilę,
     // potem wracamy (ekran nie „wisi” na słabym zasięgu), a wysyłka idzie dalej w tle
+    const my = ++this.seq;
+    for (const ch of changes) this.queuedSeq.set(changeKey(ch), my);
     this.set(enqueue(this.items, changes));
     const queued = this.items.filter((x) => changes.includes(x));
     const flushing = this.flush();
@@ -160,9 +186,10 @@ export class Outbox {
       while (this.items.length) {
         const ch = this.items[0];
         try {
-          await withTimeout(this.repo.apply([ch]), this.timeoutMs);
+          await this.send([ch]);
           this.sentSeq.set(changeKey(ch), ++this.seq);
           res.sent++;
+          this.onSent?.(ch);
         } catch (e) {
           if (this.isNet(e)) {
             res.offline = true;

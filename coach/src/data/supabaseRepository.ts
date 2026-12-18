@@ -27,7 +27,8 @@ async function selectAll(table: Collection): Promise<unknown[]> {
   for (let from = 0; ; from += PAGE) {
     // stała kolejność — bez niej strony po 1000 wierszy mogą pominąć albo zdublować wiersze
     const { data, error } = await supabase.from(table).select('data').order('id').range(from, from + PAGE - 1);
-    if (error && OPTIONAL.includes(table)) return out;
+    // tylko BRAK tabeli (SQL jeszcze nie uruchomiony) — chwilowy błąd sieci nie może udawać pustej listy notatek
+    if (error && OPTIONAL.includes(table) && /does not exist|schema cache|relation|PGRST205|42P01/i.test(`${error.code ?? ''} ${error.message ?? ''}`)) return out;
     if (error) throw error;
     out.push(...(data ?? []).map((r) => (r as { data: unknown }).data));
     if (!data || data.length < PAGE) break;
@@ -83,19 +84,25 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
       }
     },
 
-    async apply(changes: Change[]) {
+    async apply(changes: Change[], signal?: AbortSignal) {
+      const sig = <T extends { abortSignal(s: AbortSignal): T }>(q: T): T => (signal ? q.abortSignal(signal) : q);
       for (const ch of changes) {
         if (ch.op === 'del') {
-          const { data, error } = await supabase.from(ch.col).delete().eq('id', ch.id).select('id');
+          const { data, error } = await sig(supabase.from(ch.col).delete().eq('id', ch.id).select('id'));
           if (error) throw error;
-          // podopieczny: baza po cichu nie usunęła (brak uprawnień) — błąd zamiast udawanego sukcesu
-          if (role === 'client' && !data?.length) throw Object.assign(new Error('Nie udało się usunąć. Zapytaj trenera.'), { code: '42501' });
+          // podopieczny: baza po cichu nie usunęła (brak uprawnień) — błąd zamiast udawanego sukcesu;
+          // wiersza już nie ma (ponowiona wysyłka z kolejki po zgubionej odpowiedzi) — usunięcie się udało
+          if (role === 'client' && !data?.length) {
+            const still = await supabase.from(ch.col).select('id').eq('id', ch.id).maybeSingle();
+            if (still.error) throw still.error;
+            if (still.data) throw Object.assign(new Error('Nie udało się usunąć. Zapytaj trenera.'), { code: '42501' });
+          }
           continue;
         }
         const row = toRow(ch.col, ch.item as unknown as { id: string } & Record<string, unknown>);
         // Klient zapisuje tylko swoje treningi (rozliczenie pilnuje baza: hardening.sql); wizyt nie zmienia.
         if (role === 'client' && ch.col !== 'sessions') continue;
-        const { error } = await supabase.from(ch.col).upsert(row);
+        const { error } = await sig(supabase.from(ch.col).upsert(row));
         if (error && OPTIONAL.includes(ch.col) && /does not exist|schema cache|relation/i.test(error.message)) throw new Error('Brak tabeli trainer_notes. Uruchom w Supabase sekcję 15 z hardening.sql.');
         if (error) throw error;
       }
@@ -103,13 +110,30 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
 
     async replaceAll(next: Db) {
       for (const t of TABLES) {
-        const { error } = await supabase.from(t).delete().neq('id', '');
-        if (error && OPTIONAL.includes(t)) continue;
-        if (error) throw error;
+        // najpierw nowe wiersze, potem usunięcie zbędnych: przerwane połączenie nie zostawia pustej tabeli
+        const old: string[] = [];
+        let missing = false;
+        for (let from = 0; ; from += PAGE) {
+          const { data, error } = await supabase.from(t).select('id').order('id').range(from, from + PAGE - 1);
+          if (error && OPTIONAL.includes(t)) {
+            missing = true;
+            break;
+          }
+          if (error) throw error;
+          old.push(...(data ?? []).map((r) => (r as { id: string }).id));
+          if (!data || data.length < PAGE) break;
+        }
+        if (missing) continue;
         const rows = (next[t] as unknown as ({ id: string } & Record<string, unknown>)[]).map((item) => toRow(t, item));
         for (let i = 0; i < rows.length; i += 500) {
-          const { error: e2 } = await supabase.from(t).insert(rows.slice(i, i + 500));
+          const { error: e2 } = await supabase.from(t).upsert(rows.slice(i, i + 500));
           if (e2) throw e2;
+        }
+        const keepIds = new Set(rows.map((r) => r.id as string));
+        const gone = old.filter((id) => !keepIds.has(id));
+        for (let i = 0; i < gone.length; i += 100) {
+          const { error: e3 } = await supabase.from(t).delete().in('id', gone.slice(i, i + 100));
+          if (e3) throw e3;
         }
       }
     },

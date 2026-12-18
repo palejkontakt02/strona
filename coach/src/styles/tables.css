@@ -123,8 +123,8 @@
 }
 /* podnagłówek Powt. | Ciężar | RPE — jaśniejszy odcień paska */
 .ptab-table thead .ptab-sub {
-  background: color-mix(in srgb, var(--band) 52%, var(--color-surface));
-  color: color-mix(in srgb, var(--band-fg) 80%, transparent);
+  background: color-mix(in srgb, var(--band) 78%, var(--color-surface));
+  color: var(--band-fg);
   font-size: var(--fs-2xs);
   font-weight: 500;
   padding-top: 5px;

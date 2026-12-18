@@ -53,21 +53,24 @@ function storedSession(): Session | null {
 }
 
 function CloudGate() {
-  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  // sesja zapisana na urządzeniu od razu (bez czekania na sprawdzenie w sieci): z wygasłym tokenem i bez zasięgu
+  // biblioteka ponawia odświeżenie ok. 30 s i dopiero wtedy odpowiada — przez ten czas stałby ekran „Wczytywanie…”
+  const [session, setSession] = useState<Session | null | undefined>(() => storedSession() ?? undefined);
   const [recovery, setRecovery] = useState(false);
   const [oauthId, setOauthId] = useState(pendingAuthorizationId);
 
   useEffect(() => {
     // bez internetu wygasły token się nie odświeży i biblioteka oddaje „brak sesji” — wtedy zostaje sesja zapisana
     // na urządzeniu (start z ostatnich danych zamiast ekranu logowania na siłowni bez zasięgu)
-    const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
     void supabase.auth
       .getSession()
-      .then(({ data, error }) => setSession(data.session ?? (offline() || error?.name === 'AuthRetryableFetchError' ? storedSession() : null)))
+      // brak sesji z biblioteki przy nieudanym odświeżeniu (sieć, awaria logowania) to nie wylogowanie:
+      // sesję unieważnioną naprawdę biblioteka sama usuwa z urządzenia — wtedy storedSession() jest puste
+      .then(({ data }) => setSession(data.session ?? storedSession()))
       .catch(() => setSession(storedSession()));
     const { data } = supabase.auth.onAuthStateChange((event, s) => {
       if (event === 'PASSWORD_RECOVERY') setRecovery(true);
-      setSession(s ?? (event !== 'SIGNED_OUT' && offline() ? storedSession() : null));
+      setSession(s ?? (event !== 'SIGNED_OUT' ? storedSession() : null));
     });
     return () => data.subscription.unsubscribe();
   }, []);

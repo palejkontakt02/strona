@@ -3,7 +3,7 @@ import type { Client, Plan } from '../../domain';
 import { extraPlanOf, extraState, plansOf, savePlan, sessionsOf } from '../../data/ops';
 import { useStore } from '../../data/store';
 import { fmtDate, plural } from '../../format';
-import { currentPlan, madeInPass, skippedInPass, nextDate, nextWorkout, planSequence, workoutDate } from '../../lib/plan';
+import { currentPlan, inPlanPass, madeInPass, skippedInPass, nextDate, nextWorkout, planSequence, workoutDate } from '../../lib/plan';
 import { fmtWeekdayDate } from '../../lib/planGrid';
 import { addDays, daysBetween, todayISO } from '../../lib/dates';
 import { planWorkoutSummary } from '../../lib/sessionBadges';
@@ -61,8 +61,8 @@ export function WorkoutList({ client }: { client: Client }) {
   // Treningi zrobione bez planu (np. wklejone z notatki, „pusty trening”) — też do podglądu i powtórki.
   const adhoc = sessions.filter((s) => !s.planId || !db.plans.some((p) => p.id === s.planId)).slice(0, 12);
   // ostatnie zaliczone wykonanie (bez przerwanych z bólu) i ostatnie w ogóle
-  const lastSession = (p: Plan, id: string) => sessions.find((s) => s.planId === p.id && s.workoutId === id && !s.stoppedForPain && (!p.passFrom || s.date >= p.passFrom));
-  const lastAny = (p: Plan, id: string) => sessions.find((s) => s.planId === p.id && s.workoutId === id && (!p.passFrom || s.date >= p.passFrom));
+  const lastSession = (p: Plan, id: string) => sessions.find((s) => s.planId === p.id && s.workoutId === id && !s.stoppedForPain && inPlanPass(p, s));
+  const lastAny = (p: Plan, id: string) => sessions.find((s) => s.planId === p.id && s.workoutId === id && inPlanPass(p, s));
   const last = (p: Plan, id: string) => lastSession(p, id)?.date;
   const doneExtraN = extra ? extra.weeks.flatMap((w) => w.workouts).filter((k) => k.date && extraState(k, extra.id, sessions, today).state === 'done').length : 0;
   // usunięcie treningu poza planem z listy (zapisany trening zostaje w historii)

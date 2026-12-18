@@ -57,6 +57,7 @@ import {
   currentPlan,
   doneInPass,
   skippedInPass,
+  inPlanPass,
   madeInPass,
   skipDay,
   nextDate,
@@ -336,6 +337,17 @@ export function AthleteApp({
   });
   const [tab, setTabState] = useState<Tab>(() => loadTab(clientId));
   const [planId, setPlanId] = useState<string | null>(null);
+  // po północy (aplikacja otwarta albo wraca z tła) ekran przelicza się na nowy dzień
+  const [, setDay] = useState(todayISO());
+  useEffect(() => {
+    const tick = () => setDay(todayISO());
+    const t = window.setInterval(tick, 60_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, []);
   const [look, setLook] = useState(false);
   const [absOpen, setAbsOpen] = useState(false);
   const [lateOpen, setLateOpen] = useState(false);
@@ -445,7 +457,9 @@ export function AthleteApp({
 
   if (!client) return null;
   const plans = plansOf(db, clientId);
-  const plan = plans.find((p) => p.id === planId) ?? currentPlan(plans);
+  const plan = currentPlan(plans);
+  // plan oglądany w zakładce Plan (lista wyboru) — „Dziś”, Start i liczniki zostają przy planie aktywnym
+  const viewedPlan = plans.find((p) => p.id === planId) ?? plan;
   const sessions = sessionsOf(db, clientId);
 
   const setTab = (t: Tab) => {
@@ -894,12 +908,12 @@ export function AthleteApp({
                 canUndo={canUndo}
               />
               <Workouts
-                plan={plan}
+                plan={viewedPlan}
                 extra={extraPlanOf(db, clientId)}
                 plans={plans}
                 onPlan={setPlanId}
                 sessions={sessions}
-                nextId={nextWorkout(plan, sessions)?.workout.id}
+                nextId={nextWorkout(viewedPlan, sessions)?.workout.id}
                 onStart={(id, pid) =>
                   pid === plan?.id
                     ? void start(id)
@@ -1615,7 +1629,7 @@ function TodayTab({
             <span className="muted small">Zdrowie i cele. 5 minut.</span>
             {intakeLater && (
               <span className="muted small">
-                Odłożona {fmtDay(intakeLater.slice(0, 10))}. Zapisane odpowiedzi
+                Odłożona {fmtDay(todayISO(new Date(intakeLater)))}. Zapisane odpowiedzi
                 czekają.
               </span>
             )}
@@ -2543,7 +2557,7 @@ function Workouts({
       (s) =>
         s.planId === planId &&
         s.workoutId === id &&
-        (planId !== plan?.id || !plan?.passFrom || s.date >= plan.passFrom),
+        (planId !== plan?.id || !plan || inPlanPass(plan, s)),
     )?.date;
   // Plan idzie po kolei: ✓ tylko dla jednostek przed „następną” (bieżące przejście planu); dalsze to poprzednie przejście.
   // plan przerobiony do końca — wszystkie ✓ zostają (nowe przejście ruszy od pierwszego treningu)

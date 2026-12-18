@@ -414,7 +414,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     }
     const roundClosed = ns && br.next == null;
     // po ostatniej serii całego treningu nie ma już przerwy — tylko „Zakończ”
-    if (br.rest && !allDone) setRest({ end: Date.now() + br.rest * 1000, total: br.rest, note: roundClosed ? `dalej runda ${ns.round + 1} z ${ns.rounds}` : undefined });
+    if (allDone) setRest(null);
+    else if (br.rest) setRest({ end: Date.now() + br.rest * 1000, total: br.rest, note: roundClosed ? `dalej runda ${ns.round + 1} z ${ns.rounds}` : undefined });
   };
 
   /** Koniec odliczania serii na czas; na stronę: lewa → „Zmiana strony” → prawa. */
@@ -2202,7 +2203,7 @@ function RestFull({ label, note, left, pct, last, next, onMinus, onPlus, onSkip,
   return (
     <div ref={ref} className={`rest-full ${label !== 'Przerwa' ? 'is-hold' : ''} ${last ? 'is-last' : ''}`} role="dialog" aria-modal="true" aria-label={`${label} na cały ekran`} tabIndex={-1}>
       <div className="rf-bar" aria-hidden="true">
-        <span style={{ width: `${pct}%` }} />
+        <span style={{ transform: `scaleX(${pct / 100})` }} />
       </div>
       <div className="rf-top">
         <span className="rf-label">

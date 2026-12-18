@@ -67,7 +67,8 @@ export function currentPlan(plans: Plan[], today: string = todayISO()): Plan | n
 /** Trening przerwany z powodu bólu nie zalicza jednostki planu (trener decyduje, co dalej). */
 const counts = (s: TrainingSession) => !s.stoppedForPain;
 /** Trening należy do bieżącego przejścia planu (po „Ustaw daty od nowa” liczą się tylko nowsze). */
-export const inPlanPass = (plan: Pick<Plan, 'passFrom'>, s: { date?: string }) => !plan.passFrom || (s.date ?? '') >= plan.passFrom;
+export const inPlanPass = (plan: Pick<Plan, 'passFrom' | 'passFromAt'>, s: { date?: string; createdAt?: string }) =>
+  !plan.passFrom || (s.date ?? '') > plan.passFrom || (s.date === plan.passFrom && (!plan.passFromAt || !s.createdAt || s.createdAt >= plan.passFromAt));
 
 /**
  * Przejście planu z historii (chronologicznie): które jednostki są zrobione w bieżącym przejściu i która następna.
@@ -89,8 +90,10 @@ export function passState(plan: Plan, sessions: TrainingSession[]): { done: Set<
   // dzień odpuszczenia w lokalnej strefie (daty treningów też są lokalne)
   const skipAt = skipFull.map((at) => (at ? todayISO(new Date(at)) : ''));
   let passStart = plan.passFrom ?? '';
+  // chwila otwarcia przejścia (gdy znana): odpuszczenie z tego samego dnia, ale sprzed niej, należy do poprzedniego przejścia
+  let passStartAt = plan.passFromAt ?? '';
   let done = new Set<number>();
-  const skips = () => new Set(skipAt.flatMap((at, i) => (at && at >= passStart && !done.has(i) ? [i] : [])));
+  const skips = () => new Set(skipAt.flatMap((at, i) => (at && (at > passStart || (at === passStart && (!passStartAt || skipFull[i] >= passStartAt))) && !done.has(i) ? [i] : [])));
   // odpuszczenie zrobione już po komplecie (po ostatnim treningu przejścia) otwiera nowe przejście: dzień najwcześniejszego takiego
   const freshSkip = (prev: TrainingSession | undefined): string | null => {
     if (!prev) return null;
@@ -113,12 +116,15 @@ export function passState(plan: Plan, sessions: TrainingSession[]): { done: Set<
       const fs = freshSkip(prev);
       done = new Set();
       passStart = fs && fs <= s.date ? fs : s.date;
-    } else if (last >= 0 && last - i > seq.length / 2) {
+      passStartAt = passStart === s.date && !(fs && fs <= s.date) ? (s.createdAt ?? '') : '';
+    }
+    // powtórka jednostki już zrobionej w tym przejściu (ten sam dzień, poprzedni tydzień, wczesna jednostka pod koniec planu) — plan bez zmian
+    else if (done.has(i)) continue;
+    else if (last >= 0 && last - i > seq.length / 2) {
       done = new Set();
       passStart = s.date;
+      passStartAt = s.createdAt ?? '';
     }
-    // powtórka jednostki już zrobionej w tym przejściu (ten sam dzień, poprzedni tydzień) — plan bez zmian
-    else if (done.has(i)) continue;
     done.add(i);
     last = i;
     prev = s;
@@ -128,6 +134,7 @@ export function passState(plan: Plan, sessions: TrainingSession[]): { done: Set<
     if (fs) {
       done = new Set();
       passStart = fs;
+      passStartAt = '';
       last = -1;
     }
   }

@@ -71,6 +71,7 @@ export function weekCount(plans: Plan[], sessions: TrainingSession[], week: ISOD
         if (!k.exercises.some((e) => e.name.trim())) return;
         const d = workoutDate(p, wi, k);
         if (!d || d < week || d > end) return;
+        if ((p.startDate && d < p.startDate) || skipStands(p, k, sessions)) return;
         planned++;
         ids.add(k.id);
         if (sessions.some((s) => s.planId === p.id && s.workoutId === k.id && s.date >= addDays(d, -7) && s.date <= addDays(end, 7))) done++;

@@ -598,6 +598,6 @@ export function repeatRun(s: TrainingSession, date: string, now = Date.now()): R
     startedAt: now,
     editSessionId: undefined,
     // cardio: tętno i RPE z poprzedniego razu to nie wynik tego treningu
-    ex: r.ex.map((e) => ({ ...e, sets: e.sets.map((x, i) => ({ ...x, done: false, edited: false, first: i === 0, video: undefined, ...(e.cardio ? { hr: '', rpe: '' } : {}) })) })),
+    ex: r.ex.map((e) => ({ ...e, sets: e.sets.map((x, i) => ({ ...x, done: false, edited: false, first: i === 0, video: undefined, rpe: '', ...(e.cardio ? { hr: '' } : {}) })) })),
   };
 }

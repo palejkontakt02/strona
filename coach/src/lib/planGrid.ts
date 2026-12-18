@@ -96,11 +96,20 @@ export interface GridOpts {
  */
 export function planGrid(plan: Plan, warm: (slot: string) => boolean, perRep = false, opts: GridOpts = {}): GridSlot[] {
   const names: string[] = [];
-  for (const w of plan.weeks) for (const k of w.workouts) if (!names.includes(k.name)) names.push(k.name);
+  // dwie jednostki o tej samej nazwie w jednym tygodniu: druga dostaje własny wiersz „Nazwa (2)” (żadna nie znika z tabeli)
+  const slotsOf = (w: Plan['weeks'][number]) => {
+    const n = new Map<string, number>();
+    return w.workouts.map((k) => {
+      const i = n.get(k.name) ?? 0;
+      n.set(k.name, i + 1);
+      return { k, slot: i ? `${k.name} (${i + 1})` : k.name };
+    });
+  };
+  for (const w of plan.weeks) for (const x of slotsOf(w)) if (!names.includes(x.slot)) names.push(x.slot);
   const refWeekId = plan.weeks[Math.min(Math.max(0, opts.refWeek ?? 0), Math.max(0, plan.weeks.length - 1))]?.id;
   return names.map((slot) => {
     const cols = plan.weeks.flatMap((w, wi) => {
-      const k = w.workouts.find((x) => x.name === slot);
+      const k = slotsOf(w).find((x) => x.slot === slot)?.k;
       return k ? [{ week: w, k, date: workoutDate(plan, wi, k) }] : [];
     });
     // Kolejność wierszy: najpierw tydzień odniesienia, potem ćwiczenia, których w nim nie ma (z dalszych tygodni).
