@@ -97,6 +97,18 @@ export function PlanTable({
       /* brak pamięci przeglądarki: wybór tylko na tę wizytę */
     }
   };
+  // gęstość: trzy kolumny na tydzień z podnagłówkami albo zwięźle „5 × 100 kg @8” (domyślnie zwięźle na telefonie)
+  const phone = useMedia('(max-width: 640px)');
+  const [denseSaved, setDenseSaved] = useState<Dense | null>(readDense);
+  const dense: Dense = denseSaved ?? (phone ? 'Zwięźle' : 'Szczegółowo');
+  const setDense = (v: Dense) => {
+    setDenseSaved(v);
+    try {
+      localStorage.setItem(DENSE_KEY, v === 'Zwięźle' ? 'compact' : 'detail');
+    } catch {
+      /* brak pamięci przeglądarki: wybór tylko na tę wizytę */
+    }
+  };
   const [wkPick, setWkPick] = useState<number | null>(null);
   const wk = Math.min(plan.weeks.length - 1, wkPick ?? refWeek);
   const byWeek = view === 'Tydzień osobno' && plan.weeks.length > 0;
@@ -107,6 +119,7 @@ export function PlanTable({
       {plan.weeks.length > 1 && (
         <div className="ptab-view">
           <Seg options={VIEWS} value={view} onChange={setView} label="Widok planu" />
+          {!byWeek && <Seg options={DENSES} value={dense} onChange={setDense} label="Gęstość tabeli" />}
           {byWeek && (
             <div className="ptab-weeknav">
               <button type="button" className="btn btn-ghost btn-sm" disabled={wk === 0} onClick={() => setWkPick(wk - 1)} aria-label="Poprzedni tydzień">
@@ -207,7 +220,7 @@ export function PlanTable({
                 side={sessions && done.has(cols[wci].k.id) && cols[wci].k.id !== nextId ? colActuals(plan, [cols[wci]], sessions)[0] : null}
               />
             ) : (
-            <GridTable slot={s} nextId={nextId} nextDate={nextDate} done={done} profile={profile} dob={dob} runTotals onSchedule={onSchedule} apptTime={apptTime} actuals={sessions ? colActuals(plan, s.cols, sessions).map((a, i) => (done.has(s.cols[i].k.id) && s.cols[i].k.id !== nextId ? a : null)) : undefined} />
+            <GridTable slot={s} stackAll compact={dense === 'Zwięźle'} nextId={nextId} nextDate={nextDate} done={done} profile={profile} dob={dob} runTotals onSchedule={onSchedule} apptTime={apptTime} actuals={sessions ? colActuals(plan, s.cols, sessions).map((a, i) => (done.has(s.cols[i].k.id) && s.cols[i].k.id !== nextId ? a : null)) : undefined} />
             )}
           </section>
         );
@@ -336,6 +349,45 @@ function readView(): PlanView {
   }
 }
 
+const DENSE_KEY = 'fitowa-plan-dense';
+const DENSES = ['Szczegółowo', 'Zwięźle'] as const;
+type Dense = (typeof DENSES)[number];
+function readDense(): Dense | null {
+  try {
+    const v = localStorage.getItem(DENSE_KEY);
+    return v === 'compact' ? 'Zwięźle' : v === 'detail' ? 'Szczegółowo' : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Liczba z komórki planu, gdy to czysta liczba („8”, „100 kg”, „92,5”); zakresy, „m.c.”, „-10%” — null (nie porównujemy). */
+const cellNum = (v?: string): number | null => {
+  const m = (v ?? '').trim().match(/^(\d+(?:[.,]\d+)?)\s*(?:kg)?$/i);
+  return m ? parseFloat(m[1].replace(',', '.')) : null;
+};
+/** Zmiana względem tygodnia wcześniej: znak ▲ / ▼ (tylko gdy obie wartości są liczbami). */
+function Trend({ cur, prev }: { cur?: string; prev?: string }) {
+  const a = cellNum(cur);
+  const b = cellNum(prev);
+  if (a == null || b == null || a === b) return null;
+  return (
+    <span className="ptab-trend" data-t={a > b ? 'up' : 'down'} title={`${a > b ? 'Więcej' : 'Mniej'} niż tydzień wcześniej (${prev})`}>
+      {a > b ? '▲' : '▼'}
+    </span>
+  );
+}
+/** Porównanie wykonania z planem bez spacji i dopisków („8/str.”, „5 (Top)”). */
+const planDiff = (got: string, plan?: string) => {
+  const n = (x?: string) => cellNum((x ?? '').replace(/\s*\(.*\)$/, '').replace('/str.', ''));
+  const a = n(got);
+  const b = n(plan);
+  // plan względny („-10%”, „6–8”, „m.c.”) nie jest różnicą — pokazujemy tylko liczbę inną niż w planie
+  return a != null && b != null && a !== b;
+};
+/** „Tydzień 3” → „T3” (wąskie kolumny na telefonie). */
+const shortWeek = (name: string) => name.replace(/^Tydzie[nń]\s+(\d+).*$/i, 'T$1');
+
 const WARM_NO: Record<string, string> = { R: 'Rozgrz.', S: 'Schł.', trucht: 'trucht' };
 
 /** Litera bloku („C” dla C1/C2/C3) — tylko ćwiczenia w superserii / obwodzie. */
@@ -380,8 +432,14 @@ function GridTable({
   side,
   onSchedule,
   apptTime,
+  compact: compactProp,
+  stackAll,
 }: {
   slot: GridSlot;
+  /** Zwięźle: bez podnagłówków, seria jako „5 × 100 kg @8”. */
+  compact?: boolean;
+  /** Telefon, wszystkie tygodnie: nazwa ćwiczenia nad seriami (jak w widoku jednego tygodnia). */
+  stackAll?: boolean;
   /** Widok jednego tygodnia: wykonanie w osobnych kolumnach obok planu (null — jeszcze niezrobione). */
   side?: ColActual | null;
   onSchedule?: (k: PlanWorkout, date?: string) => void;
@@ -400,8 +458,38 @@ function GridTable({
 }) {
   const { cols, rows } = slot;
   // telefon, widok jednego tygodnia: nazwa ćwiczenia w osobnym wierszu na całą szerokość, pod nią same serie
-  const stack = useMedia('(max-width: 640px)') && side !== undefined;
+  const stack = useMedia('(max-width: 640px)') && (side !== undefined || !!stackAll);
+  const compact = !!compactProp && side === undefined;
+  const multi = stack && side === undefined && cols.length > 1;
+  // skupienie na jednym tygodniu (kliknięcie w nazwę tygodnia): reszta przygaszona
+  const [focus, setFocus] = useState<string | null>(null);
+  const foc = (weekId: string) => (focus === weekId ? 'is-focus' : '');
   const scroll = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  // cień przy prawej krawędzi, gdy dalej są kolejne tygodnie; cień pod przyklejoną kolumną po przewinięciu
+  useLayoutEffect(() => {
+    const el = scroll.current;
+    const fr = frame.current;
+    if (!el || !fr) return;
+    const upd = () => {
+      fr.classList.toggle('more-right', el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+      fr.classList.toggle('is-scrolled', el.scrollLeft > 2);
+      // długi trening na komputerze: tabela przewija się w swojej ramce, a nagłówek tygodni zostaje u góry;
+      // tabela niewiele wyższa od ekranu zostaje w całości (bez przewijania w przewijaniu)
+      const limit = Math.min(window.innerHeight * 0.78, 900);
+      const tall = window.innerWidth > 640 && (el.firstElementChild?.scrollHeight ?? 0) > limit * 1.25;
+      el.style.maxHeight = tall ? `${Math.round(limit)}px` : '';
+    };
+    upd();
+    el.addEventListener('scroll', upd, { passive: true });
+    window.addEventListener('resize', upd);
+    const t = window.setTimeout(upd, 400);
+    return () => {
+      el.removeEventListener('scroll', upd);
+      window.removeEventListener('resize', upd);
+      window.clearTimeout(t);
+    };
+  });
   // telefon / wąsko: przewiń do kolumny „▶ następny” (kolumny ćwiczenia i serii są przyklejone)
   useLayoutEffect(() => {
     const el = scroll.current;
@@ -422,7 +510,7 @@ function GridTable({
     return () => {
       live = false;
     };
-  }, [nextId, cols.length]);
+  }, [nextId, cols.length, stack, compact]);
   if (rows.length === 0) return <p className="muted small">Brak ćwiczeń.</p>;
   // sam bieg: nagłówki biegowe; bieg w treningu siłowym — scalona komórka (nagłówki siłowe go nie opisują)
   const run = rows.every((r) => r.cardio);
@@ -439,20 +527,24 @@ function GridTable({
   const noRest = noRestProp ?? cols.length >= 4;
   const cls = (id: string, deload: boolean) => `${id === nextId ? 'is-next' : ''} ${done?.has(id) && id !== nextId ? 'is-done' : ''} ${deload ? 'ptab-deload' : ''}`;
   return (
+    <div className="ptab-frame" ref={frame}>
     <div className="ptab-scroll" ref={scroll}>
-      <table className={`ptab-table ${noRest ? 'ptab-norest' : ''} ${span === 1 ? 'ptab-span1' : ''} ${side ? 'ptab-hasside' : ''} ${stack ? 'ptab-stack' : ''}`}>
+      <table
+        className={`ptab-table ptab-v2 ${noRest ? 'ptab-norest' : ''} ${span === 1 ? 'ptab-span1' : ''} ${side ? 'ptab-hasside' : ''} ${stack ? 'ptab-stack' : ''} ${compact ? 'ptab-compact' : ''} ${multi ? 'ptab-multi' : ''} ${focus ? 'has-focus' : ''}`}
+        style={{ '--pt-n': cols.length, '--pt-span': span } as CSSProperties}
+      >
         <thead>
           <tr>
             {!stack && (
-              <th className="ptab-ex" rowSpan={2}>
+              <th className="ptab-ex" rowSpan={compact ? 1 : 2}>
                 Ćwiczenie
               </th>
             )}
-            <th className="ptab-no" rowSpan={2}>
-              {noRestProp ? 'Nr' : 'Seria'}
+            <th className="ptab-no" rowSpan={compact ? 1 : 2}>
+              {noRestProp || stack ? 'Nr' : 'Seria'}
             </th>
             {!noRest && (
-              <th className="ptab-rest" rowSpan={2}>
+              <th className="ptab-rest" rowSpan={compact ? 1 : 2}>
                 Przerwa
               </th>
             )}
@@ -461,8 +553,16 @@ function GridTable({
               const rt = runTotals ? runText([k], profile) : '';
               const shown = k.id === nextId && nextDate ? nextDate : date;
               return (
-                <th key={week.id} colSpan={span} className={`ptab-week ${cls(k.id, dl)}`}>
-                  {dl ? weekLabel(week.name) : week.name}
+                <th key={week.id} colSpan={span} className={`ptab-week ${cls(k.id, dl)} ${foc(week.id)}`}>
+                  {side === undefined && cols.length > 1 ? (
+                    <button type="button" className="ptab-wkbtn" aria-pressed={focus === week.id} title="Skup widok na tym tygodniu (kliknij ponownie, żeby wyłączyć)" onClick={() => setFocus(focus === week.id ? null : week.id)}>
+                      {multi ? shortWeek(dl ? weekLabel(week.name) : week.name) : dl ? weekLabel(week.name) : week.name}
+                    </button>
+                  ) : dl ? (
+                    weekLabel(week.name)
+                  ) : (
+                    week.name
+                  )}
                   {k.id === nextId ? ' ▶' : done?.has(k.id) || actuals?.[cols.findIndex((c) => c.k.id === k.id)] ? ' ✓' : ''}
                   {dl && <span className="ptab-deload-lbl">deload</span>}
                   {(() => {
@@ -491,9 +591,10 @@ function GridTable({
               </th>
             )}
           </tr>
+          {!compact && (
           <tr>
             {cols.map(({ week, k }) => {
-              const c = cls(k.id, isDeload(week.name));
+              const c = `${cls(k.id, isDeload(week.name))} ${foc(week.id)}`;
               return [
                 <th key={`${week.id}-r`} className={`ptab-sub ptab-wk ${c}`}>
                   {run ? 'Odcinek' : 'Powt.'}
@@ -526,6 +627,7 @@ function GridTable({
               ),
             ]}
           </tr>
+          )}
         </thead>
         <tbody>
           {rows.map((r, ri) => {
@@ -550,13 +652,28 @@ function GridTable({
             stack && (
               <tr key={`${r.name}-ex`} className={`ptab-exrow ${bk ? 'ptab-inblock' : ''}`}>
                 <th colSpan={1 + (noRest ? 0 : 1) + (cols.length + (side ? 1 : 0)) * span} scope="rowgroup">
-                  <span className="ex-label">{r.label}</span> {r.name}
-                  {(() => {
-                    const rest = fmtRest(r.rest);
-                    const extra = [r.loadPer && `kg: ${r.loadPer}`, rest && `${restWord} ${rest}`, r.notes && !r.notesVary && r.notes].filter(Boolean).join(' · ');
-                    return extra ? <span className="ptab-note">{extra}</span> : null;
-                  })()}
+                  <span className="ptab-exname">
+                    <span className="ex-label">{r.label}</span> {r.name}
+                    {(() => {
+                      const rest = fmtRest(r.rest);
+                      const extra = [r.loadPer && `kg: ${r.loadPer}`, rest && `${restWord} ${rest}`, r.notes && !r.notesVary && r.notes].filter(Boolean).join(' · ');
+                      return extra ? <span className="ptab-note">{extra}</span> : null;
+                    })()}
+                  </span>
                 </th>
+              </tr>
+            ),
+            // telefon, wiele tygodni: krótkie oznaczenia tygodni nad seriami każdego kolejnego ćwiczenia (nagłówek zostaje u góry tabeli)
+            multi && ri > 0 && (
+              <tr key={`${r.name}-wk`} className="ptab-wkrow" aria-hidden="true">
+                <td className="ptab-no" />
+                {!noRest && <td className="ptab-rest" />}
+                {cols.map(({ week, k }) => (
+                  <td key={week.id} colSpan={span} className={`ptab-wk ${k.id === nextId ? 'is-next' : ''} ${foc(week.id)}`}>
+                    {shortWeek(isDeload(week.name) ? weekLabel(week.name) : week.name)}
+                    {k.id === nextId ? ' ▶' : done?.has(k.id) ? ' ✓' : ''}
+                  </td>
+                ))}
               </tr>
             ),
             ...r.lines.map((line, i) => {
@@ -585,13 +702,24 @@ function GridTable({
                   {line.cells.map((cPlan, ci) => {
                     const { week, k } = cols[ci];
                     const id = k.id;
-                    // tydzień zrobiony: wykonanie tej serii (pogrubione), plan w podpowiedzi; seria niezrobiona — plan wyszarzony
-                    const act = actuals?.[ci];
-                    const got = act && !r.cardio ? act.ex.get(r.name)?.get(line.key) : undefined;
-                    const c = got && cPlan !== 'none' ? got : cPlan;
+                    // tydzień zrobiony: wykonanie tej serii (pogrubione), pod spodem plan, gdy wyszło inaczej; seria niezrobiona — plan przekreślony
+                    const shown = (x: number) => {
+                      const pl = line.cells[x];
+                      const a = actuals?.[x];
+                      const g = a && !r.cardio ? a.ex.get(r.name)?.get(line.key) : undefined;
+                      return { act: a, got: g, c: g && pl !== 'none' ? g : pl };
+                    };
+                    const { act, got, c } = shown(ci);
                     const miss = !!act && !got && !r.cardio && cPlan && cPlan !== 'none' && !cPlan.warm;
-                    const planTip = got && cPlan && cPlan !== 'none' ? `Plan: ${[cPlan.reps, cPlan.load, cPlan.rpe && `RPE ${cPlan.rpe}`].filter(Boolean).join(' · ')}` : miss ? 'Ta seria nie została zrobiona' : undefined;
-                    const base = `${id === nextId ? 'is-next' : ''} ${c && c !== 'none' && c.warm ? 'ptab-warm' : ''} ${isDeload(week.name) ? 'ptab-deload' : ''} ${got ? 'ptab-act' : ''} ${miss ? 'ptab-miss' : ''}`;
+                    const pl = got && cPlan && cPlan !== 'none' ? cPlan : undefined;
+                    const missTip = miss ? 'Ta seria nie została zrobiona' : undefined;
+                    // zmiana względem tygodnia wcześniej i powtórka poprzedniej serii (tylko plan siłowy, bez rozgrzewek)
+                    const cmp = !r.cardio && c && c !== 'none' && !c.warm && !miss;
+                    const prevC = cmp && ci > 0 ? shown(ci - 1).c : undefined;
+                    const prev = prevC && prevC !== 'none' && !prevC.warm ? prevC : undefined;
+                    const up = i > 0 ? r.lines[i - 1].cells[ci] : undefined;
+                    const same = cmp && !got && !act && up && up !== 'none' && !up.warm && up.reps === c.reps && up.load === c.load && up.rpe === c.rpe;
+                    const base = `${id === nextId ? 'is-next' : ''} ${c && c !== 'none' && c.warm ? 'ptab-warm' : ''} ${isDeload(week.name) ? 'ptab-deload' : ''} ${got ? 'ptab-act' : ''} ${miss ? 'ptab-miss' : ''} ${same ? 'ptab-same' : ''} ${foc(week.id)}`;
                     if (c === 'none')
                       return (
                         <td key={week.id} colSpan={span} className={`ptab-wk ${base} muted`}>
@@ -607,18 +735,23 @@ function GridTable({
                           {tgt}
                         </td>
                       );
+                    const planLine = (g: string, p?: string) => (pl && planDiff(g, p) ? <span className="ptab-plan">plan {p}</span> : null);
                     return [
-                      <td key={`${week.id}-r`} className={`ptab-wk ${base}`} title={planTip}>
+                      <td key={`${week.id}-r`} className={`ptab-wk ${base}`} title={missTip}>
                         {c && (r.cardio ? runReps(c) : c.reps)}
+                        {cmp && c && <Trend cur={c.reps} prev={prev?.reps} />}
+                        {got && planLine(got.reps, pl?.reps)}
                       </td>,
                       hasLoad && (
-                        <td key={`${week.id}-l`} className={`ptab-load ${base} ${r.cardio ? 'ptab-goal' : ''}`} title={hint?.full ?? planTip}>
+                        <td key={`${week.id}-l`} className={`ptab-load ${base} ${r.cardio ? 'ptab-goal' : ''}`} title={hint?.full ?? missTip}>
                           {c?.load || (bw && c ? <span className="ptab-bw">m.c.</span> : null)}
+                          {cmp && c && <Trend cur={c.load} prev={prev?.load} />}
                           {tgt}
+                          {got && planLine(got.load, pl?.load)}
                         </td>
                       ),
                       hasRpe && (
-                        <td key={`${week.id}-p`} className={`ptab-rpe ${base}`} title={planTip} data-rpe={rpeLevel(c?.rpe) ?? undefined}>
+                        <td key={`${week.id}-p`} className={`ptab-rpe ${base}`} title={missTip} data-rpe={rpeLevel(c?.rpe) ?? undefined}>
                           {c?.rpe && rpeLevel(c.rpe) && <span className="rpe-cue" aria-hidden="true" />}
                           {c?.rpe}
                         </td>
@@ -664,7 +797,7 @@ function GridTable({
                 <td className="ptab-no" />
                 {!noRest && <td className="ptab-rest" />}
                 {r.weekNotes.map((n, ci) => (
-                  <td key={cols[ci].week.id} colSpan={span} className={`ptab-wknote ${cols[ci].k.id === nextId ? 'is-next' : ''}`}>
+                  <td key={cols[ci].week.id} colSpan={span} className={`ptab-wknote ${cols[ci].k.id === nextId ? 'is-next' : ''} ${foc(cols[ci].week.id)}`}>
                     {n ?? ''}
                   </td>
                 ))}
@@ -674,7 +807,17 @@ function GridTable({
           })}
         </tbody>
       </table>
-      {actuals?.some(Boolean) && <p className="muted small ptab-legend">Tydzień z ✓: <b>pogrubione</b> zrobione, szare niezrobione.</p>}
+    </div>
+      {(actuals?.some(Boolean) || cols.length > 1) && side === undefined && (
+        <p className="muted small ptab-legend">
+          {actuals?.some(Boolean) && (
+            <>
+              Tydzień z ✓: <b>pogrubione</b> zrobione, pod spodem plan, gdy wyszło inaczej; <s>przekreślone</s> niezrobione.{' '}
+            </>
+          )}
+          {cols.length > 1 && '▲ ▼ zmiana względem tygodnia wcześniej.'}
+        </p>
+      )}
     </div>
   );
 }
