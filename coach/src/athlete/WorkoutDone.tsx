@@ -25,6 +25,8 @@ export interface DoneInfo {
   brand: string;
   /** Przerwany przez „Przerwij, bo boli” — zapis częściowy (bez czerwieni: to nie porażka). */
   stoppedForPain?: boolean;
+  /** Który to trening podopiecznego (licząc ten). */
+  number?: number;
 }
 
 const dayText = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -59,13 +61,13 @@ export function WorkoutDone({ info, onDone }: { info: DoneInfo; onDone: () => vo
   }, []);
   const { stats, diff } = info;
 
-  const share = async () => {
+  const share = async (transparent = false) => {
     if (busy) return;
     setBusy(true);
     try {
-      const blob = await shareImage(info);
+      const blob = await shareImage(info, { transparent });
       if (!blob) return toast('Nie udało się przygotować grafiki.');
-      const file = new File([blob], `trening-${info.date}.png`, { type: 'image/png' });
+      const file = new File([blob], `trening-${info.date}${transparent ? '-bez-tla' : ''}.png`, { type: 'image/png' });
       const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
       if (nav.share && nav.canShare?.({ files: [file] })) {
         try {
@@ -101,6 +103,7 @@ export function WorkoutDone({ info, onDone }: { info: DoneInfo; onDone: () => vo
         <p className="muted">
           {info.name} · {dayText(info.date)}
         </p>
+        {info.number != null && info.number > 1 && <p className="wdone-nr">To Twój {info.number}. trening</p>}
         {info.stoppedForPain && (
           <p className="wdone-pain" role="note">
             Przerwany z powodu bólu. Trener wie.
@@ -180,6 +183,9 @@ export function WorkoutDone({ info, onDone }: { info: DoneInfo; onDone: () => vo
         <button type="button" className="btn btn-secondary btn-lg btn-block" onClick={() => void share()} disabled={busy} aria-busy={busy}>
           <Icon name="image" size={18} /> {busy ? 'Przygotowuję…' : 'Udostępnij'}
         </button>
+        <button type="button" className="link wdone-share-alt" onClick={() => void share(true)} disabled={busy}>
+          Grafika bez tła (do nałożenia na swoje zdjęcie)
+        </button>
         <button type="button" className="btn btn-primary btn-lg btn-block" onClick={onDone}>
           Gotowe
         </button>
@@ -189,7 +195,11 @@ export function WorkoutDone({ info, onDone }: { info: DoneInfo; onDone: () => vo
 }
 
 /** Grafika 1080×1920 (czarno-biała, duże liczby) do relacji / wiadomości. */
-export async function shareImage(info: DoneInfo): Promise<Blob | null> {
+export async function shareImage(info: DoneInfo, opts: { transparent?: boolean } = {}): Promise<Blob | null> {
+  const clear = !!opts.transparent;
+  // bez tła: jaśniejsze szarości i cień pod napisami, żeby dało się je czytać na zdjęciu
+  const GREY = clear ? 'rgba(255,255,255,.86)' : '#9a9a9a';
+  const RULE = clear ? 'rgba(255,255,255,.45)' : '#333';
   const W = 1080;
   const H = 1920;
   const c = document.createElement('canvas');
@@ -204,15 +214,25 @@ export async function shareImage(info: DoneInfo): Promise<Blob | null> {
   } catch {
     // zapasowa czcionka systemowa
   }
-  g.fillStyle = '#000';
-  g.fillRect(0, 0, W, H);
+  if (clear) {
+    g.shadowColor = 'rgba(0,0,0,.55)';
+    g.shadowBlur = 18;
+    g.shadowOffsetY = 3;
+  } else {
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, W, H);
+  }
   g.fillStyle = '#fff';
   g.textBaseline = 'alphabetic';
   const M = 96;
   // nagłówek
   g.font = `600 44px ${BODY}`;
-  g.fillStyle = '#9a9a9a';
+  g.fillStyle = GREY;
   g.fillText(dayText(info.date), M, 180);
+  if (info.number != null && info.number > 1) {
+    const t = `Trening nr ${info.number}`;
+    g.fillText(t, W - M - g.measureText(t).width, 180);
+  }
   g.fillStyle = '#fff';
   g.font = `700 112px ${DISP}`;
   wrap(g, info.name, M, 310, W - 2 * M, 112, 2);
@@ -225,9 +245,9 @@ export async function shareImage(info: DoneInfo): Promise<Blob | null> {
   ];
   let y = 760;
   for (const [label, val, unit] of rows) {
-    g.fillStyle = '#333';
+    g.fillStyle = RULE;
     g.fillRect(M, y - 235, W - 2 * M, 2);
-    g.fillStyle = '#9a9a9a';
+    g.fillStyle = GREY;
     g.font = `500 40px ${BODY}`;
     g.fillText(label, M, y - 180);
     g.fillStyle = '#fff';
@@ -242,7 +262,7 @@ export async function shareImage(info: DoneInfo): Promise<Blob | null> {
   }
   // na grafikę do udostępnienia tylko postęp — spadek widać w aplikacji, nie na Instagramie
   if (info.diff && info.diff.tonnage > 0) {
-    g.fillStyle = '#9a9a9a';
+    g.fillStyle = GREY;
     g.font = `500 40px ${BODY}`;
     g.fillText(`Względem poprzedniego razu: ${signed(info.diff.tonnage, 'kg')}`, M, 1680);
   }

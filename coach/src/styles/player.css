@@ -390,3 +390,15 @@
   flex-shrink: 0;
   white-space: nowrap;
 }
+
+/* numer treningu i grafika bez tła na ekranie po treningu */
+.wdone-nr {
+  margin-top: var(--space-1);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.wdone-share-alt {
+  min-height: 44px;
+  font-size: var(--fs-sm, 0.875rem);
+  text-align: center;
+}

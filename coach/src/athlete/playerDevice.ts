@@ -184,16 +184,38 @@ export function stopRestAudio(keepTail = false) {
 
 const clock = (t: number) => new Date(t).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
+/**
+ * Przyciski na ekranie blokady w trakcie przerwy: „następny” = pomiń przerwę, „poprzedni” = +15 s.
+ * (iPhone pokazuje albo parę „poprzedni / następny”, albo przewijanie — dlatego obie funkcje są na tej pierwszej parze,
+ * a przewijanie w przód dodatkowo daje +15 s tam, gdzie system je pokazuje.)
+ */
+let restActions: { plus?: () => void; skip?: () => void } = {};
+export function setRestActions(a: { plus?: () => void; skip?: () => void }) {
+  restActions = a;
+}
+const MEDIA_ACTIONS = ['pause', 'stop', 'nexttrack', 'previoustrack', 'seekforward'] as const;
+
 /** Ekran blokady: „Przerwa do 14:32:10” + pasek postępu odtwarzania = odliczanie. */
 function setMedia(end: number, info: { title: string; subtitle?: string }) {
   const ms = typeof navigator !== 'undefined' ? navigator.mediaSession : undefined;
   if (!ms || typeof MediaMetadata === 'undefined') return;
   try {
-    ms.metadata = new MediaMetadata({ title: `${info.title} do ${clock(end)}`, artist: info.subtitle ?? '', album: 'Fitowa' });
+    ms.metadata = new MediaMetadata({ title: `${info.title} do ${clock(end)}`, artist: restActions.skip ? '⏮ +15 s · ⏭ pomiń przerwę' : (info.subtitle ?? ''), album: info.subtitle || 'Fitowa' });
     ms.playbackState = 'playing';
     // „pauza” na ekranie blokady wycisza tylko tę przerwę (odliczanie w aplikacji zostaje)
     ms.setActionHandler('pause', () => stopRestAudio());
     ms.setActionHandler('stop', () => stopRestAudio());
+    for (const [name, fn] of [
+      ['nexttrack', () => restActions.skip?.()],
+      ['previoustrack', () => restActions.plus?.()],
+      ['seekforward', () => restActions.plus?.()],
+    ] as const) {
+      try {
+        ms.setActionHandler(name, fn);
+      } catch {
+        // przeglądarka nie zna tej akcji — zostają pozostałe
+      }
+    }
   } catch {
     // starsza przeglądarka — bez opisu na ekranie blokady
   }
@@ -204,8 +226,13 @@ function clearMedia() {
   try {
     ms.metadata = null;
     ms.playbackState = 'none';
-    ms.setActionHandler('pause', null);
-    ms.setActionHandler('stop', null);
+    for (const name of MEDIA_ACTIONS) {
+      try {
+        ms.setActionHandler(name, null);
+      } catch {
+        // nic
+      }
+    }
   } catch {
     // nic
   }

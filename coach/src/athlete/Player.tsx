@@ -49,7 +49,7 @@ import { LoadPerToggle } from '../components/LoadPerToggle';
 import { RefComment } from '../components/RefComment';
 import { compareWorkouts, fillFromLast, fmtLast, isNoLoad, lastExerciseLog, previousWorkout, resultDelta, srpeFromSets, workIndex, workoutStats } from '../lib/lastResult';
 import type { SetLog } from '../domain';
-import { canSpeak, primeRestAudio, setAudioMode, restAudioPlaying, restFlashOn, restSoundOn, doneHaptic, setRestFlash, setRestSound, setVoice, speak, startRestAudio, stopRestAudio, useMixedAudio, useWakeLock, voiceOn } from './playerDevice';
+import { canSpeak, primeRestAudio, setAudioMode, restAudioPlaying, restFlashOn, restSoundOn, doneHaptic, setRestFlash, setRestSound, setVoice, speak, setRestActions, startRestAudio, stopRestAudio, useMixedAudio, useWakeLock, voiceOn } from './playerDevice';
 import { applyComeback, comebackFor, comebackText, restoreFull, type Comeback, type ComebackOrig } from '../lib/comeback';
 import { flashText, nextSetInfo, speechText } from '../lib/announce';
 import { exNoteEntry, exNoteFor } from '../lib/exNotes';
@@ -275,6 +275,14 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rest?.end, sound, doneInfo]);
   useEffect(() => () => stopRestAudio(), []);
+  // ekran blokady: „następny” pomija przerwę, „poprzedni” dodaje 15 s (to samo co przyciski w aplikacji)
+  useEffect(() => {
+    setRestActions({
+      skip: () => setRest(null),
+      plus: () => setRest((r) => (r ? { ...r, end: r.end + 15000, total: r.total + 15 } : r)),
+    });
+    return () => setRestActions({});
+  }, []);
 
   /** Ostatnie wykonanie ćwiczenia (serie robocze) — „ostatnio 60×8” i strzałki przy wyniku. */
   const lastCache = useRef<{ key: string; map: Map<string, SetLog[]> }>({ key: '', map: new Map() });
@@ -576,6 +584,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             diff: cmp && prev ? { ...cmp, date: prev.date } : null,
             brand: 'Fitowa',
             stoppedForPain: !!session.stoppedForPain,
+            number: before.length + 1,
           };
         })();
     if (!(await apply(changes, trainer ? message : 'Trening zapisany.'))) return; // trening zostaje — można ponowić zapis

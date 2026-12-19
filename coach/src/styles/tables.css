@@ -1031,3 +1031,36 @@
   opacity: 1;
   border-style: solid;
 }
+
+/* ---------- materiały od trenera ---------- */
+.mat-card {
+  margin-top: var(--space-4);
+}
+.mat-form {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.mat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.mat-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.mat-list .cfile-info {
+  min-width: 0;
+}
+.mat-list .cfile-name {
+  overflow-wrap: anywhere;
+}
+.mat-note {
+  display: block;
+  color: var(--color-text-2, inherit);
+}
+.mat-new {
+  color: var(--color-accent, currentColor);
+}

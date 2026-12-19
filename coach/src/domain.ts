@@ -178,7 +178,24 @@ export interface LiveMark {
   dev?: string;
 }
 
+/** Materiał od trenera dla podopiecznego: plik (PDF, zdjęcie) albo odnośnik. */
+export interface Material {
+  id: string;
+  title: string;
+  kind: 'file' | 'link';
+  /** Plik w magazynie (`sb:…` / `idb:…`). */
+  ref?: string;
+  url?: string;
+  type?: string;
+  size?: number;
+  note?: string;
+  /** Kiedy dodany (ISO). */
+  at: string;
+}
+
 export interface Client {
+  /** Materiały od trenera (zalecenia, dieta, PDF, odnośniki) — pole trenera, podopieczny tylko czyta. */
+  materials?: Material[];
   /** Znacznik treningu na żywo prowadzonego przez trenera (pole trenera). */
   liveBy?: LiveMark;
   /** Podopieczny trenuje teraz u siebie (pole podopiecznego, zapis przez funkcję set_athlete_live). */

@@ -1,3 +1,4 @@
+import { MaterialsEditor } from '../../components/Materials';
 import { nextAppointment } from '../../lib/moveAppt';
 import { printReport } from '../../lib/print';
 import { ClientInbox } from './Habits';
@@ -189,6 +190,7 @@ export function ClientOverview({ client }: { client: Client }) {
           <CoachPhotos client={client} />
         </Card>
       </div>
+      <MaterialsEditor client={client} />
     </div>
   );
 }
