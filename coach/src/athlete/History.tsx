@@ -1,3 +1,4 @@
+import { REACTIONS } from '../lib/comms';
 import { downloadXlsx } from '../lib/xlsxWrite';
 import { sessionWorkbook, xlsxName } from '../lib/excelExport';
 import { LOAD_PER_TEXT } from '../lib/run';
@@ -114,6 +115,7 @@ export function History({ clientId, onEdit, onRepeat, onTrainer, onUndo, canUndo
                 </span>
                 <span className="grow">
                   <b>{s.workoutName || 'Trening'}</b>
+                  {s.coachReact && <span className="hist-react" title="Reakcja trenera" aria-label={`Reakcja trenera: ${s.coachReact}`}> {s.coachReact}</span>}
                   {s.repeatOf && <span className="muted small"> · powtórka z {fmtDay(s.repeatOf.date)}</span>}
                   <span className="muted small">
                     {nEx(s.exercises.length)}
@@ -216,6 +218,29 @@ export function SessionSheet({
             <span className="eyebrow">Komentarz trenera</span>
             <p>{s.coachNote}</p>
           </div>
+        )}
+        {onAssign && live ? (
+          <div className="sess-reacts" role="group" aria-label="Reakcja na trening">
+            <span className="muted small">Reakcja dla podopiecznego</span>
+            {REACTIONS.map((e) => (
+              <button
+                key={e}
+                type="button"
+                className={`chat-react${s.coachReact === e ? ' on' : ''}`}
+                aria-pressed={s.coachReact === e}
+                aria-label={`Reakcja ${e}`}
+                onClick={() => void apply([put('sessions', { ...s, coachReact: s.coachReact === e ? undefined : e })])}
+              >
+                {e}
+              </button>
+            ))}
+          </div>
+        ) : (
+          s.coachReact && (
+            <p className="sess-reacted">
+              <span aria-hidden="true">{s.coachReact}</span> Reakcja trenera
+            </p>
+          )
         )}
         {onReview && (
           <button className={`btn ${needsReview(s) ? 'btn-primary' : 'btn-secondary'} btn-block`} onClick={onReview}>

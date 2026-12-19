@@ -57,6 +57,9 @@ export const reportWeights = (reports: WeeklyReport[] | undefined) =>
 
 /* ---------- rozmowa ---------- */
 
+/** Reakcje trenera jednym dotknięciem. */
+export const REACTIONS = ['👍', '💪', '🔥'] as const;
+
 export interface ChatMsg {
   id: string;
   at: string;
@@ -69,6 +72,8 @@ export interface ChatMsg {
   ref?: MsgRef;
   media?: MsgMedia[];
   textAuto?: boolean;
+  /** Reakcja trenera na wiadomość podopiecznego. */
+  react?: string;
   /** Odpowiedź trenera na wiadomość o tym id. */
   replyTo?: string;  /** Wiadomość automatyczna (reguła trenera). */
   auto?: string;
@@ -77,7 +82,7 @@ export interface ChatMsg {
 /** Wiadomości podopiecznego i odpowiedzi trenera w jednym wątku, od najstarszej. */
 export function chatThread(c: Pick<Client, 'inbox' | 'replies'>): ChatMsg[] {
   return [
-    ...(c.inbox ?? []).filter((n) => !n.hidden).map((n: ClientNote): ChatMsg => ({ id: n.id, at: n.at, text: n.text, from: 'client', sessionId: n.sessionId, read: !!n.read, ref: n.ref, media: n.media, textAuto: n.textAuto })),
+    ...(c.inbox ?? []).filter((n) => !n.hidden).map((n: ClientNote): ChatMsg => ({ id: n.id, at: n.at, text: n.text, from: 'client', sessionId: n.sessionId, read: !!n.read, react: n.react, ref: n.ref, media: n.media, textAuto: n.textAuto })),
     ...(c.replies ?? []).map((r): ChatMsg => ({ id: r.id, at: r.at, text: r.text, from: 'coach', read: true, ref: r.ref, media: r.media, textAuto: r.textAuto, replyTo: r.replyTo, ...(r.auto ? { auto: r.auto } : {}) })),
   ].sort((a, b) => (a.at || '').localeCompare(b.at || ''));
 }

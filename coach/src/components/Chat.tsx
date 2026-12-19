@@ -7,7 +7,7 @@ import { pushStatus } from '../data/push';
 import { useStore } from '../data/store';
 import { fmtDay, uid } from '../format';
 import { todayISO } from '../lib/dates';
-import { athleteUnread, byDay, chatThread, dayLabel, trainerUnread, type ChatMsg } from '../lib/comms';
+import { athleteUnread, byDay, chatThread, dayLabel, REACTIONS, trainerUnread, type ChatMsg } from '../lib/comms';
 import { fmtClock, mediaLabel, refText, splitStamps, videoOf } from '../lib/chat';
 import { SessionSheet } from '../athlete/History';
 import { Sheet } from './Sheet';
@@ -407,6 +407,9 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
     }
     setBusy(false);
   };
+  /** Reakcja trenera na wiadomość podopiecznego: drugie dotknięcie tej samej ją zdejmuje; wiadomość liczy się jako przeczytana. */
+  const react = (m: ChatMsg, emoji: string) =>
+    void apply([put('clients', { ...client, inbox: (client.inbox ?? []).map((n) => (n.id === m.id ? { ...n, read: true, react: n.react === emoji ? undefined : emoji } : n)) })]);
   const remove = async (m: ChatMsg) => {
     if (!(await ask('Usunąć tę wiadomość z rozmowy?', { confirm: 'Usuń' }))) return;
     const fromCoach = m.from === 'coach';
@@ -515,6 +518,22 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
                         </button>
                       )}
                     </div>
+                    {m.from === 'client' &&
+                      (writeAsCoach ? (
+                        <div className={`chat-reacts ${mine(m.from) ? 'me' : 'them'}`} role="group" aria-label="Reakcja na wiadomość">
+                          {REACTIONS.map((e) => (
+                            <button key={e} type="button" className={`chat-react${m.react === e ? ' on' : ''}`} aria-pressed={m.react === e} aria-label={`Reakcja ${e}`} onClick={() => react(m, e)}>
+                              {e}
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        m.react && (
+                          <p className="chat-reacted" aria-label={`Trener zareagował: ${m.react}`}>
+                            <span aria-hidden="true">{m.react}</span> trener
+                          </p>
+                        )
+                      ))}
                     {!coachView && !asTrainer && lastIsClient && m.id === lastClientMsg?.id && m.read && <p className="chat-read">Przeczytane</p>}
                   </div>
                 );

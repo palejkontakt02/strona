@@ -358,6 +358,8 @@ export interface ClientNote {
   read?: boolean;
   /** Dotyczy treningu (np. notatka z podsumowania). */
   sessionId?: string;
+  /** Reakcja trenera jednym dotknięciem (👍 💪 🔥). */
+  react?: string;
   /** Trener usunął z rozmowy (ukryte u obu stron). */
   hidden?: boolean;
   /** Przypięta do treningu / ćwiczenia (komentarz z odtwarzacza albo historii). */
@@ -546,6 +548,8 @@ export interface SessionExercise {
 
 export interface TrainingSession {
   id: string;
+  /** Reakcja trenera na trening jednym dotknięciem (👍 💪 🔥). */
+  coachReact?: string;
   /** Trening zadany przez trenera (poza planem), który zaliczył też jednostkę planu — do odhaczenia na liście „poza planem”. */
   extraOf?: { planId: string; workoutId: string };
   /** Powtórka zapisanego treningu (historia: „powtórka z …”). */

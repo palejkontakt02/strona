@@ -211,6 +211,13 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   const [flashOn, setFlashOn] = useState(restFlashOn);
   const [voice, setVoiceOn] = useState(voiceOn);
   const [flash, setFlash] = useState<string | null>(null);
+  /** Duży baner po pobiciu rekordu (znika sam po chwili albo po dotknięciu). */
+  const [prBanner, setPrBanner] = useState<{ name: string; main: string; sub: string } | null>(null);
+  useEffect(() => {
+    if (!prBanner) return;
+    const t = window.setTimeout(() => setPrBanner(null), 3200);
+    return () => window.clearTimeout(t);
+  }, [prBanner]);
   // „Przerwij, bo boli”: arkusz (indeks ćwiczenia), zgłoszony ból (do podsumowania i zapisu)
   const [painFor, setPainFor] = useState<number | null>(null);
   // po zgłoszeniu bólu bez przerywania: krótka informacja, co dalej
@@ -398,7 +405,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     const next = update((r) => void (r.ex[k].sets = res.sets));
     if (hit) {
       vibrate([80, 60, 80, 60, 160]);
-      toast(hit.text);
+      setPrBanner({ name: ex.name, main: `${hit.reps} × ${fnum(hit.load)} kg`, sub: `szacowane maks. ${fnum(hit.e1, 0)} kg` });
     } else doneHaptic();
     const br = blockRest(next, k, i);
     setHintNext(br.next ?? null);
@@ -1879,6 +1886,20 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         />
       )}
       {flash && <RestFlash text={flash} onClose={() => setFlash(null)} />}
+      {prBanner && (
+        <div className="pr-banner" role="status" onPointerDown={() => setPrBanner(null)}>
+          <span className="pr-banner-icon" aria-hidden="true">
+            <Icon name="trophy" size={28} />
+          </span>
+          <span className="pr-banner-body">
+            <span className="pr-banner-eyebrow">Nowy rekord</span>
+            <strong className="pr-banner-main">{prBanner.main}</strong>
+            <span className="pr-banner-sub">
+              {prBanner.name} · {prBanner.sub}
+            </span>
+          </span>
+        </div>
+      )}
       {painFor != null && run.ex[painFor] && (
         <PainStopSheet
           run={run}
