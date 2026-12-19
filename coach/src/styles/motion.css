@@ -254,3 +254,170 @@
     display: none;
   }
 }
+
+/* ==========================================================================
+   Przejścia wspólne dla wszystkich stylów: zmiana ekranu, zamykanie arkusza,
+   nowe elementy, rysowanie wykresów. Wyłączone przy „ogranicz ruch”.
+   ========================================================================== */
+:root {
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 140ms;
+  --dur: 240ms;
+}
+/* paski nawigacji stoją w miejscu, przechodzi tylko treść */
+.topbar {
+  view-transition-name: topbar;
+}
+.bottombar,
+.ath-tabbar {
+  view-transition-name: tabbar;
+}
+::view-transition-group(topbar),
+::view-transition-group(tabbar) {
+  animation: none;
+}
+::view-transition-old(topbar),
+::view-transition-new(topbar),
+::view-transition-old(tabbar),
+::view-transition-new(tabbar) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(topbar),
+::view-transition-old(tabbar) {
+  display: none;
+}
+@keyframes vt-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes vt-in-deep {
+  from {
+    opacity: 0;
+    transform: translateX(22px);
+  }
+}
+@keyframes vt-in-back {
+  from {
+    opacity: 0;
+    transform: translateX(-22px);
+  }
+}
+::view-transition-old(root) {
+  animation: vt-out 110ms ease-in both;
+}
+::view-transition-new(root) {
+  animation: vt-in 220ms var(--ease-out) both;
+}
+:root[data-vt='in']::view-transition-new(root) {
+  animation-name: vt-in-deep;
+}
+:root[data-vt='out']::view-transition-new(root) {
+  animation-name: vt-in-back;
+}
+/* w trakcie przejścia elementy ekranu nie odgrywają własnego wejścia drugi raz */
+:root[data-vt] .main > * > *,
+:root[data-vt] .ath .ath-home > * {
+  animation: none !important;
+}
+/* Kanciasty: ostre cięcie, bez przesunięcia */
+:root[data-style='lookbook']::view-transition-new(root) {
+  animation: vt-in-cut 140ms linear both;
+}
+@keyframes vt-in-cut {
+  from {
+    opacity: 0;
+  }
+}
+
+/* zamykanie arkusza od dołu */
+@keyframes sheet-out {
+  to {
+    transform: translateY(32px);
+    opacity: 0;
+  }
+}
+@keyframes bg-out {
+  to {
+    opacity: 0;
+  }
+}
+.sheet-bg.is-closing {
+  animation: bg-out 160ms ease-in forwards;
+  pointer-events: none;
+}
+.sheet-bg.is-closing .sheet {
+  animation: sheet-out 160ms ease-in forwards !important;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* nowe elementy wchodzą miękko zamiast wyskakiwać */
+  .chat-row:last-child {
+    transition: opacity var(--dur) var(--ease-out), transform var(--dur) var(--ease-out);
+  }
+  @starting-style {
+    .chat-row:last-child {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+  /* wykresy: linia rysuje się od lewej, słupki rosną od dołu */
+  @keyframes chart-draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+  }
+  @keyframes chart-grow {
+    from {
+      transform: scaleY(0);
+    }
+  }
+  @keyframes chart-dot {
+    from {
+      opacity: 0;
+    }
+  }
+  .line polyline[pathLength] {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+    animation: chart-draw 700ms var(--ease-out) both;
+  }
+  .line circle {
+    animation: chart-dot 300ms 450ms ease-out both;
+  }
+  .chart .bar,
+  .chart .bar-now {
+    transform-box: fill-box;
+    transform-origin: bottom;
+    animation: chart-grow 420ms var(--ease-out) both;
+  }
+  .chart g:nth-of-type(2) > .bar,
+  .chart g:nth-of-type(2) > .bar-now { animation-delay: 20ms; }
+  .chart g:nth-of-type(3) > .bar,
+  .chart g:nth-of-type(3) > .bar-now { animation-delay: 40ms; }
+  .chart g:nth-of-type(4) > .bar,
+  .chart g:nth-of-type(4) > .bar-now { animation-delay: 60ms; }
+  .chart g:nth-of-type(5) > .bar,
+  .chart g:nth-of-type(5) > .bar-now { animation-delay: 80ms; }
+  .chart g:nth-of-type(n + 6) > .bar,
+  .chart g:nth-of-type(n + 6) > .bar-now { animation-delay: 100ms; }
+  /* Kanciasty: wejście ekranu jako krótkie odsłonięcie, bez odbicia */
+  :root[data-style='lookbook'] .main > * > *,
+  :root[data-style='lookbook'] .ath .ath-home > * {
+    animation: vt-in-cut 160ms linear backwards;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

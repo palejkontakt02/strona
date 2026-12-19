@@ -26,6 +26,7 @@ import { LibraryView } from './views/LibraryView';
 import { PaymentsView } from './views/PaymentsView';
 import { Inbox } from './views/Inbox';
 import { trainerUnread } from './lib/comms';
+import { withTransition } from './lib/vt';
 
 const ICON: Record<Section, string> = {
   Pulpit: 'dash',
@@ -113,8 +114,10 @@ export function App() {
   const unreadAll = db.clients.reduce((a, c) => a + trainerUnread(c), 0);
 
   const go = useCallback((s: Section) => {
-    setSection(s);
-    if (s !== 'Klienci') setClientId(null);
+    withTransition(() => {
+      setSection(s);
+      if (s !== 'Klienci') setClientId(null);
+    });
     window.scrollTo(0, 0);
   }, []);
 
@@ -131,13 +134,15 @@ export function App() {
       clientId,
       clientTab,
       openClient: (id, tab = 'Przegląd') => {
-        setSection('Klienci');
-        setClientId(id);
-        setClientTab(CLIENT_TABS.includes(tab) ? tab : 'Przegląd');
+        withTransition(() => {
+          setSection('Klienci');
+          setClientId(id);
+          setClientTab(CLIENT_TABS.includes(tab) ? tab : 'Przegląd');
+        }, 'in');
         window.scrollTo(0, 0);
       },
       setClientTab,
-      closeClient: () => setClientId(null),
+      closeClient: () => withTransition(() => setClientId(null), 'out'),
       openModal: setModal,
       closeModal: () => setModal(null),
       startAthlete: (id, start) => {

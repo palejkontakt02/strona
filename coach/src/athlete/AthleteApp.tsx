@@ -68,6 +68,7 @@ import {
   workoutDate,
 } from "../lib/plan";
 import { fmtWeekdayDate } from "../lib/planGrid";
+import { withTransition } from "../lib/vt";
 import { cardioByName, emptyRun, sessionToRun, type Run } from "../lib/run";
 import { fmtDur, fmtKm, planRunTotals, runVolume } from "../lib/running";
 import { e1Series, exerciseE1, records } from "../lib/strength";
@@ -463,7 +464,7 @@ export function AthleteApp({
   const sessions = sessionsOf(db, clientId);
 
   const setTab = (t: Tab) => {
-    setTabState(t);
+    if (t !== tab) withTransition(() => setTabState(t));
     try {
       sessionStorage.setItem(TAB_KEY(clientId), t);
     } catch {
