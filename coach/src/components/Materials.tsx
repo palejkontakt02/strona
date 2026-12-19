@@ -27,8 +27,19 @@ const host = (url: string) => {
   }
 };
 
-/** Dodane w ostatnich 7 dniach — znaczek „nowe” u podopiecznego. */
-const isNew = (m: Material) => Date.now() - new Date(m.at).getTime() < 7 * 86400000;
+const seenKey = (clientId: string) => `fitowa-mat-seen-${clientId}`;
+function seenAt(clientId: string): string {
+  try {
+    return localStorage.getItem(seenKey(clientId)) ?? '';
+  } catch {
+    return '';
+  }
+}
+/** Ile materiałów podopieczny jeszcze nie widział na tym urządzeniu (licznik przy zakładce „Trener”). */
+export function unseenMaterials(client: Client): number {
+  const seen = seenAt(client.id);
+  return (client.materials ?? []).filter((m) => m.at > seen).length;
+}
 
 function useUrls(list: Material[]) {
   const [urls, setUrls] = useState<Record<string, string>>({});
@@ -58,7 +69,7 @@ function useUrls(list: Material[]) {
   return urls;
 }
 
-function MaterialList({ list, urls, onRemove, fresh }: { list: Material[]; urls: Record<string, string>; onRemove?: (m: Material) => void; fresh?: boolean }) {
+function MaterialList({ list, urls, onRemove, freshAfter }: { list: Material[]; urls: Record<string, string>; onRemove?: (m: Material) => void; freshAfter?: string }) {
   return (
     <ul className="cfiles-list mat-list">
       {list.map((m) => {
@@ -76,7 +87,7 @@ function MaterialList({ list, urls, onRemove, fresh }: { list: Material[]; urls:
               </a>
               <span className="muted small">
                 {m.kind === 'link' ? host(m.url ?? '') : fmtSize(m.size ?? 0)} · {fmtDay(m.at.slice(0, 10))}
-                {fresh && isNew(m) && <b className="mat-new"> · nowe</b>}
+                {freshAfter != null && m.at > freshAfter && <b className="mat-new"> · nowe</b>}
               </span>
               {m.note && <span className="small mat-note">{m.note}</span>}
             </div>
@@ -201,13 +212,24 @@ export function MaterialsEditor({ client }: { client: Client }) {
 export function MaterialsShelf({ client }: { client: Client }) {
   const list = client.materials ?? [];
   const urls = useUrls(list);
+  // „nowe” = dodane po ostatnim otwarciu zakładki; samo otwarcie je odhacza (znaczek zostaje do wyjścia)
+  const [seen] = useState(() => seenAt(client.id));
+  const newest = list.reduce((a, m) => (m.at > a ? m.at : a), '');
+  useEffect(() => {
+    if (!newest || newest <= seenAt(client.id)) return;
+    try {
+      localStorage.setItem(seenKey(client.id), newest);
+    } catch {
+      // bez zapamiętania
+    }
+  }, [client.id, newest]);
   if (!list.length) return null;
   return (
     <section className="card mat-shelf" aria-label="Materiały od trenera">
       <div className="card-head">
         <h4>Materiały od trenera</h4>
       </div>
-      <MaterialList list={list} urls={urls} fresh />
+      <MaterialList list={list} urls={urls} freshAfter={seen} />
     </section>
   );
 }

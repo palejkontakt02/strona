@@ -1,3 +1,4 @@
+import { unseenMaterials } from './../components/Materials';
 import { SetGroup } from "../components/SetGroup";
 import { PlanWeek, type PlanDayItem } from "./PlanWeek";
 import { useBack } from "../lib/backStack";
@@ -961,7 +962,7 @@ function TabBar({
   onTab: (t: Tab) => void;
   badge: boolean;
 }) {
-  const unread = useAthleteUnread(client);
+  const unread = useAthleteUnread(client) + unseenMaterials(client);
   return (
     <nav className="ath-tabbar" aria-label="Zakładki">
       {TABS.map(([k, label]) => (
