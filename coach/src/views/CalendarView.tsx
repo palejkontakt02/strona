@@ -83,7 +83,7 @@ const WHO = ["Wszyscy", "Ze mną", "Samodzielnie"] as const;
 type Who = (typeof WHO)[number];
 
 export function CalendarView() {
-  const { db, apply, ask, toast } = useStore();
+  const { db, apply, choose, toast } = useStore();
   const [dropDay, setDropDay] = useState<ISODate | null>(null);
   const { openModal } = useNav();
   const today = todayISO();
@@ -261,12 +261,15 @@ export function CalendarView() {
           x.date > a.date &&
           x.status === "planned",
       );
-    const all =
-      later &&
-      (await ask(
-        "To wizyta cykliczna. Przesunąć też kolejne zaplanowane wizyty z tej serii o tyle samo dni?",
-        { confirm: "Ta i następne", cancel: "Tylko ta", danger: false },
-      ));
+    // Escape / zamknięcie pytania = wizyta zostaje na miejscu
+    const pick = later
+      ? await choose(
+          "To wizyta cykliczna. Przesunąć też kolejne zaplanowane wizyty z tej serii o tyle samo dni?",
+          { confirm: "Ta i następne", alt: "Tylko ta", danger: false },
+        )
+      : "alt";
+    if (!pick) return;
+    const all = pick === "confirm";
     const changes = moveVisit(db, a, date, a.time, all);
     const ids = changes.filter((c) => c.col === 'appointments').map((c) => (c as { item: Appointment }).item.id);
     const undo = undoChanges(db, changes);

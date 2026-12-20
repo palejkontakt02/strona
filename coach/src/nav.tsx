@@ -19,7 +19,7 @@ export type ModalState =
   | { kind: 'payment'; clientId?: string; type: PaymentType; payment?: Payment }
   | { kind: 'injury'; clientId: string; injury?: Client['injuryLog'][number] }
   | { kind: 'exercise'; exercise?: LibraryExercise; name?: string }
-  | { kind: 'plan'; plan: Plan; isNew?: boolean; /** Rozwiń tydzień z tą jednostką. */ focusWorkoutId?: string }
+  | { kind: 'plan'; plan: Plan; isNew?: boolean; /** Rozwiń tydzień z tą jednostką. */ focusWorkoutId?: string; /** Zapisz razem z planem (np. wizyta z „Zadaj trening”). */ alsoSave?: import('./data/db').Change[] }
   | { kind: 'review'; sessionId: string; /** Ćwiczenie, którego dotyczy komentarz (wyróżnione). */ exIndex?: number }
   /** Trening poza planem na wybrany dzień (albo bez terminu). */
   | { kind: 'assign'; clientId?: string; date?: string; /** Powtórka / kopia wykonanego treningu (także innego podopiecznego). */ sessionId?: string }

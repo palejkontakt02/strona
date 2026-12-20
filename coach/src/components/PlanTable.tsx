@@ -641,7 +641,7 @@ function GridTable({
             const restWord = bk && !endBlock ? 'przejście' : bk ? 'po rundzie' : 'przerwa';
             return [
             startBlock && (
-              <tr key={`${r.name}-block`} className="ptab-blockhead">
+              <tr key={`${r.key}-block`} className="ptab-blockhead">
                 <th colSpan={(stack ? 1 : 2) + (noRest ? 0 : 1) + (cols.length + (side ? 1 : 0)) * span} scope="rowgroup">
                   <span className="ptab-blockhead-txt">
                     <span className="ex-label">{bk}</span> {size === 2 ? 'Superseria' : size === 3 ? 'Triseria' : `Obwód`}: {size} ćwiczenia na zmianę{roundRest ? ` · przerwa po rundzie ${roundRest}` : ''}
@@ -650,7 +650,7 @@ function GridTable({
               </tr>
             ),
             stack && (
-              <tr key={`${r.name}-ex`} className={`ptab-exrow ${bk ? 'ptab-inblock' : ''}`}>
+              <tr key={`${r.key}-ex`} className={`ptab-exrow ${bk ? 'ptab-inblock' : ''}`}>
                 <th colSpan={1 + (noRest ? 0 : 1) + (cols.length + (side ? 1 : 0)) * span} scope="rowgroup">
                   <span className="ptab-exname">
                     <span className="ex-label">{r.label}</span> {r.name}
@@ -665,7 +665,7 @@ function GridTable({
             ),
             // telefon, wiele tygodni: krótkie oznaczenia tygodni nad seriami każdego kolejnego ćwiczenia (nagłówek zostaje u góry tabeli)
             multi && ri > 0 && (
-              <tr key={`${r.name}-wk`} className="ptab-wkrow" aria-hidden="true">
+              <tr key={`${r.key}-wk`} className="ptab-wkrow" aria-hidden="true">
                 <td className="ptab-no" />
                 {!noRest && <td className="ptab-rest" />}
                 {cols.map(({ week, k }) => (
@@ -683,7 +683,7 @@ function GridTable({
               const no = r.cardio && first?.no && WARM_NO[first.no] ? WARM_NO[first.no] : r.cardio && first?.no ? first.no : line.no;
               const rest = fmtRest(r.rest);
               return (
-                <tr key={`${r.name}-${i}`} className={`${inCls} ${i === r.lines.length - 1 && !r.notesVary ? 'ptab-lastline' : ''} ${i === 0 ? 'ptab-first' : ''} ${line.no.startsWith('R') || (r.cardio && first?.warm) ? 'ptab-warmline' : ''} ${r.cardio ? 'ptab-runline' : ''}`}>
+                <tr key={`${r.key}-${i}`} className={`${inCls} ${i === r.lines.length - 1 && !r.notesVary ? 'ptab-lastline' : ''} ${i === 0 ? 'ptab-first' : ''} ${line.no.startsWith('R') || (r.cardio && first?.warm) ? 'ptab-warmline' : ''} ${r.cardio ? 'ptab-runline' : ''}`}>
                   {i === 0 && !stack && (
                     <th scope="row" className="ptab-ex" rowSpan={r.lines.length}>
                       <span className="ex-label">{r.label}</span> {r.name}

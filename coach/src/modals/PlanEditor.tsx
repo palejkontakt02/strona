@@ -143,7 +143,7 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
     // podopieczny w trakcie edycji odpuścił albo przeniósł trening — jego zmiany zostają (trener ich tu nie ruszał)
     const merged = m.isNew ? { plan: clean, kept: 0 } : keepClientChanges(m.plan, db.plans.find((x) => x.id === clean.id), clean);
     const note = merged.kept ? ` Podopieczny w trakcie edycji zmienił ${merged.kept === 1 ? 'jeden trening' : `${merged.kept} treningi`} (odpuszczenie lub termin). Jego zmiany zostały.` : '';
-    if (await apply(savePlan(db, merged.plan), (clean.extra ? (only && focused ? `Zapisano „${focused.name}”${focused.date ? ` na ${fmtDay(focused.date)}` : ''}.` : 'Treningi poza planem zapisane.') : tpl ? 'Szablon zapisany.' : m.isNew ? 'Plan utworzony.' : 'Plan zapisany.') + note)) closeModal();
+    if (await apply([...savePlan(db, merged.plan), ...(m.alsoSave ?? [])], (clean.extra ? (only && focused ? `Zapisano „${focused.name}”${focused.date ? ` na ${fmtDay(focused.date)}` : ''}.` : 'Treningi poza planem zapisane.') : tpl ? 'Szablon zapisany.' : m.isNew ? 'Plan utworzony.' : 'Plan zapisany.') + note)) closeModal();
   };
 
   const close = async () => {
@@ -555,7 +555,12 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
         className="btn pe-add pe-add-week"
         onClick={() => {
           const id = uid();
-          upd((d) => void d.weeks.push({ id, name: `Tydzień ${d.weeks.length + 1}`, workouts: [] }));
+          upd((d) => {
+            // pierwszy wolny numer (po usunięciu tygodnia ze środka nie powstają dwa „Tydzień 4”)
+            let n = d.weeks.length + 1;
+            while (d.weeks.some((w) => w.name.trim().toLowerCase() === `tydzień ${n}`)) n++;
+            d.weeks.push({ id, name: `Tydzień ${n}`, workouts: [] });
+          });
           setOpen((o) => new Set([...o, id]));
         }}
       >

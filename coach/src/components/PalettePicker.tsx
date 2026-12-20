@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { getPalette, getStyle, PALETTES, setPalette, setStyle, STYLES, type PaletteId, type StyleId } from '../theme';
+import { DARK_ONLY_LOOKBOOK, getPalette, getStyle, PALETTES, setPalette, setStyle, STYLES, type PaletteId, type StyleId } from '../theme';
 
 /** Wybór motywu kolorystycznego (zapisywany na tym urządzeniu) — u trenera w ustawieniach, u podopiecznego w „Ustawienia”. */
 export function PalettePicker() {
@@ -34,6 +34,9 @@ export function PalettePicker() {
         </button>
       ))}
     </div>
+    {style !== 'lookbook' && DARK_ONLY_LOOKBOOK.includes(palette) && (
+      <p className="muted small palette-note">Ten motyw działa w wyglądzie „Kanciasty”. W wyglądzie „Nowoczesny” i „Sportowy” aplikacja zostaje jasna, jak w motywie „Biały”.</p>
+    )}
     </>
   );
 }

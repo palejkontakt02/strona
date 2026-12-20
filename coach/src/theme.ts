@@ -49,6 +49,16 @@ export function applyPalette(id: PaletteId) {
   root.dataset.palette = id;
   const p = PALETTES.find((x) => x.id === id)!;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', p.bg);
+  syncThemeColor();
+}
+
+/** Pasek stanu telefonu w kolorze faktycznego tła (wygląd może nadpisać tło motywu, np. jasne tło w „Nowoczesny”). */
+export function syncThemeColor() {
+  if (typeof requestAnimationFrame !== 'function') return;
+  requestAnimationFrame(() => {
+    const bg = getComputedStyle(document.body).backgroundColor;
+    if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg);
+  });
 }
 
 export function setPalette(id: PaletteId) {
@@ -81,7 +91,11 @@ export function getStyle(): StyleId {
 }
 export function applyStyle(id: StyleId) {
   document.documentElement.dataset.style = id;
+  syncThemeColor();
 }
+
+/** Motywy z ciemnym tłem, które w wyglądach „Nowoczesny” i „Sportowy” dostają jasne tło marki (pełne tylko w „Kanciasty”). */
+export const DARK_ONLY_LOOKBOOK: PaletteId[] = ['morski', 'kobalt', 'fiolet', 'grafit'];
 export function setStyle(id: StyleId) {
   try {
     localStorage.setItem(STYLE_KEY, id);

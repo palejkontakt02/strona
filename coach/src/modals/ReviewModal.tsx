@@ -93,7 +93,7 @@ function ExSets({ e, onVideo }: { e: SessionExercise; /** Kamera przy serii: pok
  * podopiecznego. Przy nagraniach zapis = „obejrzane”.
  */
 export function ReviewModal({ m }: { m: { sessionId: string; exIndex?: number } }) {
-  const { db, apply } = useStore();
+  const { db, apply, ask } = useStore();
   const { closeModal, openModal } = useNav();
   const s = db.sessions.find((x) => x.id === m.sessionId);
   const vids = s ? sessionVideos(s) : [];
@@ -163,8 +163,11 @@ export function ReviewModal({ m }: { m: { sessionId: string; exIndex?: number } 
   return (
     <Modal
       title={client?.name ?? 'Trening'}
-      onClose={closeModal}
-      onSubmit={() => void save()}
+      onClose={async () => {
+        // wpisany komentarz nie znika po Escape / kliknięciu obok
+        if (note.trim() === (s.coachNote ?? '').trim() || (await ask('Zamknąć bez zapisania komentarza?', { confirm: 'Zamknij bez zapisu' }))) closeModal();
+      }}
+      onSubmit={save}
       submitLabel={hasVids && !s.reviewedAt ? 'Obejrzane' : 'Zapisz komentarz'}
       wide
       extraActions={

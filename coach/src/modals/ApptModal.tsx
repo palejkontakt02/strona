@@ -149,12 +149,25 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
   const clash = weeklyDates(draft.date, repeatN).flatMap((d) => clashes({ ...draft, date: d }, db.appointments)).filter((c) => !partners.includes(c.clientId) || c.date !== draft.date || c.time !== draft.time);
 
   const linkedSessionId = editing?.sessionId;
+  /** Wizyta z serii z nowym terminem: najpierw „Zapisz wizytę” (pytanie o kolejne wizyty), dopiero potem trening. */
+  const movedSeries = () => {
+    if (editing?.seriesId && (editing.date !== draft.date || editing.time !== draft.time)) {
+      toast('Zmieniłeś termin wizyty z serii. Najpierw kliknij „Zapisz wizytę” (zapytam o kolejne wizyty), potem wpisz trening.');
+      return true;
+    }
+    return false;
+  };
+  /** Zmiana dnia: jednostka planu przypięta do wizyty przechodzi razem z nią. */
+  const planFollow = () => (editing && editing.date !== draft.date && draft.status === 'planned' ? followPlan(db, editing, draft.date) : []);
   const save = async () => {
     if (!clientId) return;
     if (duration.trim() && numIn(duration, 5, 600) == null) return toast('Czas wizyty: od 5 do 600 minut.');
     const n = repeatN;
     const seriesChanged = !!editing?.seriesId && (editing.date !== draft.date || editing.time !== draft.time || (editing.duration ?? 60) !== draft.duration || editing.locationId !== draft.locationId);
-    const allNext = seriesChanged && (await ask(editing.date !== draft.date ? 'To wizyta cykliczna. Przesunąć także kolejne zaplanowane wizyty z tej serii (o tyle samo dni, z tą godziną, czasem i miejscem)?' : 'To wizyta cykliczna. Zmienić godzinę / czas / miejsce także w kolejnych zaplanowanych wizytach z tej serii?', { confirm: 'Ta i następne', danger: false }));
+    // Anuluj / Escape: nic nie zapisujemy, formularz zostaje otwarty
+    const what = seriesChanged ? await choose(editing.date !== draft.date ? 'To wizyta cykliczna. Przesunąć także kolejne zaplanowane wizyty z tej serii (o tyle samo dni, z tą godziną, czasem i miejscem)?' : 'To wizyta cykliczna. Zmienić godzinę / czas / miejsce także w kolejnych zaplanowanych wizytach z tej serii?', { confirm: 'Ta i następne', alt: 'Tylko ta', danger: false }) : null;
+    if (seriesChanged && !what) return;
+    const allNext = what === 'confirm';
     // nieobecność / późne odwołanie: opcjonalnie 1 trening z pakietu
     const chargeNow = !kind && charged && (draft.status === 'noshow' || draft.status === 'cancel');
     const wasCharged = !!cl?.noShowCharges?.includes(draft.id);
@@ -196,7 +209,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
     } else if (!(await ask('Usunąć tę wizytę?'))) return;
     const others = group.filter((x) => x.status === 'planned' && !x.sessionId);
     const withPartners = others.length > 0 && (await ask(`To trening w parze. Usunąć też wizytę: ${others.map((x) => clientById(db, x.clientId)?.name ?? '—').join(', ')}?`, { confirm: 'Usuń też', cancel: 'Tylko tę' }));
-    await apply(deleteAppointment(db, editing, whole, withPartners), 'Wizyta usunięta.');
+    if (!(await apply(deleteAppointment(db, editing, whole, withPartners), 'Wizyta usunięta.'))) return;
     closeModal();
   };
 
@@ -206,7 +219,10 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
   const quickMove = async (to: string) => {
     if (!editing || to === editing.date) return;
     const later = !!editing.seriesId && db.appointments.some((x) => x.seriesId === editing.seriesId && x.date > editing.date && x.status === 'planned');
-    const all = later && (await ask('To wizyta cykliczna. Przesunąć też kolejne zaplanowane wizyty z tej serii o tyle samo dni?', { confirm: 'Ta i następne', cancel: 'Tylko ta', danger: false }));
+    // Escape / zamknięcie pytania = nie przesuwamy wcale
+    const pick = later ? await choose('To wizyta cykliczna. Przesunąć też kolejne zaplanowane wizyty z tej serii o tyle samo dni?', { confirm: 'Ta i następne', alt: 'Tylko ta', danger: false }) : 'alt';
+    if (!pick) return;
+    const all = pick === 'confirm';
     const changes = moveVisit(db, editing, to, editing.time, all);
     const undo = undoChanges(db, changes);
     const moved = changes.filter((c) => c.col === 'appointments' && (c as { item: Appointment }).item.seriesId === editing!.seriesId).length;
@@ -300,8 +316,9 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
                   className="btn btn-secondary"
                   title="Prowadzisz trening 1:1 na swoim telefonie, seria po serii"
                   onClick={async () => {
+                    if (movedSeries()) return;
                     // z partnerami — najpierw zapis pary, żeby prowadzenie otworzyło obie osoby
-                    if (!(await apply(partners.length || editing.groupId ? saveGroupAppointments(db, draft, partners, 1, editing) : [put('appointments', draft)]))) return;
+                    if (!(await apply(partners.length || editing.groupId ? saveGroupAppointments(db, draft, partners, 1, editing) : [put('appointments', draft), ...planFollow()]))) return;
                     startLive(clientId, draft.id, undefined, apptStart(draft));
                   }}
                 >
@@ -312,7 +329,8 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
                   className={editing.date <= todayISO() && status === 'planned' ? 'btn btn-secondary' : 'btn btn-ghost'}
                   title="Trening już się odbył: wpisz, co zostało zrobione"
                   onClick={async () => {
-                    await apply([put('appointments', draft)]);
+                    if (movedSeries()) return;
+                    if (!(await apply([put('appointments', draft), ...planFollow()]))) return;
                     openModal({ kind: 'session', appt: draft, clientId, date });
                   }}
                 >

@@ -121,7 +121,8 @@ export function planFromTemplate(src: Plan, clientId: string, today: ISODate, ac
   const fromPerson = !isTemplate(src) && src.clientId !== clientId;
   // start zawsze w poniedziałek: wskazany tydzień albo najbliższy poniedziałek
   const start = startAt ? weekStart(startAt) : nextMonday(today);
-  const shift = src.startDate ? daysBetween(src.startDate, start) : 0;
+  // od poniedziałku tygodnia startu źródła — dzień tygodnia jednostek z datą zostaje ten sam
+  const shift = src.startDate ? daysBetween(weekStart(src.startDate), start) : 0;
   return {
     id: uid(),
     clientId,

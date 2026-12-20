@@ -43,3 +43,13 @@ describe('planGrid — kolejność i notatki per tydzień', () => {
     expect(s.rows.map((r) => r.label)).toEqual(['A', 'B']);
   });
 });
+
+describe('planGrid — to samo ćwiczenie dwa razy w jednostce', () => {
+  it('drugie wystąpienie ma własny wiersz', () => {
+    const p = plan([[ex('Deska', { groups: [{ type: 'Robocze', sets: '1', reps: '30 s', load: '', rpe: '' }] }), ex('Przysiad'), ex('Deska', { groups: [{ type: 'Robocze', sets: '2', reps: '60 s', load: '', rpe: '' }] })]]);
+    const [s] = planGrid(p, () => false);
+    expect(s.rows.map((r) => r.name)).toEqual(['Deska', 'Przysiad', 'Deska']);
+    expect(new Set(s.rows.map((r) => r.key)).size).toBe(3);
+    expect(s.rows[2].lines.length).toBe(2);
+  });
+});

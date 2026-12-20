@@ -58,7 +58,7 @@ export function ClientModal({ m }: { m: Extract<ModalState, { kind: 'client' }> 
         const base: Client = m.client ?? { id: uid(), name: '', status: 'aktywny', startDate: todayISO(), createdAt: new Date().toISOString(), payments: [], measurements: [], tests: [], injuryLog: [], checkins: [] };
         const c = fromDraft(base, d);
         if (!m.client && !c.startDate) c.startDate = todayISO();
-        await apply([put('clients', c)], m.client ? 'Zapisano.' : 'Dodano podopiecznego.');
+        if (!(await apply([put('clients', c)], m.client ? 'Zapisano.' : 'Dodano podopiecznego.'))) return; // błąd zapisu: okno zostaje
         closeModal();
         // nowy podopieczny: Przegląd z „Pierwszymi krokami” i od razu okno zaproszenia
         if (!m.client) requestInvite(c.id);
@@ -162,7 +162,7 @@ export function TestModal({ m }: { m: Extract<ModalState, { kind: 'test' }> }) {
         if (P != null) t.right = P;
         if (lsi != null) t.lsi = lsi;
         if (involved) t.involved = involved;
-        await apply([put('clients', { ...client, tests: [...client.tests, t] })], 'Wynik dodany.');
+        if (!(await apply([put('clients', { ...client, tests: [...client.tests, t] })], 'Wynik dodany.'))) return; // błąd zapisu: okno zostaje
         closeModal();
       }}
     >
@@ -270,7 +270,7 @@ export function PaymentModal({ m }: { m: Extract<ModalState, { kind: 'payment' }
         if (m.type === 'pakiet') pay.sessions = parseInt(sessions, 10) || 0;
         if (m.type === 'abonament') pay.month = month;
         const payments = p ? client.payments.map((x) => (x.id === p.id ? pay : x)) : [...client.payments, pay];
-        await apply([put('clients', { ...client, payments })], p ? 'Płatność zapisana.' : 'Płatność dodana.');
+        if (!(await apply([put('clients', { ...client, payments })], p ? 'Płatność zapisana.' : 'Płatność dodana.'))) return; // błąd zapisu: okno zostaje
         closeModal();
       }}
     >
@@ -367,7 +367,7 @@ export function InjuryModal({ m }: { m: Extract<ModalState, { kind: 'injury' }> 
             className="btn btn-ghost btn-danger-text"
             onClick={async () => {
               if (!(await ask('Usunąć ten uraz z historii?'))) return;
-              await apply([put('clients', { ...client, injuryLog: client.injuryLog.filter((x) => x.id !== i.id) })], 'Uraz usunięty.');
+              if (!(await apply([put('clients', { ...client, injuryLog: client.injuryLog.filter((x) => x.id !== i.id) })], 'Uraz usunięty.'))) return; // błąd zapisu: okno zostaje
               closeModal();
             }}
           >
@@ -379,7 +379,7 @@ export function InjuryModal({ m }: { m: Extract<ModalState, { kind: 'injury' }> 
         if (!f.name.trim()) return;
         const inj: Injury = { id: i?.id ?? uid(), name: f.name.trim(), date: f.date, side: f.side || undefined, status: f.status as Injury['status'], returnDate: f.returnDate || undefined, note: f.note.trim() || undefined };
         const injuryLog = i ? client.injuryLog.map((x) => (x.id === i.id ? inj : x)) : [...client.injuryLog, inj];
-        await apply([put('clients', { ...client, injuryLog })], 'Zapisano uraz.');
+        if (!(await apply([put('clients', { ...client, injuryLog })], 'Zapisano uraz.'))) return; // błąd zapisu: okno zostaje
         closeModal();
       }}
     >
@@ -441,7 +441,7 @@ export function ExerciseModal({ m }: { m: Extract<ModalState, { kind: 'exercise'
             className="btn btn-ghost btn-danger-text"
             onClick={async () => {
               if (!(await ask(`Usunąć „${e.name}” z biblioteki? Plany i treningi zostaną bez zmian.`))) return;
-              await apply([del('library', e.id)], 'Usunięto z biblioteki.');
+              if (!(await apply([del('library', e.id)], 'Usunięto z biblioteki.'))) return; // błąd zapisu: okno zostaje
               closeModal();
             }}
           >
@@ -483,7 +483,7 @@ export function ExerciseModal({ m }: { m: Extract<ModalState, { kind: 'exercise'
           await apply([akaItem, ...altFix, ...r.plans.map((p) => put('plans', p)), ...r.sessions.map((s) => put('sessions', s))], all ? `Zmieniono nazwę w bibliotece, ${n.plans} ${plural(n.plans, 'planie', 'planach', 'planach')} i ${n.sessions} ${plural(n.sessions, 'treningu', 'treningach', 'treningach')}.` : 'Zapisano ćwiczenie (plany i historia bez zmian).');
           return closeModal();
         }
-        await apply([item], 'Zapisano ćwiczenie.');
+        if (!(await apply([item], 'Zapisano ćwiczenie.'))) return; // błąd zapisu: okno zostaje
         closeModal();
       }}
     >

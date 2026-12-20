@@ -1,5 +1,5 @@
 import { put } from '../data/db';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Field, Icon, IconBtn, Modal, Seg } from '../components/ui';
 import { SetVideoButton } from '../components/SetVideo';
 import { RefThread } from '../components/RefComment';
@@ -432,11 +432,22 @@ export function SessionModal({ m }: { m: Extract<ModalState, { kind: 'session' }
     closeModal();
   };
 
+  // Escape / kliknięcie obok nie wyrzuca wpisanego treningu bez pytania (Escape zamyka też podpowiedzi nazw ćwiczeń)
+  const snap = JSON.stringify({ date, workoutName, rows, w, sleepH, rhr, duration, srpe, pain, painMap, notes, withIds });
+  const firstSnap = useRef<string | null>(null);
+  useEffect(() => {
+    firstSnap.current ??= snap;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const closeGuarded = async () => {
+    if (snap === firstSnap.current || (await ask(existing ? 'Zamknąć bez zapisywania zmian?' : 'Zamknąć bez zapisywania treningu? Wpisane serie przepadną.', { confirm: 'Zamknij bez zapisu' }))) closeModal();
+  };
+
   return (
     <Modal
       wide
       title={existing ? 'Trening' : 'Wpisz wykonany trening'}
-      onClose={closeModal}
+      onClose={() => void closeGuarded()}
       onSubmit={save}
       extraActions={
         existing && (

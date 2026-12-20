@@ -57,6 +57,17 @@ export function App() {
   const [athlete, setAthlete] = useState<{ id: string; start?: RunStart } | null>(null);
   const [live, setLive] = useState<{ clientId: string; appointmentId?: string; editSessionId?: string; start?: RunStart; pair?: { clientId: string; appointmentId?: string }[] } | null>(null);
   const [bannerOpen, setBannerOpen] = useState(false);
+  // nowy dzień (północ, powrót do aplikacji rano): ekrany liczone od „dziś” odświeżają się same
+  const [day, setDay] = useState(todayISO);
+  useEffect(() => {
+    const tick = () => setDay((d) => (d === todayISO() ? d : todayISO()));
+    const t = window.setInterval(tick, 60_000);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, []);
   const { db, apply, ask, cloud, fresh } = useStore();
   // arkusze Google podopiecznych: synchronizacja w tle (po połączeniu konta Google w Ustawieniach)
   useSheetSync(cloud);
@@ -307,7 +318,7 @@ export function App() {
             ))}
         </div>
       )}
-      <main className="main">
+      <main className="main" key={day}>
         {/* błąd w jednej sekcji nie zasłania menu ani Ustawień (np. kopii zapasowej) */}
         <ErrorBoundary key={section + (clientId ?? '')}>
           {section === 'Pulpit' && <Dashboard />}

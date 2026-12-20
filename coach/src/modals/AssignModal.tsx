@@ -133,7 +133,9 @@ export function AssignModal({ m }: { m: Extract<ModalState, { kind: 'assign' }> 
     const extra = extraPlanOf(db, client.id);
     const base = extra ?? newExtraPlan(client.id);
     const weeks = base.weeks.length ? base.weeks : [{ id: uid(), name: 'Dodatkowe', workouts: [] }];
-    openModal({ kind: 'plan', plan: { ...base, weeks: weeks.map((w, i) => (i === weeks.length - 1 ? { ...w, workouts: [...w.workouts, wo] } : w)) }, isNew: !extra, focusWorkoutId: wo.id });
+    // godzina wizyty z tego okna: wizyta zapisuje się razem z treningiem w edytorze
+    const appt = time && date ? [put('appointments', { id: uid(), clientId: client.id, date, time: time.padStart(5, '0'), duration: 60, status: 'planned' as const, locationId: client.locationId })] : [];
+    openModal({ kind: 'plan', plan: { ...base, weeks: weeks.map((w, i) => (i === weeks.length - 1 ? { ...w, workouts: [...w.workouts, wo] } : w)) }, isNew: !extra, focusWorkoutId: wo.id, alsoSave: appt });
   };
 
   // „ma treść”: ćwiczenie z nazwą i (dla biegu) przynajmniej jeden odcinek z czasem lub dystansem
@@ -160,7 +162,7 @@ export function AssignModal({ m }: { m: Extract<ModalState, { kind: 'assign' }> 
     <Modal
       title="Zadaj trening"
       onClose={closeModal}
-      onSubmit={() => void save()}
+      onSubmit={save}
       submitLabel={hasEx ? 'Zadaj' : 'Ułóż ćwiczenia'}
       extraActions={
         hasEx && !others.length && (

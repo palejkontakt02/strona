@@ -170,6 +170,19 @@ export function ClientProfile({ client }: { client: Client }) {
   const { db, apply, ask } = useStore();
   const { openModal, closeClient } = useNav();
   const [d, setD] = useState<Draft>(() => toDraft(client));
+  // zmiany spoza formularza (e-mail z „Zaproś do aplikacji”, inne urządzenie, aplikacja podopiecznego) trafiają do szkicu;
+  // pola, które trener właśnie zmienia, zostają jego — autozapis nie nadpisze nowszych danych starymi
+  const synced = useRef<Draft>(d);
+  useEffect(() => {
+    const fresh = toDraft(client);
+    const before = synced.current;
+    synced.current = fresh;
+    setD((cur) => {
+      const next: Draft = { ...fresh };
+      for (const k of Object.keys(cur)) if (cur[k] !== before[k]) next[k] = cur[k];
+      return next;
+    });
+  }, [client]);
   const [dirty, setDirty] = useState(false);
   const [ending, setEnding] = useState<EndSummary | null>(null);
   const set = (k: string, v: string) => {
