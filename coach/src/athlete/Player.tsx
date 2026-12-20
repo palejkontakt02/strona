@@ -162,7 +162,25 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   /** Historia bez poprawianego treningu (do rekordów). */
   const history = () => sessionsOf(db, client.id).filter((x) => x.id !== run.editSessionId);
   const [tempoOpen, setTempoOpen] = useState(false);
-  const [finish, setFinish] = useState<Finish | null>(null);
+  // podsumowanie (wysiłek, ból, notatka) przeżywa odświeżenie strony / zamknięcie aplikacji — szkic na tym urządzeniu
+  const finishKey = `fitowa-finish:${client.id}`;
+  const finishTag = `${run.startedAt}|${run.editSessionId ?? ''}|${mode}`;
+  const [finish, setFinish] = useState<Finish | null>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(finishKey) || 'null') as { tag?: string; f?: Finish } | null;
+      return v?.tag === finishTag && v.f ? v.f : null;
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    try {
+      if (finish) localStorage.setItem(finishKey, JSON.stringify({ tag: finishTag, f: finish }));
+      else localStorage.removeItem(finishKey);
+    } catch {
+      // bez szkicu
+    }
+  }, [finish, finishKey, finishTag]);
   const [adding, setAdding] = useState(run.ex.length === 0);
   const [layoutOpen, setLayoutOpen] = useState(false);
   // ćwiczenia z rozwiniętym wyborem typu (cardio / na czas / na stronę)
