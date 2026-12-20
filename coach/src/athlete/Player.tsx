@@ -151,7 +151,24 @@ function elapsedMinutes(startedAt: number): string {
 
 export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 'athlete', homeLabel = 'Wróć', appointmentId, onRest, onBack }: Props) {
   const { db, apply, toast, ask, sendClientNote, sendClientMessage, saveHabitDay, saveClientEntry } = useStore();
-  const [rest, setRest] = useState<{ end: number; total: number; note?: string } | null>(null);
+  // przerwa przeżywa odświeżenie / zamknięcie aplikacji (tylko ten sam trening i tylko, gdy jeszcze trwa)
+  const restKey = `fitowa-rest:${client.id}`;
+  const [rest, setRest] = useState<{ end: number; total: number; note?: string } | null>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(restKey) || 'null') as { tag?: number; r?: { end: number; total: number; note?: string } } | null;
+      return v?.tag === run.startedAt && v.r && v.r.end > Date.now() ? v.r : null;
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    try {
+      if (rest) localStorage.setItem(restKey, JSON.stringify({ tag: run.startedAt, r: rest }));
+      else localStorage.removeItem(restKey);
+    } catch {
+      /* bez zapamiętania */
+    }
+  }, [rest, restKey, run.startedAt]);
   useEffect(() => {
     onRest?.(rest?.end ?? null);
   }, [rest, onRest]);
@@ -181,6 +198,15 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       // bez szkicu
     }
   }, [finish, finishKey, finishTag]);
+  /** Koniec treningu: szkice na tym urządzeniu nie są już potrzebne (komponent zaraz znika, efekty nie zdążą). */
+  const dropDrafts = () => {
+    try {
+      localStorage.removeItem(finishKey);
+      localStorage.removeItem(restKey);
+    } catch {
+      /* ignoruj */
+    }
+  };
   const [adding, setAdding] = useState(run.ex.length === 0);
   const [layoutOpen, setLayoutOpen] = useState(false);
   // ćwiczenia z rozwiniętym wyborem typu (cardio / na czas / na stronę)
@@ -246,6 +272,18 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
 
   // powrót po przerwie: pierwszy trening po ≥ N dniach — podpowiedzi ciężaru niższe o X% (raz na trening, zapamiętane)
   const cbKey = `fitowa-comeback-${client.id}-${run.startedAt}`;
+  // klucze z wcześniejszych treningów tego podopiecznego są już niepotrzebne
+  useEffect(() => {
+    try {
+      const pre = `fitowa-comeback-${client.id}-`;
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(pre) && k !== cbKey) localStorage.removeItem(k);
+      }
+    } catch {
+      /* ignoruj */
+    }
+  }, [client.id, cbKey]);
   const [cb, setCb] = useState<{ c: Comeback; orig: ComebackOrig; full?: boolean } | null>(() => {
     try {
       const v = JSON.parse(localStorage.getItem(cbKey) || 'null');
@@ -531,6 +569,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         void ask(`Ból ${updated.pain}/10. Trener wie. Do jego odpowiedzi nie zwiększaj ciężarów. Jeśli ból narasta albo nie mija do jutra, odpuść trening, który go wywołuje.`, { confirm: 'Rozumiem', danger: false, cancel: 'Zamknij' });
       }
       setFinish(null);
+      dropDrafts();
       onSaved();
       return;
     }
@@ -663,6 +702,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       setDoneInfo(summary);
       return;
     }
+    dropDrafts();
     onSaved();
   };
   /** Rekordy w tym treningu względem historii `hist`. */
@@ -1584,7 +1624,10 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     const msg = editing
       ? 'Anulować poprawki? Zapisany trening zostanie bez zmian.'
       : `Anulować ten trening? ${n ? `Zaliczone serie (${n}) i nagrania nie zostaną zapisane.` : 'Nic nie zostanie zapisane.'}`;
-    if (await ask(msg, { confirm: editing ? 'Anuluj poprawki' : 'Anuluj trening', danger: true, cancel: editing ? 'Wróć do poprawek' : 'Wróć do treningu' })) onCancel?.();
+    if (await ask(msg, { confirm: editing ? 'Anuluj poprawki' : 'Anuluj trening', danger: true, cancel: editing ? 'Wróć do poprawek' : 'Wróć do treningu' })) {
+      dropDrafts();
+      onCancel?.();
+    }
   };
 
   return (
@@ -2209,7 +2252,10 @@ function RestBar({
   useEffect(() => {
     if (last) vibrate(18);
   }, [last, left]);
-  const minus = () => setRest({ ...rest, note, end: Math.max(Date.now() + 1000, rest.end - 15000) });
+  const minus = () => {
+    const end = Math.max(Date.now() + 1000, rest.end - 15000);
+    setRest({ ...rest, note, end, total: Math.max(Math.ceil((end - Date.now()) / 1000), rest.total - Math.round((rest.end - end) / 1000)) });
+  };
   const plus = () => setRest({ ...rest, note, end: rest.end + 15000, total: rest.total + 15 });
   const skip = () => setRest(null);
   return (

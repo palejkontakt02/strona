@@ -431,3 +431,20 @@ export function skipAlerts(plans: Plan[], today: string, sessions: TrainingSessi
   if (month.length >= 2) out.push({ level: 'yellow', text: `Odpuszczone treningi: ${month.length} w 4 tygodniach` });
   return out;
 }
+
+/**
+ * Cel tygodnia `monday` w kolejnym przejściu aktywnego planu (plan się powtarza, dopóki trener nie da nowego bloku):
+ * tyle treningów, ile ma tydzień planu, który ten tydzień powtarza. W pierwszym przejściu (daty z kalendarza) — 0.
+ */
+export function cycleGoal(p: Plan, monday: string): number {
+  if (!p.active || p.extra || p.template || !p.startDate || !p.weeks.length) return 0;
+  const i = Math.floor(daysBetween(weekStart(p.startDate), monday) / 7);
+  if (i < p.weeks.length) return 0;
+  // pierwsze przejście kończy się na ostatnim terminie z kalendarza (jednostki z własną datą mogą wychodzić poza tydzień)
+  const last = p.weeks.reduce((a, w, wi) => w.workouts.reduce((b, k) => {
+    const d = workoutDate(p, wi, k);
+    return d && d > b ? d : b;
+  }, a), '');
+  if (last && monday <= weekStart(last)) return 0;
+  return p.weeks[i % p.weeks.length].workouts.filter((k) => k.exercises.some((e) => e.name.trim())).length;
+}

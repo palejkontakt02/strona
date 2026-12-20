@@ -1,7 +1,7 @@
 import type { ISODate, Plan, TrainingSession } from '../domain';
 import { addDays, weekStart } from './dates';
 import { tonnage } from './load';
-import { skipStands, workoutDate } from './plan';
+import { cycleGoal, skipStands, workoutDate } from './plan';
 import { workingSets } from './progressMuscles';
 import { runTotals } from './running';
 import { records } from './strength';
@@ -61,7 +61,8 @@ export function weekStreak(plans: Plan[], sessions: TrainingSession[], today: IS
   const firstMon = [...planned.keys(), ...doneBy.keys()].reduce((a, m) => (m < a ? m : a), thisMon);
   const all: WeekCell[] = [];
   for (let m = firstMon; m <= thisMon; m = addDays(m, 7)) {
-    const p = (planned.get(m) ?? 0) || (m === thisMon ? liveGoal : 0);
+    // po pierwszym przejściu planu (plan się powtarza) cel tygodnia = liczba treningów powtarzanego tygodnia planu
+    const p = (planned.get(m) ?? 0) || (m === thisMon && liveGoal) || plans.reduce((a, pl) => a + cycleGoal(pl, m), 0);
     const d = doneBy.get(m) ?? 0;
     const state: WeekState = p === 0 || absent?.(m) ? 'skip' : d >= p ? 'ok' : m === thisMon ? 'live' : 'miss';
     all.push({ monday: m, planned: p, done: d, state });

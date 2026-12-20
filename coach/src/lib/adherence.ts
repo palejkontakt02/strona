@@ -1,7 +1,7 @@
 import type { Client, ISODate, Plan, TrainingSession } from '../domain';
 import { reportExpected, reportFor } from './comms';
-import { addDays, daysBetween, todayISO } from './dates';
-import { skipStands, workoutDate } from './plan';
+import { addDays, daysBetween, todayISO, weekStart } from './dates';
+import { cycleGoal, skipStands, workoutDate } from './plan';
 
 /**
  * Realizacja planu z ostatnich `days` dni: jednostki z datą w tym oknie (bez dzisiejszej) i ile z nich zrobiono.
@@ -23,6 +23,13 @@ export function planAdherence(plans: Plan[], sessions: TrainingSession[], today:
         if (sessions.some((s) => s.planId === p.id && s.workoutId === k.id && s.date >= addDays(d, -7))) done++;
       }),
     );
+    // kolejne przejścia planu (daty z kalendarza minęły): pełne tygodnie w oknie, cel = treningi powtarzanego tygodnia
+    for (let m = weekStart(from) < from ? addDays(weekStart(from), 7) : weekStart(from); addDays(m, 6) < today; m = addDays(m, 7)) {
+      const goal = cycleGoal(p, m);
+      if (!goal) continue;
+      planned += goal;
+      done += Math.min(goal, sessions.filter((s) => s.planId === p.id && s.date >= m && s.date <= addDays(m, 6)).length);
+    }
   }
   return { planned, done, missed: planned - done };
 }
@@ -79,6 +86,15 @@ export function weekCount(plans: Plan[], sessions: TrainingSession[], week: ISOD
     );
   }
   const inWeek = sessions.filter((s) => s.date >= week && s.date <= end);
+  // tydzień w kolejnym przejściu planu: cel = treningi powtarzanego tygodnia, zrobione = treningi z tego planu
+  if (!planned) {
+    const active = plans.filter((x) => x.active && !x.template);
+    const goal = active.reduce((a, p) => a + cycleGoal(p, week), 0);
+    if (goal) {
+      const fromPlan = Math.min(goal, inWeek.filter((s) => active.some((p) => cycleGoal(p, week) && s.planId === p.id)).length);
+      return { planned: goal, done: fromPlan, extra: inWeek.length - fromPlan, total: inWeek.length };
+    }
+  }
   const extra = inWeek.filter((s) => !s.workoutId || !ids.has(s.workoutId)).length;
   return { planned, done, extra, total: inWeek.length };
 }

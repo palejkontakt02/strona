@@ -1,5 +1,5 @@
 import { hasConsent } from '../lib/rodo';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Client, WeeklyReport } from '../domain';
 import { put } from '../data/db';
 import { useStore } from '../data/store';
@@ -37,17 +37,35 @@ function ReportForm({ client, onClose }: { client: Client; onClose: () => void }
   const { saveClientEntry, toast } = useStore();
   const week = reportWeek(todayISO());
   const count = useWeekCount(client, week);
-  const [win, setWin] = useState('');
-  const [help, setHelp] = useState('');
+  // szkic raportu (telefon, kilka podejść): wraca po przeładowaniu, czyszczony po wysłaniu
+  const dKey = `fitowa-report-draft:${client.id}:${week}`;
+  const [draft] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(dKey) || 'null') as { win?: string; help?: string; r?: Partial<WeeklyReport>; weight?: string; steps?: string; ans?: Record<string, string> } | null;
+    } catch {
+      return null;
+    }
+  });
+  const [win, setWin] = useState(draft?.win ?? '');
+  const [help, setHelp] = useState(draft?.help ?? '');
   const prev = reportsDesc(client).find((r) => r.week !== week);
-  const [r, setR] = useState<Partial<WeeklyReport>>({});
-  const [weight, setWeight] = useState('');
-  const [steps, setSteps] = useState('');
+  const [r, setR] = useState<Partial<WeeklyReport>>(draft?.r ?? {});
+  const [weight, setWeight] = useState(draft?.weight ?? '');
+  const [steps, setSteps] = useState(draft?.steps ?? '');
   const [files, setFiles] = useState<PoseFiles>({});
   const [busy, setBusy] = useState(false);
   const questions = [...new Set((client.reportQuestions ?? []).map((q) => q.trim()).filter(Boolean))].slice(0, 10);
   // odpowiedzi po treści pytania — zmiana listy pytań w trakcie wypełniania nie przestawia odpowiedzi
-  const [ans, setAns] = useState<Record<string, string>>({});
+  const [ans, setAns] = useState<Record<string, string>>(draft?.ans ?? {});
+  useEffect(() => {
+    try {
+      const empty = !win.trim() && !help.trim() && !weight.trim() && !steps.trim() && !Object.keys(r).length && !Object.values(ans).some((a) => a.trim());
+      if (empty) localStorage.removeItem(dKey);
+      else localStorage.setItem(dKey, JSON.stringify({ win, help, r, weight, steps, ans }));
+    } catch {
+      /* brak miejsca / tryb prywatny — szkic tylko w pamięci */
+    }
+  }, [dKey, win, help, r, weight, steps, ans]);
   const answers = questions.map((q) => ({ q, a: (ans[q] ?? '').trim().slice(0, 1000) })).filter((x) => x.a);
   const save = async () => {
     const w = weight.trim() ? numIn(weight, 25, 300) : undefined;
@@ -70,7 +88,14 @@ function ReportForm({ client, onClose }: { client: Client; onClose: () => void }
     };
     const ok = await saveClientEntry(client.id, 'weeklyReports', rep, 'Raport wysłany. Trener odpisze w aplikacji.');
     setBusy(false);
-    if (ok) onClose();
+    if (ok) {
+      try {
+        localStorage.removeItem(dKey);
+      } catch {
+        /* ignoruj */
+      }
+      onClose();
+    }
   };
   const filled = SCALES.filter(([k]) => r[k] != null).length;
   return (

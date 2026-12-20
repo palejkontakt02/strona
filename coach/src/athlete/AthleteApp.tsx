@@ -2030,6 +2030,36 @@ function plannedByDay(
         });
       }),
     );
+    // kolejne przejście planu: jednostki po następnym nie mają już dat w przyszłości —
+    // kładziemy je w kolejności planu na najbliższe ich dni tygodnia (do ~5 tygodni naprzód)
+    if (nx && nxD) {
+      const steps = planSequence(plan);
+      let cur = nxD;
+      for (let j = 1; j < steps.length && cur < addDays(today, 35); j++) {
+        const k = steps[(ni + j) % steps.length].workout;
+        const wi = plan.weeks.findIndex((w) => w.workouts.includes(k));
+        const own = workoutDate(plan, wi, k);
+        if (own && own > cur) {
+          cur = own;
+          continue;
+        }
+        if (own && own >= today && nx.workout.moved) continue;
+        if (!k.day || k.date || skippedIds.has(k.id) || done.has(k.id) || !k.exercises.some((e) => e.name)) continue;
+        let d = addDays(weekStart(cur), k.day - 1);
+        if (d <= cur) d = addDays(d, 7);
+        cur = d;
+        if (away(d)) continue;
+        add(d, {
+          kind: "plan",
+          text: `${k.name} (${plan.weeks[wi]?.name ?? ""})`,
+          run: isRunWorkout(k),
+          planId: plan.id,
+          workoutId: k.id,
+          exercises: k.exercises.filter((e) => e.name).map((e) => e.name),
+          movable: plan.id === plan0?.id,
+        });
+      }
+    }
   }
   for (const k of extra?.weeks.flatMap((w) => w.workouts) ?? [])
     if (
@@ -2073,7 +2103,7 @@ function MonthCalendar({
     days[days.length - 7].slice(0, 7) !== first.slice(0, 7)
   )
     days.splice(-7);
-  const n = [...dates].filter((d) => d.startsWith(month)).length;
+  const n = [...done].reduce((a, [d, l]) => a + (d.startsWith(month) ? l.length : 0), 0);
   const shift = (dir: number) => {
     const d = new Date(`${first}T12:00:00`);
     d.setMonth(d.getMonth() + dir);
