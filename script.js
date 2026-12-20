@@ -62,8 +62,10 @@
       if (!key || !entry.isIntersecting) return;
 
       if (key !== 'stats') {
+        var here = location.pathname.replace(/index\.html$/, '');
         navLinks.forEach(function (link) {
-          link.classList.toggle('active', link.getAttribute('data-key') === key);
+          var same = (link.pathname || '').replace(/index\.html$/, '') === here;
+          link.classList.toggle('active', same && link.getAttribute('data-key') === key);
         });
       }
 
@@ -260,55 +262,6 @@
     renderReview();
     restartAutoplay();
   }
-
-  /* CONTACT FORM — wysyłka do skryptu Google Apps Script (Gmail + arkusz Google), patrz apps-script/README.md. */
-  var FORM_ENDPOINT = 'https://script.google.com/macros/s/AKfycby_h8HNtazMxGJG6s1aeZipsh9MyQ0-s3TrrgJUFI7cJvY3lwoWbsebgM8mqoV6zHQ/exec';
-  var form = document.getElementById('contact-form');
-  if (form) {
-
-    function showFormMessage(kind, text) {
-      var existing = form.querySelector('.form-note, .form-error');
-      if (existing) existing.remove();
-      var el = document.createElement('div');
-      el.className = kind;
-      el.setAttribute('role', kind === 'form-error' ? 'alert' : 'status');
-      el.textContent = text;
-      form.appendChild(el);
-    }
-
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var btn = form.querySelector('button[type="submit"]');
-      var originalText = btn.textContent;
-      btn.disabled = true;
-      btn.textContent = 'Wysyłam';
-      btn.setAttribute('aria-busy', 'true');
-
-      function resetButton() {
-        btn.removeAttribute('aria-busy');
-        setTimeout(function () {
-          btn.disabled = false;
-          btn.textContent = originalText;
-        }, 3000);
-      }
-
-      fetch(FORM_ENDPOINT, { method: 'POST', body: new URLSearchParams(new FormData(form)) })
-        .then(function (res) {
-          if (!res.ok) throw new Error('bad status');
-          return res.json();
-        })
-        .then(function (data) {
-          if (!data || data.ok !== true) throw new Error('script error');
-          btn.textContent = 'Zgłoszenie wysłane ✓';
-          showFormMessage('form-note', 'Dziękuję, mam Twoje zgłoszenie. Odezwę się w ciągu 24 godzin.');
-          form.reset();
-        })
-        .catch(function () {
-          showFormMessage('form-error', 'Nie udało się wysłać. Spróbuj jeszcze raz albo napisz: kontakt@sebastianpalej.pl lub zadzwoń: 534 701 788.');
-        })
-        .then(resetButton, resetButton);
-    });
-  }
 })();
 
 /* COOKIE CONSENT + WARUNKOWE LADOWANIE GOOGLE ANALYTICS */
@@ -316,6 +269,14 @@
   'use strict';
 
   var CONSENT_KEY = 'cookie_consent';
+  function readConsent() {
+    try { var v = localStorage.getItem(CONSENT_KEY); if (v) return v; } catch (e) {}
+    var m = /(?:^|; )cookie_consent=(accepted|rejected)/.exec(document.cookie); return m ? m[1] : null;
+  }
+  function saveConsent(v) {
+    try { localStorage.setItem(CONSENT_KEY, v); return; } catch (e) {}
+    document.cookie = CONSENT_KEY + '=' + v + '; Max-Age=31536000; path=/; SameSite=Lax';
+  }
   var GA_ID = 'G-1C15FJWJRJ';
   var banner = document.getElementById('cookie-banner');
   var acceptBtn = document.getElementById('cookie-accept');
@@ -344,7 +305,7 @@
   }
 
   var consent = null;
-  try { consent = localStorage.getItem(CONSENT_KEY); } catch (e) {}
+  consent = readConsent();
 
   if (consent === 'accepted') {
     loadAnalytics();
@@ -354,7 +315,7 @@
 
   if (acceptBtn) {
     acceptBtn.addEventListener('click', function () {
-      try { localStorage.setItem(CONSENT_KEY, 'accepted'); } catch (e) {}
+      saveConsent('accepted');
       loadAnalytics();
       hideBanner();
     });
@@ -378,7 +339,7 @@
   if (rejectBtn) {
     rejectBtn.addEventListener('click', function () {
       var hadAnalytics = !!window.gaScriptLoaded;
-      try { localStorage.setItem(CONSENT_KEY, 'rejected'); } catch (e) {}
+      saveConsent('rejected');
       deleteGaCookies();
       hideBanner();
       // wycofanie zgody: przeładuj, żeby skrypt Analytics przestał działać w tej karcie
@@ -390,7 +351,9 @@
     link.addEventListener('click', function (e) {
       e.preventDefault();
       try { localStorage.removeItem(CONSENT_KEY); } catch (err) {}
+      document.cookie = CONSENT_KEY + '=; Max-Age=0; path=/; SameSite=Lax';
       showBanner();
+      if (rejectBtn) rejectBtn.focus();
     });
   });
 })();

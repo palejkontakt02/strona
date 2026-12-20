@@ -4,6 +4,7 @@
 <!-- Google Analytics (gtag.js) jest ladowany warunkowo, dopiero po zgodzie na cookies - patrz home.js -->
 
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-CWgQOb8wLZAxnR5DhVspydMY7OK48AtpXo6iDKerCWc=' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.google-analytics.com https://*.googletagmanager.com https://*.google.com https://*.g.doubleclick.net; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.google.com https://*.g.doubleclick.net; form-action 'self'; base-uri 'self'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0D0D0D">
 <title>Aplikacja Fitowa dla podopiecznych | Sebastian Palej</title>
@@ -45,7 +46,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@700;800;900&family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet">
 <script>(function(){var c=document.documentElement.classList,m=window.matchMedia,f=/[?&]ruch=1/.test(location.search);var calm=!f&&m&&m('(prefers-reduced-motion: reduce)').matches;c.add(calm?'no-motion':'motion');if(f)c.add('force-motion');})();</script>
-<link rel="stylesheet" href="home.css?v=20261218">
+<link rel="stylesheet" href="home.css?v=20261219o">
+<link rel="stylesheet" href="mobile.css?v=20261219o">
 </head>
 <body class="is-loading">
   <div id="cookie-banner" class="cookie-banner" role="dialog" aria-label="Zgoda na pliki cookies">
@@ -132,7 +134,8 @@
 
 <nav class="dock on-ink" id="dock" aria-label="Szybkie przyciski"><a class="btn btn-line" href="/app/">Zaloguj się</a><a class="btn btn-silver" href="index.html#kontakt">Umów konsultację</a></nav>
 
-<script src="home.js?v=20261216"></script>
+<script src="home.js?v=20261219o"></script>
 <script src="telefon.js?v=20261218"></script>
+<script src="mobile.js?v=20261219o"></script>
 </body>
 </html>

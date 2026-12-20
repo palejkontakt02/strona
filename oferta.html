@@ -1,13 +1,14 @@
 <!DOCTYPE html>
 <html lang="pl">
 <head>
-<!-- Google Analytics (gtag.js) jest ladowany warunkowo, dopiero po zgodzie na cookies - patrz script.js -->
+<!-- Google Analytics (gtag.js) jest ladowany warunkowo, dopiero po zgodzie na cookies - patrz home.js -->
 
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-CWgQOb8wLZAxnR5DhVspydMY7OK48AtpXo6iDKerCWc=' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.google-analytics.com https://*.googletagmanager.com https://*.google.com https://*.g.doubleclick.net; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.google.com https://*.g.doubleclick.net; form-action 'self'; base-uri 'self'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0D0D0D">
 <title>Cennik treningu personalnego w Krakowie | Sebastian Palej</title>
-<meta name="description" content="Cennik treningu personalnego 1:1, treningu dla par, coachingu online oraz programu Return to Sport - Sebastian Palej, Kraków.">
+<meta name="description" content="Cennik treningu personalnego 1:1, treningu dla par, coachingu online, programu Return to Sport i programu na 12 tygodni. Sebastian Palej, Kraków.">
 <link rel="canonical" href="https://sebastianpalej.pl/oferta.html">
 
 <link rel="icon" href="/favicon.ico" sizes="any">
@@ -19,14 +20,14 @@
 <meta property="og:locale" content="pl_PL">
 <meta property="og:site_name" content="Sebastian Palej - Trener Personalny">
 <meta property="og:title" content="Cennik treningu personalnego w Krakowie | Sebastian Palej">
-<meta property="og:description" content="Cennik treningu personalnego 1:1, treningu dla par, coachingu online oraz programu Return to Sport - Sebastian Palej, Kraków.">
+<meta property="og:description" content="Cennik treningu personalnego 1:1, treningu dla par, coachingu online, programu Return to Sport i programu na 12 tygodni. Sebastian Palej, Kraków.">
 <meta property="og:url" content="https://sebastianpalej.pl/oferta.html">
 <meta property="og:image" content="https://sebastianpalej.pl/images/og-oferta.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Cennik treningu personalnego w Krakowie | Sebastian Palej">
-<meta name="twitter:description" content="Cennik treningu personalnego 1:1, treningu dla par, coachingu online oraz programu Return to Sport - Sebastian Palej, Kraków.">
+<meta name="twitter:description" content="Cennik treningu personalnego 1:1, treningu dla par, coachingu online, programu Return to Sport i programu na 12 tygodni. Sebastian Palej, Kraków.">
 <meta name="twitter:image" content="https://sebastianpalej.pl/images/og-oferta.jpg">
 
 <script type="application/ld+json">
@@ -42,135 +43,104 @@
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<noscript><style>.hero-line,.hero-side,#hero-tag-text,.about-content,.gallery-item,.offer-inner,.reviews-inner,.contact-inner{opacity:1!important;transform:none!important;filter:none!important}</style></noscript>
-<link rel="stylesheet" href="styles.css?v=20261209">
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@700;800;900&family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet">
+<script>(function(){var c=document.documentElement.classList,m=window.matchMedia,f=/[?&]ruch=1/.test(location.search);var calm=!f&&m&&m('(prefers-reduced-motion: reduce)').matches;c.add(calm?'no-motion':'motion');if(f)c.add('force-motion');})();</script>
+<link rel="stylesheet" href="home.css?v=20261219o">
+<link rel="stylesheet" href="mobile.css?v=20261219o">
 </head>
-<body>
+<body class="is-loading">
   <div id="cookie-banner" class="cookie-banner" role="dialog" aria-label="Zgoda na pliki cookies">
-    <p class="cookie-banner-text">Używam plików cookies (Google Analytics), żeby wiedzieć, jak działa ta strona i móc ją ulepszać. Możesz zaakceptować albo odrzucić. Szczegóły w <a href="polityka-prywatnosci.html" class="hoverable">Polityce Prywatności</a>.</p>
+    <p class="cookie-banner-text">Używam plików cookies (Google Analytics), żeby wiedzieć, jak działa ta strona i móc ją ulepszać. Możesz zaakceptować albo odrzucić. Szczegóły w <a href="polityka-prywatnosci.html">Polityce Prywatności</a>.</p>
     <div class="cookie-banner-buttons">
-      <button type="button" id="cookie-reject" class="cookie-btn hoverable">Odrzuć</button>
-      <button type="button" id="cookie-accept" class="cookie-btn cookie-btn-accept hoverable">Akceptuję</button>
+      <button type="button" id="cookie-reject" class="cookie-btn">Odrzuć</button>
+      <button type="button" id="cookie-accept" class="cookie-btn cookie-btn-accept">Akceptuję</button>
     </div>
   </div>
-
-
-  <!-- CUSTOM CURSOR -->
-
-  <!-- SCROLL PROGRESS -->
-  <div id="scroll-progress"></div>
-
   <a href="#main" class="skip-link">Przejdź do treści</a>
 
-  <!-- NAV -->
-  <nav class="nav" aria-label="Główna nawigacja">
-    <a href="index.html" class="nav-logo hoverable">Sebastian Palej</a>
-    <div class="nav-links" id="nav-links">
-      <a href="index.html#o-mnie" class="nav-link hoverable" data-key="about">O mnie</a>
-      <a href="oferta.html" class="nav-link hoverable active" data-key="offer" aria-current="page">Oferta</a>
-      <a href="rehab-coach.html" class="nav-link hoverable" data-key="rehab">Rehab coach</a>
-      <a href="aplikacja.html" class="nav-link hoverable" data-key="app">Aplikacja</a>
-      <a href="index.html#kontakt" class="nav-link hoverable" data-key="contact">Kontakt</a>
+<div class="top" id="top">
+  <a class="top-logo" href="index.html">Sebastian Palej</a>
+  <nav class="top-nav" id="top-nav" aria-label="Główna nawigacja"><a href="index.html#start">Jak zaczynamy</a><a href="index.html#droga">Moja droga</a><a href="index.html#cennik">Cennik</a><a href="rehab-coach.html">Rehab coach</a><a href="aplikacja.html">Aplikacja</a><a href="index.html#kontakt">Kontakt</a></nav>
+  <a class="btn btn-line top-call" href="tel:+48534701788" aria-label="Zadzwoń: 534 701 788">Zadzwoń</a>
+  <a class="btn btn-silver top-cta" href="index.html#kontakt">Umów konsultację</a>
+  <button class="top-menu" id="top-menu" type="button" aria-expanded="false" aria-controls="top-nav">Menu</button>
+</div>
+
+<main id="main" tabindex="-1">
+<section class="hero" id="hero">
+  <span class="tag fx">Oferta · Kraków</span>
+  <h1 id="h1"><span class="hrow"><span class="ln"><span>Cennik</span></span></span> <span class="hrow"><span class="ln" style="--d:1"><span>i pakiety</span></span></span></h1>
+  <div class="hero-foot fx" style="--d:3"><p class="hero-lead">Trening 1:1, trening dla par, coaching online, powrót do sportu po kontuzji i program na 12 tygodni. Ceny mogą być dostosowane indywidualnie przy dłuższej współpracy lub łączeniu usług.</p><a class="hero-more" href="#ceny">Zobacz ceny</a></div>
+</section>
+
+<section class="sec" id="ceny">
+  <h2>Cennik</h2>
+  <ul class="of-list">
+    <li class="tile t-paper of-row rv">
+      <div class="of-head"><span class="tag">No. 001</span><h3>Trening indywidualny 1:1</h3><p class="of-meta">Stacjonarnie: Gymthletics (Modlniczka) i Well Fitness (Kraków), 60 min</p></div>
+      <div class="of-body"><p>Od pojedynczego treningu po pakiet miesięczny 3 razy w tygodniu. Dokładna cena zależy od tego, ile razy w tygodniu trenujemy.</p><p><strong>W cenie:</strong> wywiad i ocena funkcjonalna na start, indywidualny plan treningowy, bieżąca korekta techniki, monitoring postępów (pomiary, testy siłowe).</p></div>
+      <div class="of-price"><b>od 200 zł</b><small>w pakiecie od 160 zł za trening</small><a class="btn" href="index.html#kontakt">Umów konsultację</a></div>
+    </li>
+    <li class="tile t-paper of-row rv" style="--i:1">
+      <div class="of-head"><span class="tag">No. 002</span><h3>Trening dla par</h3><p class="of-meta">2 osoby, 1 trener, 60 min</p></div>
+      <div class="of-body"><p>Cena za parę, od pojedynczego treningu po pakiet miesięczny 3 razy w tygodniu.</p><p><strong>W cenie:</strong> wspólny plan dostosowany do dwóch poziomów zaawansowania, możliwość łączenia celów (np. sylwetka i powrót po kontuzji).</p></div>
+      <div class="of-price"><b>od 250 zł</b><small>w pakiecie od 90 zł za osobę za trening</small><a class="btn" href="index.html?cel=Trening+dla+par#kontakt">Umów konsultację</a></div>
+    </li>
+    <li class="tile t-paper of-row rv" style="--i:2">
+      <div class="of-head"><span class="tag">No. 003</span><h3>Coaching online</h3><p class="of-meta">Rozliczenie miesięczne</p></div>
+      <div class="of-body"><p>Od podstawowego planu z comiesięczną aktualizacją, przez wariant z odżywianiem i cotygodniowym check-inem, po pełną dostępność z cotygodniowym połączeniem wideo.</p></div>
+      <div class="of-price"><b>od 250 zł</b><small>za miesiąc</small><a class="btn" href="index.html?cel=Coaching+online#kontakt">Umów konsultację</a></div>
+    </li>
+    <li class="tile t-silver of-row rv" style="--i:3">
+      <div class="of-head"><span class="tag">No. 004 · Specjalizacja</span><h3>Return to Sport</h3><p class="of-meta">Powrót do sportu po kontuzji</p></div>
+      <div class="of-body"><p>Program łączy trening siłowy z wiedzą z kursów i studiów z zakresu fizjoterapii. Jest dla osób, które skończyły fizjoterapię po kontuzji lub operacji i mają zgodę lekarza albo fizjoterapeuty na powrót do ćwiczeń. To nie jest usługa medyczna ani rehabilitacja. Więcej o tym, jak pracuję: <a href="rehab-coach.html">Rehab coach</a>.</p></div>
+      <div class="of-price"><b>od 200 zł</b><small>od konsultacji z oceną funkcjonalną (200 zł), dalej pakiety jak w treningu 1:1</small><a class="btn" href="index.html?cel=Wracam+po+kontuzji#kontakt">Umów konsultację</a></div>
+    </li>
+  </ul>
+</section>
+
+<section class="sec" id="program">
+  <h2>Program na 12 tygodni</h2>
+  <div class="tile t-ink of-flag rv"><div class="tile-in">
+    <div>
+      <span class="tag">No. 005 · Program flagowy</span>
+      <h3>Transformacja</h3>
+      <p>36 treningów 1:1 (3 w tygodniu), plan żywieniowy i check-in co tydzień. Na starcie i na koniec robimy pomiary, zdjęcia i testy siłowe, żeby było widać, ile się zmieniło.</p>
+      <p class="of-small">Efekty zależą od Twojej regularności, nie obiecuję konkretnego wyniku.</p>
     </div>
-    <a href="index.html#kontakt" class="nav-cta hoverable">Umów trening</a>
-    <button type="button" class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="nav-links" aria-label="Menu"><span></span><span></span></button>
-  </nav>
+    <div class="of-flag-price"><b>5 400 zł</b><small>3 raty po 1 800 zł, czyli 150 zł za trening</small><a class="btn btn-silver" href="index.html?cel=Ch%C4%99%C4%87+trenowa%C4%87+mocniej#kontakt">Umów konsultację</a></div>
+  </div></div>
+</section>
 
-  <main id="main" tabindex="-1">
-  <!-- OFERTA -->
-  <div class="offer" id="oferta" data-section="offer">
-    <div class="offer-inner" id="offer-inner">
-      <div class="offer-head">
-        <div>
-          <div class="eyebrow">Oferta</div>
-          <h1 class="section-title">Trening personalny w Krakowie: cennik</h1>
-        </div>
-      </div>
-
-      <div class="offer-category">
-        <div class="offer-category-head">
-          <h2 class="offer-category-title">Trening indywidualny 1:1</h2>
-          <span class="offer-category-note">stacjonarnie: Gymthletics (Modlniczka) i Well Fitness (Kraków) · 60 min</span>
-        </div>
-        <div class="price-range">
-          <span class="price-range-figure">200 zł - 1 920 zł</span>
-          <span class="price-range-note">od pojedynczego treningu po pakiet miesięczny 3 razy w tygodniu (w pakiecie od 160 zł za trening). Dokładna cena zależy od tego, ile razy w tygodniu trenujemy.</span>
-        </div>
-        <p class="offer-includes"><strong>W cenie:</strong> wywiad i ocena funkcjonalna na start, indywidualny plan treningowy, bieżąca korekta techniki, monitoring postępów (pomiary, testy siłowe).</p>
-        <a href="index.html#kontakt" class="plan-btn plan-btn-dark hoverable" style="margin-top:20px; display:inline-block;">Umów konsultację</a>
-      </div>
-
-      <div class="offer-category">
-        <div class="offer-category-head">
-          <h2 class="offer-category-title">Trening dla par</h2>
-          <span class="offer-category-note">2 osoby, 1 trener · 60 min</span>
-        </div>
-        <div class="price-range">
-          <span class="price-range-figure">250 zł - 2 160 zł</span>
-          <span class="price-range-note">cena za parę, od pojedynczego treningu po pakiet miesięczny 3 razy w tygodniu (w pakiecie od 90 zł za osobę za trening)</span>
-        </div>
-        <p class="offer-includes"><strong>W cenie:</strong> wspólny plan dostosowany do dwóch poziomów zaawansowania, możliwość łączenia celów (np. sylwetka + powrót po kontuzji).</p>
-        <a href="index.html#kontakt" class="plan-btn plan-btn-dark hoverable" style="margin-top:20px; display:inline-block;">Umów konsultację</a>
-      </div>
-
-      <div class="offer-category">
-        <div class="offer-category-head">
-          <h2 class="offer-category-title">Coaching online</h2>
-          <span class="offer-category-note">rozliczenie miesięczne</span>
-        </div>
-        <div class="price-range">
-          <span class="price-range-figure">250 zł - 650 zł<span class="price-row-per" style="margin-top:2px;"> / mies.</span></span>
-          <span class="price-range-note">od podstawowego planu z comiesięczną aktualizacją, przez wariant z odżywianiem i cotygodniowym check-inem, po pełną dostępność z cotygodniowym połączeniem wideo</span>
-        </div>
-        <a href="index.html#kontakt" class="plan-btn plan-btn-dark hoverable" style="margin-top:20px; display:inline-block;">Umów konsultację</a>
-      </div>
-
-      <div class="offer-category">
-        <div class="offer-category-head">
-          <h2 class="offer-category-title">Return to Sport <span class="offer-tag">Specjalizacja</span></h2>
-          <span class="offer-category-note">powrót do sportu po kontuzji</span>
-        </div>
-        <div class="price-range">
-          <span class="price-range-figure">200 zł - 1 920 zł</span>
-          <span class="price-range-note">od konsultacji z oceną funkcjonalną (200 zł), dalsza praca w pakietach jak w treningu 1:1</span>
-        </div>
-        <p class="offer-includes">Program łączy trening siłowy z wiedzą z kursów i studiów z zakresu fizjoterapii. Jest dla osób, które skończyły fizjoterapię po kontuzji lub operacji i mają zgodę lekarza albo fizjoterapeuty na powrót do ćwiczeń. To nie jest usługa medyczna ani rehabilitacja. Więcej o tym, jak pracuję: <a href="rehab-coach.html" class="hoverable" style="text-decoration:underline;text-underline-offset:3px">Rehab coach</a>.</p>
-        <a href="index.html#kontakt" class="plan-btn plan-btn-dark hoverable" style="margin-top:20px; display:inline-block;">Umów konsultację</a>
-      </div>
-
-      <div class="offer-flagship">
-        <div class="offer-flagship-badge">Program flagowy</div>
-        <div class="offer-flagship-top">
-          <h2 class="offer-flagship-title">Transformacja: program na 12 tygodni</h2>
-          <div class="offer-flagship-price">5 400 zł</div>
-        </div>
-        <p class="offer-flagship-desc">36 treningów 1:1 (3 w tygodniu), plan żywieniowy i check-in co tydzień. Na starcie i na koniec robimy pomiary, zdjęcia i testy siłowe, żeby było widać, ile się zmieniło. Efekty zależą od Twojej regularności, nie obiecuję konkretnego wyniku. To 150 zł za trening, płatne w 3 ratach po 1 800 zł.</p>
-        <a href="index.html#kontakt" class="plan-btn plan-btn-dark hoverable offer-flagship-btn">Umów konsultację</a>
-      </div>
-
-      <p class="offer-includes"><strong>Wejście na siłownię płatne osobno.</strong> Gymthletics: karnet Open Gym 125 zł / mies. albo wejście jednorazowe 49 zł. Well Fitness: karnet Well Fitness albo Medicover Sport.</p>
-
-      <p class="offer-footnote">Ceny mogą być dostosowane indywidualnie przy dłuższej współpracy lub łączeniu usług.</p>
-
-      <footer class="footer">
-        <div>© 2026 Sebastian Palej · Trener Personalny</div>
-        <div class="footer-links">
-          <a href="https://instagram.com/sebastianpalej" target="_blank" rel="noopener" class="hoverable">Instagram</a>
-          <a href="https://maps.google.com/?cid=10567391625525690004" target="_blank" rel="noopener" class="hoverable">Opinie w Google</a>
-          <a href="https://facebook.com/sebastianpalej" target="_blank" rel="noopener" class="hoverable">Facebook</a>
-          <a href="polityka-prywatnosci.html" class="hoverable">Polityka Prywatności</a>
-          <a href="#" class="hoverable cookie-manage-link" role="button">Ustawienia cookies</a>
-        </div>
-      </footer>
-    </div>
+<section class="sec" id="silownie">
+  <h2>Siłownie</h2>
+  <div class="grid">
+    <div class="tile t-paper of-gym rv"><div class="tile-in"><span class="tag">Modlniczka</span><h3>Gymthletics</h3><p>Karnet Open Gym 125 zł za miesiąc albo wejście jednorazowe 49 zł.</p></div></div>
+    <div class="tile t-paper of-gym rv" style="--i:1"><div class="tile-in"><span class="tag">Kraków</span><h3>Well Fitness</h3><p>Karnet Well Fitness albo Medicover Sport.</p></div></div>
+    <div class="tile t-mid of-gym rv" style="--i:2"><div class="tile-in"><span class="tag">Ważne</span><p>Wejście na siłownię jest płatne osobno i nie wchodzi w cenę treningu.</p></div></div>
   </div>
+</section>
 
+<section class="sec" id="konsultacja" data-dock-end>
+  <div class="tile t-silver kontakt rv"><div class="tile-in">
+    <div>
+      <span class="tag">Na początek</span>
+      <h2>Umów pierwszą konsultację</h2>
+      <p>Napisz albo zadzwoń. Odpowiadam w ciągu 24 godzin.</p>
+    </div>
+    <div class="rc-price"><b>534 701 788</b><small class="of-mail"><a href="mailto:kontakt@sebastianpalej.pl">kontakt@sebastianpalej.pl</a></small><div class="cta"><a class="btn" href="index.html#kontakt">Umów konsultację</a><a class="btn btn-line" href="tel:+48534701788">Zadzwoń</a></div></div>
+  </div></div>
+</section>
+</main>
+<footer>
+  <span>© 2026 Sebastian Palej. Trener personalny, Kraków.</span>
+  <nav class="foot-links" aria-label="Pozostałe strony"><a href="oferta.html" aria-current="page">Oferta</a><a href="rehab-coach.html">Rehab coach</a><a href="aplikacja.html">Aplikacja</a><a href="https://instagram.com/sebastianpalej" target="_blank" rel="noopener">Instagram</a><a href="https://maps.google.com/?cid=10567391625525690004" target="_blank" rel="noopener">Opinie w Google</a><a href="https://facebook.com/sebastianpalej" target="_blank" rel="noopener">Facebook</a><a href="polityka-prywatnosci.html">Polityka Prywatności</a><a href="#" class="cookie-manage-link" role="button">Ustawienia cookies</a></nav>
+  <span class="tag">Sebastian Palej · KRK</span>
+</footer>
 
+<nav class="dock on-ink" id="dock" aria-label="Szybki kontakt"><a class="btn btn-line" href="tel:+48534701788">Zadzwoń</a><a class="btn btn-silver" href="index.html#kontakt">Umów konsultację</a></nav>
 
-  </main>
-
-<script src="menu.js?v=20261209"></script>
-<script src="script.js?v=20261209"></script>
+<script src="home.js?v=20261219o"></script>
+<script src="mobile.js?v=20261219o"></script>
 </body>
 </html>

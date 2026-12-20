@@ -19,7 +19,11 @@ var CONFIG = {
   PRZECHOWYWANIE_MIESIECY: 12,
   /** Ochrona przed zalaniem skrzynki przez boty: tyle zgłoszeń na dobę. */
   LIMIT_DZIENNY: 50,
+  /** Ten sam telefon albo e-mail: najwyżej tyle zgłoszeń na dobę (bot nie zablokuje innych klientów). */
+  LIMIT_NA_KONTAKT: 3,
   MAX_DLUGOSC: 2000,
+  /** Pola krótkie (imię, telefon, e-mail, wybory z list). */
+  MAX_KROTKIE: 120,
   STREFA: 'Europe/Warsaw'
 };
 
@@ -59,19 +63,21 @@ function doPost(e) {
     }
 
     var dane = {
-      imie: tekst_(p.name),
-      telefon: telefon,
-      email: email,
-      cel: tekst_(p.cel_treningu),
-      poziom: tekst_(p.poziom_zaawansowania),
-      forma: tekst_(p.forma_wspolpracy),
-      zgoda: !!tekst_(p.zgoda_rodo)
+      imie: krotki_(p.name),
+      telefon: krotki_(telefon),
+      email: krotki_(email),
+      cel: krotki_(p.cel_treningu),
+      poziom: krotki_(p.poziom_zaawansowania),
+      forma: krotki_(p.forma_wspolpracy),
+      // checkbox wysyła „on”; inne wartości (np. „nie”) to brak zgody
+      zgoda: /^(on|tak|true|1)$/i.test(tekst_(p.zgoda_rodo))
     };
 
     if (!dane.imie || (!dane.telefon && !dane.email)) return json_({ ok: false, error: 'brak-danych' });
     if (dane.email && !emailOk_(dane.email)) return json_({ ok: false, error: 'zly-email' });
     if (dane.telefon && dane.telefon.replace(/\D/g, '').length < 7) return json_({ ok: false, error: 'zly-telefon' });
     if (!dane.zgoda) return json_({ ok: false, error: 'brak-zgody' });
+    if (!limitKontaktuOk_(dane.email || dane.telefon)) return json_({ ok: false, error: 'limit' });
     if (!limitOk_()) return json_({ ok: false, error: 'limit' });
 
     var teraz = new Date();
@@ -123,7 +129,7 @@ function wyslijMaila_(d, kiedy, linkArkusza) {
     ['Imię i nazwisko', d.imie],
     ['Telefon', d.telefon || '—'],
     ['E-mail', d.email || '—'],
-    ['Cel treningu', d.cel],
+    ['Cel treningu', d.cel || 'nie wybrano'],
     ['Poziom zaawansowania', d.poziom],
     ['Forma współpracy', d.forma]
   ];
@@ -139,7 +145,7 @@ function wyslijMaila_(d, kiedy, linkArkusza) {
 
   var opcje = {
     to: CONFIG.EMAIL_DO,
-    subject: 'Nowe zgłoszenie: ' + d.imie,
+    subject: 'Nowe zgłoszenie: ' + d.imie.replace(/[\r\n]+/g, ' '),
     htmlBody: html,
     name: 'Formularz sebastianpalej.pl'
   };
@@ -192,7 +198,10 @@ function dopiszWiersz_(sh, wiersz) {
   sh.getRange(ostatni + 1, 1, 1, wiersz.length).setValues([wiersz]);
 }
 
-/** Usuwa zgłoszenia starsze niż CONFIG.PRZECHOWYWANIE_MIESIECY miesięcy. Uruchamia się samo co miesiąc. */
+/**
+ * Usuwa zgłoszenia starsze niż CONFIG.PRZECHOWYWANIE_MIESIECY miesięcy: wiersze arkusza i maile z powiadomieniami
+ * (maile trafiają do Kosza, Gmail kasuje je na stałe po 30 dniach). Uruchamia się samo co miesiąc.
+ */
 function usunStareZgloszenia() {
   var sh = arkusz_();
   var ostatni = sh.getLastRow();
@@ -209,6 +218,13 @@ function usunStareZgloszenia() {
     }
   }
   console.log('Usunięto zgłoszeń: ' + usuniete);
+  try {
+    var watki = GmailApp.search('subject:"Nowe zgłoszenie" from:me older_than:' + CONFIG.PRZECHOWYWANIE_MIESIECY + 'm', 0, 100);
+    watki.forEach(function (w) { w.moveToTrash(); });
+    console.log('Maile do Kosza: ' + watki.length);
+  } catch (err) {
+    console.error('Czyszczenie maili nie powiodło się: ' + err);
+  }
 }
 
 /** Uruchom raz ręcznie: włącza miesięczne czyszczenie (1. dnia miesiąca ok. 3:00). */
@@ -243,7 +259,31 @@ function limitOk_() {
   var licznik = props.getProperty('LICZNIK_DZIEN') === dzis ? parseInt(props.getProperty('LICZNIK') || '0', 10) : 0;
   if (licznik >= CONFIG.LIMIT_DZIENNY) return false;
   props.setProperties({ LICZNIK_DZIEN: dzis, LICZNIK: String(licznik + 1) });
+  // raz na dobę: mail, że limit się wyczerpał (ktoś zalewa formularz, prawdziwe zgłoszenia mogą nie dochodzić)
+  if (licznik + 1 === CONFIG.LIMIT_DZIENNY) {
+    try {
+      MailApp.sendEmail(CONFIG.EMAIL_DO, 'Formularz: dzienny limit zgłoszeń wyczerpany',
+        'Dziś przyszło ' + CONFIG.LIMIT_DZIENNY + ' zgłoszeń, kolejne do północy będą odrzucane. Sprawdź arkusz, czy to nie spam.');
+    } catch (err) { console.error(err); }
+  }
   return true;
+}
+
+/** Ten sam kontakt (e-mail albo telefon) najwyżej CONFIG.LIMIT_NA_KONTAKT razy na dobę. */
+function limitKontaktuOk_(kontakt) {
+  var klucz = String(kontakt || '').toLowerCase().replace(/[^a-z0-9@.]/g, '');
+  if (!klucz) return true;
+  var cache = CacheService.getScriptCache();
+  var id = 'k_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, klucz)).slice(0, 40);
+  var ile = parseInt(cache.get(id) || '0', 10);
+  if (ile >= CONFIG.LIMIT_NA_KONTAKT) return false;
+  cache.put(id, String(ile + 1), 21600);
+  return true;
+}
+
+/** Jedna linia, bez znaków sterujących, przycięta do CONFIG.MAX_KROTKIE. */
+function krotki_(v) {
+  return tekst_(v).replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, CONFIG.MAX_KROTKIE).trim();
 }
 
 function tekst_(v) {
@@ -251,7 +291,7 @@ function tekst_(v) {
 }
 
 function emailOk_(s) {
-  return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(s);
+  return /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(s);
 }
 
 function esc_(s) {
