@@ -2550,3 +2550,9 @@ revoke execute on function public.push_on_sessions() from public, anon, authenti
 --     b) guard_client_owned: pole react w inbox ustawia tylko zapis trenera (podopieczny nie zmienia reakcji);
 --     c) guard_client_session: coachReact jak coachNote — tylko trener;
 --     d) push_on_sessions: powiadomienie „Trener zareagował 💪” po ustawieniu coachReact przez trenera.
+
+-- 31. Wydajność RLS: auth.uid() liczone raz na zapytanie, indeks pod klucz obcy subskrypcji push
+alter policy own_row on public.trainers using (user_id = (select auth.uid()));
+alter policy own_read on public.push_subscriptions using (user_id = (select auth.uid()));
+alter policy own_delete on public.push_subscriptions using (user_id = (select auth.uid()));
+create index if not exists push_subscriptions_user_idx on public.push_subscriptions (user_id);
