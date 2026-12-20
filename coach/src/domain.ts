@@ -115,6 +115,8 @@ export interface WeeklyReport {
   /** Średnio kroków dziennie. */
   steps?: number;
   comment?: string;
+  /** Odpowiedzi na własne pytania trenera (pytanie zapisane razem z odpowiedzią). */
+  answers?: { q: string; a: string }[];
   /** Zdjęcia sylwetki dołączone do raportu — id z `progressPhotos`. */
   photoIds?: string[];
   /** Trener: przeczytany / odpowiedź. */
@@ -261,6 +263,8 @@ export interface Client {
   targets?: DayTargets;
   /** Trener wymaga raportu tygodniowego (pt–pn karta u podopiecznego). Brak — tylko gdy są już raporty. */
   weeklyReport?: boolean;
+  /** Własne pytania trenera w raporcie tygodniowym (najwyżej 10). */
+  reportQuestions?: string[];
   /** Monitoring w aplikacji podopiecznego (włącza trener): podstawowy albo podstawowy i zaawansowany. Brak — nie widzi. */
   monitoring?: 'basic' | 'all';
   /** Ankieta samopoczucia codziennie (rehabilitacja, 4+ treningi w tygodniu). Brak — tylko w dni treningowe i przed treningiem. */

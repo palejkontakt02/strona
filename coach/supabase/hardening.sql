@@ -2543,3 +2543,10 @@ revoke execute on function public.push_on_appointments() from public, anon, auth
 revoke execute on function public.push_on_clients() from public, anon, authenticated;
 revoke execute on function public.push_on_plans() from public, anon, authenticated;
 revoke execute on function public.push_on_sessions() from public, anon, authenticated;
+
+-- 30. (grudzień 2026) Własne pytania w raporcie tygodniowym i reakcje trenera.
+--     Wdrożone w bazie migracjami „report_answers_and_inbox_react” i „session_coach_react_guard_push”:
+--     a) save_client_entry (weeklyReports): pole answers = [{q, a}] (najwyżej 10, q ≤ 200, a ≤ 1000 znaków);
+--     b) guard_client_owned: pole react w inbox ustawia tylko zapis trenera (podopieczny nie zmienia reakcji);
+--     c) guard_client_session: coachReact jak coachNote — tylko trener;
+--     d) push_on_sessions: powiadomienie „Trener zareagował 💪” po ustawieniu coachReact przez trenera.
