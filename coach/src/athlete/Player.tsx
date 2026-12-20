@@ -49,7 +49,7 @@ import { LoadPerToggle } from '../components/LoadPerToggle';
 import { RefComment } from '../components/RefComment';
 import { compareWorkouts, fillFromLast, fmtLast, isNoLoad, lastExerciseLog, previousWorkout, resultDelta, srpeFromSets, workIndex, workoutStats } from '../lib/lastResult';
 import type { SetLog } from '../domain';
-import { canSpeak, primeRestAudio, setAudioMode, restAudioPlaying, restFlashOn, restSoundOn, doneHaptic, setRestFlash, setRestSound, setVoice, speak, setRestActions, startRestAudio, stopRestAudio, useMixedAudio, useWakeLock, voiceOn } from './playerDevice';
+import { canSpeak, primeRestAudio, setAudioMode, restAudioPlaying, restFlashOn, restSoundOn, doneHaptic, setRestFlash, setRestSound, setVoice, speak, startRestAudio, stopRestAudio, useMixedAudio, useWakeLock, voiceOn } from './playerDevice';
 import { applyComeback, comebackFor, comebackText, restoreFull, type Comeback, type ComebackOrig } from '../lib/comeback';
 import { flashText, nextSetInfo, speechText } from '../lib/announce';
 import { exNoteEntry, exNoteFor } from '../lib/exNotes';
@@ -295,19 +295,16 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   useMixedAudio();
   // przerwa: plik „cisza + sygnał” gra przy zablokowanym ekranie; pominięcie / zmiana — nowy plik albo stop
   useEffect(() => {
-    if (rest && sound && !doneInfo) startRestAudio(rest.end, { title: rest.note ? `Przerwa (${rest.note})` : 'Przerwa', subtitle: run.name });
+    if (rest && sound && !doneInfo) startRestAudio(
+        rest.end,
+        { title: rest.note ? `Przerwa (${rest.note})` : 'Przerwa', subtitle: run.name },
+        // ekran blokady: „następny” pomija przerwę, „poprzedni” dodaje 15 s (to samo co przyciski w aplikacji)
+        { skip: () => setRest(null), plus: () => setRest((r) => (r ? { ...r, end: r.end + 15000, total: r.total + 15 } : r)) },
+      );
     else stopRestAudio(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rest?.end, sound, doneInfo]);
   useEffect(() => () => stopRestAudio(), []);
-  // ekran blokady: „następny” pomija przerwę, „poprzedni” dodaje 15 s (to samo co przyciski w aplikacji)
-  useEffect(() => {
-    setRestActions({
-      skip: () => setRest(null),
-      plus: () => setRest((r) => (r ? { ...r, end: r.end + 15000, total: r.total + 15 } : r)),
-    });
-    return () => setRestActions({});
-  }, []);
 
   /** Ostatnie wykonanie ćwiczenia (serie robocze) — „ostatnio 60×8” i strzałki przy wyniku. */
   const lastCache = useRef<{ key: string; map: Map<string, SetLog[]> }>({ key: '', map: new Map() });
@@ -1904,8 +1901,12 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         />
       )}
       {flash && <RestFlash text={flash} onClose={() => setFlash(null)} />}
+      {/* stały region „aria-live” — czytnik ekranu ogłasza rekord (sam nowo wstawiony baner bywa pomijany) */}
+      <div className="sr-only" aria-live="polite">
+        {prBanner ? `Nowy rekord: ${prBanner.name}, ${prBanner.main}` : ''}
+      </div>
       {prBanner && (
-        <div className="pr-banner" role="status" onPointerDown={() => setPrBanner(null)}>
+        <div className="pr-banner" aria-hidden="true" onPointerDown={() => setPrBanner(null)}>
           <span className="pr-banner-icon" aria-hidden="true">
             <Icon name="trophy" size={28} />
           </span>

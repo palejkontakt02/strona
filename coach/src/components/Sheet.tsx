@@ -2,13 +2,13 @@ import { useRef, useState, type ReactNode } from 'react';
 import { useDialog } from './useDialog';
 
 /** Arkusz od dołu ekranu (tryb zawodnika, podglądy): Escape i dotknięcie tła zamykają, fokus zostaje w środku. */
-export function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ label, onClose, children, dismissible = true }: { label: string; onClose: () => void; children: ReactNode; /** false: arkusz postępu — nie zamyka się ani nie animuje (tło, Escape, „Wstecz” nic nie robią). */ dismissible?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   // zamknięcie tłem / Escape / „Wstecz”: arkusz zjeżdża w dół (160 ms) zamiast znikać; przy „ogranicz ruch” od razu
   const [closing, setClosing] = useState(false);
   const busy = useRef(false);
   const close = () => {
-    if (busy.current) return;
+    if (busy.current || !dismissible) return;
     const reduce = typeof matchMedia !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduce) return onClose();
     busy.current = true;

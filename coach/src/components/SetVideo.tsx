@@ -30,7 +30,7 @@ export async function fitVideoFile(file: File, onProgress: (p: number | null) =>
 /** Postęp przekodowania za dużego filmu. */
 export function ShrinkSheet({ progress }: { progress: number }) {
   return (
-    <Sheet label="Przygotowanie nagrania" onClose={() => undefined}>
+    <Sheet label="Przygotowanie nagrania" onClose={() => undefined} dismissible={false}>
       <h3>Przygotowuję nagranie…</h3>
       <p className="muted small">Film ma ponad {VIDEO_MAX_MB} MB. Zmniejszam go do limitu, nie zamykaj aplikacji.</p>
       <div className="progress" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}>

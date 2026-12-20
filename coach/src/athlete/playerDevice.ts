@@ -124,13 +124,18 @@ export function primeRestAudio() {
 }
 
 /** Gra „ciszę do końca przerwy + sygnał”; zwraca false, gdy się nie da (brak API, odmowa autoodtwarzania). */
-export function startRestAudio(end: number, info: { title: string; subtitle?: string }): boolean {
+export function startRestAudio(end: number, info: { title: string; subtitle?: string }, actions: { plus?: () => void; skip?: () => void } = {}): boolean {
   const a = audioEl();
   if (!a || !restSoundOn()) return false;
   const sec = (end - Date.now()) / 1000;
   if (sec < 2) return false;
-  if (playingEnd === end && !a.paused) return true;
+  if (playingEnd === end && !a.paused) {
+    restActions = actions;
+    return true;
+  }
   stopRestAudio();
+  // przyciski ekranu blokady należą do odtwarzacza, którego przerwa gra (w treningu grupowym — konkretnej osoby)
+  restActions = actions;
   // świadomie włączony sygnał przy zablokowanym ekranie: sesja „playback” (inaczej system go ucisza)
   setAudioMode('playback');
   silence = sec;
@@ -190,9 +195,6 @@ const clock = (t: number) => new Date(t).toLocaleTimeString('pl-PL', { hour: '2-
  * a przewijanie w przód dodatkowo daje +15 s tam, gdzie system je pokazuje.)
  */
 let restActions: { plus?: () => void; skip?: () => void } = {};
-export function setRestActions(a: { plus?: () => void; skip?: () => void }) {
-  restActions = a;
-}
 const MEDIA_ACTIONS = ['pause', 'stop', 'nexttrack', 'previoustrack', 'seekforward'] as const;
 
 /** Ekran blokady: „Przerwa do 14:32:10” + pasek postępu odtwarzania = odliczanie. */
@@ -221,6 +223,7 @@ function setMedia(end: number, info: { title: string; subtitle?: string }) {
   }
 }
 function clearMedia() {
+  restActions = {};
   const ms = typeof navigator !== 'undefined' ? navigator.mediaSession : undefined;
   if (!ms) return;
   try {

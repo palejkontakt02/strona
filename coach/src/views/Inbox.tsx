@@ -397,6 +397,16 @@ function ReviewQueue({ items }: { items: ReviewItem[] }) {
               {report.adherence != null && <Stat label="Dieta i nawyki" value={`${report.adherence}/5`} warn={report.adherence <= 2} />}
               {report.steps != null && <Stat label="Kroki" value={report.steps.toLocaleString('pl-PL')} />}
             </dl>
+            {report.answers?.length ? (
+              <dl className="wr-answers small">
+                {report.answers.map((x, i) => (
+                  <div key={i}>
+                    <dt className="muted">{x.q}</dt>
+                    <dd className="pre">{x.a}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
             {report.comment && <blockquote className="review-quote">{report.comment}</blockquote>}
           </div>
         ) : (

@@ -45,9 +45,10 @@ function ReportForm({ client, onClose }: { client: Client; onClose: () => void }
   const [steps, setSteps] = useState('');
   const [files, setFiles] = useState<PoseFiles>({});
   const [busy, setBusy] = useState(false);
-  const questions = (client.reportQuestions ?? []).filter((q) => q.trim()).slice(0, 10);
-  const [ans, setAns] = useState<string[]>(() => questions.map(() => ''));
-  const answers = questions.map((q, i) => ({ q, a: (ans[i] ?? '').trim().slice(0, 1000) })).filter((x) => x.a);
+  const questions = [...new Set((client.reportQuestions ?? []).map((q) => q.trim()).filter(Boolean))].slice(0, 10);
+  // odpowiedzi po treści pytania — zmiana listy pytań w trakcie wypełniania nie przestawia odpowiedzi
+  const [ans, setAns] = useState<Record<string, string>>({});
+  const answers = questions.map((q) => ({ q, a: (ans[q] ?? '').trim().slice(0, 1000) })).filter((x) => x.a);
   const save = async () => {
     const w = weight.trim() ? numIn(weight, 25, 300) : undefined;
     if (w === null) return toast('Waga: wpisz liczbę od 25 do 300 kg.');
@@ -111,10 +112,10 @@ function ReportForm({ client, onClose }: { client: Client; onClose: () => void }
             </div>
           </div>
         ))}
-        {questions.map((q, i) => (
-          <label key={i} className="field wr-q">
+        {questions.map((q) => (
+          <label key={q} className="field wr-q">
             <span>{q}</span>
-            <textarea className="input" rows={2} maxLength={1000} value={ans[i] ?? ''} onChange={(e) => setAns(ans.map((x, j) => (j === i ? e.target.value : x)))} />
+            <textarea className="input" rows={2} maxLength={1000} value={ans[q] ?? ''} onChange={(e) => setAns({ ...ans, [q]: e.target.value })} />
           </label>
         ))}
         <label className="field">
@@ -165,7 +166,7 @@ export function WeeklyReportCard({ client }: { client: Client }) {
         <section className="acard wr-card">
           <span className="eyebrow">Raport tygodnia · {weekLabel(reportWeek(today))}</span>
           <h3>Jak minął tydzień?</h3>
-          <p className="muted small">Waga, sen, stres, energia, kroki i dwa krótkie pytania. 2 minuty.</p>
+          <p className="muted small">{client.reportQuestions?.length ? `Waga, sen, stres, energia, kroki i kilka pytań od trenera. 3 minuty.` : "Waga, sen, stres, energia, kroki i dwa krótkie pytania. 2 minuty."}</p>
           <button className="btn btn-primary btn-block" onClick={() => setOpen(true)}>
             Wypełnij raport
           </button>

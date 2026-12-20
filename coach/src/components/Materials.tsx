@@ -4,6 +4,7 @@ import { deleteClientFile, fileProblem, fileUrl, fmtSize, isImage, saveClientFil
 import { useStore } from '../data/store';
 import type { Client, Material } from '../domain';
 import { fmtDay, uid } from '../format';
+import { msgDay } from '../lib/comms';
 import { Card, Icon, IconBtn } from './ui';
 
 /** Odnośnik z pola: dopisuje https://, przepuszcza tylko http(s). */
@@ -28,9 +29,10 @@ const host = (url: string) => {
 };
 
 const seenKey = (clientId: string) => `fitowa-mat-seen-${clientId}`;
+/** Pierwsze uruchomienie na tym urządzeniu (brak zapisu): „nowe” tylko z ostatnich 7 dni, nie cała półka. */
 function seenAt(clientId: string): string {
   try {
-    return localStorage.getItem(seenKey(clientId)) ?? '';
+    return localStorage.getItem(seenKey(clientId)) ?? new Date(Date.now() - 7 * 86400000).toISOString();
   } catch {
     return '';
   }
@@ -44,6 +46,23 @@ export function unseenMaterials(client: Client): number {
 function useUrls(list: Material[]) {
   const [urls, setUrls] = useState<Record<string, string>>({});
   const key = list.map((m) => m.ref ?? '').join('|');
+  // linki do plików w chmurze są ważne godzinę — odnawiane co 50 min i po powrocie do aplikacji
+  const [fresh, setFresh] = useState(0);
+  useEffect(() => {
+    let last = Date.now();
+    const renew = () => {
+      if (document.visibilityState === 'visible' && Date.now() - last > 10 * 60_000) {
+        last = Date.now();
+        setFresh((n) => n + 1);
+      }
+    };
+    const t = window.setInterval(() => ((last = Date.now()), setFresh((n) => n + 1)), 50 * 60_000);
+    document.addEventListener('visibilitychange', renew);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', renew);
+    };
+  }, []);
   useEffect(() => {
     let off = false;
     const made: string[] = [];
@@ -53,7 +72,11 @@ function useUrls(list: Material[]) {
         .map(async (m) => {
           try {
             const u = await fileUrl(m.ref!);
-            if (u.startsWith('blob:')) made.push(u);
+            if (u.startsWith('blob:')) {
+              // spóźniony wynik po sprzątnięciu efektu — od razu zwalniamy
+              if (off) URL.revokeObjectURL(u);
+              else made.push(u);
+            }
             return [m.ref!, u] as const;
           } catch {
             return [m.ref!, ''] as const;
@@ -65,7 +88,7 @@ function useUrls(list: Material[]) {
       made.forEach((u) => URL.revokeObjectURL(u));
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, fresh]);
   return urls;
 }
 
@@ -86,7 +109,7 @@ function MaterialList({ list, urls, onRemove, freshAfter }: { list: Material[]; 
                 {m.title}
               </a>
               <span className="muted small">
-                {m.kind === 'link' ? host(m.url ?? '') : fmtSize(m.size ?? 0)} · {fmtDay(m.at.slice(0, 10))}
+                {m.kind === 'link' ? host(m.url ?? '') : fmtSize(m.size ?? 0)} · {fmtDay(msgDay(m.at))}
                 {freshAfter != null && m.at > freshAfter && <b className="mat-new"> · nowe</b>}
               </span>
               {m.note && <span className="small mat-note">{m.note}</span>}

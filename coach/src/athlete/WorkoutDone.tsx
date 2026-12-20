@@ -229,13 +229,20 @@ export async function shareImage(info: DoneInfo, opts: { transparent?: boolean }
   g.font = `600 44px ${BODY}`;
   g.fillStyle = GREY;
   g.fillText(dayText(info.date), M, 180);
+  let nameY = 310;
   if (info.number != null && info.number > 1) {
     const t = `Trening nr ${info.number}`;
-    g.fillText(t, W - M - g.measureText(t).width, 180);
+    const tw = g.measureText(t).width;
+    // długa data („poniedziałek, 26 października”) — numer w osobnej linii, nazwa niżej
+    if (g.measureText(dayText(info.date)).width + tw + 32 <= W - 2 * M) g.fillText(t, W - M - tw, 180);
+    else {
+      g.fillText(t, M, 236);
+      nameY = 366;
+    }
   }
   g.fillStyle = '#fff';
   g.font = `700 112px ${DISP}`;
-  wrap(g, info.name, M, 310, W - 2 * M, 112, 2);
+  wrap(g, info.name, M, nameY, W - 2 * M, 112, 2);
   // liczby
   const rows: [string, string, string][] = [
     !info.stats.tonnage && info.km ? ['Dystans', nf.format(info.km), 'km'] : ['Podniesione łącznie', info.stats.tonnage ? nf.format(info.stats.tonnage) : '—', info.stats.tonnage ? 'kg' : ''],
@@ -275,7 +282,14 @@ export async function shareImage(info: DoneInfo, opts: { transparent?: boolean }
 }
 
 function wrap(g: CanvasRenderingContext2D, text: string, x: number, y: number, max: number, lh: number, lines: number) {
-  const words = text.split(/\s+/);
+  // jedno słowo szersze niż grafika — skrócone z wielokropkiem
+  const fit = (w: string) => {
+    if (g.measureText(w).width <= max) return w;
+    let t = w;
+    while (t.length > 1 && g.measureText(`${t}…`).width > max) t = t.slice(0, -1);
+    return `${t}…`;
+  };
+  const words = text.split(/\s+/).map(fit);
   let line = '';
   let n = 0;
   for (let i = 0; i < words.length; i++) {
