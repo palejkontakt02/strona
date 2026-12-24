@@ -35,6 +35,8 @@ export interface TrainerProfile {
   visitReminder?: 'morning' | 'before2h' | 'evening';
   /** Link do wystawienia opinii w Google (https, g.page/… albo search.google.com/local/writereview…) — lib/reviewAsk.ts. */
   googleReviewLink?: string;
+  /** „Moje rozgrzewki” trenera (biblioteka rozgrzewek do planów) — lib/warmupLibrary.ts. */
+  warmups?: import('../lib/warmupLibrary').WarmupPreset[];
 }
 
 /** Klucz w localStorage (tryb lokalny / demo). */

@@ -296,6 +296,8 @@ export interface Client {
   reviewAskedAt?: string;
   /** Arkusz Fitowa podopiecznego w Arkuszach Google (synchronizowany automatycznie): id pliku i zakładki planów. */
   sheet?: { id: string; tabs: Record<string, string>; ids?: Record<string, number> };
+  /** Plan powrotu po kontuzji etapami (ustawia trener, podopieczny widzi etapy i kryteria) — lib/returnToPlay.ts. */
+  returnPlan?: import('./lib/returnToPlay').ReturnPlan;
 }
 
 export type ClientSource = 'polecenie' | 'strona' | 'instagram' | 'google' | 'inne';
@@ -481,6 +483,8 @@ export interface PlanWorkout {
   unskipped?: string;
   /** „Powtórz tydzień”: jednostka od tego dnia jest od nowa do zrobienia — wcześniejszy termin nie liczy się jako opuszczony. */
   redoFrom?: ISODate;
+  /** Rozgrzewka z biblioteki rozgrzewek na początku treningu (nie jest ćwiczeniem: bez tonażu i rekordów) — lib/warmupLibrary.ts. */
+  warmup?: import('./lib/warmupLibrary').WarmupBlock;
   exercises: PlanExercise[];
 }
 
@@ -612,6 +616,8 @@ export interface TrainingSession {
   withIds?: string[];
   /** Trening przerwany z powodu bólu w odtwarzaczu („Przerwij, bo boli”) — zapis częściowy, trener dostał wiadomość. */
   stoppedForPain?: { level: number; spots?: PainSpot[]; exName?: string; exIndex?: number };
+  /** Rozgrzewka z planu: ile pozycji odhaczono (lib/warmupLibrary.ts). */
+  warmup?: { name: string; done: number; total: number };
 }
 
 /* ---------- Kalendarz ---------- */

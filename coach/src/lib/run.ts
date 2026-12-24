@@ -1,3 +1,4 @@
+import { runWarm, type RunWarm } from './warmupLibrary';
 import type { PlanExercise, PlanWorkout, SetType, TestResult, TrainingSession } from '../domain';
 import { num, numIn, parseRest, parseTempo, repsN, secOf, sidesOf, sumReps, timeUnit } from './parse';
 import { exerciseBlocks, exerciseLabels, mergeGroups, moveInBlocks, removeFromBlocks } from './plan';
@@ -124,6 +125,8 @@ export interface Run {
   extraOf?: { planId: string; workoutId: string };
   /** Powtórka zapisanego treningu. */
   repeatOf?: { sessionId: string; date: string };
+  /** Rozgrzewka z planu do odhaczenia (lib/warmupLibrary.ts) — osobno od ćwiczeń. */
+  warm?: RunWarm;
 }
 
 const TEMPO_RE = /[0-9xX]\s*-\s*[0-9xX]\s*-\s*[0-9xX]\s*-\s*[0-9xX]/;
@@ -259,6 +262,7 @@ export function buildRun(
     startedAt: now,
     idx: 0,
     ex: withLabels(workout.exercises.filter((e) => e.name).map((e) => buildRunExercise(e, history, videos[e.name], tests))),
+    ...(runWarm(workout.warmup) ? { warm: runWarm(workout.warmup) } : {}),
   };
 }
 

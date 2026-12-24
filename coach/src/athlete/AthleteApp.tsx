@@ -89,6 +89,7 @@ import { Player } from "./Player";
 import { IntakeWizard } from "./Intake";
 import { WorkoutPreview } from "./WorkoutPreview";
 import { TodayHabits } from "./TodayHabits";
+import { ReturnCard } from "./ReturnCard";
 import { NutritionCard } from "./Nutrition";
 import { TrainerTab } from "./TrainerTab";
 import { MyData } from "./MyData";
@@ -1721,6 +1722,7 @@ function TodayTab({
         </dl>
       </section>
 
+      <ReturnCard client={client} />
       {/* jedna ankieta samopoczucia dziennie: codziennie (gdy trener włączył) albo w dni treningowe; przed treningiem pyta i tak */}
       {(client.checkinDaily ||
         planned.has(today) ||

@@ -1,4 +1,5 @@
 import { ComebackSettings } from './ComebackSettings';
+import { ReturnPlanCard } from './ReturnPlanCard';
 import { ClientHealth, ClientIntakeCard, trainerNotesOf } from './Health';
 import { useEffect, useRef, useState } from 'react';
 import { Card, Empty, Field, Icon, IconBtn, Modal, Tag } from '../../components/ui';
@@ -354,6 +355,7 @@ export function ClientProfile({ client }: { client: Client }) {
         )}
       </Card>
 
+      <ReturnPlanCard client={client} />
       <ComebackSettings client={client} />
       {ending && <EndClientModal client={client} s={ending} onClose={() => setEnding(null)} onConfirm={finishEnd} />}
 

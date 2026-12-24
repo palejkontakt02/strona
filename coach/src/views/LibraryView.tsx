@@ -12,6 +12,7 @@ import { del } from '../data/db';
 import { templatesOf } from '../lib/analytics';
 import { TemplateAssignModal } from '../modals/AssignModal';
 import type { Plan } from '../domain';
+import { WarmupLibrarySheet } from '../components/WarmupLibrary';
 
 export function LibraryView() {
   const { db, apply, ask, toast } = useStore();
@@ -25,6 +26,7 @@ export function LibraryView() {
   };
   const { openModal } = useNav();
   const [q, setQ] = useState('');
+  const [warmups, setWarmups] = useState(false);
   const [cat, setCat] = useState('');
   const list = db.library
     .filter((e) => (!cat || e.cat === cat) && fuzzyMatch(e.name, q))
@@ -58,10 +60,14 @@ export function LibraryView() {
               + Atlas ćwiczeń ({missing.length})
             </button>
           )}
+          <button className="btn btn-secondary" onClick={() => setWarmups(true)} title="Gotowe zestawy rozgrzewek i Twoje własne">
+            Rozgrzewki
+          </button>
           <button className="btn btn-primary" onClick={() => openModal({ kind: 'exercise' })}>
             + Ćwiczenie
           </button>
         </div>
+        {warmups && <WarmupLibrarySheet onClose={() => setWarmups(false)} />}
       </div>
       {noHelp.length > 0 && (
         <div className="card lib-nohelp">

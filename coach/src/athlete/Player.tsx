@@ -13,6 +13,8 @@ import { ChargeSelect, LocationSelect } from '../components/location';
 import type { Billing, Client, PainSpot, PlanExercise, RunProfile, SetGroup, TrainingSession } from '../domain';
 import { PlateCalc } from '../components/PlateCalc';
 import { WarmupSheet } from '../components/WarmupSheet';
+import { WarmupBlockCard } from './WarmupBlockCard';
+import { warmSummary } from '../lib/warmupLibrary';
 import { warmupTarget } from '../lib/warmup';
 import { PainMap } from '../components/PainMap';
 import { cleanPainMap, painSummary } from '../lib/painMap';
@@ -599,6 +601,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       workoutId: run.workoutId,
       ...(run.extraOf ? { extraOf: run.extraOf } : {}),
       ...(run.repeatOf ? { repeatOf: run.repeatOf } : {}),
+      ...(warmSummary(run.warm) ? { warmup: warmSummary(run.warm) } : {}),
       exercises: runToExercises(run),
       solo: finish.solo,
       withIds: run.pairWith?.filter((id) => id !== client.id).length ? run.pairWith.filter((id) => id !== client.id) : undefined,
@@ -1730,6 +1733,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         {/* instrukcja tylko przy pierwszych treningach — potem pod „?” w menu Więcej */}
         {!trainer && doneSets === 0 && showRunHelp(sessionsOf(db, client.id).filter((x) => x.id !== run.editSessionId).length) && <p className="muted small rpe-legend">{helpText}</p>}
       </header>
+      {run.warm && <WarmupBlockCard warm={run.warm} onChange={(warm) => setRun({ ...run, warm })} />}
       {/* postęp: segmenty i „Ćwiczenie 1 z 5” w jednym rzędzie */}
       <div className="r7-progress">
       <div className="segs">
