@@ -68,6 +68,12 @@ export function WorkoutPreview({
             Zobacz, jak poszło {fmtDay(done)}
           </button>
         )}
+        {workout.warmup && workout.warmup.items.length > 0 && (
+          <p className="muted small wub-preview">
+            Na start rozgrzewka: <b>{workout.warmup.name}</b>
+            {workout.warmup.min ? `, ok. ${workout.warmup.min} min` : ''} ({workout.warmup.items.map((x) => x.name).join(', ')})
+          </p>
+        )}
         <WorkoutTable workout={{ ...workout, exercises: workout.exercises.filter((e) => e.name) }} done={session?.exercises.length ? doneWorkout(session) : undefined} doneName={session ? `Wykonano ${fmtDay(session.date)}` : undefined} />
         {onStart && <StartButtons onStart={onStart} onTrainer={onTrainer} />}
       </Sheet>

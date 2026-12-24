@@ -1,4 +1,5 @@
 import { MaterialsEditor } from '../../components/Materials';
+import { ReturnPlanCard } from './ReturnPlanCard';
 import { nextAppointment } from '../../lib/moveAppt';
 import { printReport } from '../../lib/print';
 import { ClientInbox } from './Habits';
@@ -146,6 +147,7 @@ export function ClientOverview({ client }: { client: Client }) {
         </Card>
       </div>
 
+      <ReturnPlanCard client={client} overview />
       <ClientInbox client={client} />
 
       <div className="two-col">

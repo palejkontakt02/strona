@@ -3,6 +3,7 @@ import { LoadPerToggle } from '../components/LoadPerToggle';
 import { emptyRunExercise, parseDur, parseKm, RUN_TEMPLATES } from '../lib/running';
 import { RunBuilder, RunTargetList } from '../components/RunBuilder';
 import { keepClientChanges } from '../lib/planMerge';
+import { WarmupBlockEdit } from '../components/WarmupBlockEdit';
 
 const CARDIO_TYPES: SetType[] = ['Rozgrzewka', 'Robocze', 'Schłodzenie'];
 const PL = new Intl.PluralRules('pl');
@@ -315,6 +316,7 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
                 />
               </div>
 
+              <WarmupBlockEdit mode="block" block={k.warmup} onChange={(b) => upd((d) => void (findWorkout(d, wi, ki).warmup = b))} />
               {k.exercises.map((e, ei, all) => {
                 const setEx = (fn: (x: PlanExercise) => void) => upd((d) => fn(findWorkout(d, wi, ki).exercises[ei]));
                 const labels = exerciseLabels(all);
@@ -518,6 +520,7 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
                 <button type="button" className="btn pe-add" onClick={() => upd((d) => void findWorkout(d, wi, ki).exercises.push(newExercise()))}>
                   + Ćwiczenie
                 </button>
+                <WarmupBlockEdit mode="button" block={k.warmup} onChange={(b) => upd((d) => void (findWorkout(d, wi, ki).warmup = b))} />
                 <select
                   className="input pe-add pe-add-select run-tpl-select"
                   value=""

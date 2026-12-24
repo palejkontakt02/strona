@@ -3,6 +3,7 @@ import type { TrainerProfile } from '../data/trainerProfile';
 import { addDays, todayISO } from './dates';
 import { cleanVisitTypes } from './appts';
 import { reviewLinkProblem } from './reviewAsk';
+import { cleanWarmups } from './warmupLibrary';
 
 /* Profil trenera: porządkowanie zapisu, urlop, podpowiedzi stawek. Logika bez Reacta (testy: trainerProfile.test.ts). */
 
@@ -45,6 +46,8 @@ export function normalizeProfile(raw: unknown): TrainerProfile {
     }
     if (Object.keys(prices).length) p.prices = prices;
   }
+  const wu = cleanWarmups(raw.warmups);
+  if (wu) p.warmups = wu;
   const vt = cleanVisitTypes(raw.visitTypes);
   if (vt) p.visitTypes = vt;
   if (raw.visitReminder === 'before2h' || raw.visitReminder === 'evening') p.visitReminder = raw.visitReminder;
