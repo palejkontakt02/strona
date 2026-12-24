@@ -12,6 +12,8 @@ import { SetVideoButton } from '../components/SetVideo';
 import { ChargeSelect, LocationSelect } from '../components/location';
 import type { Billing, Client, PainSpot, PlanExercise, RunProfile, SetGroup, TrainingSession } from '../domain';
 import { PlateCalc } from '../components/PlateCalc';
+import { WarmupSheet } from '../components/WarmupSheet';
+import { warmupTarget } from '../lib/warmup';
 import { PainMap } from '../components/PainMap';
 import { cleanPainMap, painSummary } from '../lib/painMap';
 import { RunBuilder, RunTargetList } from '../components/RunBuilder';
@@ -174,6 +176,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   }, [rest, onRest]);
   const [hold, setHold] = useState<Hold | null>(null);
   const [plates, setPlates] = useState<{ kg: number; title: string } | null>(null);
+  // kalkulator rozgrzewki: arkusz z seriami do pierwszej serii roboczej (tylko widok, bez zapisu)
+  const [warmOpen, setWarmOpen] = useState<{ kg: number; title: string } | null>(null);
   // obwód / superseria: dokładnie ta seria jest następna (A1 → A2 → przerwa → A1)
   const [nextSet, setNextSet] = useState<{ k: number; i: number } | null>(null);
   /** Historia bez poprawianego treningu (do rekordów). */
@@ -356,6 +360,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     },
     [db, client.id, run.date, run.editSessionId],
   );
+  /** Pierwsze ćwiczenie ze sztangą ≥ 40 kg, przed pierwszą serią roboczą: link „Rozgrzewka”. */
+  const warm = warmupTarget(run.ex);
   /** Bez kolumny kg i bez kamery w każdym wierszu (masa ciała, skoki, deska…). */
   const noLoad = (k: number) => {
     const e = run.ex[k];
@@ -1172,6 +1178,11 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             {trainer && <span className="exnote-who">Notatka podopiecznego: </span>}
             {note.text}
           </p>
+        )}
+        {warm && warm.index === k && (
+          <button type="button" className="link small warm-calc-link" onClick={() => setWarmOpen({ kg: warm.kg, title: e.name })}>
+            Rozgrzewka do {fnum(warm.kg)} kg
+          </button>
         )}
         {/* rząd narzędzi ćwiczenia — jeden wzór: przycisk z ikoną i etykietą */}
         {(
@@ -2013,6 +2024,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         />
       )}
       {plates && <PlateCalc kg={plates.kg} title={plates.title} onClose={() => setPlates(null)} />}
+      {warmOpen && <WarmupSheet kg={warmOpen.kg} title={warmOpen.title} onClose={() => setWarmOpen(null)} />}
       {layoutOpen && (
         <LayoutSheet
           canSavePlan={trainer}
