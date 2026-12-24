@@ -249,6 +249,7 @@ const ICONS: Record<string, ReactNode> = {
   stop: <path d="M6 6h12v12H6z" fill="currentColor" />,
   download: <path d="M12 4v10.5M7 9.5l5 5 5-5M4.5 20h15" />,
   lock: <path d="M5 11h14v10H5zM8 11V7l2-3h4l2 3v4M12 14.5v3" />,
+  search: <path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20.5 20.5" />,
 };
 
 export function Icon({ name, size = 18 }: { name: keyof typeof ICONS | string; size?: number }) {

@@ -41,6 +41,8 @@ export interface NavValue {
   closeClient: () => void;
   openModal: (m: ModalState) => void;
   closeModal: () => void;
+  /** „Zobacz jako {imię}”: aplikacja podopiecznego tylko do odczytu (athlete/ViewAsAthlete.tsx). */
+  previewAthlete?: (clientId: string) => void;
   /** Uruchamia tryb zawodnika dla klienta (opcjonalnie od razu z wybranym treningiem). */
   startAthlete: (clientId: string, start?: RunStart) => void;
   /** Trener prowadzi trening 1:1 na żywo (opcjonalnie z wizyty albo od razu z wybranym treningiem). */

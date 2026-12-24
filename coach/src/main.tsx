@@ -38,6 +38,7 @@ import './styles/features.css';
 import './styles/brand.css';
 import './styles/plan-read.css';
 import './styles/plan-assist.css';
+import './styles/r9-c.css';
 import './styles/neon-akcenty.css';
 import { installCollapsingTitle } from './lib/collapsingTitle';
 import { installUpdateBar } from './lib/updateBar';

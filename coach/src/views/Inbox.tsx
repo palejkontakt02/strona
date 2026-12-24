@@ -12,6 +12,8 @@ import { todayISO } from '../lib/dates';
 import { REVIEW_LABEL, reviewContext, reviewQueue, withReviewed, type ReviewItem, type ReviewKind } from '../lib/reviewQueue';
 import { useNav } from '../nav';
 import { BroadcastModal } from './Broadcast';
+import { UrgentList } from './UrgentList';
+import { urgentUnread } from '../lib/urgent';
 
 /* Skrzynka trenera: rozmowy pogrupowane po podopiecznym + kolejka „Do przejrzenia”. */
 
@@ -53,6 +55,8 @@ export interface Convo {
   /** Ostatnia wiadomość podopiecznego dotyczy treningu / ma nagranie. */
   workout: boolean;
   media?: 'video' | 'audio' | 'image';
+  /** Nieprzeczytane pilne (lib/urgent.ts) — rozmowa na samej górze. */
+  urgent?: number;
 }
 
 export function conversations(clients: Client[]): Convo[] {
@@ -68,10 +72,11 @@ export function conversations(clients: Client[]): Convo[] {
         unread: trainerUnread(c),
         workout: !!(lastClient && (lastClient.ref?.sessionId || lastClient.sessionId)),
         media: lastClient?.media?.[0]?.kind,
+        urgent: urgentUnread(c),
       } as Convo;
     })
     .filter((x): x is Convo => !!x)
-    .sort((a, b) => Number(b.unread > 0) - Number(a.unread > 0) || (b.last.at || '').localeCompare(a.last.at || ''));
+    .sort((a, b) => Number((b.urgent ?? 0) > 0) - Number((a.urgent ?? 0) > 0) || Number(b.unread > 0) - Number(a.unread > 0) || (b.last.at || '').localeCompare(a.last.at || ''));
 }
 
 export function Inbox() {
@@ -134,6 +139,7 @@ export function Inbox() {
         })}
       </div>
 
+      {tab === 'Rozmowy' && <UrgentList clients={db.clients} onReply={setOpenId} />}
       {tab === 'Rozmowy' ? (
         <div className={`inbox-md${open ? ' show-detail' : ''}`}>
           <div className="inbox-list-wrap">
@@ -143,7 +149,7 @@ export function Inbox() {
               <ul className="inbox-list">
                 {convos.map((x) => (
                   <li key={x.c.id}>
-                    <button className={`inbox-row${x.c.id === openId ? ' selected' : ''}${x.unread ? ' is-unread' : ''}`} onClick={() => setOpenId(x.c.id)}>
+                    <button className={`inbox-row${x.c.id === openId ? ' selected' : ''}${x.unread ? ' is-unread' : ''}${x.urgent ? ' is-urgent' : ''}`} onClick={() => setOpenId(x.c.id)}>
                       <Avatar name={x.c.name} size={40} />
                       <span className="inbox-row-body">
                         <span className="inbox-row-top">

@@ -27,6 +27,8 @@ import { PaymentsView } from './views/PaymentsView';
 import { Inbox } from './views/Inbox';
 import { trainerUnread } from './lib/comms';
 import { withTransition } from './lib/vt';
+import { SearchSheet } from './views/SearchSheet';
+import { ViewAsAthlete } from './athlete/ViewAsAthlete';
 
 const ICON: Record<Section, string> = {
   Pulpit: 'dash',
@@ -57,6 +59,22 @@ export function App() {
   const [athlete, setAthlete] = useState<{ id: string; start?: RunStart } | null>(null);
   const [live, setLive] = useState<{ clientId: string; appointmentId?: string; editSessionId?: string; start?: RunStart; pair?: { clientId: string; appointmentId?: string }[] } | null>(null);
   const [bannerOpen, setBannerOpen] = useState(false);
+  // jedna wyszukiwarka (lupa w górnym pasku, Ctrl+K / „/”)
+  const [searchOpen, setSearchOpen] = useState(false);
+  // „Zobacz jako {imię}”: aplikacja podopiecznego tylko do odczytu
+  const [viewAs, setViewAs] = useState<string | null>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+      if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey)) {
+        e.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   // nowy dzień (północ, powrót do aplikacji rano): ekrany liczone od „dziś” odświeżają się same
   const [day, setDay] = useState(todayISO);
   useEffect(() => {
@@ -156,6 +174,11 @@ export function App() {
       closeClient: () => withTransition(() => setClientId(null), 'out'),
       openModal: setModal,
       closeModal: () => setModal(null),
+      previewAthlete: (id) => {
+        setModal(null);
+        setViewAs(id);
+        window.scrollTo(0, 0);
+      },
       startAthlete: (id, start) => {
         setModal(null);
         setAthlete({ id, start });
@@ -241,6 +264,14 @@ export function App() {
     .map((c) => ({ c, run: loadRun(c.id, 'live') }))
     .filter((x) => x.run && !x.run.editSessionId);
 
+  if (viewAs && db.clients.some((c) => c.id === viewAs)) {
+    return (
+      <NavCtx.Provider value={nav}>
+        <ViewAsAthlete key={viewAs} clientId={viewAs} onExit={() => setViewAs(null)} />
+      </NavCtx.Provider>
+    );
+  }
+
   if (athlete) {
     return (
       <NavCtx.Provider value={nav}>
@@ -265,6 +296,11 @@ export function App() {
         </div>
         <span className="grow" />
         <OfflineBadge />
+        <button className="icon-btn icon-lbl-btn top-search" title="Szukaj (Ctrl+K)" onClick={() => setSearchOpen(true)}>
+          <Icon name="search" />
+          <span className="icon-lbl show-mobile">Szukaj</span>
+          <span className="sr-only hide-mobile">Szukaj</span>
+        </button>
         <button className="btn btn-primary btn-sm hide-mobile" onClick={() => setModal({ kind: 'appt', clientId: section === 'Klienci' ? (clientId ?? undefined) : undefined })}>
           <Icon name="plus" size={16} /> Dodaj wizytę
         </button>
@@ -350,6 +386,7 @@ export function App() {
       </nav>
 
       {modal && <ModalHost modal={modal} />}
+      {searchOpen && <SearchSheet onClose={() => setSearchOpen(false)} />}
     </NavCtx.Provider>
   );
 }

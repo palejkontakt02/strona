@@ -387,6 +387,8 @@ export interface ClientNote {
   media?: MsgMedia[];
   /** Tekst wstawiony automatycznie (np. „Wiadomość głosowa”) — w dymku nie jest pokazywany. */
   textAuto?: boolean;
+  /** Podopieczny oznaczył jako pilne (ból, odwołanie dziś) — lib/urgent.ts, limit 3 na tydzień. */
+  urgent?: boolean;
 }
 
 /** Odpowiedź trenera na wiadomości podopiecznego (widoczna u podopiecznego). */

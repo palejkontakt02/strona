@@ -306,16 +306,21 @@ function SheetTop({ title, onClose }: { title: string; onClose: () => void }) {
   );
 }
 
+const READ_ONLY_RUN = "To tylko podgląd. Trening zaczyna podopieczny w swojej aplikacji.";
+
 export function AthleteApp({
   clientId,
   onExit,
   mode = "preview",
   start: initial,
   onTrainer,
+  readOnly,
 }: {
   clientId: string;
   onExit: () => void;
   mode?: "preview" | "client";
+  /** „Zobacz jako {imię}” (athlete/ViewAsAthlete.tsx): widok podopiecznego bez zapisu i bez rozpoczynania treningu. */
+  readOnly?: boolean;
   /** Od razu rozpocznij wybrany trening. */
   start?: RunStart;
   /** Podgląd trenera: „Prowadź jako trener” przełącza do treningu na żywo. */
@@ -323,7 +328,7 @@ export function AthleteApp({
 }) {
   const { db, toast, ask, apply, saveCheckin, movePlanWorkout, skipPlanWorkout } = useStore();
   const client = clientById(db, clientId);
-  const [run, setRun] = useState<Run | null>(() => loadRun(clientId));
+  const [run, setRun] = useState<Run | null>(() => (readOnly ? null : loadRun(clientId)));
   // ankieta startowa: przy pierwszym wejściu podopiecznego; „Uzupełnię później” odkłada pełny ekran o 3 dni
   // (data na urządzeniu), w międzyczasie przypomina karta na Dziś. Bez zgody na dane o zdrowiu — nie otwieramy
   // jej sama (zgody były już pytane na ekranie zgód; drugi raz pod rząd nie pytamy).
@@ -331,6 +336,7 @@ export function AthleteApp({
     const c = db.clients.find((x) => x.id === clientId);
     if (
       mode === "client" &&
+      !readOnly &&
       c &&
       !c.intake?.completedAt &&
       hasConsent(c, "health") &&
@@ -361,7 +367,7 @@ export function AthleteApp({
   const [pre, setPre] = useState<Run | null>(null);
 
   // systemowy „Wstecz”: podgląd trenera → panel; trening → pytanie; ankieta i zakładki → Dziś
-  useBack(mode !== "client", onExit);
+  useBack(mode !== "client" || !!readOnly, onExit);
   useBack(screen === "home" && tab !== "today", () => {
     setTabState("today");
     window.scrollTo(0, 0);
@@ -375,8 +381,8 @@ export function AthleteApp({
   });
 
   useEffect(() => {
-    storeRun(clientId, run);
-  }, [clientId, run]);
+    if (!readOnly) storeRun(clientId, run);
+  }, [clientId, run, readOnly]);
   // pusty „Trening własny” (otwarty i zostawiony bez ćwiczeń) nie wisi na „Dziś” zamiast planu
   useEffect(() => {
     if (run && !run.editSessionId && run.ex.length === 0 && screen !== "run")
@@ -386,7 +392,7 @@ export function AthleteApp({
   const { setAthleteLive, cloud } = useStore();
   // powiadomienia: odnowienie subskrypcji przy otwarciu (zgubiona przez telefon / usunięta jako wygasła)
   useEffect(() => {
-    if (mode === "client" && cloud) void refreshPush();
+    if (mode === "client" && cloud && !readOnly) void refreshPush();
   }, [mode, cloud]);
   const runKey =
     run && !run.editSessionId ? `${run.workoutId}|${run.name}` : "";
@@ -476,12 +482,14 @@ export function AthleteApp({
     window.scrollTo(0, 0);
   };
   const go = (r: Run) => {
+    if (readOnly) return toast(READ_ONLY_RUN);
     setRun(r);
     setScreen("run");
     window.scrollTo(0, 0);
   };
   // check-in przed treningiem: tylko podopieczny (trener w podglądzie nie wpisuje cudzego samopoczucia) i tylko raz dziennie
   const begin = async (r: Run) => {
+    if (readOnly) return toast(READ_ONLY_RUN);
     if (
       mode === "client" &&
       !r.editSessionId &&
@@ -644,7 +652,19 @@ export function AthleteApp({
   const home = screen === "home" || (screen === "run" && !run);
 
   return (
-    <div className={`ath ${home ? "ath-tabbed" : ""}`}>
+    <div className={`ath ${home ? "ath-tabbed" : ""}${readOnly ? " ath-readonly" : ""}`}>
+      {readOnly && (
+        <div className="ath-viewas" role="status">
+          <span className="ath-viewas-dot" aria-hidden="true" />
+          <span className="grow">
+            Tak widzi to <b>{client.name.split(" ")[0]}</b>
+            <span className="muted small hide-mobile"> · tylko podgląd, nic się nie zapisuje</span>
+          </span>
+          <button className="btn btn-secondary btn-sm" onClick={onExit}>
+            Zamknij
+          </button>
+        </div>
+      )}
       {mode === "client" ? (
         <div className="ath-top">
           <TrainerTop />
@@ -681,7 +701,7 @@ export function AthleteApp({
           <SheetTop title="Ustawienia" onClose={() => setLook(false)} />
           <div className="set-groups">
             <SetGroup icon="eye" title="Wygląd i powiadomienia" hint="Kolory, powiadomienia na telefonie" open>
-              {mode === "client" && <PushSettings role="client" />}
+              {mode === "client" && !readOnly && <PushSettings role="client" />}
               <PalettePicker />
             </SetGroup>
             <SetGroup icon="cal" title="Plan" hint="Urlop, choroba, przerwa w treningach">
@@ -809,6 +829,7 @@ export function AthleteApp({
                   );
                   if (!ok) return;
                 }
+                if (readOnly) return toast(READ_ONLY_RUN);
                 setScreen("run");
               }}
               onIntake={openIntake}

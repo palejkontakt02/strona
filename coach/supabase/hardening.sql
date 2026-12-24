@@ -3070,3 +3070,123 @@ drop trigger if exists guard_client_end_reason on public.clients;
 create trigger guard_client_end_reason before insert or update on public.clients
   for each row execute function public.guard_client_end_reason();
 notify pgrst, 'reload schema';
+
+-- ============================================================================================================
+-- 47. Pilna wiadomość od podopiecznego (ból, odwołanie dziś). W wiadomości (clients.data.inbox[]) pole
+--     "urgent": true. a) add_client_note przepuszcza flagę, ale najwyżej 3 pilne w ciągu 7 dni od jednej osoby
+--     (po limicie wiadomość zapisuje się jako zwykła z dopiskiem, tak jak liczy aplikacja: lib/urgent.ts);
+--     b) powiadomienie push do trenera z dopiskiem „Pilne” w tytule. Treść funkcji jak w sekcji 29 (ostatnia
+--     wersja add_client_note) i sekcji 20 (push_on_clients) + zmiany oznaczone „sekcja 47”. Można uruchomić ponownie.
+-- ============================================================================================================
+create or replace function public.add_client_note(p_client_id text, p_note jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  txt text := left(coalesce(p_note ->> 'text', ''), 2000);
+  r jsonb := p_note -> 'ref';
+  ref jsonb;
+  med jsonb := '[]'::jsonb;
+  m jsonb;
+  auto boolean := false;
+  urg boolean := false;
+begin
+  perform set_config('fitowa.rpc', '1', true); -- zapis przez funkcję podopiecznego (patrz guard_client_owned)
+  if not (is_trainer() or p_client_id in (select my_client_ids())) then raise exception 'Brak dostępu'; end if;
+  -- załączniki: zdjęcie / wideo / głos, tylko pliki z folderu tego podopiecznego (albo z pamięci przeglądarki)
+  if jsonb_typeof(p_note -> 'media') = 'array' then
+    if jsonb_array_length(p_note -> 'media') > 4 then raise exception 'Najwyżej 4 załączniki'; end if;
+    for m in select x from jsonb_array_elements(p_note -> 'media') x loop
+      if jsonb_typeof(m) <> 'object' or coalesce(m ->> 'kind', '') not in ('image', 'video', 'audio') then raise exception 'Zły załącznik'; end if;
+      if length(coalesce(m ->> 'ref', '')) > 300 or (m ->> 'ref') like '%..%'
+         or not ((m ->> 'ref') like 'sb:' || p_client_id || '/%' or (m ->> 'ref') like 'idb:%') then raise exception 'Zły plik załącznika'; end if;
+      med := med || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object(
+        'kind', m ->> 'kind', 'ref', m ->> 'ref', 'mime', left(m ->> 'mime', 80),
+        'dur', case when jsonb_typeof(m -> 'dur') = 'number' and (m ->> 'dur')::numeric between 0 and 3600 then round((m ->> 'dur')::numeric, 1) end)));
+    end loop;
+  end if;
+  if length(trim(txt)) = 0 then
+    if jsonb_array_length(med) = 0 then raise exception 'Pusta notatka'; end if;
+    txt := case med -> 0 ->> 'kind' when 'audio' then 'Wiadomość głosowa' when 'video' then 'Nagranie wideo' else 'Zdjęcie' end;
+    auto := true;
+  end if;
+  -- kontekst: trening / ćwiczenie
+  if jsonb_typeof(r) = 'object' then
+    ref := jsonb_strip_nulls(jsonb_build_object(
+      'sessionId', left(r ->> 'sessionId', 40),
+      'exIndex', case when jsonb_typeof(r -> 'exIndex') = 'number' and (r ->> 'exIndex')::numeric between 0 and 200 then (r ->> 'exIndex')::numeric::int end,
+      'exName', left(r ->> 'exName', 120),
+      'workout', left(r ->> 'workout', 120),
+      'date', case when (r ->> 'date') ~ '^\d{4}-\d{2}-\d{2}$' then r ->> 'date' end));
+    if ref = '{}'::jsonb then ref := null; end if;
+  end if;
+  -- sekcja 47: pilna — tylko od podopiecznego, najwyżej 3 w ciągu 7 dni
+  if (p_note -> 'urgent') = 'true'::jsonb and not is_trainer() then
+    if (select count(*) from clients c, jsonb_array_elements(case when jsonb_typeof(c.data -> 'inbox') = 'array' then c.data -> 'inbox' else '[]'::jsonb end) n
+        where c.id = p_client_id and (n -> 'urgent') = 'true'::jsonb
+          and (n ->> 'at') ~ '^\d{4}-\d{2}-\d{2}' and (n ->> 'at')::timestamptz > now() - interval '7 days') < 3 then
+      urg := true;
+    elsif position('limit 3 pilnych' in txt) = 0 then
+      txt := left(txt || E'\n\n(Oznaczone jako pilne, ale limit 3 pilnych na tydzień już wykorzystany.)', 2000);
+      auto := false;
+    end if;
+  end if;
+  update clients
+  set data = jsonb_set(data, '{inbox}',
+        coalesce((select jsonb_agg(n) from (select n from jsonb_array_elements(coalesce(data -> 'inbox', '[]'::jsonb)) n offset greatest(0, jsonb_array_length(coalesce(data -> 'inbox', '[]'::jsonb)) - 199)) t), '[]'::jsonb)
+        || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object(
+             'id', left(coalesce(p_note ->> 'id', md5(random()::text)), 40), 'at', now(), 'text', txt,
+             'sessionId', left(coalesce(p_note ->> 'sessionId', ref ->> 'sessionId'), 40),
+             'ref', ref,
+             'media', case when jsonb_array_length(med) > 0 then med end,
+             'textAuto', case when auto then true end,
+             'urgent', case when urg then true end)))),
+      updated_at = now()
+  where id = p_client_id;
+  -- sekcja 29: trener na urlopie — automatyczna odpowiedź (raz dziennie)
+  if not is_trainer() then perform trainer_vacation_autoreply(p_client_id); end if;
+end $$;
+revoke all on function public.add_client_note from public, anon;
+grant execute on function public.add_client_note to authenticated;
+
+-- push do trenera: pilna wiadomość z „Pilne” w tytule i osobnym znacznikiem (nie zlewa się ze zwykłymi)
+create or replace function public.push_on_clients() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare r record; x jsonb; trainer boolean := is_trainer();
+begin
+  if (select count(*) from new_rows) > 20 then return null; end if; -- import / przywracanie kopii — bez powiadomień
+  for r in select n.id, n.data nd, o.data od from new_rows n join old_rows o on o.id = n.id loop
+    if not trainer then
+      for x in select e from jsonb_array_elements(case when jsonb_typeof(r.nd -> 'inbox') = 'array' then r.nd -> 'inbox' else '[]'::jsonb end) e
+               where not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(r.od -> 'inbox') = 'array' then r.od -> 'inbox' else '[]'::jsonb end) f where f ->> 'id' = e ->> 'id')
+      loop
+        if (x -> 'urgent') = 'true'::jsonb then -- sekcja 47
+          perform push_send('trainer', r.id, 'Pilne: ' || push_first_name(r.id), x ->> 'text', '/app/?c=' || r.id || '&t=Przegląd', 'urgent-' || r.id);
+        else
+          perform push_send('trainer', r.id, 'Wiadomość: ' || push_first_name(r.id), x ->> 'text', '/app/?c=' || r.id || '&t=Przegląd', 'inbox-' || r.id);
+        end if;
+      end loop;
+      if r.nd #>> '{intake,updatedAt}' is distinct from r.od #>> '{intake,updatedAt}' and r.nd ? 'intake' then
+        perform push_send('trainer', r.id, 'Ankieta: ' || push_first_name(r.id),
+          case when r.od ? 'intake' then 'Zaktualizowana ankieta' else 'Nowa ankieta do przejrzenia' end,
+          '/app/?c=' || r.id || '&t=Profil', 'intake-' || r.id, 'intake');
+      end if;
+      for x in select e from jsonb_array_elements(case when jsonb_typeof(r.nd -> 'weeklyReports') = 'array' then r.nd -> 'weeklyReports' else '[]'::jsonb end) e
+               where not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(r.od -> 'weeklyReports') = 'array' then r.od -> 'weeklyReports' else '[]'::jsonb end) f where f ->> 'id' = e ->> 'id')
+      loop
+        perform push_send('trainer', r.id, 'Raport tygodniowy: ' || push_first_name(r.id), coalesce(left(x ->> 'comment', 140), 'Tydzień od ' || push_dm(x ->> 'week')),
+          '/app/?c=' || r.id || '&t=Przegląd', 'report-' || r.id);
+      end loop;
+    else
+      for x in select e from jsonb_array_elements(case when jsonb_typeof(r.nd -> 'replies') = 'array' then r.nd -> 'replies' else '[]'::jsonb end) e
+               where not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(r.od -> 'replies') = 'array' then r.od -> 'replies' else '[]'::jsonb end) f where f ->> 'id' = e ->> 'id')
+      loop
+        perform push_send('client', r.id, 'Odpowiedź od trenera', x ->> 'text', '/app/', 'reply');
+      end loop;
+    end if;
+  end loop;
+  return null;
+exception when others then
+  raise warning 'push_on_clients: %', sqlerrm;
+  return null;
+end $$;
+revoke execute on function public.push_on_clients() from public, anon, authenticated;
+notify pgrst, 'reload schema';

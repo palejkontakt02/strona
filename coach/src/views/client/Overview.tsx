@@ -21,7 +21,7 @@ import { currentPlan, nextWorkout, skipAlerts } from '../../lib/plan';
 import { useNav } from '../../nav';
 import { APPT_STATUS } from '../CalendarView';
 import { BILLING_LABEL } from '../../components/location';
-import { OnboardingChecklist } from '../../components/Onboarding';
+import { StartChecklist } from '../../components/StartChecklist';
 
 
 export function ClientOverview({ client }: { client: Client }) {
@@ -44,7 +44,8 @@ export function ClientOverview({ client }: { client: Client }) {
 
   return (
     <div className="ov-sections">
-      <OnboardingChecklist client={client} />
+      {/* lista startowa nowej osoby (pierwsze 30 dni): konto, zgody, ankieta, zdjęcia, pomiary, plan, wizyta */}
+      <StartChecklist client={client} />
       {(() => {
         const h = trainerNotesOf(db.trainer_notes, client.id).health;
         const txt = [h?.contraindications, h?.restrictions].filter(Boolean).join(' · ');
