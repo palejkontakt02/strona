@@ -8,6 +8,7 @@ import { pln, uid } from '../format';
 import { clubMonths, clubOutstanding } from '../lib/club';
 import { num } from '../lib/parse';
 import { useNav, type ModalState } from '../nav';
+import { TravelTimes } from '../components/TravelTimes';
 
 const HUES = [165, 200, 230, 265, 300, 340, 10, 28, 45, 95];
 
@@ -41,6 +42,7 @@ export function LocationsModal() {
       <button type="button" className="btn btn-primary" onClick={() => openModal({ kind: 'location' })}>
         + Dodaj miejsce
       </button>
+      <TravelTimes />
     </Modal>
   );
 }

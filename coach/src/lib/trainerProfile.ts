@@ -3,6 +3,9 @@ import type { TrainerProfile } from '../data/trainerProfile';
 import { addDays, todayISO } from './dates';
 import { cleanVisitTypes } from './appts';
 import { reviewLinkProblem } from './reviewAsk';
+import { igHandle } from './recordShare';
+import { normalizeGoals } from './monthGoals';
+import { cleanTravel } from './hourlyRate';
 
 /* Profil trenera: porządkowanie zapisu, urlop, podpowiedzi stawek. Logika bez Reacta (testy: trainerProfile.test.ts). */
 
@@ -29,6 +32,12 @@ export function normalizeProfile(raw: unknown): TrainerProfile {
   s('replyHours', 120);
   s('weeklyNote', 300);
   s('googleReviewLink', 500);
+  const ig = igHandle(typeof raw.instagram === 'string' ? raw.instagram : undefined);
+  if (ig) p.instagram = ig;
+  const goals = normalizeGoals(raw.monthGoals);
+  if (goals) p.monthGoals = goals;
+  const travel = cleanTravel(raw.travel);
+  if (travel) p.travel = travel;
   const photo = str(raw.photo, 300);
   if (photo && /^(sb|idb):/.test(photo) && !photo.includes('..')) p.photo = photo;
   if (isRec(raw.prices)) {

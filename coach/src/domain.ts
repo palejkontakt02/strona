@@ -329,8 +329,11 @@ export interface ComebackRule {
   off?: boolean;
 }
 
-/** Zgoda RODO: `health` — dane o zdrowiu (art. 9), `media` — zdjęcia sylwetki i nagrania techniki; `erasure` — prośba o usunięcie konta. */
-export type ConsentKind = 'health' | 'media';
+/**
+ * Zgoda RODO: `health` — dane o zdrowiu (art. 9), `media` — zdjęcia sylwetki i nagrania techniki,
+ * `publish` — publikacja wyników przez trenera (grafika z rekordem na Instagram); `erasure` — prośba o usunięcie konta.
+ */
+export type ConsentKind = 'health' | 'media' | 'publish';
 export interface ConsentEntry {
   id: ConsentKind | 'erasure';
   /** Udzielona (prośba wysłana) / wycofana. */

@@ -53,6 +53,7 @@ import { weekSummary } from "../lib/freeSlots";
 import { useTrainerProfile } from "../data/trainerProfile";
 import { openLeads } from "./Leads";
 import { ReviewAskBody, useReviewAsk } from "./ReviewAsk";
+import { MonthGoalsCard } from "./MonthGoals";
 
 /** Zgodność z zapytaniem CSS (np. telefon) — aktualizowana przy zmianie rozmiaru okna. */
 export function useMedia(query: string): boolean {
@@ -1561,6 +1562,7 @@ export function Dashboard() {
           </div>
           {videosCard}
           {overdueApptsCard}
+          <MonthGoalsCard compact />
           <h3 className="dash-more-h">Więcej</h3>
           {secs.map((x) => (
             <Fold
@@ -1593,6 +1595,7 @@ export function Dashboard() {
           </div>
           <div className="dash-col dash-col-side">
             {attention}
+            <MonthGoalsCard compact />
             {card(byId("clubs"))}
           </div>
         </div>

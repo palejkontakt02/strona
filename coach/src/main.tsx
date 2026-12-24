@@ -35,6 +35,7 @@ import './styles/ios.css';
 import './styles/sport.css';
 import './styles/motion.css';
 import './styles/features.css';
+import './styles/trener-stawka.css';
 import './styles/brand.css';
 import './styles/plan-read.css';
 import './styles/neon-akcenty.css';

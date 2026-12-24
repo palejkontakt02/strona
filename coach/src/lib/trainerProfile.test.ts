@@ -58,3 +58,11 @@ describe('profil trenera', () => {
     expect(workHoursLine(undefined)).toBe('');
   });
 });
+
+describe('profil: Instagram, cele miesiąca, dojazdy', () => {
+  it('zachowuje poprawne i odrzuca złe', async () => {
+    const { normalizeProfile: norm } = await import('./trainerProfile');
+    expect(norm({ instagram: '@trener.seba', monthGoals: { month: '2026-12', visits: 60 }, travel: { 'b|a': 15 } })).toEqual({ instagram: 'trener.seba', monthGoals: { month: '2026-12', visits: 60 }, travel: { 'a|b': 15 } });
+    expect(norm({ instagram: 'zła nazwa!', monthGoals: { month: 'x', visits: 1 }, travel: { 'a|b': -5 } })).toEqual({});
+  });
+});

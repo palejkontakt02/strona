@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { normalizeProfile } from '../lib/trainerProfile';
+import type { MonthGoals } from '../lib/monthGoals';
+import type { TravelTable } from '../lib/hourlyRate';
 import { cloudMode } from './config';
 import { supabase } from './supabase';
 
@@ -35,6 +37,12 @@ export interface TrainerProfile {
   visitReminder?: 'morning' | 'before2h' | 'evening';
   /** Link do wystawienia opinii w Google (https, g.page/… albo search.google.com/local/writereview…) — lib/reviewAsk.ts. */
   googleReviewLink?: string;
+  /** Konto na Instagramie (bez @) — podpis na grafikach z rekordem (lib/recordShare.ts). */
+  instagram?: string;
+  /** Cele na bieżący miesiąc (pulpit i Płatności → Liczby) — lib/monthGoals.ts. */
+  monthGoals?: MonthGoals;
+  /** Czasy dojazdu między miejscami w minutach (klucz „idA|idB”) — realna stawka za godzinę, lib/hourlyRate.ts. */
+  travel?: TravelTable;
 }
 
 /** Klucz w localStorage (tryb lokalny / demo). */

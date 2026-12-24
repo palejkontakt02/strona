@@ -83,3 +83,19 @@ describe('rodo: eksport', () => {
     expect(exportFileName('Łukasz Żółć', 'json', '2026-10-25')).toBe('fitowa-dane-lukasz-zolc-2026-10-25.json');
   });
 });
+
+describe('zgoda na publikację wyników', () => {
+  it('nowy rodzaj zgody: nie pytana przy pierwszym logowaniu, udzielana i wycofywana jak inne', async () => {
+    const { consentEntry, consentState, needsConsentPrompt, CONSENT_TEXT, ALL_CONSENTS, PROMPT_CONSENTS } = await import('./rodo');
+    expect(CONSENT_TEXT.publish.title).toBe('Publikacja moich wyników przez trenera');
+    expect(ALL_CONSENTS).toContain('publish');
+    expect(PROMPT_CONSENTS).not.toContain('publish');
+    const base = { consents: [consentEntry(undefined, 'health', true), consentEntry(undefined, 'media', false)] };
+    expect(needsConsentPrompt(base)).toBe(false);
+    expect(consentState(base, 'publish')).toBe('unset');
+    const on = { consents: [...base.consents, consentEntry(undefined, 'publish', true, '2026-12-01T10:00:00Z')] };
+    expect(consentState(on, 'publish')).toBe('on');
+    const off = { consents: [...base.consents, consentEntry(on.consents[2], 'publish', false, '2026-12-02T10:00:00Z')] };
+    expect(consentState(off, 'publish')).toBe('off');
+  });
+});
