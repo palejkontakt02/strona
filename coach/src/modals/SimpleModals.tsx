@@ -28,6 +28,9 @@ import { useTrainerProfile } from '../data/trainerProfile';
 import { priceDefaults, pricesLine } from '../lib/trainerProfile';
 import { renameCounts, renameIn } from '../lib/library';
 import { convertedLead } from '../lib/leads';
+import { useAccess } from '../data/access';
+import { StaffOwnSettings, StaffSettings } from '../views/Staff';
+import { SecuritySettings } from '../views/Security';
 
 function useClient(id: string): Client | undefined {
   const { db } = useStore();
@@ -541,6 +544,7 @@ export function DataModal() {
   const { db, reset, importDb, ask, toast, cloud, signOut } = useStore();
   const { closeModal, go, openModal } = useNav();
   const file = useRef<HTMLInputElement>(null);
+  const access = useAccess();
 
   const exportAll = () => {
     const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
@@ -564,6 +568,9 @@ export function DataModal() {
     }
   };
 
+  // współpracownik: tylko wygląd, bezpieczeństwo i wylogowanie (dane, konta i automaty zostają u trenera)
+  if (access.kind === 'staff') return <StaffOwnSettings onClose={closeModal} signOut={signOut} />;
+
   return (
     <Modal title="Ustawienia" onClose={closeModal}>
       <div className="set-groups">
@@ -580,6 +587,12 @@ export function DataModal() {
       <SetGroup icon="eye" title="Wygląd i powiadomienia" hint="Kolory, styl, powiadomienia na telefonie">
         <PalettePicker />
         <PushSettings role="trainer" />
+      </SetGroup>
+      <SetGroup icon="users" title="Współpracownicy" hint="Asystent, fizjoterapeuta, dietetyk: zaproszenia i uprawnienia">
+        <StaffSettings />
+      </SetGroup>
+      <SetGroup icon="lock" title="Bezpieczeństwo" hint="Logowanie dwuetapowe kodem z aplikacji">
+        <SecuritySettings />
       </SetGroup>
       <SetGroup icon="dumbbell" title="Miejsca i kluby" hint={db.locations.map((l) => l.name).join(' · ') || 'Brak zapisanych miejsc'}>
         <p className="muted small">Miejsce oznacza wizyty i treningi. Przy klubie ustawisz stawkę, którą klub Ci wypłaca.</p>

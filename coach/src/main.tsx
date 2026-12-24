@@ -36,6 +36,7 @@ import './styles/sport.css';
 import './styles/motion.css';
 import './styles/features.css';
 import './styles/trener-stawka.css';
+import './styles/wspolpraca.css';
 import './styles/brand.css';
 import './styles/plan-read.css';
 import './styles/plan-assist.css';

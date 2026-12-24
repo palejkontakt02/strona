@@ -30,6 +30,8 @@ import { withTransition } from './lib/vt';
 import { SearchSheet } from './views/SearchSheet';
 import { ViewAsAthlete } from './athlete/ViewAsAthlete';
 import { consumeGo, setIntent } from './lib/shortcuts';
+import { useCan } from './data/access';
+import { StaffBar } from './views/Staff';
 
 const ICON: Record<Section, string> = {
   Pulpit: 'dash',
@@ -88,8 +90,13 @@ export function App() {
     };
   }, []);
   const { db, apply, ask, cloud, fresh } = useStore();
+  // współpracownik (asystent / specjalista): okrojone menu i bez zapisów w tle (sekcja 49)
+  const can = useCan();
+  const staff = can.staff;
+  const show = (s: Section) => can.sections.includes(s);
+  const addAppt = can.can('calendar', 'edit');
   // arkusze Google podopiecznych: synchronizacja w tle (po połączeniu konta Google w Ustawieniach)
-  useSheetSync(cloud);
+  useSheetSync(cloud && !staff);
   // trening prowadzony na żywo jest tylko w pamięci telefonu trenera — znacznik w danych klienta
   // pokazuje podopiecznemu, że trening trwa (inaczej mógłby zacząć drugi zapis u siebie)
   const dbRef = useRef(db);
@@ -101,7 +108,7 @@ export function App() {
   const autoTried = useRef(new Set<string>());
   useEffect(() => {
     // tylko na świeżych danych z chmury: kopia z urządzenia mogłaby nadpisać nowsze zmiany planu
-    if (!fresh || activating.current) return;
+    if (!fresh || activating.current || staff) return;
     const today = todayISO();
     const due = [...new Set(db.plans.filter((p) => p.autoStart && !p.active).map((p) => p.clientId))]
       .map((cid) => dueBlock(db.plans.filter((p) => p.clientId === cid && !p.parallel), today))
@@ -118,10 +125,10 @@ export function App() {
     void apply(changes, due.length === 1 ? `Włączono „${due[0].name}”. Blok startuje dziś.` : `Włączono ${due.length} przygotowane bloki. Start dziś.`).finally(() => {
       activating.current = false;
     });
-  }, [db, apply, fresh]);
+  }, [db, apply, fresh, staff]);
   useEffect(() => {
     const sync = async () => {
-      if (!fresh || syncing.current || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+      if (staff || !fresh || syncing.current || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
       const now = Date.now();
       const todo = dbRef.current.clients.filter((c) => markNeedsUpdate(c, wantedMark(loadRun(c.id, 'live')), now, deviceId()));
       if (!todo.length) return;
@@ -140,8 +147,8 @@ export function App() {
     void sync();
     const t = setInterval(() => void sync(), 10_000);
     return () => clearInterval(t);
-  }, [apply, live, fresh]);
-  const unreadAll = db.clients.reduce((a, c) => a + trainerUnread(c), 0);
+  }, [apply, live, fresh, staff]);
+  const unreadAll = staff ? 0 : db.clients.reduce((a, c) => a + trainerUnread(c), 0);
 
   const go = useCallback((s: Section) => {
     withTransition(() => {
@@ -300,7 +307,7 @@ export function App() {
           Fitowa
         </button>
         <div className="nav-links">
-          {DESKTOP_NAV.filter((s) => SECTIONS.includes(s)).map((s) => (
+          {DESKTOP_NAV.filter((s) => SECTIONS.includes(s) && show(s)).map((s) => (
             <button key={s} className={section === s ? 'active' : ''} aria-current={section === s ? 'page' : undefined} onClick={() => go(s)}>
               {sectionLabel(s)}
               {s === 'Wiadomości' && <UnreadBadge n={unreadAll} />}
@@ -314,18 +321,18 @@ export function App() {
           <span className="icon-lbl show-mobile">Szukaj</span>
           <span className="sr-only hide-mobile">Szukaj</span>
         </button>
-        <button className="btn btn-primary btn-sm hide-mobile" onClick={() => setModal({ kind: 'appt', clientId: section === 'Klienci' ? (clientId ?? undefined) : undefined })}>
+        {addAppt && <button className="btn btn-primary btn-sm hide-mobile" onClick={() => setModal({ kind: 'appt', clientId: section === 'Klienci' ? (clientId ?? undefined) : undefined })}>
           <Icon name="plus" size={16} /> Dodaj wizytę
-        </button>
+        </button>}
         {/* telefon: Wiadomości są w dolnym pasku, tu rzadziej używane — z podpisami */}
-        <button className={`icon-btn icon-lbl-btn show-mobile${section === 'Płatności' ? ' active' : ''}`} aria-current={section === 'Płatności' ? 'page' : undefined} onClick={() => go('Płatności')}>
+        {show('Płatności') && <button className={`icon-btn icon-lbl-btn show-mobile${section === 'Płatności' ? ' active' : ''}`} aria-current={section === 'Płatności' ? 'page' : undefined} onClick={() => go('Płatności')}>
           <Icon name="money" />
           <span className="icon-lbl">Płatności</span>
-        </button>
-        <button className={`icon-btn icon-lbl-btn show-mobile${section === 'Ćwiczenia' ? ' active' : ''}`} aria-current={section === 'Ćwiczenia' ? 'page' : undefined} onClick={() => go('Ćwiczenia')}>
+        </button>}
+        {show('Ćwiczenia') && <button className={`icon-btn icon-lbl-btn show-mobile${section === 'Ćwiczenia' ? ' active' : ''}`} aria-current={section === 'Ćwiczenia' ? 'page' : undefined} onClick={() => go('Ćwiczenia')}>
           <Icon name="lib" />
           <span className="icon-lbl">Ćwiczenia</span>
-        </button>
+        </button>}
         <button className="icon-btn icon-lbl-btn" title="Dane i ustawienia" onClick={() => setModal({ kind: 'data' })}>
           <Icon name="settings" />
           <span className="icon-lbl show-mobile">Ustawienia</span>
@@ -333,7 +340,8 @@ export function App() {
         </button>
       </nav>
 
-      {running.length > 0 && (
+      <StaffBar />
+      {running.length > 0 && !staff && (
         <div className="live-banner">
           {running.length > 1 && (
             <button onClick={() => setBannerOpen(!bannerOpen)} aria-expanded={bannerOpen}>
@@ -371,25 +379,27 @@ export function App() {
         {/* błąd w jednej sekcji nie zasłania menu ani Ustawień (np. kopii zapasowej) */}
         <ErrorBoundary key={section + (clientId ?? '')}>
           {section === 'Pulpit' && <Dashboard />}
-          {section === 'Kalendarz' && <CalendarView />}
+          {section === 'Kalendarz' && show('Kalendarz') && <CalendarView />}
           {section === 'Klienci' && <ClientsView />}
-          {section === 'Płatności' && <PaymentsView />}
-          {section === 'Ćwiczenia' && <LibraryView />}
-          {section === 'Wiadomości' && <Inbox />}
+          {section === 'Płatności' && show('Płatności') && <PaymentsView />}
+          {section === 'Ćwiczenia' && show('Ćwiczenia') && <LibraryView />}
+          {section === 'Wiadomości' && show('Wiadomości') && <Inbox />}
         </ErrorBoundary>
       </main>
 
       <nav className="bottombar" aria-label="Menu">
-        {SECTIONS.slice(0, 2).map((s) => (
+        {SECTIONS.slice(0, 2).filter(show).map((s) => (
           <button key={s} className={section === s ? 'active' : ''} aria-current={section === s ? 'page' : undefined} onClick={() => go(s)}>
             <Icon name={ICON[s]} size={20} />
             <span>{sectionLabel(s)}</span>
           </button>
         ))}
-        <button className="fab" aria-label="Dodaj wizytę" onClick={() => setModal({ kind: 'appt', clientId: section === 'Klienci' ? (clientId ?? undefined) : undefined })}>
-          <Icon name="plus" size={26} />
-        </button>
-        {(['Klienci', 'Wiadomości'] as const).map((s) => (
+        {addAppt && (
+          <button className="fab" aria-label="Dodaj wizytę" onClick={() => setModal({ kind: 'appt', clientId: section === 'Klienci' ? (clientId ?? undefined) : undefined })}>
+            <Icon name="plus" size={26} />
+          </button>
+        )}
+        {(['Klienci', 'Wiadomości'] as const).filter(show).map((s) => (
           <button key={s} className={`${section === s ? 'active' : ''} bb-${s === 'Wiadomości' ? 'msg' : 'cl'}`} aria-current={section === s ? 'page' : undefined} onClick={() => go(s)}>
             <Icon name={ICON[s]} size={20} />
             <span>{sectionLabel(s)}</span>

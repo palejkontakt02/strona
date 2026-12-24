@@ -1,5 +1,5 @@
 import type { Session } from '@supabase/supabase-js';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ClientEntry } from './ClientEntry';
 import { cloudMode, SUPABASE_URL } from '../data/config';
 import { createLocalRepository } from '../data/localRepository';
@@ -10,6 +10,13 @@ import { createSupabaseRepository } from '../data/supabaseRepository';
 import type { Db } from '../data/db';
 import { LoginScreen, NewPassword } from './LoginScreen';
 import { lazyChunk } from '../lib/lazyChunk';
+import { readTrialCode } from '../lib/trial';
+import { needsMfaCode } from '../lib/mfa';
+import { MfaChallenge } from './MfaChallenge';
+import { TrialGuest } from './TrialGuest';
+import { AccessProvider } from '../data/access';
+import { createStaffCloudRepository, createStaffDemoRepository, fetchStaffSnapshot, type StaffSnapshot } from '../data/staffRepository';
+import { DEMO_AS_KEY, localAccess, localStaffMember } from '../data/staff';
 
 // panel trenera w osobnej paczce: podopieczny go nie pobiera (szybszy start na telefonie)
 const App = lazy(() => lazyChunk(() => import('../App')).then((m) => ({ default: m.App })));
@@ -21,7 +28,26 @@ import { disablePush } from '../data/push';
 
 /** Punkt wejścia: lokalnie (podgląd) bez logowania, na stronie — logowanie przez Supabase. */
 export function Root() {
+  // tydzień próbny: link z kodem (?proba=…) — gość bez konta, przed logowaniem (lib/trial.ts, sekcja 49)
+  const trial = useMemo(() => readTrialCode(location.search), []);
+  if (trial) return <TrialGuest code={trial} />;
+  return <RootApp />;
+}
+
+/** Demo: podgląd panelu oczami współpracownika (Ustawienia → Współpracownicy → „Podejrzyj panel”), także ?jako=<id>. */
+function demoStaffId(): string | null {
+  try {
+    return new URLSearchParams(location.search).get('jako') || localStorage.getItem(DEMO_AS_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function RootApp() {
   const local = useMemo(() => (cloudMode() ? null : createLocalRepository()), []);
+  const asStaff = useMemo(() => (local ? demoStaffId() : null), [local]);
+  const staffMember = asStaff ? localStaffMember(asStaff) : null;
+  const staffRepo = useMemo(() => (local && staffMember ? createStaffDemoRepository(local, staffMember.id) : null), [local, staffMember?.id]);
   // podgląd lokalny konta podopiecznego (zgody, tryb „współpraca zakończona”): ?athlete=<id klienta>
   const athlete = useMemo(() => (local ? new URLSearchParams(location.search).get('athlete') : null), [local]);
   if (local && athlete)
@@ -30,6 +56,25 @@ export function Root() {
         <ClientEntry clientId={athlete} onExit={() => location.assign(location.pathname)} />
       </StoreProvider>
     );
+  if (local && staffMember && staffRepo) {
+    const exit = () => {
+      try {
+        localStorage.removeItem(DEMO_AS_KEY);
+      } catch {
+        // brak localStorage
+      }
+      location.assign(location.pathname);
+    };
+    return (
+      <AccessProvider value={{ kind: 'staff', me: staffMember, access: localAccess(), demo: true, onExit: exit }}>
+        <StoreProvider repo={staffRepo} signOut={exit}>
+          <Suspense fallback={<Loading />}>
+            <App />
+          </Suspense>
+        </StoreProvider>
+      </AccessProvider>
+    );
+  }
   if (local)
     return (
       <StoreProvider repo={local}>
@@ -79,10 +124,33 @@ function CloudGate() {
   if (recovery) return <NewPassword onDone={() => setRecovery(false)} />;
   if (!session) return <LoginScreen connecting={!!oauthId} />;
   if (oauthId) return <OAuthConsent authorizationId={oauthId} onDone={() => setOauthId(null)} />;
-  return <RoleGate key={session.user.id} email={session.user.email ?? ''} />;
+  return <MfaGate key={session.user.id} email={session.user.email ?? ''} />;
 }
 
-type Role = { kind: 'loading' } | { kind: 'trainer' } | { kind: 'client'; clientId: string } | { kind: 'unclaimed' } | { kind: 'nolink' } | { kind: 'error'; message: string };
+/**
+ * Logowanie dwuetapowe: konto z potwierdzonym kodem z aplikacji, a sesja tylko z hasłem (aal1) → najpierw kod.
+ * Bez sieci (sesja z urządzenia) sprawdzenie się nie uda — wtedy dalej jak dotąd, a baza i tak nie odda danych bez aal2.
+ */
+function MfaGate({ email }: { email: string }) {
+  const [state, setState] = useState<'check' | 'code' | 'ok'>('check');
+  useEffect(() => {
+    let live = true;
+    void supabase.auth.mfa
+      .getAuthenticatorAssuranceLevel()
+      .then(({ data, error }) => live && setState(!error && needsMfaCode(data) ? 'code' : 'ok'))
+      .catch(() => live && setState('ok'));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const done = useCallback(() => setState('ok'), []);
+  const needCode = useCallback(() => setState('code'), []);
+  if (state === 'check') return <div className="center-screen muted">Wczytywanie…</div>;
+  if (state === 'code') return <MfaChallenge onDone={done} onSignOut={signOut} />;
+  return <RoleGate email={email} onNeedCode={needCode} />;
+}
+
+type Role = { kind: 'loading' } | { kind: 'trainer' } | { kind: 'staff' } | { kind: 'staffPaused' } | { kind: 'client'; clientId: string } | { kind: 'unclaimed' } | { kind: 'nolink' } | { kind: 'error'; message: string };
 
 const signOut = async () => {
   // powiadomienia tego konta przestają przychodzić na to urządzenie (najwyżej 3 s — bez sieci nie czekamy)
@@ -118,12 +186,12 @@ export function errorText(e: unknown): string {
 // tylko gdy w bazie nie ma NIC (replaceAll czyści tabele) — inaczej istniejące plany, treningi i wizyty by zniknęły
 const seedEmpty = (db: Db) => (Object.values(db).some((v) => Array.isArray(v) && v.length > 0) ? null : createEmpty());
 
-function RoleGate({ email }: { email: string }) {
+function RoleGate({ email, onNeedCode }: { email: string; onNeedCode: () => void }) {
   // rola zapamiętana na tym urządzeniu — bez internetu aplikacja startuje z ostatnimi danymi zamiast ekranu błędu
   const roleKey = `fitowa-role:${email}`;
   const rememberRole = (r: Role) => {
     try {
-      if (r.kind === 'trainer' || r.kind === 'client') localStorage.setItem(roleKey, JSON.stringify(r));
+      if (r.kind === 'trainer' || r.kind === 'client' || r.kind === 'staff') localStorage.setItem(roleKey, JSON.stringify(r));
     } catch {
       // bez localStorage
     }
@@ -132,7 +200,7 @@ function RoleGate({ email }: { email: string }) {
   const remembered = (): Role | null => {
     try {
       const r = JSON.parse(localStorage.getItem(roleKey) ?? 'null') as Role | null;
-      return r && (r.kind === 'trainer' || r.kind === 'client') ? r : null;
+      return r && (r.kind === 'trainer' || r.kind === 'client' || r.kind === 'staff') ? r : null;
     } catch {
       return null;
     }
@@ -145,6 +213,23 @@ function RoleGate({ email }: { email: string }) {
     const remember = (r: Role) => (same(r, known) ? undefined : rememberRole(r));
     if (!known) setRole({ kind: 'loading' });
     try {
+      // sekcja 49: jedna funkcja zna wszystkie role (trener, współpracownik, podopieczny). Współpracownik NIE jest
+      // trenerem i nie może trafić do panelu podopiecznego — dlatego jego rolę sprawdzamy przed listą podopiecznych.
+      const ar = await supabase.rpc('account_role');
+      if (!ar.error) {
+        const k = ar.data as string;
+        if (k === 'trainer') return remember({ kind: 'trainer' });
+        if (k === 'trainer_mfa' || k === 'staff_mfa') return onNeedCode();
+        if (k === 'staff') return remember({ kind: 'staff' });
+        if (k === 'staff_paused') {
+          try {
+            localStorage.removeItem(roleKey);
+          } catch {
+            // bez localStorage
+          }
+          return setRole({ kind: 'staffPaused' });
+        }
+      } else if (!/account_role|PGRST202|42883|schema cache/i.test(`${ar.error.code ?? ''} ${ar.error.message ?? ''}`)) throw ar.error;
       const t = await supabase.rpc('is_trainer');
       if (t.error) throw t.error;
       if (t.data) return remember({ kind: 'trainer' });
@@ -165,7 +250,7 @@ function RoleGate({ email }: { email: string }) {
       setRole({ kind: 'error', message: errorText(e) });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roleKey]);
+  }, [roleKey, onNeedCode]);
 
   useEffect(() => {
     void resolve();
@@ -191,6 +276,25 @@ function RoleGate({ email }: { email: string }) {
             <App />
           </Suspense>
         </StoreProvider>
+      );
+    case 'staff':
+      return <StaffGate onPaused={() => setRole({ kind: 'staffPaused' })} />;
+    case 'staffPaused':
+      return (
+        <Screen title="Dostęp wstrzymany">
+          <p>
+            Trener wstrzymał dostęp konta <strong>{email}</strong> do panelu.
+          </p>
+          <p className="muted">Gdy trener go przywróci, stuknij „Sprawdź ponownie”.</p>
+          <div className="actions">
+            <button className="btn btn-primary" onClick={() => void resolve()}>
+              Sprawdź ponownie
+            </button>
+            <button className="btn btn-ghost" onClick={signOut}>
+              Wyloguj
+            </button>
+          </div>
+        </Screen>
       );
     case 'client':
       return (
@@ -255,6 +359,49 @@ function RoleGate({ email }: { email: string }) {
         </Screen>
       );
   }
+}
+
+/** Współpracownik (asystent / specjalista): okrojony panel trenera na danych z staff_snapshot (sekcja 49). */
+function StaffGate({ onPaused }: { onPaused: () => void }) {
+  const [snap, setSnap] = useState<StaffSnapshot | null>(null);
+  const [error, setError] = useState('');
+  const paused = useRef(onPaused);
+  paused.current = onPaused;
+  useEffect(() => {
+    void fetchStaffSnapshot()
+      .then(setSnap)
+      .catch((e: unknown) => {
+        const t = errorText(e);
+        if (/Brak dostępu|42501/.test(t)) paused.current();
+        else setError(t);
+      });
+  }, []);
+  const repo = useMemo(() => (snap ? createStaffCloudRepository(snap) : null), [snap]);
+  if (error)
+    return (
+      <Screen title="Coś poszło nie tak">
+        <p className="muted">Nie udało się wczytać panelu współpracownika. Sprawdź internet i spróbuj ponownie.</p>
+        <p className="muted small">{error}</p>
+        <div className="actions">
+          <button className="btn btn-primary" onClick={() => location.reload()}>
+            Spróbuj ponownie
+          </button>
+          <button className="btn btn-ghost" onClick={signOut}>
+            Wyloguj
+          </button>
+        </div>
+      </Screen>
+    );
+  if (!snap || !repo) return <Loading />;
+  return (
+    <AccessProvider value={{ kind: 'staff', me: snap.me, access: snap.access }}>
+      <StoreProvider repo={repo} cloud signOut={signOut}>
+        <Suspense fallback={<Loading />}>
+          <App />
+        </Suspense>
+      </StoreProvider>
+    </AccessProvider>
+  );
 }
 
 export function Screen({ title, children }: { title: string; children: React.ReactNode }) {

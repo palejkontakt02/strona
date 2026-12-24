@@ -5,6 +5,7 @@ import { Sheet } from '../components/Sheet';
 import { useStore } from '../data/store';
 import { useNav } from '../nav';
 import { normalize } from '../format';
+import { TrialSheet } from './TrialSheet';
 import {
   LEAD_SOURCE_LABEL,
   LEAD_SOURCES,
@@ -114,6 +115,8 @@ function LeadSheet({ lead, onClose }: { lead: Lead; onClose: () => void }) {
   const client = lead.clientId ? db.clients.find((c) => c.id === lead.clientId) : undefined;
   const same = !client ? matchingClient(lead, db.clients) : undefined;
   const tel = (lead.phone ?? '').replace(/[^\d+]/g, '');
+  const [trial, setTrial] = useState(false);
+  if (trial) return <TrialSheet lead={lead} onClose={() => setTrial(false)} />;
   return (
     <TopSheet label={`Zgłoszenie: ${lead.name}`} onClose={onClose}>
       <div className="between">
@@ -191,6 +194,11 @@ function LeadSheet({ lead, onClose }: { lead: Lead; onClose: () => void }) {
               }}
             >
               Połącz z kartą {same.name.split(' ')[0]}
+            </button>
+          )}
+          {!client && (
+            <button type="button" className="btn btn-secondary" onClick={() => setTrial(true)}>
+              <Icon name="timer" size={14} /> Tydzień próbny
             </button>
           )}
           <button

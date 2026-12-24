@@ -3273,4 +3273,682 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.cycle_for_trainer(text) from public, anon;
 grant execute on function public.cycle_for_trainer(text) to authenticated;
+-- 49. Współpracownicy (asystent, specjalista), tydzień próbny (gość z kodem) i logowanie dwuetapowe trenera (MFA).
+--     Można uruchomić ponownie. Wymaga sekcji 3, 6, 15, 33 i 43 (my_client_ids, trainers, trainer_notes, block_oauth_writes).
+--
+--     a) MFA (TOTP): is_trainer() = wiersz w trainers ORAZ (sesja aal2 ALBO konto bez potwierdzonego czynnika).
+--        Trener bez MFA działa jak dotąd. Trener z włączonym MFA, ale zalogowany tylko hasłem (aal1), nie dostaje
+--        żadnych danych, także przez API. Sekcja 6 (jeden trener) bez zmian: claim_trainer i trainers nietknięte.
+--        UWAGA: tokeny połączonych aplikacji (sekcja 33, Claude) muszą mieć aal2, gdy trener ma MFA.
+--        Utrata telefonu: Supabase → Authentication → Users → konto → usuń czynnik MFA.
+--     b) Współpracownik (public.staff) NIE jest trenerem: rola asystent | specjalista, uprawnienia perms jsonb
+--        {obszar: none | view | edit} przycinane w bazie do roli (staff_norm_perms), status aktywny | wstrzymany.
+--        Konto łączy się po POTWIERDZONYM e-mailu (jak podopieczny, sekcja 3). Asystent: wszyscy podopieczni.
+--        Specjalista: tylko podgląd i tylko podopieczni, którzy sami się zgodzili (staff_client_access, zgodę
+--        zapisuje wyłącznie podopieczny przez client_staff_decide; zakres = obszary z chwili prośby).
+--     c) Odczyt: współpracownik NIE czyta bezpośrednio tabel z danymi mieszanymi (clients, sessions, locations,
+--        trainer_notes) — dostaje okrojoną kopię z staff_snapshot() (pola według obszarów, jak lib/staffPerms.ts).
+--        Bezpośrednio (RLS): wizyty (kalendarz), plany (plany), biblioteka ćwiczeń (plany; bez usuwania).
+--        Płatności: tylko lista payments przez staff_save_payments. Pliki w Storage: tylko te, do których odnośnik
+--        jest w danych widocznych dla współpracownika (staff_can_read_object).
+--     d) „Ostatnie zmiany”: staff_log zapisują wyzwalacze bazy (współpracownik nie dopisze ani nie usunie wpisu).
+--     e) Notatki specjalisty dla trenera: staff_notes (dodaje współpracownik z dostępem do podopiecznego, czyta trener i autor).
+--     f) Tydzień próbny: trial_passes (tylko trener, RLS). Gość bez konta używa wyłącznie funkcji z kodem
+--        (trial_open / trial_send / trial_join): baza trzyma tylko skrót SHA-256 kodu (80 bitów losowości),
+--        po terminie (domyślnie 7 dni) albo po zamknięciu przez trenera nie oddaje treningu ani rozmowy.
+-- ============================================================================================================
+
+-- a) MFA -------------------------------------------------------------------------------------------------------
+create or replace function public.mfa_ok() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2'
+      or not exists (select 1 from auth.mfa_factors f where f.user_id = auth.uid() and f.status::text = 'verified');
+$$;
+revoke all on function public.mfa_ok() from public, anon;
+grant execute on function public.mfa_ok() to authenticated;
+
+create or replace function public.is_trainer() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from trainers where user_id = auth.uid()) and public.mfa_ok();
+$$;
+revoke all on function public.is_trainer() from public, anon;
+grant execute on function public.is_trainer() to authenticated;
+
+-- b) Współpracownicy --------------------------------------------------------------------------------------------
+create table if not exists public.staff (
+  id uuid primary key default gen_random_uuid(),
+  email text not null,
+  name text not null default '',
+  role text not null,
+  specialty text,
+  perms jsonb not null default '{}'::jsonb,
+  status text not null default 'aktywny',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create unique index if not exists staff_email_key on public.staff (lower(email));
+alter table public.staff drop constraint if exists staff_shape;
+alter table public.staff add constraint staff_shape check (
+  role in ('asystent', 'specjalista') and status in ('aktywny', 'wstrzymany')
+  and char_length(email) between 3 and 200 and email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+  and char_length(name) <= 80 and coalesce(char_length(specialty), 0) <= 60 and jsonb_typeof(perms) = 'object');
+
+create table if not exists public.staff_client_access (
+  staff_id uuid not null references public.staff (id) on delete cascade,
+  client_id text not null,
+  areas text[] not null default '{}',
+  status text not null default 'oczekuje',
+  requested_at timestamptz not null default now(),
+  decided_at timestamptz,
+  primary key (staff_id, client_id)
+);
+alter table public.staff_client_access drop constraint if exists staff_client_access_shape;
+alter table public.staff_client_access add constraint staff_client_access_shape check (
+  status in ('oczekuje', 'zgoda', 'odrzucona', 'cofnieta')
+  and areas <@ array['plans', 'health', 'body', 'nutrition']::text[] and char_length(client_id) <= 100);
+create index if not exists staff_client_access_client_idx on public.staff_client_access (client_id);
+
+create table if not exists public.staff_notes (
+  id uuid primary key default gen_random_uuid(),
+  staff_id uuid references public.staff (id) on delete set null,
+  author text not null default '',
+  client_id text not null,
+  text text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.staff_notes drop constraint if exists staff_notes_shape;
+alter table public.staff_notes add constraint staff_notes_shape check (
+  char_length(btrim(text)) between 1 and 4000 and char_length(author) <= 200 and char_length(client_id) <= 100);
+create index if not exists staff_notes_client_idx on public.staff_notes (client_id, created_at desc);
+
+create table if not exists public.staff_log (
+  id bigint generated always as identity primary key,
+  staff_id uuid not null references public.staff (id) on delete cascade,
+  at timestamptz not null default now(),
+  action text not null check (action in ('dodanie', 'zmiana', 'usunięcie')),
+  kind text not null check (kind in ('wizyta', 'plan', 'płatności', 'ćwiczenie', 'notatka')),
+  client_id text,
+  label text check (char_length(label) <= 200)
+);
+create index if not exists staff_log_staff_idx on public.staff_log (staff_id, at desc);
+
+-- Uprawnienia przycięte do roli (to samo co normalizePerms w lib/staffPerms.ts).
+create or replace function public.staff_norm_perms(p_role text, p_perms jsonb) returns jsonb
+language plpgsql immutable set search_path = public as $$
+declare
+  out jsonb := '{}'::jsonb;
+  a text;
+  v text;
+  mx text;
+begin
+  foreach a in array array['calendar', 'payments', 'messages', 'plans', 'health', 'body', 'nutrition'] loop
+    v := case when jsonb_typeof(p_perms) = 'object' then p_perms ->> a end;
+    if v is null or v not in ('none', 'view', 'edit') then v := 'none'; end if;
+    mx := case
+      when p_role = 'asystent' then case when a in ('calendar', 'payments', 'plans') then 'edit' else 'view' end
+      when p_role = 'specjalista' then case when a in ('plans', 'health', 'body', 'nutrition') then 'view' else 'none' end
+      else 'none' end;
+    if (case v when 'edit' then 2 when 'view' then 1 else 0 end) > (case mx when 'edit' then 2 when 'view' then 1 else 0 end) then v := mx; end if;
+    out := out || jsonb_build_object(a, v);
+  end loop;
+  if p_role = 'asystent' then
+    out := out || jsonb_build_object('body', case when out ->> 'plans' = 'none' then 'none' else 'view' end,
+                                     'nutrition', case when out ->> 'plans' = 'none' then 'none' else 'view' end);
+  end if;
+  return out;
+end $$;
+
+-- Zapis współpracownika (tylko trener, przez RLS): e-mail małymi literami, uprawnienia przycięte, e-mail bez zmian
+-- po utworzeniu (zgody podopiecznych są przypięte do osoby), nie adres trenera ani podopiecznego.
+create or replace function public.staff_norm() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'UPDATE' then
+    new.id := old.id;
+    new.email := old.email;
+    new.created_at := old.created_at;
+    -- zmiana roli: dotychczasowe prośby i zgody przestają obowiązywać
+    if new.role is distinct from old.role then delete from staff_client_access where staff_id = old.id; end if;
+  else
+    new.email := lower(btrim(new.email));
+    if exists (select 1 from trainers t join auth.users u on u.id = t.user_id where lower(u.email) = new.email) then
+      raise exception 'To adres trenera. Współpracownik musi mieć własne konto.' using errcode = '22023';
+    end if;
+    if exists (select 1 from clients c where lower(c.email) = new.email) then
+      raise exception 'Ten adres ma podopieczny. Współpracownik potrzebuje innego adresu.' using errcode = '22023';
+    end if;
+  end if;
+  new.name := left(btrim(coalesce(new.name, '')), 80);
+  new.specialty := nullif(left(btrim(coalesce(new.specialty, '')), 60), '');
+  new.perms := staff_norm_perms(new.role, new.perms);
+  new.updated_at := now();
+  return new;
+end $$;
+revoke all on function public.staff_norm() from public, anon, authenticated;
+drop trigger if exists staff_norm on public.staff;
+create trigger staff_norm before insert or update on public.staff for each row execute function public.staff_norm();
+
+-- Zalogowany współpracownik (aktywny, potwierdzony e-mail, nie trener, MFA jak u trenera). Brak = wiersz z nullami.
+create or replace function public.staff_me() returns public.staff
+language sql stable security definer set search_path = public as $$
+  select s.* from staff s
+  join auth.users u on u.id = auth.uid()
+  where u.email_confirmed_at is not null
+    and lower(s.email) = lower(u.email)
+    and s.status = 'aktywny'
+    and not exists (select 1 from trainers t where t.user_id = auth.uid())
+    and public.mfa_ok()
+  limit 1;
+$$;
+
+-- Szybki filtr w regułach: (select public.is_staff()) liczy się raz na zapytanie, więc zapytania trenera
+-- i podopiecznych nie wywołują has_staff_perm dla każdego wiersza.
+create or replace function public.is_staff() returns boolean
+language sql stable security definer set search_path = public as $$
+  select (public.staff_me()).id is not null;
+$$;
+
+-- Czy zalogowany współpracownik ma poziom p_level ('view' | 'edit') w obszarze u podopiecznego.
+-- Asystent: wszyscy podopieczni. Specjalista: tylko 'view' i tylko ze zgodą podopiecznego na ten obszar;
+-- bez p_client_id (np. biblioteka ćwiczeń): gdy choć jeden podopieczny zgodził się na ten obszar.
+create or replace function public.has_staff_perm(p_area text, p_level text, p_client_id text) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare
+  me staff := staff_me();
+  need int := case p_level when 'view' then 1 when 'edit' then 2 end;
+  have int;
+begin
+  if me.id is null or need is null then return false; end if;
+  have := case me.perms ->> p_area when 'edit' then 2 when 'view' then 1 else 0 end;
+  if have < need then return false; end if;
+  if me.role = 'asystent' then return true; end if;
+  if need > 1 then return false; end if;
+  return exists (select 1 from staff_client_access a
+                 where a.staff_id = me.id and a.status = 'zgoda' and p_area = any (a.areas)
+                   and (p_client_id is null or a.client_id = p_client_id));
+end $$;
+
+-- Czy współpracownik w ogóle widzi tego podopiecznego (notatki dla trenera).
+create or replace function public.has_staff_client(p_client_id text) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare me staff := staff_me();
+begin
+  if me.id is null or p_client_id is null or not exists (select 1 from clients where id = p_client_id) then return false; end if;
+  if me.role = 'asystent' then return true; end if;
+  return exists (select 1 from staff_client_access a where a.staff_id = me.id and a.client_id = p_client_id
+                   and a.status = 'zgoda' and cardinality(a.areas) > 0);
+end $$;
+
+-- Rola zalogowanego konta (ekran startowy aplikacji): trainer | trainer_mfa | staff | staff_mfa | staff_paused | client | none.
+create or replace function public.account_role() returns text
+language plpgsql stable security definer set search_path = public as $$
+declare st text;
+begin
+  if auth.uid() is null then return 'none'; end if;
+  if exists (select 1 from trainers where user_id = auth.uid()) then
+    return case when mfa_ok() then 'trainer' else 'trainer_mfa' end;
+  end if;
+  select s.status into st from staff s join auth.users u on u.id = auth.uid()
+  where u.email_confirmed_at is not null and lower(s.email) = lower(u.email) limit 1;
+  if st is not null then
+    if st <> 'aktywny' then return 'staff_paused'; end if;
+    return case when mfa_ok() then 'staff' else 'staff_mfa' end;
+  end if;
+  if exists (select 1 from my_client_ids()) then return 'client'; end if;
+  return 'none';
+end $$;
+
+-- Pola profilu podopiecznego według obszaru (te same listy co STAFF_FIELDS w lib/staffPerms.ts — pilnuje test).
+create or replace function public.staff_fields(p_area text) returns text[]
+language sql immutable set search_path = public as $$
+  select case p_area
+    when 'base' then array['id', 'name', 'status', 'goal', 'level', 'sport', 'position', 'height', 'dominant', 'experience', 'daysPerWeek', 'targetDate', 'startDate', 'createdAt', 'locationId']
+    when 'calendar' then array['phone', 'email', 'absences']
+    when 'payments' then array['billing', 'singleRate', 'pairRate', 'subRate', 'pkgSize', 'pkgPrice', 'payments', 'noShowCharges', 'source', 'endedAt']
+    when 'messages' then array['inbox', 'replies']
+    when 'plans' then array['habits', 'habitLog', 'exNotes', 'comeback', 'run', 'monitoring', 'materials', 'weeklyReport', 'reportQuestions', 'checkinDaily', 'absences']
+    when 'health' then array['injuries', 'injuryLog', 'checkins', 'intake']
+    when 'body' then array['measurements', 'selfMeasurements', 'tests', 'progressPhotos', 'weeklyReports']
+    when 'nutrition' then array['dayLog', 'targets']
+    -- notatki trenera (trainer_notes) w obszarze „Zdrowie i notatki”
+    when 'notes_asystent' then array['id', 'clientId', 'health', 'notes', 'visits']
+    when 'notes_specjalista' then array['id', 'clientId', 'health']
+    else array[]::text[] end;
+$$;
+
+create or replace function public.jsonb_pick(p jsonb, keys text[]) returns jsonb
+language sql immutable set search_path = public as $$
+  select coalesce(jsonb_object_agg(k, p -> k), '{}'::jsonb) from unnest(keys) k where p ? k;
+$$;
+
+-- Profil podopiecznego okrojony do obszarów zalogowanego współpracownika.
+create or replace function public.staff_client_view(p_data jsonb, p_client_id text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  out jsonb := '{"payments": [], "measurements": [], "tests": [], "injuryLog": [], "checkins": []}'::jsonb || jsonb_pick(p_data, staff_fields('base'));
+  a text;
+begin
+  foreach a in array array['calendar', 'payments', 'messages', 'plans', 'health', 'body', 'nutrition'] loop
+    if has_staff_perm(a, 'view', p_client_id) then out := out || jsonb_pick(p_data, staff_fields(a)); end if;
+  end loop;
+  return out || jsonb_build_object('id', p_client_id);
+end $$;
+
+-- Wszystko, co widzi zalogowany współpracownik (jedno zapytanie przy starcie i odświeżeniu panelu).
+create or replace function public.staff_snapshot() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  me staff := staff_me();
+  vis text[];
+  money boolean;
+begin
+  if me.id is null then raise exception 'Brak dostępu' using errcode = '42501'; end if;
+  select coalesce(array_agg(c.id), '{}') into vis from clients c
+  where me.role = 'asystent'
+     or exists (select 1 from staff_client_access a where a.staff_id = me.id and a.client_id = c.id and a.status = 'zgoda' and cardinality(a.areas) > 0);
+  money := has_staff_perm('payments', 'view', null);
+  return jsonb_build_object(
+    'me', jsonb_build_object('id', me.id, 'email', me.email, 'name', me.name, 'role', me.role, 'specialty', me.specialty,
+                             'perms', me.perms, 'status', me.status, 'createdAt', me.created_at),
+    'clients', coalesce((select jsonb_agg(staff_client_view(c.data, c.id) order by c.id) from clients c where c.id = any (vis)), '[]'::jsonb),
+    'plans', coalesce((select jsonb_agg(p.data order by p.id) from plans p
+                       where case when me.role = 'asystent' then has_staff_perm('plans', 'view', null)
+                                  else p.client_id = any (vis) and has_staff_perm('plans', 'view', p.client_id) end), '[]'::jsonb),
+    'sessions', coalesce((select jsonb_agg(case when has_staff_perm('payments', 'view', s.client_id) then s.data
+                                                else s.data - 'clubRate' - 'paymentId' end order by s.id)
+                          from sessions s where s.client_id = any (vis)
+                            and (has_staff_perm('plans', 'view', s.client_id) or has_staff_perm('calendar', 'view', s.client_id))), '[]'::jsonb),
+    'appointments', coalesce((select jsonb_agg(x.data order by x.id) from appointments x
+                              where x.client_id = any (vis) and has_staff_perm('calendar', 'view', x.client_id)), '[]'::jsonb),
+    'library', case when has_staff_perm('plans', 'view', null) then coalesce((select jsonb_agg(l.data order by l.id) from library l), '[]'::jsonb) else '[]'::jsonb end,
+    'locations', coalesce((select jsonb_agg(case when money then l.data else (l.data - 'clubRate') || '{"payouts": []}'::jsonb end order by l.id) from locations l), '[]'::jsonb),
+    'trainer_notes', coalesce((select jsonb_agg(jsonb_pick(n.data, staff_fields('notes_' || me.role)) order by n.id) from trainer_notes n
+                               where n.client_id = any (vis) and has_staff_perm('health', 'view', n.client_id)), '[]'::jsonb),
+    'access', coalesce((select jsonb_agg(jsonb_build_object('staffId', a.staff_id, 'clientId', a.client_id, 'areas', to_jsonb(a.areas),
+                                                            'status', a.status, 'requestedAt', a.requested_at, 'decidedAt', a.decided_at))
+                        from staff_client_access a where a.staff_id = me.id), '[]'::jsonb),
+    'notes', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'staffId', n.staff_id, 'author', n.author, 'clientId', n.client_id,
+                                                           'text', n.text, 'at', n.created_at) order by n.created_at desc)
+                       from (select * from staff_notes where staff_id = me.id order by created_at desc limit 300) n), '[]'::jsonb));
+end $$;
+
+-- Płatności podopiecznego (asystent z edycją płatności): zmienia się tylko lista payments, nic innego w profilu.
+create or replace function public.staff_save_payments(p_client_id text, p_payments jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not has_staff_perm('payments', 'edit', p_client_id) then raise exception 'Brak dostępu' using errcode = '42501'; end if;
+  if jsonb_typeof(p_payments) is distinct from 'array' or jsonb_array_length(p_payments) > 1000 then raise exception 'Nieprawidłowe płatności'; end if;
+  if exists (select 1 from jsonb_array_elements(p_payments) p
+             where jsonb_typeof(p) <> 'object' or coalesce(p ->> 'id', '') = '' or char_length(p ->> 'id') > 64
+                or coalesce(p ->> 'date', '') !~ '^\d{4}-\d{2}-\d{2}$' or jsonb_typeof(p -> 'amount') is distinct from 'number'
+                or abs((p ->> 'amount')::numeric) > 100000 or coalesce(p ->> 'status', '') not in ('due', 'paid')
+                or coalesce(p ->> 'type', '') not in ('pakiet', 'abonament', 'pojedyncza', 'inna') or char_length(p::text) > 2000) then
+    raise exception 'Nieprawidłowe płatności';
+  end if;
+  update clients set data = jsonb_set(data, '{payments}', p_payments), updated_at = now() where id = p_client_id;
+  if not found then raise exception 'Brak podopiecznego'; end if;
+  insert into staff_log (staff_id, action, kind, client_id) values ((staff_me()).id, 'zmiana', 'płatności', p_client_id);
+end $$;
+
+-- Pliki w Storage: współpracownik czyta plik tylko wtedy, gdy odnośnik do niego jest w danych, które widzi
+-- (zdjęcia sylwetki: pomiary; zrzuty posiłków: żywienie; pliki ankiety: zdrowie; załączniki: wiadomości; nagrania serii: plany).
+create or replace function public.staff_can_read_object(p_bucket text, p_name text) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare
+  cid text := split_part(coalesce(p_name, ''), '/', 1);
+  ref text := '"sb:' || coalesce(p_name, '') || '"';
+  d jsonb;
+begin
+  if (staff_me()).id is null or coalesce(p_name, '') = '' or p_name like '%..%' or strpos(p_name, '"') > 0 then return false; end if;
+  select data into d from clients where id = cid;
+  if d is null then return false; end if;
+  if (has_staff_perm('messages', 'view', cid)
+      and strpos(coalesce(d -> 'inbox', '[]'::jsonb)::text || coalesce(d -> 'replies', '[]'::jsonb)::text, ref) > 0) then return true; end if;
+  if p_bucket = 'client-files' then
+    return (has_staff_perm('body', 'view', cid) and strpos(coalesce(d -> 'progressPhotos', '[]'::jsonb)::text, ref) > 0)
+        or (has_staff_perm('nutrition', 'view', cid) and strpos(coalesce(d -> 'dayLog', '[]'::jsonb)::text, ref) > 0)
+        or (has_staff_perm('health', 'view', cid) and strpos(coalesce(d -> 'intake', '{}'::jsonb)::text, ref) > 0);
+  elsif p_bucket = 'set-videos' then
+    return has_staff_perm('plans', 'view', cid) and exists (select 1 from sessions s where s.client_id = cid and strpos(s.data::text, ref) > 0);
+  end if;
+  return false;
+end $$;
+
+-- Prośba trenera o zgodę podopiecznego na dostęp specjalisty (zakres = obecne uprawnienia specjalisty).
+-- Ponowna prośba (np. po poszerzeniu zakresu) wraca do „oczekuje” — wcześniejsza zgoda przestaje obowiązywać.
+create or replace function public.staff_request_access(p_staff_id uuid, p_client_id text) returns void
+language plpgsql security definer set search_path = public as $$
+declare s staff; ar text[];
+begin
+  if not is_trainer() then raise exception 'Brak dostępu' using errcode = '42501'; end if;
+  select * into s from staff where id = p_staff_id;
+  if s.id is null or s.role <> 'specjalista' then raise exception 'To nie jest specjalista'; end if;
+  if not exists (select 1 from clients where id = p_client_id) then raise exception 'Brak podopiecznego'; end if;
+  select coalesce(array_agg(a), '{}') into ar from unnest(array['body', 'nutrition', 'plans', 'health']) a where s.perms ->> a in ('view', 'edit');
+  if cardinality(ar) = 0 then raise exception 'Specjalista nie ma żadnego obszaru do podglądu'; end if;
+  insert into staff_client_access (staff_id, client_id, areas, status, requested_at, decided_at)
+  values (p_staff_id, p_client_id, ar, 'oczekuje', now(), null)
+  on conflict (staff_id, client_id) do update set areas = excluded.areas, status = 'oczekuje', requested_at = now(), decided_at = null;
+end $$;
+
+-- Podopieczny: prośby specjalistów o dostęp do jego danych (imię, specjalizacja, obszary, stan).
+create or replace function public.client_staff_requests() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('staffId', a.staff_id, 'clientId', a.client_id, 'name', s.name, 'specialty', s.specialty,
+                                               'areas', to_jsonb(a.areas), 'status', a.status, 'requestedAt', a.requested_at,
+                                               'decidedAt', a.decided_at, 'paused', s.status <> 'aktywny') order by a.requested_at desc), '[]'::jsonb)
+  from staff_client_access a join staff s on s.id = a.staff_id
+  where a.client_id in (select my_client_ids());
+$$;
+
+-- Podopieczny zgadza się (tylko na oczekującą prośbę) albo odmawia / cofa zgodę (w każdej chwili). Tylko on sam.
+create or replace function public.client_staff_decide(p_staff_id uuid, p_accept boolean) returns text
+language plpgsql security definer set search_path = public as $$
+declare st text;
+begin
+  with u as (
+    update staff_client_access a
+    set status = case when p_accept then 'zgoda' when a.status = 'zgoda' then 'cofnieta' else 'odrzucona' end,
+        decided_at = now()
+    where a.staff_id = p_staff_id and a.client_id in (select my_client_ids())
+      and ((p_accept and a.status = 'oczekuje') or (not p_accept and a.status in ('oczekuje', 'zgoda')))
+    returning a.status)
+  select max(u.status) into st from u;
+  if st is null then raise exception 'Brak takiej prośby' using errcode = '42501'; end if;
+  return st;
+end $$;
+
+-- Notatka współpracownika: autor i czas ustawia baza.
+create or replace function public.staff_note_fill() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare me staff := staff_me();
+begin
+  if me.id is null then raise exception 'Brak dostępu' using errcode = '42501'; end if;
+  new.id := gen_random_uuid();
+  new.staff_id := me.id;
+  new.author := left(coalesce(nullif(btrim(me.name), ''), me.email) || coalesce(' · ' || me.specialty, ''), 200);
+  new.text := left(btrim(new.text), 4000);
+  new.created_at := now();
+  return new;
+end $$;
+revoke all on function public.staff_note_fill() from public, anon, authenticated;
+drop trigger if exists staff_note_fill on public.staff_notes;
+create trigger staff_note_fill before insert on public.staff_notes for each row execute function public.staff_note_fill();
+
+-- d) Dziennik zmian współpracownika (wizyty, plany, ćwiczenia, notatki).
+create or replace function public.staff_log_change() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  me staff;
+  d jsonb;
+  k text := case tg_table_name when 'appointments' then 'wizyta' when 'plans' then 'plan' when 'library' then 'ćwiczenie' when 'staff_notes' then 'notatka' end;
+begin
+  if k is null or is_trainer() then return null; end if;
+  me := staff_me();
+  if me.id is null then return null; end if;
+  if tg_op = 'DELETE' then d := to_jsonb(old); else d := to_jsonb(new); end if;
+  if tg_table_name = 'staff_notes' then d := jsonb_build_object('clientId', d ->> 'client_id', 'name', left(d ->> 'text', 60));
+  else d := d -> 'data'; end if;
+  insert into staff_log (staff_id, action, kind, client_id, label)
+  values (me.id, case tg_op when 'INSERT' then 'dodanie' when 'UPDATE' then 'zmiana' else 'usunięcie' end, k,
+          left(d ->> 'clientId', 100),
+          left(case when k = 'wizyta' then concat_ws(' ', d ->> 'date', d ->> 'time') else d ->> 'name' end, 200));
+  delete from staff_log where staff_id = me.id and at < now() - interval '180 days';
+  return null;
+end $$;
+revoke all on function public.staff_log_change() from public, anon, authenticated;
+do $$
+declare t text;
+begin
+  foreach t in array array['appointments', 'plans', 'library', 'staff_notes'] loop
+    execute format('drop trigger if exists staff_log_change on public.%I', t);
+    execute format('create trigger staff_log_change after insert or update or delete on public.%I for each row execute function public.staff_log_change()', t);
+  end loop;
+end $$;
+
+-- Reguły dostępu: tabele współpracowników
+alter table public.staff enable row level security;
+alter table public.staff_client_access enable row level security;
+alter table public.staff_notes enable row level security;
+alter table public.staff_log enable row level security;
+revoke all on public.staff, public.staff_client_access, public.staff_notes, public.staff_log from public, anon, authenticated;
+grant select, insert, update, delete on public.staff to authenticated;
+grant select, delete on public.staff_client_access to authenticated;
+grant select, insert, delete on public.staff_notes to authenticated;
+grant select on public.staff_log to authenticated;
+
+drop policy if exists trainer_all on public.staff;
+create policy trainer_all on public.staff for all to authenticated using ((select public.is_trainer())) with check ((select public.is_trainer()));
+
+-- zgody: trener czyta i usuwa (cofnięcie dostępu), nie zapisuje — prośba tylko przez staff_request_access, zgoda tylko przez podopiecznego
+drop policy if exists trainer_read on public.staff_client_access;
+create policy trainer_read on public.staff_client_access for select to authenticated using ((select public.is_trainer()));
+drop policy if exists trainer_delete on public.staff_client_access;
+create policy trainer_delete on public.staff_client_access for delete to authenticated using ((select public.is_trainer()));
+drop policy if exists staff_read on public.staff_client_access;
+create policy staff_read on public.staff_client_access for select to authenticated using (staff_id = (select (public.staff_me()).id));
+drop policy if exists client_read on public.staff_client_access;
+create policy client_read on public.staff_client_access for select to authenticated using (client_id in (select public.my_client_ids()));
+
+drop policy if exists trainer_read on public.staff_notes;
+create policy trainer_read on public.staff_notes for select to authenticated using ((select public.is_trainer()));
+drop policy if exists trainer_delete on public.staff_notes;
+create policy trainer_delete on public.staff_notes for delete to authenticated using ((select public.is_trainer()));
+drop policy if exists staff_own on public.staff_notes;
+create policy staff_own on public.staff_notes for select to authenticated using (staff_id = (select (public.staff_me()).id));
+drop policy if exists staff_insert on public.staff_notes;
+create policy staff_insert on public.staff_notes for insert to authenticated
+  with check ((select public.is_staff()) and public.has_staff_client(client_id));
+drop policy if exists staff_delete on public.staff_notes;
+create policy staff_delete on public.staff_notes for delete to authenticated using (staff_id = (select (public.staff_me()).id));
+
+drop policy if exists trainer_read on public.staff_log;
+create policy trainer_read on public.staff_log for select to authenticated using ((select public.is_trainer()));
+drop policy if exists staff_own on public.staff_log;
+create policy staff_own on public.staff_log for select to authenticated using (staff_id = (select (public.staff_me()).id));
+
+-- Reguły dostępu: dane trenera rozszerzone o współpracownika (trainer_all i reguły podopiecznego bez zmian)
+drop policy if exists staff_read on public.appointments;
+create policy staff_read on public.appointments for select to authenticated using ((select public.is_staff()) and public.has_staff_perm('calendar', 'view', client_id));
+drop policy if exists staff_insert on public.appointments;
+create policy staff_insert on public.appointments for insert to authenticated with check ((select public.is_staff()) and public.has_staff_perm('calendar', 'edit', client_id));
+drop policy if exists staff_update on public.appointments;
+create policy staff_update on public.appointments for update to authenticated
+  using ((select public.is_staff()) and public.has_staff_perm('calendar', 'edit', client_id)) with check ((select public.is_staff()) and public.has_staff_perm('calendar', 'edit', client_id));
+drop policy if exists staff_delete on public.appointments;
+create policy staff_delete on public.appointments for delete to authenticated using ((select public.is_staff()) and public.has_staff_perm('calendar', 'edit', client_id));
+
+drop policy if exists staff_read on public.plans;
+create policy staff_read on public.plans for select to authenticated using ((select public.is_staff()) and public.has_staff_perm('plans', 'view', client_id));
+drop policy if exists staff_insert on public.plans;
+create policy staff_insert on public.plans for insert to authenticated with check ((select public.is_staff()) and public.has_staff_perm('plans', 'edit', client_id));
+drop policy if exists staff_update on public.plans;
+create policy staff_update on public.plans for update to authenticated
+  using ((select public.is_staff()) and public.has_staff_perm('plans', 'edit', client_id)) with check ((select public.is_staff()) and public.has_staff_perm('plans', 'edit', client_id));
+drop policy if exists staff_delete on public.plans;
+create policy staff_delete on public.plans for delete to authenticated using ((select public.is_staff()) and public.has_staff_perm('plans', 'edit', client_id));
+
+drop policy if exists staff_read on public.library;
+create policy staff_read on public.library for select to authenticated using ((select public.has_staff_perm('plans', 'view', null)));
+drop policy if exists staff_insert on public.library;
+create policy staff_insert on public.library for insert to authenticated with check ((select public.has_staff_perm('plans', 'edit', null)));
+drop policy if exists staff_update on public.library;
+create policy staff_update on public.library for update to authenticated
+  using ((select public.has_staff_perm('plans', 'edit', null))) with check ((select public.has_staff_perm('plans', 'edit', null)));
+
+drop policy if exists staff_read_files on storage.objects;
+create policy staff_read_files on storage.objects for select to authenticated
+  using (bucket_id in ('client-files', 'set-videos') and (select public.is_staff()) and public.staff_can_read_object(bucket_id, name));
+
+-- f) Tydzień próbny ----------------------------------------------------------------------------------------------
+create table if not exists public.trial_passes (
+  id uuid primary key default gen_random_uuid(),
+  code_hash text not null unique,
+  lead_id uuid,
+  name text not null,
+  email text,
+  workout jsonb not null,
+  messages jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  opened_at timestamptz,
+  joined_at timestamptz,
+  closed_at timestamptz
+);
+alter table public.trial_passes drop constraint if exists trial_passes_shape;
+alter table public.trial_passes add constraint trial_passes_shape check (
+  char_length(btrim(name)) between 1 and 120 and coalesce(char_length(email), 0) <= 200
+  and jsonb_typeof(workout) = 'object' and jsonb_typeof(messages) = 'array' and jsonb_array_length(messages) <= 100
+  and expires_at <= created_at + interval '15 days');
+create index if not exists trial_passes_created_idx on public.trial_passes (created_at desc);
+alter table public.trial_passes enable row level security;
+revoke all on public.trial_passes from public, anon, authenticated;
+grant select, update, delete on public.trial_passes to authenticated;
+drop policy if exists trainer_all on public.trial_passes;
+create policy trainer_all on public.trial_passes for all to authenticated using ((select public.is_trainer())) with check ((select public.is_trainer()));
+
+-- Kod z linku: wielkie litery, bez spacji i myślników, O→0, I/L→1 (jak normalizeTrialCode w lib/trial.ts); skrót SHA-256.
+create or replace function public.trial_code_hash(p_code text) returns text
+language sql immutable set search_path = public as $$
+  select case when t ~ '^[0-9A-HJKMNP-TV-Z]{16}$' then encode(sha256(convert_to(t, 'UTF8')), 'hex') end
+  from (select translate(regexp_replace(upper(coalesce(p_code, '')), '[\s-]', '', 'g'), 'OIL', '011') t) x;
+$$;
+
+create or replace function public.trial_clean_workout(p jsonb) returns jsonb
+language plpgsql immutable set search_path = public as $$
+declare ex jsonb;
+begin
+  if jsonb_typeof(p) is distinct from 'object' or jsonb_typeof(p -> 'exercises') is distinct from 'array'
+     or jsonb_array_length(p -> 'exercises') not between 1 and 12 then raise exception 'Nieprawidłowy trening próbny'; end if;
+  select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+           'name', left(btrim(e ->> 'name'), 120),
+           'dose', left(btrim(coalesce(e ->> 'dose', '')), 40),
+           'video', case when (e ->> 'video') ~ '^https://[^\s"''<>]+$' and char_length(e ->> 'video') <= 500 then e ->> 'video' end,
+           'cues', nullif(left(btrim(coalesce(e ->> 'cues', '')), 400), ''))) order by o)
+    into ex
+  from jsonb_array_elements(p -> 'exercises') with ordinality t(e, o)
+  where jsonb_typeof(e) = 'object' and char_length(btrim(coalesce(e ->> 'name', ''))) > 0;
+  if ex is null then raise exception 'Nieprawidłowy trening próbny'; end if;
+  return jsonb_strip_nulls(jsonb_build_object('name', coalesce(nullif(left(btrim(coalesce(p ->> 'name', '')), 120), ''), 'Trening próbny'),
+                                              'note', nullif(left(btrim(coalesce(p ->> 'note', '')), 500), ''), 'exercises', ex));
+end $$;
+
+-- Trener tworzy dostęp próbny. Zwraca kod RAZ (w bazie zostaje tylko skrót).
+create or replace function public.trial_create(p_name text, p_email text, p_lead_id uuid, p_workout jsonb, p_days int default 7) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  alphabet text := '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  b bytea := decode(replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', ''), 'hex');
+  idx int[] := array[0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17]; -- bez bajtów wersji i wariantu UUID
+  code text := '';
+  i int;
+  v_email text := nullif(lower(btrim(coalesce(p_email, ''))), '');
+  r trial_passes;
+begin
+  if not is_trainer() then raise exception 'Brak dostępu' using errcode = '42501'; end if;
+  if char_length(btrim(coalesce(p_name, ''))) not between 1 and 120 then raise exception 'Podaj imię gościa'; end if;
+  if v_email is not null and (char_length(v_email) > 200 or v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$') then raise exception 'Sprawdź e-mail'; end if;
+  foreach i in array idx loop code := code || substr(alphabet, (get_byte(b, i) & 31) + 1, 1); end loop;
+  delete from trial_passes where expires_at < now() - interval '60 days';
+  insert into trial_passes (code_hash, lead_id, name, email, workout, expires_at)
+  values (trial_code_hash(code), p_lead_id, btrim(p_name), v_email, trial_clean_workout(p_workout),
+          now() + make_interval(days => least(greatest(coalesce(p_days, 7), 1), 14)))
+  returning * into r;
+  return jsonb_build_object('id', r.id, 'code', code, 'createdAt', r.created_at, 'expiresAt', r.expires_at, 'workout', r.workout);
+end $$;
+
+-- Gość (bez logowania): trening, rozmowa i termin — tylko z ważnym kodem. Po terminie / zamknięciu: sam stan.
+create or replace function public.trial_open(p_code text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare r trial_passes; h text := trial_code_hash(p_code);
+begin
+  if h is null then return null; end if;
+  select * into r from trial_passes where code_hash = h;
+  if r.id is null then return null; end if;
+  if r.closed_at is not null or r.expires_at <= now() then
+    return jsonb_build_object('status', 'expired', 'name', r.name, 'expiresAt', r.expires_at);
+  end if;
+  if r.opened_at is null then update trial_passes set opened_at = now() where id = r.id; end if;
+  return jsonb_build_object('status', 'active', 'name', r.name, 'workout', r.workout, 'messages', r.messages,
+                            'createdAt', r.created_at, 'expiresAt', r.expires_at, 'joinedAt', r.joined_at,
+                            'trainer', (select nullif(left(data ->> 'name', 80), '') from trainer_profile where id = 'me'));
+end $$;
+
+create or replace function public.trial_post(p_code text, p_text text, p_join boolean) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  r trial_passes;
+  h text := trial_code_hash(p_code);
+  txt text := left(btrim(coalesce(p_text, '')), 1000);
+  m jsonb;
+begin
+  if h is null then raise exception 'Brak dostępu' using errcode = '42501'; end if;
+  select * into r from trial_passes where code_hash = h for update;
+  if r.id is null or r.closed_at is not null or r.expires_at <= now() then raise exception 'Tydzień próbny minął' using errcode = '42501'; end if;
+  if char_length(txt) = 0 then raise exception 'Pusta wiadomość'; end if;
+  if (select count(*) from jsonb_array_elements(r.messages) x where x ->> 'from' = 'guest' and (x ->> 'at')::timestamptz > now() - interval '1 hour') >= 20 then
+    raise exception 'Za dużo wiadomości. Odczekaj chwilę.';
+  end if;
+  m := jsonb_build_object('id', replace(gen_random_uuid()::text, '-', ''), 'at', now(), 'from', 'guest', 'text', txt);
+  update trial_passes
+  set messages = (select coalesce(jsonb_agg(x order by o), '[]'::jsonb) from (
+                    select x, o from jsonb_array_elements(r.messages || jsonb_build_array(m)) with ordinality t(x, o) order by o desc limit 100) s),
+      joined_at = case when p_join then coalesce(joined_at, now()) else joined_at end
+  where id = r.id
+  returning * into r;
+  begin
+    perform push_send('trainer', null, case when p_join then 'Chce dołączyć: ' else 'Tydzień próbny: ' end || r.name, left(txt, 120), '/app/', 'trial-' || r.id, null);
+  exception when others then null; -- bez powiadomień (np. sekcja 20 nie uruchomiona) wiadomość i tak zostaje
+  end;
+  return jsonb_build_object('messages', r.messages, 'joinedAt', r.joined_at);
+end $$;
+
+create or replace function public.trial_send(p_code text, p_text text) returns jsonb
+language sql security definer set search_path = public as $$ select public.trial_post(p_code, p_text, false); $$;
+create or replace function public.trial_join(p_code text, p_text text) returns jsonb
+language sql security definer set search_path = public as $$ select public.trial_post(p_code, p_text, true); $$;
+
+-- Odpowiedź trenera w rozmowie z gościem.
+create or replace function public.trial_reply(p_id uuid, p_text text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare txt text := left(btrim(coalesce(p_text, '')), 1000); out jsonb;
+begin
+  if not is_trainer() then raise exception 'Brak dostępu' using errcode = '42501'; end if;
+  if char_length(txt) = 0 then raise exception 'Pusta wiadomość'; end if;
+  update trial_passes
+  set messages = (select coalesce(jsonb_agg(x order by o), '[]'::jsonb) from (
+                    select x, o from jsonb_array_elements(messages || jsonb_build_array(jsonb_build_object(
+                      'id', replace(gen_random_uuid()::text, '-', ''), 'at', now(), 'from', 'trainer', 'text', txt))) with ordinality t(x, o)
+                    order by o desc limit 100) s)
+  where id = p_id
+  returning messages into out;
+  if out is null then raise exception 'Brak takiego dostępu próbnego'; end if;
+  return out;
+end $$;
+
+-- Uprawnienia do funkcji
+revoke all on function public.staff_norm_perms(text, jsonb), public.staff_me(), public.is_staff(), public.has_staff_perm(text, text, text), public.has_staff_client(text),
+  public.account_role(), public.staff_fields(text), public.jsonb_pick(jsonb, text[]), public.staff_client_view(jsonb, text), public.staff_snapshot(),
+  public.staff_save_payments(text, jsonb), public.staff_can_read_object(text, text), public.staff_request_access(uuid, text),
+  public.client_staff_requests(), public.client_staff_decide(uuid, boolean), public.trial_code_hash(text), public.trial_clean_workout(jsonb),
+  public.trial_create(text, text, uuid, jsonb, int), public.trial_open(text), public.trial_post(text, text, boolean),
+  public.trial_send(text, text), public.trial_join(text, text), public.trial_reply(uuid, text) from public, anon;
+grant execute on function public.staff_me(), public.is_staff(), public.has_staff_perm(text, text, text), public.has_staff_client(text), public.account_role(),
+  public.staff_snapshot(), public.staff_save_payments(text, jsonb), public.staff_can_read_object(text, text), public.staff_request_access(uuid, text),
+  public.client_staff_requests(), public.client_staff_decide(uuid, boolean), public.trial_create(text, text, uuid, jsonb, int),
+  public.trial_reply(uuid, text), public.staff_norm_perms(text, jsonb), public.staff_fields(text), public.jsonb_pick(jsonb, text[]),
+  public.staff_client_view(jsonb, text) to authenticated;
+-- gość bez konta: tylko te trzy funkcje (każda sprawdza kod i termin)
+grant execute on function public.trial_open(text), public.trial_send(text, text), public.trial_join(text, text) to anon, authenticated;
+revoke all on function public.trial_post(text, text, boolean) from authenticated;
+
+-- połączone aplikacje (sekcja 33) tylko czytają — także nowe tabele
+do $$
+declare t text;
+begin
+  foreach t in array array['staff', 'staff_client_access', 'staff_notes', 'staff_log', 'trial_passes'] loop
+    execute format('drop trigger if exists zz_block_oauth_writes on public.%I', t);
+    execute format('create trigger zz_block_oauth_writes before insert or update or delete on public.%I for each row execute function public.block_oauth_writes()', t);
+  end loop;
+end $$;
 notify pgrst, 'reload schema';
