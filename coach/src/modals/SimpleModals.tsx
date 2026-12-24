@@ -26,6 +26,7 @@ import { TrainerProfileSummary } from '../views/TrainerProfile';
 import { useTrainerProfile } from '../data/trainerProfile';
 import { priceDefaults, pricesLine } from '../lib/trainerProfile';
 import { renameCounts, renameIn } from '../lib/library';
+import { convertedLead } from '../lib/leads';
 
 function useClient(id: string): Client | undefined {
   const { db } = useStore();
@@ -34,10 +35,10 @@ function useClient(id: string): Client | undefined {
 
 /* ---------- nowy podopieczny ---------- */
 export function ClientModal({ m }: { m: Extract<ModalState, { kind: 'client' }> }) {
-  const { apply, toast, db } = useStore();
+  const { apply, toast, db, leads, saveLead } = useStore();
   const { closeModal, openClient } = useNav();
   const { profile } = useTrainerProfile();
-  const [d, setD] = useState(() => (m.client ? toDraft(m.client) : priceDefaults(profile, toDraft({ status: 'aktywny' }))));
+  const [d, setD] = useState(() => (m.client ? toDraft(m.client) : priceDefaults(profile, toDraft({ status: 'aktywny', ...m.prefill }))));
   const set = (k: string, v: string) => setD((x) => ({ ...x, [k]: v }));
   // cennik z profilu dochodzi po chwili (chmura) — uzupełnia tylko puste stawki
   const prices = JSON.stringify(profile.prices ?? null);
@@ -59,6 +60,9 @@ export function ClientModal({ m }: { m: Extract<ModalState, { kind: 'client' }> 
         const c = fromDraft(base, d);
         if (!m.client && !c.startDate) c.startDate = todayISO();
         if (!(await apply([put('clients', c)], m.client ? 'Zapisano.' : 'Dodano podopiecznego.'))) return; // błąd zapisu: okno zostaje
+        // ze zgłoszenia: zgłoszenie dostaje status „podopieczny” i odnośnik do karty
+        const lead = !m.client && m.leadId ? leads?.find((l) => l.id === m.leadId) : undefined;
+        if (lead) void saveLead(convertedLead(lead, c.id));
         closeModal();
         // nowy podopieczny: Przegląd z „Pierwszymi krokami” i od razu okno zaproszenia
         if (!m.client) requestInvite(c.id);

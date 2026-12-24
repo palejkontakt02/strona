@@ -2,7 +2,7 @@ import { consentWithdrawn, erasureStatus } from '../lib/rodo';
 import type { Client as RodoClient } from '../domain';
 import { AccountBadge } from '../components/accounts';
 import { useAccounts } from '../data/accounts';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Avatar, Dot, Icon, Seg, Tag, type Tone } from '../components/ui';
 import type { ClientStatus } from '../domain';
@@ -25,6 +25,8 @@ import { ClientMeasurements } from './client/Measurements';
 import { ClientPayments } from './client/Payments';
 import { ClientProfile } from './client/Profile';
 import { OverviewTable } from './OverviewTable';
+import { AddLeadSheet, LeadList, clearOpenLeads, peekOpenLeads } from './Leads';
+import { countNew } from '../lib/leads';
 
 const MODES = ['Lista', 'Tabela'] as const;
 type Mode = (typeof MODES)[number];
@@ -44,14 +46,26 @@ export function StatusTag({ status }: { status: ClientStatus }) {
   return <Tag tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</Tag>;
 }
 
-const FILTERS = ['Aktywni', 'Z alertem', 'Dziś', 'Wszyscy'] as const;
+const FILTERS = ['Aktywni', 'Z alertem', 'Dziś', 'Wszyscy', 'Zainteresowani'] as const;
 
 export function ClientsView() {
-  const { db, cloud } = useStore();
+  const { db, cloud, leads } = useStore();
   const accounts = useAccounts(cloud);
   const { clientId, openClient, closeClient, clientTab, setClientTab, openModal, startAthlete, startLive } = useNav();
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]>('Aktywni');
+  const [filterState, setFilter] = useState<(typeof FILTERS)[number]>(() => (peekOpenLeads() ? 'Zainteresowani' : 'Aktywni'));
+  useEffect(clearOpenLeads, []);
+  // wybrany filtr widoczny w przewijanym pasku (telefon: „Zainteresowani” jest na końcu)
+  useEffect(() => {
+    const b = document.querySelector<HTMLElement>('.sidebar-row .seg button.active');
+    const bar = b?.parentElement;
+    if (b && bar && (b.offsetLeft < bar.scrollLeft || b.offsetLeft + b.offsetWidth > bar.scrollLeft + bar.clientWidth)) bar.scrollLeft = b.offsetLeft - 8;
+  }, [filterState]);
+  const [addLead, setAddLead] = useState(false);
+  // „Zainteresowani” tylko, gdy lista jest dostępna (trener; w chmurze po założeniu tabeli leads)
+  const filters = leads ? FILTERS : FILTERS.filter((f) => f !== 'Zainteresowani');
+  const filter = !leads && filterState === 'Zainteresowani' ? 'Aktywni' : filterState;
+  const showLeads = filter === 'Zainteresowani' && !!leads;
   // telefon: lista kart albo tabela wszystkich (na komputerze tabela jest w prawym panelu)
   const [mode, setModeState] = useState<Mode>(readMode);
   const setMode = (m: Mode) => {
@@ -93,13 +107,23 @@ export function ClientsView() {
         <div className="cl-mode">
           <Seg options={MODES} value={mode} onChange={setMode} label="Widok podopiecznych" />
         </div>
-        <input className="input" type="search" placeholder="Szukaj: imię, cel, uraz, miejsce…" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input className="input" type="search" placeholder={showLeads ? 'Szukaj: imię, cel, telefon…' : 'Szukaj: imię, cel, uraz, miejsce…'} value={query} onChange={(e) => setQuery(e.target.value)} />
         <div className="sidebar-row">
-          <Seg options={FILTERS} value={filter} onChange={setFilter} label="Filtr" />
-          <button className="btn btn-primary btn-sm" onClick={() => openModal({ kind: 'client' })}>
-            + Nowy
-          </button>
+          <Seg options={filters} value={filter} onChange={setFilter} label="Filtr" counts={{ Zainteresowani: countNew(leads) }} />
+          {showLeads ? (
+            <button className="btn btn-primary btn-sm" onClick={() => setAddLead(true)} title="Nowy zainteresowany wpisany ręcznie">
+              + Dodaj ręcznie
+            </button>
+          ) : (
+            <button className="btn btn-primary btn-sm" onClick={() => openModal({ kind: 'client' })}>
+              + Nowy
+            </button>
+          )}
         </div>
+        {addLead && <AddLeadSheet onClose={() => setAddLead(false)} />}
+        {showLeads && leads ? (
+          <LeadList leads={leads} query={query} />
+        ) : (
         <ul className="client-list">
           {list.map((c) => {
             const alerts = c.status === 'aktywny' ? clientAlerts(c, sessionsOf(db, c.id), today, [...healthFlags(trainerNotesOf(db.trainer_notes, c.id).health, c.intake), ...skipAlerts(plansOf(db, c.id), today, sessionsOf(db, c.id))]) : [];
@@ -177,6 +201,7 @@ export function ClientsView() {
           })}
           {list.length === 0 && <li className="empty">Brak wyników.</li>}
         </ul>
+        )}
         {mode === 'Tabela' && !selected && (
           <div className="cl-table-mobile">
             <OverviewTable compact />

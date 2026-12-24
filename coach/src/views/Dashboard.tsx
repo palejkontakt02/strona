@@ -51,6 +51,7 @@ import { nextAppointment } from "../lib/moveAppt";
 import { reportsDesc } from "../lib/comms";
 import { weekSummary } from "../lib/freeSlots";
 import { useTrainerProfile } from "../data/trainerProfile";
+import { openLeads } from "./Leads";
 
 /** Zgodność z zapytaniem CSS (np. telefon) — aktualizowana przy zmianie rozmiaru okna. */
 export function useMedia(query: string): boolean {
@@ -162,8 +163,10 @@ interface Sec {
 }
 
 export function Dashboard() {
-  const { db, apply, toast } = useStore();
+  const { db, apply, toast, leads } = useStore();
   const { openClient, openModal, startLive, go } = useNav();
+  // nowe zgłoszenia ze strony / wpisy w „Zainteresowani” (Podopieczni)
+  const newLeads = (leads ?? []).filter((l) => l.status === "nowe");
   const { profile } = useTrainerProfile();
   const phone = useMedia("(max-width: 1000px)");
   const [folds, toggleFold, setFold] = useFolds();
@@ -1351,6 +1354,24 @@ export function Dashboard() {
       ),
     },
     {
+      id: "leads",
+      title: "Nowe zgłoszenia",
+      n: newLeads.length,
+      badge: newLeads.length ? `${newLeads.length}` : "",
+      open: true,
+      body: (
+        <div className="dash-attn-line">
+          <span className="small muted ellipsis">
+            {newLeads.slice(0, 3).map((l) => l.name.split(" ")[0]).join(", ")}
+            {newLeads.length > 3 ? ` i ${newLeads.length - 3} więcej` : ""}
+          </span>
+          <button className="btn btn-secondary btn-sm" onClick={() => openLeads(go)}>
+            Zobacz
+          </button>
+        </div>
+      ),
+    },
+    {
       id: "due",
       title: "Płatności",
       n: dues.overdue.length + dues.thisWeek.length,
@@ -1502,6 +1523,16 @@ export function Dashboard() {
               </div>
             );
           })()}
+          {newLeads.length > 0 && (
+            <button type="button" className="card dash-leads-line" onClick={() => openLeads(go)}>
+              <span className="dot dot-accent" aria-hidden />
+              <span className="grow">
+                {plural(newLeads.length, "Nowe zgłoszenie", "Nowe zgłoszenia", "Nowych zgłoszeń")}: <b>{newLeads.length}</b>
+                <span className="muted"> · {newLeads.slice(0, 2).map((l) => l.name.split(" ")[0]).join(", ")}</span>
+              </span>
+              <span className="muted small">Zobacz ›</span>
+            </button>
+          )}
           {/* „Do przejrzenia” ma własny kafel (otwiera kolejkę), karta zostaje dla szerokich ekranów */}
           {void reviewCard}
           <div id="dash-tile-body">

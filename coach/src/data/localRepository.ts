@@ -1,12 +1,35 @@
 import { moveWorkoutInPlan, skipWorkoutInPlan, unskipWorkoutInPlan } from '../lib/plan';
 import { apptWithReply } from '../lib/appts';
 import { applyChanges, normalizeDb, withEntry, type Db, type Repository } from './db';
-import { createSeed } from './seed';
+import { createSeed, createSeedLeads } from './seed';
+import { normalizeLeads, type Lead } from '../lib/leads';
 import { withDay } from '../lib/habits';
 import { vacationAutoReply } from '../lib/trainerProfile';
 import { loadProfileLocal, saveProfileLocal } from './trainerProfile';
 
 const KEY = 'panel-trenera:v1';
+/** Zainteresowani w trybie lokalnym / demo (w chmurze: tabela leads). */
+const LEADS_KEY = 'fitowa-leads:v1';
+
+function readLeads(): Lead[] {
+  try {
+    const raw = localStorage.getItem(LEADS_KEY);
+    if (raw) return normalizeLeads(JSON.parse(raw));
+  } catch {
+    // uszkodzony zapis albo brak localStorage — zaczynamy od przykładów
+  }
+  const seed = createSeedLeads();
+  writeLeads(seed);
+  return seed;
+}
+
+function writeLeads(list: Lead[]) {
+  try {
+    localStorage.setItem(LEADS_KEY, JSON.stringify(list));
+  } catch {
+    // brak localStorage — zmiany tylko w tej karcie
+  }
+}
 
 function read(): Db | null {
   try {
@@ -94,6 +117,16 @@ export function createLocalRepository(): Repository {
       const vac = (c: Db['clients'][number]) => vacationAutoReply(c, loadProfileLocal());
       db = { ...db, clients: db.clients.map((c) => (c.id === clientId ? { ...c, inbox: [...(c.inbox ?? []), note].slice(-200), ...(vac(c) ? { replies: [...(c.replies ?? []), vac(c)!].slice(-200) } : {}) } : c)) };
       persist();
+    },
+    async loadLeads() {
+      return readLeads();
+    },
+    async saveLead(lead) {
+      const list = readLeads();
+      writeLeads(list.some((l) => l.id === lead.id) ? list.map((l) => (l.id === lead.id ? lead : l)) : [...list, lead]);
+    },
+    async deleteLead(id) {
+      writeLeads(readLeads().filter((l) => l.id !== id));
     },
     async loadTrainerProfile() {
       return loadProfileLocal();

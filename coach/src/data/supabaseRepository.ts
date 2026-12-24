@@ -7,6 +7,7 @@ import { normalizeDb, type Change, type Collection, type Db, type Repository } f
 import { supabase } from './supabase';
 import { SUPABASE_URL } from './config';
 import { loadProfileCloud, saveProfileCloud } from './trainerProfile';
+import { leadToRow, normalizeLeads } from '../lib/leads';
 
 const TABLES: Collection[] = ['clients', 'plans', 'sessions', 'appointments', 'library', 'locations', 'trainer_notes'];
 /** Tabele dodane później (SQL może nie być jeszcze uruchomiony) — brak tabeli nie blokuje aplikacji. */
@@ -153,6 +154,27 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
     },
 
     loadTrainerProfile: loadProfileCloud,
+
+    // zainteresowani: tabela leads (sekcja 41), tylko trener — podopieczny nie ma tych metod
+    ...(role === 'trainer'
+      ? {
+          async loadLeads() {
+            const { data, error } = await supabase.from('leads').select('*').order('created_at', { ascending: false }).limit(1000);
+            // brak tabeli (SQL jeszcze nie uruchomiony) — zakładka się nie pokazuje
+            if (error && /does not exist|schema cache|relation|PGRST205|42P01/i.test(`${error.code ?? ''} ${error.message ?? ''}`)) return null;
+            if (error) throw error;
+            return normalizeLeads(data);
+          },
+          async saveLead(lead) {
+            const { error } = await supabase.from('leads').upsert(leadToRow(lead));
+            if (error) throw error;
+          },
+          async deleteLead(id) {
+            const { error } = await supabase.from('leads').delete().eq('id', id);
+            if (error) throw error;
+          },
+        } satisfies Pick<Repository, 'loadLeads' | 'saveLead' | 'deleteLead'>
+      : {}),
     saveTrainerProfile: saveProfileCloud,
 
     async pollLive() {
