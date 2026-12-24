@@ -4,6 +4,8 @@ import { Field, Icon, Modal } from '../components/ui';
 import type { Appointment } from '../domain';
 import { put } from '../data/db';
 import { deleteClientFile, fileUrl, isImage, saveClientFile } from '../data/files';
+import { videoLinkProblem } from '../lib/welcomeVideo';
+import { WelcomePlayer } from '../athlete/WelcomeVideo';
 import { PROFILE_PHOTO_FOLDER, saveTrainerProfile, useTrainerProfile, type TrainerProfile } from '../data/trainerProfile';
 import { useStore } from '../data/store';
 import { fmtDay, fmtWeekday, initials, plural } from '../format';
@@ -95,6 +97,8 @@ function toDraft(p: TrainerProfile): Draft {
     vacMsg: p.vacation?.message ?? '',
     visitReminder: visitReminderMode(p),
     googleReviewLink: p.googleReviewLink ?? '',
+    welcomeUrl: p.welcomeVideo?.url ?? '',
+    welcomeNote: p.welcomeVideo?.note ?? '',
   };
 }
 
@@ -119,6 +123,7 @@ function fromDraft(base: TrainerProfile, d: Draft): TrainerProfile {
     vacation: d.vacFrom && d.vacTo ? { from: d.vacFrom, to: d.vacTo, message: d.vacMsg } : undefined,
     visitReminder: d.visitReminder as VisitReminderMode,
     googleReviewLink: d.googleReviewLink,
+    welcomeVideo: d.welcomeUrl?.trim() ? { url: d.welcomeUrl, note: d.welcomeNote } : undefined,
   });
 }
 
@@ -154,6 +159,8 @@ export function TrainerProfileModal() {
   const inp = (k: string, extra: Record<string, unknown> = {}) => <input className="input" value={d[k]} onChange={(e) => set(k, e.target.value)} {...extra} />;
   const draft = fromDraft({ ...profile, photo, visitTypes: types.map((t) => ({ name: t.name, duration: num(t.min) ?? undefined })) }, d);
   const problems = profileProblems(draft);
+  const wvProblem = videoLinkProblem(d.welcomeUrl);
+  if (wvProblem) problems.push(`Wideo powitalne: ${wvProblem}`);
   if (d.vacFrom && d.vacTo && d.vacTo < d.vacFrom) problems.push('Urlop: data końca przed datą początku.');
   if (d.whFrom && d.whTo && !d.whDays.split(',').filter(Boolean).length) problems.push('Godziny pracy: zaznacz dni pracy.');
   if (!!d.whFrom !== !!d.whTo && d.whDays.split(',').filter(Boolean).length) problems.push('Godziny pracy: wpisz godzinę od i do.');
@@ -357,6 +364,18 @@ export function TrainerProfileModal() {
         </Field>
       </div>
       <ReviewAskStat />
+
+      <h4 className="form-section">Wideo powitalne</h4>
+      <p className="muted small">Nowy podopieczny zobaczy je na ekranie Dziś przy pierwszym wejściu (po obejrzeniu karta znika), a później zawsze w zakładce Trener.</p>
+      <div className="form-grid">
+        <Field label="Link do filmu (YouTube albo Vimeo)" wide hint={wvProblem ?? 'Film może być „niepubliczny” na YouTube: zobaczą go tylko osoby z linkiem.'}>
+          {inp('welcomeUrl', { type: 'url', inputMode: 'url', autoCapitalize: 'none', placeholder: 'https://youtu.be/…' })}
+        </Field>
+        <Field label="Dopisek pod filmem (opcjonalnie)" wide>
+          {inp('welcomeNote', { maxLength: 200, placeholder: 'np. Kilka słów o tym, jak będziemy pracować' })}
+        </Field>
+      </div>
+      {d.welcomeUrl.trim() && !wvProblem && <WelcomePlayer url={d.welcomeUrl} title="Podgląd wideo powitalnego" />}
 
       <h4 className="form-section">Zdanie na tydzień</h4>
       <Field label="Dopisuje się do zapowiedzi tygodnia" wide>

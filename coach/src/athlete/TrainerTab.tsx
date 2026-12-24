@@ -14,6 +14,8 @@ import { AthletePayments } from './AthletePayments';
 import { TrainerCard, VacationBanner } from './TrainerInfo';
 import { MaterialsShelf } from '../components/Materials';
 import { useTrainerProfile } from '../data/trainerProfile';
+import { WelcomeTrainerCard } from './WelcomeVideo';
+import { GlossaryButton } from '../components/Term';
 
 const OPEN_KEY = 'fitowa-visits-open';
 
@@ -230,9 +232,11 @@ export function TrainerTab({ client, mode }: { client: Client; mode: 'client' | 
       >
         <Icon name="chat" size={16} /> {preview ? 'Rozmowa' : 'Napisz do trenera'}
       </button>
+      <WelcomeTrainerCard />
       <MaterialsShelf client={client} />
       <AthletePayments client={client} preview={preview} />
       <Visits client={client} preview={preview} />
+      <GlossaryButton className="btn btn-ghost btn-block trainer-glossary" />
       <section id="trainer-chat" className="trainer-chat" aria-label={preview ? `Rozmowa: ${client.name}` : 'Rozmowa z trenerem'}>
         <h2 className="trainer-chat-title">{preview ? `Rozmowa: ${client.name}` : 'Rozmowa z trenerem'}</h2>
         <Chat client={client} side="client" asTrainer={preview} full />

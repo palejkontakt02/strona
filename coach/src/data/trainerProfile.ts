@@ -35,6 +35,8 @@ export interface TrainerProfile {
   visitReminder?: 'morning' | 'before2h' | 'evening';
   /** Link do wystawienia opinii w Google (https, g.page/… albo search.google.com/local/writereview…) — lib/reviewAsk.ts. */
   googleReviewLink?: string;
+  /** Wideo powitalne dla nowych podopiecznych (link YouTube / Vimeo / plik https) — lib/welcomeVideo.ts. */
+  welcomeVideo?: import('../lib/welcomeVideo').WelcomeVideo;
 }
 
 /** Klucz w localStorage (tryb lokalny / demo). */

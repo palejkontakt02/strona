@@ -1,3 +1,4 @@
+import { Term } from './Term';
 import { SESSION_KIND_LABEL, sessionKind } from '../lib/dataColors';
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Plan, PlanWorkout, RunProfile, TrainingSession } from '../domain';
@@ -565,6 +566,7 @@ function GridTable({
                   )}
                   {k.id === nextId ? ' ▶' : done?.has(k.id) || actuals?.[cols.findIndex((c) => c.k.id === k.id)] ? ' ✓' : ''}
                   {dl && <span className="ptab-deload-lbl">deload</span>}
+                  {dl && <Term id="deload" athleteOnly />}
                   {(() => {
                     // zrobione: data wykonania zamiast daty z planu (plan mógł być robiony w innym tygodniu / przejściu)
                     const a = actuals?.[cols.findIndex((c) => c.k.id === k.id)];
@@ -593,7 +595,7 @@ function GridTable({
           </tr>
           {!compact && (
           <tr>
-            {cols.map(({ week, k }) => {
+            {cols.map(({ week, k }, wi) => {
               const c = `${cls(k.id, isDeload(week.name))} ${foc(week.id)}`;
               return [
                 <th key={`${week.id}-r`} className={`ptab-sub ptab-wk ${c}`}>
@@ -606,7 +608,7 @@ function GridTable({
                 ),
                 hasRpe && (
                   <th key={`${week.id}-p`} className={`ptab-sub ptab-sub-rpe ${c}`}>
-                    RPE
+                    RPE{wi === 0 && <Term id="rpe" athleteOnly />}
                   </th>
                 ),
               ];
@@ -646,6 +648,7 @@ function GridTable({
                   <span className="ptab-blockhead-txt">
                     <span className="ex-label">{bk}</span> {size === 2 ? 'Superseria' : size === 3 ? 'Triseria' : `Obwód`}: {size} ćwiczenia na zmianę{roundRest ? ` · przerwa po rundzie ${roundRest}` : ''}
                   </span>
+                  <Term id="superseria" athleteOnly />
                 </th>
               </tr>
             ),

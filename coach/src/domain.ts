@@ -283,6 +283,11 @@ export interface Client {
   exNotes?: ExNote[];
   /** Powrót po przerwie (ustawia trener): od ilu dni bez treningu i o ile % lżej pierwszy trening (lib/comeback.ts). */
   comeback?: ComebackRule;
+  /**
+   * Podpowiedź trenera dla fazy cyklu, np. „w fazie lutealnej −10% ciężaru” (lib/cycle.ts). Tylko sugestia w odtwarzaczu,
+   * gdy podopieczna sama śledzi cykl; plan się nie zmienia. Dane o cyklu są osobno (tabela client_cycle, sekcja 50).
+   */
+  cycleRule?: import('./lib/cycle').CycleRule;
   /** Skąd przyszedł (polecenie, strona, Instagram…) — opcjonalne, statystyki „Liczby” w Płatnościach (lib/bizStats.ts). */
   source?: ClientSource;
   /** Kiedy trener zakończył współpracę (status „zakończony”) — lib/bizStats.ts. */

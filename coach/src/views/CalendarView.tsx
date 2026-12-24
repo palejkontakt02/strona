@@ -1,3 +1,4 @@
+import { takeIntent } from "../lib/shortcuts";
 import { apptReplyState } from "../lib/appts";
 import {
   useEffect,
@@ -89,9 +90,14 @@ export function CalendarView() {
   const today = todayISO();
   // telefon: domyślnie jeden dzień (tydzień przy wielu podopiecznych to bardzo długa strona)
   const [mode, setMode] = useState<Mode>(() =>
-    typeof matchMedia === "function" && matchMedia("(max-width: 720px)").matches
+    // skrót z ikony aplikacji (lib/shortcuts.ts): „Kalendarz na dziś” / „tydzień”
+    takeIntent("cal-day")
       ? "Dzień"
-      : "Tydzień",
+      : takeIntent("cal-week")
+        ? "Tydzień"
+        : typeof matchMedia === "function" && matchMedia("(max-width: 720px)").matches
+          ? "Dzień"
+          : "Tydzień",
   );
   const [anchor, setAnchor] = useState<ISODate>(today);
   const [locSel, setLoc] = useState("");
