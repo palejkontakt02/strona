@@ -3129,6 +3129,8 @@ begin
       auto := false;
     end if;
   end if;
+  -- fitowa-dedupe: ta sama wiadomość wysłana ponownie
+  if coalesce(p_note ->> 'id', '') <> '' and exists (select 1 from clients c, jsonb_array_elements(coalesce(c.data -> 'inbox', '[]'::jsonb)) n where c.id = p_client_id and n ->> 'id' = left(p_note ->> 'id', 40)) then return; end if;
   update clients
   set data = jsonb_set(data, '{inbox}',
         coalesce((select jsonb_agg(n) from (select n from jsonb_array_elements(coalesce(data -> 'inbox', '[]'::jsonb)) n offset greatest(0, jsonb_array_length(coalesce(data -> 'inbox', '[]'::jsonb)) - 199)) t), '[]'::jsonb)
