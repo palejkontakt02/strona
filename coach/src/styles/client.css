@@ -1135,3 +1135,82 @@
   display: grid;
   gap: var(--space-3);
 }
+
+/* Podsumowanie współpracy (arkusz z karty podopiecznego) */
+.pkg-end-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.pkg-end-hint p {
+  flex: 1 1 220px;
+  margin: 0;
+}
+.coop-periods {
+  margin: var(--space-3) 0;
+  flex-wrap: wrap;
+}
+.coop-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.coop-body > p {
+  margin: 0;
+}
+.coop-sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.coop-big {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.coop-big strong {
+  font-size: 1.5rem;
+}
+.coop-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.coop-rows li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-divider);
+}
+.coop-rows li:last-child {
+  border-bottom: 0;
+}
+.coop-sub {
+  flex-basis: 100%;
+}
+.coop-photos .pp-img {
+  max-height: 180px;
+  object-fit: cover;
+}
+.coop-preview pre {
+  white-space: pre-wrap;
+  margin: var(--space-2) 0 0;
+}
+.coop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+.report-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
