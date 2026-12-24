@@ -168,6 +168,13 @@ export interface Repository {
   /** Profil trenera (jeden rekord, odczyt także dla podopiecznych) — data/trainerProfile.ts, sekcja 29 w hardening.sql. */
   loadTrainerProfile?(): Promise<import('./trainerProfile').TrainerProfile>;
   saveTrainerProfile?(p: import('./trainerProfile').TrainerProfile): Promise<void>;
+  /**
+   * Zainteresowani (zgłoszenia ze strony i wpisy trenera) — osobna tabela leads (sekcja 41 w hardening.sql),
+   * poza `Db`. Tylko trener; null = lista niedostępna (np. tabela jeszcze nie założona).
+   */
+  loadLeads?(): Promise<import('../lib/leads').Lead[] | null>;
+  saveLead?(lead: import('../lib/leads').Lead): Promise<void>;
+  deleteLead?(id: string): Promise<void>;
 }
 
 export type ClientEntryKind = 'weeklyReports' | 'progressPhotos' | 'dayLog' | 'consents' | 'absences' | 'exNotes';

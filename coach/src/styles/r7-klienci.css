@@ -173,3 +173,77 @@
   border-left: 3px solid var(--color-divider);
   padding-left: var(--space-3);
 }
+
+/* ---------- Zainteresowani (zgłoszenia ze strony, views/Leads.tsx) ---------- */
+.seg-count {
+  display: inline-block;
+  min-width: 1.5em;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--on-accent);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.lead-status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  color: var(--color-neutral-300);
+  white-space: nowrap;
+}
+.lead-card .client-card-top {
+  gap: var(--space-2);
+}
+.lead-card.is-new .lead-status {
+  color: var(--color-text);
+  font-weight: 600;
+}
+.lead-sheet p {
+  margin: 0;
+}
+.lead-msg {
+  white-space: pre-wrap;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-text) 5%, transparent);
+}
+.lead-contact,
+.lead-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.lead-contact a {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lead-actions {
+  margin-top: var(--space-2);
+}
+/* Pulpit na telefonie: jedna linijka o nowych zgłoszeniach pod kaflami */
+.dash-leads-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  text-align: left;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--color-text);
+  cursor: pointer;
+}
+.dash-leads-line .grow {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -13,6 +13,7 @@ import { changeLabel, enqueueCall, errorText, readCalls, readRejected, writeCall
 import { vacationAutoReply } from '../lib/trainerProfile';
 import { getTrainerProfileCache } from './trainerProfile';
 import { setMuscleLibrary } from '../lib/progressMuscles';
+import type { Lead } from '../lib/leads';
 
 interface AskState {
   message: string;
@@ -56,6 +57,11 @@ interface StoreValue {
   movePlanWorkout: (planId: string, workoutId: string, date: string, from?: string) => Promise<boolean>;
   /** „Nie dam rady”: podopieczny odpuszcza trening z planu (albo cofa). */
   skipPlanWorkout: (planId: string, workoutId: string, reason?: string, undo?: boolean) => Promise<boolean>;
+  /** Zainteresowani (zgłoszenia ze strony, polecenia, wpisy trenera); null — lista niedostępna albo jeszcze nie wczytana. */
+  leads: Lead[] | null;
+  /** Zapis zgłoszenia (nowe albo zmiana statusu / notatki); false — nie udało się (komunikat już pokazany). */
+  saveLead: (lead: Lead, okMessage?: string) => Promise<boolean>;
+  deleteLead: (id: string) => Promise<boolean>;
   /** true — dane w chmurze (Supabase), false — tylko w tej przeglądarce. */
   cloud: boolean;
   /** Dane na ekranie pochodzą ze świeżego pobrania z chmury (nie z kopii na urządzeniu) — dopiero wtedy wolno zapisywać automatycznie. */
@@ -640,6 +646,59 @@ export function StoreProvider({
     [repo],
   );
 
+  // zainteresowani: osobna lista poza `db` (tabela leads), odświeżana przy powrocie do aplikacji (najwyżej co 60 s)
+  const [leads, setLeads] = useState<Lead[] | null>(null);
+  const leadsAt = useRef(0);
+  const loadLeads = useCallback(async () => {
+    if (!repo.loadLeads) return;
+    leadsAt.current = Date.now();
+    try {
+      setLeads(await repo.loadLeads());
+    } catch {
+      // brak internetu — zostaje ostatnia lista
+    }
+  }, [repo]);
+  useEffect(() => {
+    void loadLeads();
+    const onVis = () => document.visibilityState === 'visible' && Date.now() - leadsAt.current > 60_000 && void loadLeads();
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [loadLeads]);
+  const saveLead = useCallback(
+    async (lead: Lead, okMessage?: string) => {
+      if (!repo.saveLead) return false;
+      const before = leads;
+      setLeads((cur) => (cur ? (cur.some((l) => l.id === lead.id) ? cur.map((l) => (l.id === lead.id ? lead : l)) : [lead, ...cur]) : [lead]));
+      try {
+        await repo.saveLead(lead);
+        if (okMessage) toast(okMessage);
+        return true;
+      } catch (e) {
+        setLeads(before);
+        toast(isNetworkError(e) ? 'Brak internetu. Zgłoszenie nie zostało zapisane.' : 'Nie udało się zapisać zgłoszenia.');
+        return false;
+      }
+    },
+    [repo, leads, toast],
+  );
+  const deleteLead = useCallback(
+    async (id: string) => {
+      if (!repo.deleteLead) return false;
+      const before = leads;
+      setLeads((cur) => (cur ? cur.filter((l) => l.id !== id) : cur));
+      try {
+        await repo.deleteLead(id);
+        toast('Usunięto zgłoszenie.');
+        return true;
+      } catch {
+        setLeads(before);
+        toast('Nie udało się usunąć zgłoszenia.');
+        return false;
+      }
+    },
+    [repo, leads, toast],
+  );
+
   const ask = useCallback(
     (message: string, opts: { confirm?: string; danger?: boolean; cancel?: string } = {}) =>
       new Promise<boolean>((resolve) =>
@@ -679,9 +738,9 @@ export function StoreProvider({
   const value = useMemo(
     () =>
       db
-        ? { db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, cloud, fresh, signOut, pending: pending + callCount, sendPending: () => void sendPending(), rejected, retryRejected, dropRejected }
+        ? { db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, leads, saveLead, deleteLead, cloud, fresh, signOut, pending: pending + callCount, sendPending: () => void sendPending(), rejected, retryRejected, dropRejected }
         : null,
-    [db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, cloud, fresh, signOut, pending, callCount, sendPending, rejected, retryRejected, dropRejected],
+    [db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, leads, saveLead, deleteLead, cloud, fresh, signOut, pending, callCount, sendPending, rejected, retryRejected, dropRejected],
   );
   if (loadError)
     return (

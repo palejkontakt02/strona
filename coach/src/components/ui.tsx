@@ -73,12 +73,13 @@ export function Card({ title, action, children, className = '' }: { title?: Reac
   );
 }
 
-export function Seg<T extends string>({ options, value, onChange, label }: { options: readonly T[]; value: T; onChange: (v: T) => void; label?: string }) {
+export function Seg<T extends string>({ options, value, onChange, label, counts }: { options: readonly T[]; value: T; onChange: (v: T) => void; label?: string; /** Licznik przy opcji (np. nowe zgłoszenia); 0 = bez licznika. */ counts?: Partial<Record<T, number>> }) {
   return (
     <div className="seg" role="tablist" aria-label={label}>
       {options.map((o) => (
         <button key={o} type="button" role="tab" aria-selected={value === o} className={value === o ? 'active' : ''} onClick={() => onChange(o)}>
           {o}
+          {!!counts?.[o] && <span className="seg-count">{counts[o]}</span>}
         </button>
       ))}
     </div>
@@ -219,6 +220,7 @@ const ICONS: Record<string, ReactNode> = {
   heart: <path d="M12 20l-8-8V7.5L7.5 4H10l2 2 2-2h2.5L20 7.5V12z" />,
   clipboard: <path d="M5 4.5h14V21H5zM9 3h6v3.5H9zM8.5 11h7M8.5 15h4.5" />,
   mail: <path d="M3 5.5h18v13H3zM3.5 6.5l8.5 6.5 8.5-6.5" />,
+  phone: <path d="M7 3.5h10v17H7zM11 17.5h2" />,
   timer: (
     <>
       <circle cx="12" cy="13.5" r="7" />

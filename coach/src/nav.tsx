@@ -13,7 +13,7 @@ export type ClientTab = (typeof CLIENT_TABS)[number];
 export type ModalState =
   | { kind: 'appt'; appt?: Appointment; date?: string; time?: string; clientId?: string; /** Istniejąca wizyta: najpierw krótka karta (podgląd i akcje), formularz pod „Edytuj”. */ quick?: boolean }
   | { kind: 'session'; session?: TrainingSession; clientId?: string; appt?: Appointment; date?: string; /** Otwórz od razu z polem „Wklej z notatki”. */ paste?: boolean }
-  | { kind: 'client'; client?: Client }
+  | { kind: 'client'; client?: Client; /** Nowy podopieczny z wypełnionymi polami (np. ze zgłoszenia). */ prefill?: Partial<Client>; /** Zgłoszenie (Zainteresowani), które po zapisie dostaje status „podopieczny”. */ leadId?: string }
   | { kind: 'measurement'; clientId: string; /** Edycja pomiaru trenera (pomiaru podopiecznego trener nie zmienia — może go tylko ukryć). */ measurement?: Measurement }
   | { kind: 'test'; clientId: string; name?: string }
   | { kind: 'payment'; clientId?: string; type: PaymentType; payment?: Payment }

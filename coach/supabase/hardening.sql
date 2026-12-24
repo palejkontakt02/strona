@@ -2566,7 +2566,7 @@ create index if not exists push_subscriptions_user_idx on public.push_subscripti
 --     trenera (warunek w auto_message_deliver, sekcja 29). Pola treści: {imię}, {miesiące} („pół roku”, „rok”,
 --     „2 lata”), {treningi} (treningi od początku współpracy). Kolejność: urodziny, pierwszy trening, N-ty trening,
 --     rocznica, rekord, pakiet, przerwa. Logika jak w aplikacji: src/lib/autoMessages.ts. Można uruchomić ponownie.
--- ============================================================================================================
+-- =====================================================================================================
 create or replace function public.auto_months_text(m int) returns text
 language sql immutable set search_path = public, extensions as $$
   select case
@@ -2937,4 +2937,94 @@ begin
     raise notice 'pg_cron nie jest włączone — przypomnienia wyłączone (Database → Extensions → pg_cron, potem uruchom sekcję 42 ponownie).';
   end if;
 end $$;
+=======
+-- 43. Zgłoszenia ze strony (formularz kontaktowy sebastianpalej.pl) → lista „Zainteresowani” w Podopiecznych.
+--     Tabela leads widzi i zmienia tylko trener (RLS); anon nie ma do niej dostępu. Strona bez logowania
+--     dodaje zgłoszenie wyłącznie przez submit_lead (SECURITY DEFINER), która zwraca tylko true / false.
+--     Limity: najwyżej 5 zgłoszeń z tego samego e-maila albo telefonu na dobę i 200 zgłoszeń ze strony na dobę.
+--     client_id = id podopiecznego utworzonego ze zgłoszenia (bez klucza obcego: import / przywracanie danych
+--     podmienia wiersze clients). Można uruchomić ponownie.
+-- ============================================================================================================
+create table if not exists public.leads (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  name text not null,
+  email text,
+  phone text,
+  goal text,
+  message text,
+  source text not null default 'strona',
+  status text not null default 'nowe',
+  note text,
+  client_id text
+);
+alter table public.leads drop constraint if exists leads_name_len;
+alter table public.leads add constraint leads_name_len check (char_length(btrim(name)) between 1 and 120);
+alter table public.leads drop constraint if exists leads_fields_len;
+alter table public.leads add constraint leads_fields_len check (
+  coalesce(char_length(email), 0) <= 200 and coalesce(char_length(phone), 0) <= 40
+  and coalesce(char_length(goal), 0) <= 200 and coalesce(char_length(message), 0) <= 2000
+  and coalesce(char_length(note), 0) <= 2000 and coalesce(char_length(client_id), 0) <= 100);
+alter table public.leads drop constraint if exists leads_source_ok;
+alter table public.leads add constraint leads_source_ok check (source in ('strona', 'polecenie', 'instagram', 'reczne'));
+alter table public.leads drop constraint if exists leads_status_ok;
+alter table public.leads add constraint leads_status_ok check (status in ('nowe', 'kontakt', 'konsultacja', 'podopieczny', 'bez odpowiedzi', 'odrzucone'));
+create index if not exists leads_created_idx on public.leads (created_at desc);
+
+alter table public.leads enable row level security;
+revoke all on table public.leads from public, anon;
+grant select, insert, update, delete on table public.leads to authenticated;
+drop policy if exists leads_trainer on public.leads;
+create policy leads_trainer on public.leads for all to authenticated
+  using ((select public.is_trainer())) with check ((select public.is_trainer()));
+-- połączone aplikacje (sekcja 33) tylko czytają — także tę tabelę
+drop trigger if exists zz_block_oauth_writes on public.leads;
+create trigger zz_block_oauth_writes before insert or update or delete on public.leads
+  for each row execute function public.block_oauth_writes();
+
+create or replace function public.submit_lead(
+  p_name text,
+  p_email text default null,
+  p_phone text default null,
+  p_goal text default null,
+  p_message text default null,
+  p_source text default 'strona'
+) returns boolean
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_name text := btrim(coalesce(p_name, ''));
+  v_email text := nullif(lower(btrim(coalesce(p_email, ''))), '');
+  v_phone text := nullif(btrim(coalesce(p_phone, '')), '');
+  v_digits text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  v_goal text := nullif(btrim(coalesce(p_goal, '')), '');
+  v_msg text := nullif(btrim(coalesce(p_message, '')), '');
+  v_src text := case when p_source in ('strona', 'polecenie', 'instagram') then p_source else 'strona' end;
+begin
+  -- walidacja: imię + (e-mail albo telefon), długości pól
+  if char_length(v_name) < 1 or char_length(v_name) > 120 then return false; end if;
+  if v_email is not null and (char_length(v_email) > 200 or v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$') then v_email := null; end if;
+  if v_phone is not null and (char_length(v_phone) > 40 or char_length(v_digits) not between 7 and 15) then v_phone := null; v_digits := ''; end if;
+  if v_email is null and v_phone is null then return false; end if;
+  if coalesce(char_length(v_goal), 0) > 200 or coalesce(char_length(v_msg), 0) > 2000 then return false; end if;
+
+  -- limity (jedna wysyłka naraz, żeby równoległe zgłoszenia nie ominęły licznika)
+  perform pg_advisory_xact_lock(hashtext('public.submit_lead'));
+  if (select count(*) from leads where created_at > now() - interval '1 day' and source <> 'reczne') >= 200 then
+    return false;
+  end if;
+  if (select count(*) from leads
+      where created_at > now() - interval '1 day'
+        and ((v_email is not null and lower(email) = v_email)
+             or (v_digits <> '' and regexp_replace(coalesce(phone, ''), '\D', '', 'g') = v_digits))) >= 5 then
+    return false;
+  end if;
+
+  insert into leads (name, email, phone, goal, message, source, status)
+  values (v_name, v_email, v_phone, v_goal, v_msg, v_src, 'nowe');
+  return true;
+exception when others then
+  return false; -- bez szczegółów błędu dla strony
+end $$;
+revoke all on function public.submit_lead(text, text, text, text, text, text) from public;
+grant execute on function public.submit_lead(text, text, text, text, text, text) to anon, authenticated;
 notify pgrst, 'reload schema';
