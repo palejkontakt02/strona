@@ -1,5 +1,11 @@
 import { unseenMaterials } from './../components/Materials';
 import { SetGroup } from "../components/SetGroup";
+import { GlossaryButton } from "../components/Term";
+import { CycleSettings, CycleToday } from "./Cycle";
+import { WelcomeTodayCard } from "./WelcomeVideo";
+import { StrengthNormsCard } from "./progress/StrengthNorms";
+import { isFemale } from "../lib/gender";
+import { consumeGo, setIntent, takeIntent } from "../lib/shortcuts";
 import { PlanWeek, type PlanDayItem } from "./PlanWeek";
 import { useBack } from "../lib/backStack";
 import { downloadXlsx } from "../lib/xlsxWrite";
@@ -465,6 +471,34 @@ export function AthleteApp({
     return () => navigator.serviceWorker?.removeEventListener("message", onMsg);
   }, []);
 
+  // skrót z ikony aplikacji (manifest, /app/?go=…): start treningu, waga, rozmowa, plan, wizyty
+  const goDone = useRef(false);
+  useEffect(() => {
+    if (mode !== "client" || !client || goDone.current) return;
+    goDone.current = true;
+    const a = consumeGo();
+    if (!a) return;
+    setScreen((s) => (s === "intake" ? "home" : s));
+    if (a === "start") {
+      setTabState("today");
+      if (run) setScreen("run");
+      else if (plan && nextWorkout(plan, sessions)) void start();
+    } else if (a === "waga") {
+      setIntent("weight");
+      setTab("progress");
+    } else if (a === "plan") setTab("history");
+    else {
+      setTab("trainer");
+      if (a === "wiadomosci")
+        window.setTimeout(() => {
+          const el = document.getElementById("trainer-chat");
+          el?.scrollIntoView({ block: "start" });
+          el?.querySelector<HTMLTextAreaElement>("textarea")?.focus({ preventScroll: true });
+        }, 400);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, !!client]);
+
   if (!client) return null;
   const plans = plansOf(db, clientId);
   const plan = currentPlan(plans);
@@ -714,6 +748,14 @@ export function AthleteApp({
               >
                 <Icon name="cal" size={18} /> Wypadam z planu
               </button>
+            </SetGroup>
+            {isFemale(client) && (
+              <SetGroup icon="heart" title="Cykl miesiączkowy" hint="Dobrowolnie: dzień cyklu i orientacyjna faza">
+                <CycleSettings client={client} preview={mode === "preview"} />
+              </SetGroup>
+            )}
+            <SetGroup icon="lib" title="Słowniczek" hint="RPE, tempo, superseria i inne pojęcia">
+              <GlossaryButton />
             </SetGroup>
             <SetGroup icon="user" title="Dane i konto" hint="Ankieta, zgody, pobranie danych, wylogowanie">
               <button className="btn btn-secondary btn-block ath-set-row" onClick={openIntake}>
@@ -1153,9 +1195,11 @@ function TodayTab({
         <p className="muted first-cap">{fmtLong(today)}</p>
       </header>
       <VacationBanner profile={profile} />
+      {!run && <WelcomeTodayCard clientId={clientId} />}
       {!run && <PainMorningCard sessions={sessions} />}
       {/* raport tygodnia (pt–pn) i odpowiedź trenera — na Dziś, nie na dole Postępów */}
       {!run && <WeeklyReportCard client={client} />}
+      {!run && <CycleToday client={client} preview={!notify} />}
 
       {liveMarkActive(client.liveBy) && (
         <div className="live-by-trainer" role="status">
@@ -1957,6 +2001,7 @@ function ProgressTab({
           </section>
         </>
       )}
+      <StrengthNormsCard client={client} sessions={sessions} />
       <h2 className="ath-sec">Ciało</h2>
       <BodyProgress client={client} />
       {/* zdjęcia sylwetki tylko za zgodą na wizerunek (RODO) */}
@@ -2224,7 +2269,8 @@ function MonthCalendar({
 
 /** Pomiary ciała dla podopiecznego: waga i obwody — zmiana od pierwszego pomiaru, przebieg i własny wpis. */
 function BodyProgress({ client }: { client: Client }) {
-  const [adding, setAdding] = useState(false);
+  // skrót „Zapisz wagę” z ikony aplikacji otwiera od razu arkusz pomiaru
+  const [adding, setAdding] = useState(() => takeIntent("weight"));
   const ms = allMeasurements(client).sort((a, b) =>
     a.date.localeCompare(b.date),
   );

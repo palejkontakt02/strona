@@ -7,6 +7,7 @@ import { cleanWarmups } from './warmupLibrary';
 import { igHandle } from './recordShare';
 import { normalizeGoals } from './monthGoals';
 import { cleanTravel } from './hourlyRate';
+import { normalizeWelcome, videoLinkProblem } from './welcomeVideo';
 
 /* Profil trenera: porządkowanie zapisu, urlop, podpowiedzi stawek. Logika bez Reacta (testy: trainerProfile.test.ts). */
 
@@ -41,6 +42,8 @@ export function normalizeProfile(raw: unknown): TrainerProfile {
   if (travel) p.travel = travel;
   const photo = str(raw.photo, 300);
   if (photo && /^(sb|idb):/.test(photo) && !photo.includes('..')) p.photo = photo;
+  const wv = normalizeWelcome(raw.welcomeVideo);
+  if (wv) p.welcomeVideo = wv;
   if (isRec(raw.prices)) {
     const pr = raw.prices;
     const prices: NonNullable<TrainerProfile['prices']> = {};
@@ -82,6 +85,8 @@ export function profileProblems(p: TrainerProfile): string[] {
   }
   const rl = reviewLinkProblem(p.googleReviewLink);
   if (rl) out.push(rl);
+  const vl = videoLinkProblem(p.welcomeVideo?.url);
+  if (vl) out.push(`Wideo powitalne: ${vl}`);
   if (p.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(p.email)) out.push('Sprawdź adres e-mail.');
   if (p.workHours && p.workHours.from >= p.workHours.to) out.push('Godziny pracy: „do” musi być później niż „od”.');
   if (p.vacation && p.vacation.to < p.vacation.from) out.push('Urlop: data końca przed datą początku.');

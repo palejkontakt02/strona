@@ -60,6 +60,8 @@ import { exNoteEntry, exNoteFor } from '../lib/exNotes';
 import { WorkoutDone, type DoneInfo } from './WorkoutDone';
 import { TrainerDone, type CoachDone } from './TrainerDone';
 import { commaNum, showRunHelp, soloByDefault } from '../lib/playerView';
+import { Term } from '../components/Term';
+import { CycleHint } from './Cycle';
 
 let audio: AudioContext | null = null;
 function beep(freq: number, dur: number) {
@@ -905,6 +907,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
               tempo {e.tempoStr}
             </span>
           )}
+          {showTempo && <Term id="tempo" />}
           {showPlates && (
             <button type="button" className="plate-btn" aria-label={`Talerze, ${e.name}, seria ${num}`} onClick={() => setPlates({ kg: kg!, title: e.name })}>
               talerze
@@ -1346,7 +1349,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             <span>czas</span>
             <span>km</span>
             <span>tętno</span>
-            <span title="RPE: jak ciężki był odcinek, 1–10">RPE</span>
+            <span title="RPE: jak ciężki był odcinek, 1–10">RPE<Term id="rpe" /></span>
             <span />
           </div>
         ) : (
@@ -1354,7 +1357,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             <span />
             <span className={sidesWide(e) ? 'wide' : undefined}>{repsHead(e)}</span>
             {!sidesWide(e) && !noLoad(k) && <span>{kgHead(e)}</span>}
-            <span title="RPE: jak ciężka była seria, 1–10 (10 = nie dało się zrobić ani jednego powtórzenia więcej)">RPE</span>
+            <span title="RPE: jak ciężka była seria, 1–10 (10 = nie dało się zrobić ani jednego powtórzenia więcej)">RPE<Term id="rpe" /></span>
             {!noLoad(k) && <span />}
             <span />
           </div>
@@ -1392,7 +1395,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     return (
       <>
         <div className="block-head">
-          <span className="eyebrow">{ks.length === 2 ? 'Superseria' : 'Obwód'} · {ks.length} ćwiczenia na zmianę</span>
+          <span className="eyebrow">{ks.length === 2 ? 'Superseria' : 'Obwód'} · {ks.length} ćwiczenia na zmianę<Term id="superseria" /></span>
           <span className="muted small">przerwa po rundzie {lastRest || '2:00'}</span>
         </div>
         {ks.map((k) => header(k, bare))}
@@ -1400,7 +1403,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
           <span />
           <span>{ks.some((k) => run.ex[k].timed || run.ex[k].cardio) ? 'powt./czas' : 'powt.'}</span>
           {!bare && <span>kg</span>}
-          <span title="RPE: jak ciężka była seria, 1–10 (10 = nie dało się zrobić ani jednego powtórzenia więcej)">RPE</span>
+          <span title="RPE: jak ciężka była seria, 1–10 (10 = nie dało się zrobić ani jednego powtórzenia więcej)">RPE<Term id="rpe" /></span>
           {!bare && <span />}
           <span />
         </div>
@@ -1730,6 +1733,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             </button>
           </div>
         )}
+        {!editing && <CycleHint client={client} trainer={trainer} />}
         {/* instrukcja tylko przy pierwszych treningach — potem pod „?” w menu Więcej */}
         {!trainer && doneSets === 0 && showRunHelp(sessionsOf(db, client.id).filter((x) => x.id !== run.editSessionId).length) && <p className="muted small rpe-legend">{helpText}</p>}
       </header>
@@ -2076,7 +2080,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
               ) : null;
             })()}
             <div className="scale-h">
-              <span>Jak ciężki był cały trening? (wymagane)</span>
+              <span>Jak ciężki był cały trening? (wymagane)<Term id="srpe" label="ocena całego treningu (sRPE)" /></span>
               <span className="muted small">0 = odpoczynek · 10 = maksimum{!trainer && !editing && finish.srpe !== '' && srpeHint === finish.srpe ? ' · podpowiedź ze średniego RPE serii' : ''}</span>
             </div>
             <div className={`scale scale-11 scale-fit ${missing === 'srpe' && finish.srpe === '' ? 'scale-missing' : ''}`}>

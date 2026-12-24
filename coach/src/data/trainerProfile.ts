@@ -45,6 +45,8 @@ export interface TrainerProfile {
   monthGoals?: MonthGoals;
   /** Czasy dojazdu między miejscami w minutach (klucz „idA|idB”) — realna stawka za godzinę, lib/hourlyRate.ts. */
   travel?: TravelTable;
+  /** Wideo powitalne dla nowych podopiecznych (link YouTube / Vimeo / plik https) — lib/welcomeVideo.ts. */
+  welcomeVideo?: import('../lib/welcomeVideo').WelcomeVideo;
 }
 
 /** Klucz w localStorage (tryb lokalny / demo). */

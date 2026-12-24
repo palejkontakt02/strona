@@ -29,6 +29,7 @@ import { trainerUnread } from './lib/comms';
 import { withTransition } from './lib/vt';
 import { SearchSheet } from './views/SearchSheet';
 import { ViewAsAthlete } from './athlete/ViewAsAthlete';
+import { consumeGo, setIntent } from './lib/shortcuts';
 
 const ICON: Record<Section, string> = {
   Pulpit: 'dash',
@@ -234,6 +235,18 @@ export function App() {
     navigator.serviceWorker?.addEventListener('message', onMsg);
     return () => navigator.serviceWorker?.removeEventListener('message', onMsg);
   }, [openClient]);
+
+  // skrót z ikony aplikacji (manifest, /app/?go=…): Kalendarz dziś / tydzień, Wiadomości, Dodaj wizytę
+  useEffect(() => {
+    const a = consumeGo();
+    if (!a) return;
+    if (a === 'wiadomosci') go('Wiadomości');
+    else if (a === 'wizyta') setModal({ kind: 'appt' });
+    else {
+      setIntent(a === 'plan' ? 'cal-week' : 'cal-day');
+      go('Kalendarz');
+    }
+  }, [go]);
 
   // trening w parze / grupie: z wizyty z partnerami albo wznowiony z paska „W toku”
   const liveAppt = live?.appointmentId ? db.appointments.find((a) => a.id === live.appointmentId) : undefined;

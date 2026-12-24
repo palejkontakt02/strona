@@ -1,0 +1,255 @@
+/* Runda 9 (F): wideo powitalne, słowniczek „?”, cykl, „Twoja siła”. Tylko istniejące zmienne motywu. */
+
+/* ---------- „?” przy pojęciu (styl jak .kpi-hint przy ACWR) ---------- */
+button.term-q {
+  position: relative;
+  padding: 0;
+  margin-left: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.65rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.8;
+}
+/* większe pole dotyku bez powiększania znaku */
+button.term-q::before {
+  content: '';
+  position: absolute;
+  inset: -10px;
+}
+button.term-q:hover,
+button.term-q:focus-visible {
+  opacity: 1;
+  border-color: var(--color-text);
+}
+.term-text {
+  margin: 0 0 var(--space-3);
+  line-height: 1.5;
+}
+.term-ex {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md, 10px);
+  background: color-mix(in srgb, var(--color-text) 5%, transparent);
+  line-height: 1.45;
+}
+.sheet .term-ex .eyebrow,
+.term-ex .eyebrow {
+  display: flex;
+  width: max-content;
+  margin: 0 0 6px;
+}
+.glossary {
+  margin: var(--space-4) 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.glossary-item {
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-divider);
+}
+.glossary-item:last-child {
+  border-bottom: 0;
+}
+.glossary-item dt {
+  font-weight: 700;
+  margin-bottom: var(--space-2);
+}
+.glossary-item dd {
+  margin: 0;
+}
+.glossary-item.is-focus dt {
+  color: var(--color-accent);
+}
+.glossary-item .term-ex {
+  margin-bottom: 0;
+}
+.glossary-count {
+  margin-left: auto;
+}
+.trainer-glossary {
+  margin-top: var(--space-2);
+  justify-content: flex-start;
+  gap: var(--space-2);
+}
+
+/* ---------- wideo powitalne ---------- */
+.wv-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: #0b0b0c;
+  margin: var(--space-3) 0;
+}
+.wv-frame iframe,
+.wv-frame video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.wv-poster {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  border: 0;
+  color: #fff;
+  cursor: pointer;
+  background:
+    radial-gradient(120% 90% at 50% 40%, rgba(255, 255, 255, 0.08), transparent 60%),
+    #0b0b0c;
+}
+.wv-play {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  padding-left: 4px;
+  transition: transform 0.15s ease;
+}
+.wv-poster:hover .wv-play,
+.wv-poster:focus-visible .wv-play {
+  transform: scale(1.06);
+}
+.wv-src {
+  color: rgba(255, 255, 255, 0.6);
+}
+.wv-note {
+  margin: 0 0 var(--space-3);
+}
+.wv-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+.ath .wv-card h2 {
+  margin: var(--space-1) 0 0;
+}
+.wv-details {
+  padding: var(--space-4) var(--space-5);
+}
+.wv-details > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.wv-details > summary::-webkit-details-marker {
+  display: none;
+}
+.wv-details[open] > summary {
+  margin-bottom: var(--space-1);
+}
+
+/* ---------- cykl ---------- */
+.ath .cycle-card h2 {
+  margin: var(--space-1) 0 var(--space-1);
+  font-size: var(--fs-lg, 1.15rem);
+}
+.cycle-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.cycle-start {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+.cycle-start .field {
+  margin: 0;
+}
+.cycle-starts {
+  margin: var(--space-3) 0;
+}
+.cycle-note {
+  margin-top: var(--space-4);
+}
+.cycle-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.cycle-settings .push-text b {
+  font-weight: 600;
+}
+.cycle-hint > svg {
+  color: var(--color-text);
+}
+.cycle-hint {
+  border-color: var(--color-divider);
+}
+.cycle-shared {
+  margin: 0 0 var(--space-3);
+}
+
+/* ---------- Twoja siła ---------- */
+.sn-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.sn-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+.sn-level {
+  font-weight: 600;
+  font-size: var(--fs-sm, 0.9rem);
+}
+.sn-bar {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-text) 10%, transparent);
+  overflow: hidden;
+}
+.sn-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: var(--color-accent);
+}
+.sn-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--color-surface);
+  z-index: 1;
+}
+.sn-sub {
+  margin-top: var(--space-2);
+}
+.sn-foot {
+  margin: var(--space-5) 0 0;
+}
+
+.cycle-rule > .btn {
+  margin-top: var(--space-3);
+}

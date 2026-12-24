@@ -3071,7 +3071,8 @@ create trigger guard_client_end_reason before insert or update on public.clients
   for each row execute function public.guard_client_end_reason();
 notify pgrst, 'reload schema';
 
--- =====================================================================================================-- 47. Pilna wiadomość od podopiecznego (ból, odwołanie dziś). W wiadomości (clients.data.inbox[]) pole
+-- ============================================================================================================
+-- 47. Pilna wiadomość od podopiecznego (ból, odwołanie dziś). W wiadomości (clients.data.inbox[]) pole
 --     "urgent": true. a) add_client_note przepuszcza flagę, ale najwyżej 3 pilne w ciągu 7 dni od jednej osoby
 --     (po limicie wiadomość zapisuje się jako zwykła z dopiskiem, tak jak liczy aplikacja: lib/urgent.ts);
 --     b) powiadomienie push do trenera z dopiskiem „Pilne” w tytule. Treść funkcji jak w sekcji 29 (ostatnia
@@ -3188,7 +3189,7 @@ exception when others then
   return null;
 end $$;
 revoke execute on function public.push_on_clients() from public, anon, authenticated;
-=======
+-- ============================================================================================================
 
 -- 48. Zgoda „Publikacja moich wyników przez trenera” (grafika z rekordem na Instagram): nowy rodzaj zgody
 --     'publish' w clients.data.consents. Zapis jak pozostałe zgody: tylko przez save_consent i tylko przez
@@ -3232,4 +3233,42 @@ begin
 end $$;
 revoke all on function public.save_consent from public, anon;
 grant execute on function public.save_consent to authenticated;
+-- ============================================================================================================
+-- 50. Cykl menstruacyjny (dobrowolnie, aplikacja podopiecznej → Ustawienia → „Cykl miesiączkowy”). Dane o zdrowiu
+--     (art. 9 RODO), dlatego OSOBNA tabela, nie clients.data (które czyta trener):
+--     a) client_cycle: jeden wiersz na podopieczną (data = {starts, periodDays, symptoms}, share = zgoda
+--        „Pokaż trenerowi”). Czyta, zapisuje i usuwa wyłącznie sama podopieczna (my_client_ids). Trener NIE ma
+--        dostępu do tabeli (brak reguły trainer_all).
+--     b) cycle_for_trainer(id): trener dostaje tylko daty początku i długość miesiączki (z nich aplikacja liczy
+--        fazę i dzień cyklu), i tylko gdy share = true. Objawy nie wychodzą do trenera.
+--     c) Wyłączenie śledzenia usuwa wiersz; usunięcie klienta usuwa go kaskadowo.
+--     Reguła trenera „w fazie lutealnej −10%” to zwykłe pole clients.data.cycleRule (bez zmian w bazie).
+--     Można uruchomić ponownie.
+-- ============================================================================================================
+create table if not exists public.client_cycle (
+  client_id text primary key references public.clients(id) on delete cascade,
+  data jsonb not null default '{}'::jsonb check (jsonb_typeof(data) = 'object' and pg_column_size(data) < 32768),
+  share boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+alter table public.client_cycle enable row level security;
+drop policy if exists trainer_all on public.client_cycle;
+drop policy if exists own_cycle on public.client_cycle;
+create policy own_cycle on public.client_cycle for all to authenticated
+  using (client_id in (select public.my_client_ids()))
+  with check (client_id in (select public.my_client_ids()));
+revoke all on public.client_cycle from anon, authenticated;
+grant select, insert, update, delete on public.client_cycle to authenticated;
+
+create or replace function public.cycle_for_trainer(p_client_id text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_strip_nulls(jsonb_build_object(
+           'starts', case when jsonb_typeof(c.data -> 'starts') = 'array' then c.data -> 'starts' else '[]'::jsonb end,
+           'periodDays', c.data -> 'periodDays',
+           'share', true))
+  from client_cycle c
+  where c.client_id = p_client_id and c.share and (select public.is_trainer());
+$$;
+revoke all on function public.cycle_for_trainer(text) from public, anon;
+grant execute on function public.cycle_for_trainer(text) to authenticated;
 notify pgrst, 'reload schema';

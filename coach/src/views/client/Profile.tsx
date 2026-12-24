@@ -1,5 +1,7 @@
 import { ComebackSettings } from './ComebackSettings';
 import { ReturnPlanCard } from './ReturnPlanCard';
+import { CycleRuleSettings } from './CycleRule';
+import { isFemale } from '../../lib/gender';
 import { ClientHealth, ClientIntakeCard, trainerNotesOf } from './Health';
 import { useEffect, useRef, useState } from 'react';
 import { Card, Empty, Field, Icon, IconBtn, Modal, Tag } from '../../components/ui';
@@ -357,6 +359,7 @@ export function ClientProfile({ client }: { client: Client }) {
 
       <ReturnPlanCard client={client} />
       <ComebackSettings client={client} />
+      {(isFemale(client) || client.cycleRule) && <CycleRuleSettings client={client} />}
       {ending && <EndClientModal client={client} s={ending} onClose={() => setEnding(null)} onConfirm={finishEnd} />}
 
       <Card className="section-gap" title="Dane osobowe (RODO)">
