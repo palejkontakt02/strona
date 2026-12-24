@@ -37,6 +37,7 @@ import './styles/motion.css';
 import './styles/features.css';
 import './styles/brand.css';
 import './styles/plan-read.css';
+import './styles/neon-akcenty.css';
 import { installCollapsingTitle } from './lib/collapsingTitle';
 import { installUpdateBar } from './lib/updateBar';
 import { applyPalette, applyStyle, getPalette, getStyle, hasOwnPalette, systemPalette } from './theme';

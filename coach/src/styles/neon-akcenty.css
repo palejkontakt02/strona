@@ -1,0 +1,83 @@
+/*
+  Neonowe wstawki. Motyw zostaje bez zmian (biel / czerń, te same karty i kroje), neon dostają tylko drobne
+  oznaczenia: etykiety w pigułkach, kropki i paski stanów, licznik wiadomości, kółka i paski postępu,
+  zrobione dni, aktywna zakładka. Tekst ciągły zostaje czarny / biały, żeby był czytelny.
+*/
+:root {
+  --neo-o: #ff5a1f;
+  --neo-g: #00d66b;
+  --neo-y: #ffe600;
+  --neo-b: #1f8bff;
+  --neo-p: #ff2e8a;
+  --neo-v: #9b5cff;
+  /* stany: znaczniki w neonie (tekst stanu ma osobne, ciemniejsze --*-fg) */
+  --color-ok: var(--neo-g);
+  --color-warn: #ff9500;
+  --color-danger: #ff2e5b;
+  --ios-green: var(--neo-g);
+  --ios-orange: #ff9500;
+  --ios-red: #ff2e5b;
+  --sport: var(--neo-g);
+  --rpe-2: var(--neo-b);
+  --rpe-3: var(--neo-g);
+  --rpe-4: var(--neo-o);
+  --rpe-5: var(--neo-p);
+  --kind-dwuboj: var(--neo-b);
+  --kind-bieg: #00c2d1;
+  --kind-rehab: var(--neo-p);
+}
+:root[data-palette='mono'],
+:root[data-palette='kobalt'],
+:root[data-palette='morski'],
+:root[data-palette='grafit'],
+:root[data-palette='fiolet'] {
+  --neo-g: #39ff88;
+  --neo-b: #2fa8ff;
+  --color-ok: #39ff88;
+  --ios-green: #39ff88;
+  --sport: #39ff88;
+}
+/* etykiety w pigułkach: neon z ciemnym napisem, kolejne w innych kolorach */
+:root:is([data-style='ios'], [data-style='sport']) .eyebrow,
+:root:is([data-style='ios'], [data-style='sport']) .ath .eyebrow,
+:root:is([data-style='ios'], [data-style='sport']) .sheet .eyebrow {
+  background: var(--neo-y);
+  color: #111;
+}
+.dash-bento .bt-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--neo-c, var(--neo-y));
+  color: #111 !important;
+  opacity: 1 !important;
+}
+.dash-bento .bt:nth-child(4n + 1) { --neo-c: var(--neo-p); }
+.dash-bento .bt:nth-child(4n + 2) { --neo-c: var(--neo-b); }
+.dash-bento .bt:nth-child(4n + 3) { --neo-c: var(--neo-y); }
+.dash-bento .bt:nth-child(4n) { --neo-c: var(--neo-g); }
+/* licznik wiadomości */
+.nav-badge,
+:root[data-style='sport'] .bottombar .nav-badge {
+  background: var(--neo-p) !important;
+  color: #fff !important;
+}
+/* aktywna zakładka: ikona w neonie i kreska pod nią */
+:root:is([data-style='ios'], [data-style='sport']) .bottombar > button.active:not(.fab) svg {
+  color: var(--neo-o);
+}
+:root:is([data-style='ios'], [data-style='sport']) .bottombar > button.active:not(.fab) {
+  box-shadow: inset 0 3px 0 -0px var(--neo-o);
+}
+/* kółka postępu i płomień serii */
+.ring-value,
+.hero-ring circle:last-of-type { stroke: var(--neo-g); }
+.streak-num svg { color: var(--neo-o); }
+/* kreska przy logo */
+.logo::before { background: var(--neo-o) !important; }
+/* zakładki podopiecznego */
+.ath-tabbar > button.active .ath-tab-ic { color: var(--neo-o); }
+.ath-tabbar > button.active { box-shadow: inset 0 3px 0 var(--neo-o); }
+.ath-tab-badge { background: var(--neo-p) !important; color: #fff !important; }
+/* kropka „dziś” na liście podopiecznych */
+.client-right .cr-today::before { color: var(--neo-o); }
