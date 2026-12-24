@@ -19,6 +19,7 @@ import { useNav } from '../../nav';
 import { PlanTable, WorkoutTable } from '../../components/PlanTable';
 import { AbsenceNotice, LoadSuggestPanel, QuickShift, ShiftPanel } from '../../components/PlanTools';
 import { PlanImport } from '../../components/PlanImport';
+import { PlanFromPhoto } from '../../components/PlanFromPhoto';
 import { sheetUrl } from '../../lib/gsheets';
 import { nextBlock, nextBlockName, planDates, planEnd, shiftPlanFrom } from '../../lib/planShift';
 import { csvFileName, planToCsv } from '../../lib/sheetImport';
@@ -89,6 +90,7 @@ export function ClientPlans({ client }: { client: Client }) {
   // „Termin” jednostki planu: dzień + godzina wizyty
   const [sched, setSched] = useState<{ plan: Plan; k: PlanWorkout; date: string; time: string; from?: string } | null>(null);
   const [importing, setImporting] = useState(false);
+  const [fromPhoto, setFromPhoto] = useState(false);
   // „Powtórz tydzień”: plan i wybrany tydzień
   const [repeating, setRepeating] = useState<{ plan: Plan; week: number } | null>(null);
   /** Okno „Nowy plan”: od zera, z szablonu / od innego podopiecznego, z arkusza. */
@@ -408,6 +410,18 @@ export function ClientPlans({ client }: { client: Client }) {
           first={plans.length === 0}
           onClose={() => setStarting(false)}
           onImport={() => (setStarting(false), setImporting(true))}
+          onPhoto={() => (setStarting(false), setFromPhoto(true))}
+        />
+      )}
+      {fromPhoto && (
+        <PlanFromPhoto
+          clientId={client.id}
+          active={!activePlan || !!planStatus(activePlan, today).ended}
+          onClose={() => setFromPhoto(false)}
+          onDone={(plan) => {
+            setFromPhoto(false);
+            openModal({ kind: 'plan', plan, isNew: true });
+          }}
         />
       )}
       {syncing && (
@@ -499,7 +513,7 @@ export function ExtraTag({ st }: { st: ExtraState }) {
  * Start nowego planu w jednym oknie: od zera (edytor), z szablonu albo od innego podopiecznego (kopia od najbliższego
  * poniedziałku, oryginał bez zmian), z arkusza (import z podglądem; tu też pusty szablon do pobrania).
  */
-function NewPlanStart({ client, first, onClose, onImport }: { client: Client; first: boolean; onClose: () => void; onImport: () => void }) {
+function NewPlanStart({ client, first, onClose, onImport, onPhoto }: { client: Client; first: boolean; onClose: () => void; onImport: () => void; onPhoto?: () => void }) {
   const { db, apply } = useStore();
   const { openModal } = useNav();
   const [mode, setMode] = useState<'copy' | null>(null);
@@ -545,6 +559,13 @@ function NewPlanStart({ client, first, onClose, onImport }: { client: Client; fi
             <Icon name="download" size={14} /> Pobierz pusty szablon
           </button>
         </div>
+        {onPhoto && (
+          <button type="button" className="start-tile" onClick={onPhoto}>
+            <Icon name="photo" size={20} />
+            <b>Ze zdjęcia</b>
+            <span className="start-tile-hint">zdjęcie kartki lub notatki, AI przepisze plan do sprawdzenia</span>
+          </button>
+        )}
       </div>
       {mode === 'copy' && (
         <Field label="Plan źródłowy" wide>

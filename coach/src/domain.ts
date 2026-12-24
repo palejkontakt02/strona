@@ -294,6 +294,8 @@ export interface Client {
   endReason?: string;
   /** Kiedy trener wysłał prośbę o opinię w Google (ISO) — lib/reviewAsk.ts; drugi raz karta nie proponuje tej osoby. */
   reviewAskedAt?: string;
+  /** Prędkość sztangi z kamery (VBT beta): przy jakim spadku prędkości (%) od pierwszego powtórzenia podpowiadać koniec serii. Brak — 25%. */
+  vbtDrop?: number;
   /** Arkusz Fitowa podopiecznego w Arkuszach Google (synchronizowany automatycznie): id pliku i zakładki planów. */
   sheet?: { id: string; tabs: Record<string, string>; ids?: Record<string, number> };
 }
@@ -538,6 +540,8 @@ export interface SetLog {
   /** Cardio: dystans (km) i średnie tętno (ud./min). */
   dist?: number;
   hr?: number;
+  /** Średnia prędkość fazy koncentrycznej z kamery (m/s, VBT beta; lib/barSpeed.ts). */
+  vel?: number;
 }
 
 export interface SessionExercise {

@@ -1,0 +1,439 @@
+/* Kamera przy ćwiczeniu (licznik powtórzeń, prędkość sztangi — beta) i plan ze zdjęcia kartki. */
+
+/* ---------- kamera: pełny ekran ---------- */
+.camc {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: #000;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  overscroll-behavior: contain;
+}
+.camc-video {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.camc-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.camc-canvas.is-tap {
+  cursor: crosshair;
+}
+.camc-top,
+.camc-opts,
+.camc-panel {
+  position: relative;
+  z-index: 1;
+}
+.camc-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: calc(env(safe-area-inset-top, 0px) + var(--space-3)) var(--space-4) var(--space-3);
+  background: linear-gradient(rgb(0 0 0 / 0.7), rgb(0 0 0 / 0));
+}
+.camc-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+.camc .camc-title .eyebrow {
+  color: rgb(255 255 255 / 0.85);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.camc-title b {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.camc-ic {
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
+  cursor: pointer;
+}
+.camc-beta {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid currentColor;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  line-height: 1.4;
+  opacity: 0.85;
+}
+.camc-opts {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-4);
+}
+.camc-seg,
+.camc-chips {
+  display: flex;
+  gap: var(--space-1);
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: rgb(0 0 0 / 0.5);
+  backdrop-filter: blur(8px);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.camc-seg button,
+.camc-chips button {
+  flex: none;
+  min-height: 34px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: rgb(255 255 255 / 0.8);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.camc-seg button[aria-pressed='true'],
+.camc-chips button[aria-pressed='true'] {
+  background: #fff;
+  color: #111;
+}
+.camc-plate {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-pill);
+  background: rgb(0 0 0 / 0.5);
+  font-size: var(--fs-xs);
+}
+.camc-plate input {
+  width: 44px;
+  min-height: 30px;
+  border: 1px solid rgb(255 255 255 / 0.35);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  text-align: center;
+}
+.camc-panel {
+  margin-top: auto;
+  padding: var(--space-6) var(--space-4) calc(env(safe-area-inset-bottom, 0px) + var(--space-4));
+  background: linear-gradient(rgb(0 0 0 / 0), rgb(0 0 0 / 0.78) 28%, rgb(0 0 0 / 0.9));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  text-align: center;
+}
+.camc-count {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+.camc-num {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 120px;
+}
+.camc-num b {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 104px;
+  line-height: 0.9;
+  font-variant-numeric: tabular-nums;
+}
+.camc-num span {
+  font-size: var(--fs-xs);
+  color: rgb(255 255 255 / 0.72);
+}
+.camc-fix {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgb(255 255 255 / 0.35);
+  background: rgb(255 255 255 / 0.08);
+  color: #fff;
+  cursor: pointer;
+}
+.camc-hint,
+.camc-shallow,
+.camc-fixed,
+.camc-stop {
+  margin: 0;
+  font-size: var(--fs-body);
+  max-width: 34ch;
+}
+.camc-hint.is-warn,
+.camc-shallow {
+  color: #ffc266;
+}
+.camc-shallow,
+.camc-fixed {
+  font-size: var(--fs-xs);
+}
+.camc-fixed {
+  color: rgb(255 255 255 / 0.6);
+}
+.camc-stop {
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: #ffc266;
+  color: #2b1a00;
+  font-weight: 600;
+}
+.camc-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.camc .camc-done {
+  width: 100%;
+  min-height: var(--control-lg);
+  background: #fff;
+  color: #111;
+  border-color: #fff;
+}
+.camc .camc-actions .btn.camc-ghost {
+  color: #fff;
+  background: rgb(255 255 255 / 0.1);
+  border-color: transparent;
+}
+.camc-priv {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--fs-2xs);
+  color: rgb(255 255 255 / 0.6);
+}
+.camc-err {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  align-items: center;
+  max-width: 36ch;
+}
+.camc-err p {
+  margin: 0;
+}
+
+/* słupki prędkości serii */
+.camc-bars {
+  width: 100%;
+  height: 112px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: var(--space-2);
+}
+.camc-bar {
+  flex: 0 1 34px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 3px;
+}
+.camc-bar-c {
+  width: 100%;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: rgb(255 255 255 / 0.88);
+}
+.camc-bar.is-over .camc-bar-c {
+  background: #ffc266;
+}
+.camc-bar-v,
+.camc-bar-n {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: rgb(255 255 255 / 0.75);
+}
+.camc-bar.is-over .camc-bar-n {
+  color: #ffc266;
+}
+
+/* odtwarzacz: prędkość z kamery przy serii */
+.vel-line .camc-beta {
+  margin-left: var(--space-1);
+  font-size: 10px;
+}
+
+/* ---------- plan ze zdjęcia ---------- */
+.pp-start {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.pp-start .start-tile {
+  min-height: 140px;
+  width: 100%;
+}
+.pp-busy {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--fs-xs);
+}
+.pp-spin {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--color-divider);
+  border-top-color: var(--color-accent);
+  animation: pp-spin 0.8s linear infinite;
+}
+@keyframes pp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.pp-err {
+  margin: 0;
+  color: var(--danger-fg, var(--color-danger));
+  font-size: var(--fs-xs);
+}
+.pp-note {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  margin-bottom: var(--space-4);
+}
+.pp-summary {
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-start;
+  margin-bottom: var(--space-4);
+}
+.pp-summary p {
+  margin: 0 0 var(--space-2);
+}
+.pp-thumb {
+  flex: none;
+  width: 72px;
+  height: 92px;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-divider);
+}
+.pp-warn {
+  color: var(--warn-fg, var(--color-warn));
+  font-weight: 600;
+}
+.pp-day {
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-lg);
+  padding: var(--space-3);
+  margin-bottom: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.pp-day-name.input {
+  font-weight: 600;
+}
+.pp-head,
+.pp-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 52px 64px 64px 32px;
+  gap: var(--space-2);
+  align-items: start;
+}
+.pp-head {
+  font-size: var(--fs-2xs);
+  color: var(--color-neutral-400);
+  padding: 0 2px;
+}
+.pp-row .input {
+  min-height: 40px;
+  padding-left: var(--space-3);
+  padding-right: var(--space-3);
+  font-size: 16px;
+}
+.pp-row .pp-n {
+  text-align: center;
+  padding-left: 2px;
+  padding-right: 2px;
+}
+.pp-row .icon-btn {
+  margin-top: 4px;
+}
+.pp-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pp-hint {
+  font-size: var(--fs-2xs);
+  color: var(--warn-fg, var(--color-warn));
+}
+.pp-hint-n {
+  color: var(--color-neutral-400);
+}
+/* :root — wygrywa z obramowaniem pól motywów iOS / Sport */
+:root .pp-day .input.pp-unsure {
+  border: 1px solid var(--color-warn);
+  background: color-mix(in srgb, var(--color-warn) 10%, var(--color-surface));
+}
+.pp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+/* telefon: nazwa ćwiczenia w całej szerokości, liczby pod nią */
+@media (max-width: 560px) {
+  .pp-head {
+    display: none;
+  }
+  .pp-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) 32px;
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--color-divider);
+  }
+  .pp-row:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .pp-name {
+    grid-column: 1 / -1;
+  }
+  .pp-row .pp-n::placeholder {
+    color: var(--color-neutral-500);
+  }
+}

@@ -4,7 +4,7 @@ import { MenuButton } from '../components/MenuButton';
 import { todayISO } from '../lib/dates';
 import { currentPlan, nextWorkout } from '../lib/plan';
 import { runTotals } from '../lib/running';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Sheet } from '../components/Sheet';
 import { useDialog } from '../components/useDialog';
 import { Icon, IconBtn } from '../components/ui';
@@ -58,6 +58,11 @@ import { exNoteEntry, exNoteFor } from '../lib/exNotes';
 import { WorkoutDone, type DoneInfo } from './WorkoutDone';
 import { TrainerDone, type CoachDone } from './TrainerDone';
 import { commaNum, showRunHelp, soloByDefault } from '../lib/playerView';
+import { fmtVel } from '../lib/barSpeed';
+import '../styles/kamera.css';
+
+/** Kamera przy ćwiczeniu (licznik powtórzeń, prędkość sztangi) — osobna paczka, ładowana po „Licz kamerą”. */
+const CameraCoach = lazy(() => import('./CameraCoach').then((m) => ({ default: m.CameraCoach })));
 
 let audio: AudioContext | null = null;
 function beep(freq: number, dur: number) {
@@ -176,6 +181,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   }, [rest, onRest]);
   const [hold, setHold] = useState<Hold | null>(null);
   const [plates, setPlates] = useState<{ kg: number; title: string } | null>(null);
+  // kamera przy ćwiczeniu: które ćwiczenie i do której serii trafią powtórzenia
+  const [camFor, setCamFor] = useState<{ k: number; i: number } | null>(null);
   // kalkulator rozgrzewki: arkusz z seriami do pierwszej serii roboczej (tylko widok, bez zapisu)
   const [warmOpen, setWarmOpen] = useState<{ kg: number; title: string } | null>(null);
   // obwód / superseria: dokładnie ta seria jest następna (A1 → A2 → przerwa → A1)
@@ -1044,6 +1051,11 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             </div>
           );
         })()}
+        {s.vel && numIn(s.vel, 0.01, 5) != null && (
+          <div className="prevhint vel-line">
+            prędkość z kamery <b>{fmtVel(numIn(s.vel, 0.01, 5))}</b> <span className="camc-beta">beta</span>
+          </div>
+        )}
         {active && steppers(k, i, num, bare)}
         {/* cardio i „na stronę” — odliczanie pod wierszem (seria na czas ma stoper w polu) */}
         {s.unit && !s.done && (run.ex[k].cardio ? (parseDur(s.reps) ?? 0) > 0 : run.ex[k].perSide && holdSec(s) > 0) && (
@@ -1209,6 +1221,11 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
               </button>
             )}
             {!trainer && <RefComment clientId={client.id} sessionId={run.editSessionId} exIndex={k} />}
+            {!e.cardio && !e.timed && e.sets.some((x) => !x.done) && (
+              <button type="button" className="btn btn-ghost btn-sm ex-tool" aria-label={`Licz kamerą: ${e.name}`} title="Kamera liczy powtórzenia albo mierzy prędkość sztangi" onClick={() => setCamFor({ k, i: [e.sets.findIndex((x) => !x.done && !x.warmup), e.sets.findIndex((x) => !x.done)].find((x) => x >= 0) ?? 0 })}>
+                <Icon name="eye" size={16} /> Licz kamerą
+              </button>
+            )}
             {cam && (
               <span className={`ex-cam ex-tool ${e.sets.some((x) => x.video) ? 'has-video' : ''}`}>
                 <SetVideoButton clientId={client.id} video={e.sets[camAt]?.video} title={`${e.name} · nagranie techniki`} onChange={(video) => setSet(k, camAt, { video })} />
@@ -2025,6 +2042,23 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         />
       )}
       {plates && <PlateCalc kg={plates.kg} title={plates.title} onClose={() => setPlates(null)} />}
+      {camFor && run.ex[camFor.k] && (
+        <Suspense fallback={null}>
+          <CameraCoach
+            exName={run.ex[camFor.k].name}
+            hasLoad={!noLoad(camFor.k)}
+            vbtDrop={client.vbtDrop}
+            setLabel={`serii ${camFor.i + 1}`}
+            onClose={() => setCamFor(null)}
+            onFinish={({ reps, vel }) => {
+              const { k, i } = camFor;
+              setSet(k, i, { reps: String(reps), entered: true, ...(vel != null ? { vel: String(vel) } : {}) });
+              setCamFor(null);
+              toast(`Wpisano ${reps} ${plural(reps, 'powtórzenie', 'powtórzenia', 'powtórzeń')} do serii ${i + 1}${vel != null ? `, ${fmtVel(vel)}` : ''}. Sprawdź i zalicz serię.`);
+            }}
+          />
+        </Suspense>
+      )}
       {warmOpen && <WarmupSheet kg={warmOpen.kg} title={warmOpen.title} onClose={() => setWarmOpen(null)} />}
       {layoutOpen && (
         <LayoutSheet
