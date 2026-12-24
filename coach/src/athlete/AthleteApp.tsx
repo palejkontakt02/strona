@@ -93,6 +93,7 @@ import { NutritionCard } from "./Nutrition";
 import { TrainerTab } from "./TrainerTab";
 import { MyData } from "./MyData";
 import { ProgressExtra } from "./progress/ProgressExtra";
+import { YearRecapLink } from "./progress/YearRecap";
 import { usePlanStreak } from "./progress/WeekHub";
 import { CountUp } from "../components/CountUp";
 import { ClientMonitoring } from "../views/client/Monitoring";
@@ -1945,6 +1946,7 @@ function ProgressTab({
         <ProgressExtra client={client} part="advanced" />
         <Progress clientId={client.id} />
       </details>
+      <YearRecapLink client={client} />
     </div>
   );
 }
