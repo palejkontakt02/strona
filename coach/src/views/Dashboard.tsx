@@ -53,6 +53,8 @@ import { weekSummary } from "../lib/freeSlots";
 import { useTrainerProfile } from "../data/trainerProfile";
 import { openLeads } from "./Leads";
 import { ReviewAskBody, useReviewAsk } from "./ReviewAsk";
+import { UrgentDashCard } from "./UrgentList";
+import { StartPendingCard } from "../components/StartChecklist";
 
 /** Zgodność z zapytaniem CSS (np. telefon) — aktualizowana przy zmianie rozmiaru okna. */
 export function useMedia(query: string): boolean {
@@ -1480,6 +1482,8 @@ export function Dashboard() {
         <div className="dash-stack">
           {todayCard}
           <SheetPendingCard />
+          <UrgentDashCard />
+          <StartPendingCard />
           {(() => {
             const people = new Map(alerts.map((a) => [a.client.id, a.level === "red"] as const));
             for (const a of alerts) if (a.level === "red") people.set(a.client.id, true);
@@ -1584,6 +1588,8 @@ export function Dashboard() {
           <div className="dash-col dash-col-main">
             {todayCard}
             <SheetPendingCard />
+            <UrgentDashCard />
+            <StartPendingCard />
             {kpis}
             {msgsCard}
             {card(byId("reports"))}

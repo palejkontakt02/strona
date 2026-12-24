@@ -48,7 +48,7 @@ interface StoreValue {
   saveHabitDay: (clientId: string, date: string, done: string[]) => Promise<void>;
   sendClientNote: (clientId: string, text: string, sessionId?: string) => Promise<boolean>;
   /** Wiadomość z kontekstem treningu / ćwiczenia i załącznikami (zdjęcie, wideo, głos). */
-  sendClientMessage: (clientId: string, text: string, extra: Pick<ClientNote, 'ref' | 'media' | 'textAuto' | 'sessionId'>) => Promise<boolean>;
+  sendClientMessage: (clientId: string, text: string, extra: Pick<ClientNote, 'ref' | 'media' | 'textAuto' | 'sessionId' | 'urgent'>) => Promise<boolean>;
   /** Podopieczny potwierdza / odwołuje wizytę (funkcja w bazie, sekcja 23). */
   respondAppointment: (id: string, kind: 'confirm' | 'cancel', reason?: string) => Promise<boolean>;
   /** Podopieczny: znacznik treningu w toku (cicho — przy starej bazie nic się nie dzieje). */
@@ -528,7 +528,7 @@ export function StoreProvider({
 
   /** Notatka od podopiecznego: zapis w aplikacji + e-mail do trenera. */
   const sendClientMessage = useCallback(
-    async (clientId: string, text: string, extra: Pick<ClientNote, 'ref' | 'media' | 'textAuto' | 'sessionId'>): Promise<boolean> => {
+    async (clientId: string, text: string, extra: Pick<ClientNote, 'ref' | 'media' | 'textAuto' | 'sessionId' | 'urgent'>): Promise<boolean> => {
       const note: ClientNote = { id: uid(), at: new Date().toISOString(), text: text.trim().slice(0, 2000), ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v != null)) };
       const client = db?.clients.find((c) => c.id === clientId);
       // trener na urlopie: automatyczna odpowiedź (ta sama, którą dopisze baza — sekcja 29; id raz na dzień)
@@ -546,7 +546,7 @@ export function StoreProvider({
         // nie zapisało się w bazie — nie udajemy, że jest w aplikacji
         setDb((cur) => (cur ? { ...cur, clients: cur.clients.map((c) => (c.id === clientId ? { ...c, inbox: (c.inbox ?? []).filter((n) => n.id !== note.id) } : c)) } : cur));
       }
-      const mail = await emailTrainer(client?.name ?? 'Podopieczny', client?.email, note.text);
+      const mail = await emailTrainer(client?.name ?? 'Podopieczny', client?.email, note.urgent ? `PILNE: ${note.text}` : note.text);
       if (!saved && mail !== 'sent') {
         toast('Nie udało się wysłać. Sprawdź połączenie i spróbuj ponownie.');
         return false;
@@ -870,4 +870,44 @@ function AskDialog({ state, onClose }: { state: AskState; onClose: (ok: boolean 
       </div>
     </div>
   );
+}
+
+/**
+ * Podgląd „Zobacz jako {imię}”: te same dane, ale każdy zapis jest zablokowany (komunikat zamiast zapisu).
+ * Czytanie, pytania i powiadomienia działają jak zwykle.
+ */
+export function ReadOnlyStore({ children, message = 'To tylko podgląd. Nic się nie zapisuje.' }: { children: ReactNode; message?: string }) {
+  const v = useStore();
+  const value = useMemo<StoreValue>(() => {
+    const no = () => {
+      v.toast(message);
+      return Promise.resolve(false);
+    };
+    const noVoid = () => {
+      v.toast(message);
+      return Promise.resolve();
+    };
+    return {
+      ...v,
+      apply: no,
+      reset: noVoid,
+      importDb: noVoid,
+      saveCheckin: noVoid,
+      addMeasurement: no,
+      saveIntake: no,
+      saveClientEntry: no,
+      saveHabitDay: noVoid,
+      sendClientNote: no,
+      sendClientMessage: no,
+      respondAppointment: no,
+      // znacznik treningu w toku ustawia się sam (bez komunikatu) — w podglądzie po cichu nic
+      setAthleteLive: () => Promise.resolve(),
+      movePlanWorkout: no,
+      skipPlanWorkout: no,
+      saveLead: no,
+      deleteLead: no,
+      fresh: false,
+    };
+  }, [v, message]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -51,7 +51,7 @@ const FILTERS = ['Aktywni', 'Z alertem', 'Dziś', 'Wszyscy', 'Zainteresowani'] a
 export function ClientsView() {
   const { db, cloud, leads } = useStore();
   const accounts = useAccounts(cloud);
-  const { clientId, openClient, closeClient, clientTab, setClientTab, openModal, startAthlete, startLive } = useNav();
+  const { clientId, openClient, closeClient, clientTab, setClientTab, openModal, startAthlete, startLive, previewAthlete } = useNav();
   const [query, setQuery] = useState('');
   const [filterState, setFilter] = useState<(typeof FILTERS)[number]>(() => (peekOpenLeads() ? 'Zainteresowani' : 'Aktywni'));
   useEffect(clearOpenLeads, []);
@@ -251,6 +251,11 @@ export function ClientsView() {
                 >
                   + Zadaj trening
                 </button>
+                {previewAthlete && (
+                  <button className="btn btn-ghost" onClick={() => previewAthlete(selected.id)} title="Aplikacja podopiecznego tak, jak ją widzi. Tylko podgląd, nic się nie zapisuje">
+                    <Icon name="eye" size={14} /> Zobacz jako {selected.name.split(' ')[0]}
+                  </button>
+                )}
               </div>
             </header>
 
@@ -273,6 +278,7 @@ export function ClientsView() {
                   { icon: 'user', text: 'Daj podopiecznemu', hint: 'Oddajesz telefon, sam wpisuje serie', run: () => startAthlete(selected.id) },
                   { icon: 'plus', text: 'Zadaj trening', hint: 'Trening poza planem na wybrany dzień', run: () => openModal({ kind: 'assign', clientId: selected.id }) },
                   { icon: 'cal', text: 'Umów wizytę', run: () => openModal({ kind: 'appt', clientId: selected.id }) },
+                  ...(previewAthlete ? [{ icon: 'eye', text: `Zobacz jako ${selected.name.split(' ')[0]}`, hint: 'Aplikacja podopiecznego, tylko podgląd', run: () => previewAthlete(selected.id) }] : []),
                   { icon: 'edit', text: 'Zapisz wykonany trening', run: () => openModal({ kind: 'session', clientId: selected.id, date: todayISO() }) },
                 ]}
               >
