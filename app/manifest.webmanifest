@@ -10,7 +10,84 @@
   "background_color": "#0b0b0c",
   "theme_color": "#0b0b0c",
   "icons": [
-    { "src": "/app/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    {
+      "src": "/app/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/app/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Zacznij dzisiejszy trening",
+      "short_name": "Trening",
+      "description": "Podopieczny: start treningu z planu. Trener: kalendarz na dziś.",
+      "url": "/app/?go=start",
+      "icons": [
+        {
+          "src": "/app/shortcut-start.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Zapisz wagę",
+      "short_name": "Waga",
+      "description": "Podopieczny: nowy pomiar wagi. Trener: kalendarz na dziś.",
+      "url": "/app/?go=waga",
+      "icons": [
+        {
+          "src": "/app/shortcut-waga.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Wiadomości",
+      "short_name": "Wiadomości",
+      "description": "Podopieczny: rozmowa z trenerem. Trener: wiadomości od podopiecznych.",
+      "url": "/app/?go=wiadomosci",
+      "icons": [
+        {
+          "src": "/app/shortcut-wiadomosci.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Plan tygodnia",
+      "short_name": "Plan",
+      "description": "Podopieczny: plan na ten tydzień. Trener: kalendarz tygodnia.",
+      "url": "/app/?go=plan",
+      "icons": [
+        {
+          "src": "/app/shortcut-plan.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Dodaj wizytę",
+      "short_name": "Wizyta",
+      "description": "Trener: nowa wizyta w kalendarzu. Podopieczny: najbliższe wizyty.",
+      "url": "/app/?go=wizyta",
+      "icons": [
+        {
+          "src": "/app/shortcut-wizyta.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }

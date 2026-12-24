@@ -3273,6 +3273,9 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.cycle_for_trainer(text) from public, anon;
 grant execute on function public.cycle_for_trainer(text) to authenticated;
+notify pgrst, 'reload schema';
+
+-- ============================================================================================================
 -- 49. Współpracownicy (asystent, specjalista), tydzień próbny (gość z kodem) i logowanie dwuetapowe trenera (MFA).
 --     Można uruchomić ponownie. Wymaga sekcji 3, 6, 15, 33 i 43 (my_client_ids, trainers, trainer_notes, block_oauth_writes).
 --
