@@ -1,4 +1,6 @@
 import { consentWithdrawn, erasureStatus } from '../lib/rodo';
+import { useCan } from '../data/access';
+import { StaffHealthCard, StaffNotesCard } from './Staff';
 import type { Client as RodoClient } from '../domain';
 import { AccountBadge } from '../components/accounts';
 import { useAccounts } from '../data/accounts';
@@ -100,6 +102,10 @@ export function ClientsView() {
     })
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   const selected = db.clients.find((c) => c.id === clientId);
+  // współpracownik (sekcja 49): tylko jego zakładki, bez akcji trenera (trening na żywo, zaproszenia, nowy podopieczny)
+  const can = useCan();
+  const tabs = selected ? can.clientTabs(selected.id) : [];
+  const tabNow: ClientTab = can.staff && !tabs.includes(clientTab) ? 'Przegląd' : clientTab;
 
   return (
     <div className={`master-detail ${selected ? 'show-detail' : ''}`}>
@@ -110,7 +116,7 @@ export function ClientsView() {
         <input className="input" type="search" placeholder={showLeads ? 'Szukaj: imię, cel, telefon…' : 'Szukaj: imię, cel, uraz, miejsce…'} value={query} onChange={(e) => setQuery(e.target.value)} />
         <div className="sidebar-row">
           <Seg options={filters} value={filter} onChange={setFilter} label="Filtr" counts={{ Zainteresowani: countNew(leads) }} />
-          {showLeads ? (
+          {can.staff ? null : showLeads ? (
             <button className="btn btn-primary btn-sm" onClick={() => setAddLead(true)} title="Nowy zainteresowany wpisany ręcznie">
               + Dodaj ręcznie
             </button>
@@ -237,7 +243,7 @@ export function ClientsView() {
                 </div>
                 </div>
               </div>
-              <div className="detail-actions">
+              {!can.staff && <div className="detail-actions">
                 <button className="btn btn-primary" onClick={() => startLive(selected.id)} title="Prowadź trening 1:1 na żywo, seria po serii">
                   <Icon name="play" size={14} /> Prowadź trening
                 </button>
@@ -251,13 +257,13 @@ export function ClientsView() {
                 >
                   + Zadaj trening
                 </button>
-              </div>
+              </div>}
             </header>
 
-            <ConsentAlerts client={selected} />
+            {!can.staff && <ConsentAlerts client={selected} />}
 
             {/* telefon (wygląd Nowoczesny / Sportowy): jedna główna akcja pod kciukiem, reszta pod „⋯” */}
-            {createPortal(
+            {!can.staff && createPortal(
             <div className="client-dock">
               <button className="btn btn-secondary btn-lg client-dock-back" aria-label="Wróć do listy podopiecznych" onClick={closeClient}>
                 <Icon name="chevL" size={18} />
@@ -282,22 +288,34 @@ export function ClientsView() {
               document.body,
             )}
 
-            <ClientTabs value={clientTab} onChange={setClientTab} />
+            {can.staff ? (
+              <div className="tabs-scroll">
+                <Seg options={tabs} value={tabNow} onChange={setClientTab} label="Zakładki podopiecznego" />
+              </div>
+            ) : (
+              <ClientTabs value={clientTab} onChange={setClientTab} />
+            )}
 
-            <div className="fade" key={`${selected.id}-${clientTab}`}>
-              {clientTab === 'Przegląd' && <ClientOverview client={selected} />}
-              {clientTab === 'Plan' && <ClientPlans client={selected} />}
-              {clientTab === 'Treningi' && <ClientSessions client={selected} />}
-              {clientTab === 'Monitoring' && <ClientMonitoring client={selected} />}
-              {clientTab === 'Nawyki i żywienie' && (
+            <div className="fade" key={`${selected.id}-${tabNow}`}>
+              {tabNow === 'Przegląd' && (
+                <>
+                  <StaffNotesCard client={selected} />
+                  <StaffHealthCard client={selected} />
+                </>
+              )}
+              {tabNow === 'Przegląd' && <ClientOverview client={selected} />}
+              {tabNow === 'Plan' && <ClientPlans client={selected} />}
+              {tabNow === 'Treningi' && <ClientSessions client={selected} />}
+              {tabNow === 'Monitoring' && <ClientMonitoring client={selected} />}
+              {tabNow === 'Nawyki i żywienie' && (
                 <div className="stack">
                   <ClientHabits client={selected} />
                   <ClientTargets client={selected} />
                 </div>
               )}
-              {clientTab === 'Pomiary i testy' && <ClientMeasurements client={selected} />}
-              {clientTab === 'Płatności' && <ClientPayments client={selected} />}
-              {clientTab === 'Profil' && <ClientProfile client={selected} />}
+              {tabNow === 'Pomiary i testy' && <ClientMeasurements client={selected} />}
+              {tabNow === 'Płatności' && <ClientPayments client={selected} />}
+              {tabNow === 'Profil' && !can.staff && <ClientProfile client={selected} />}
             </div>
           </div>
         ) : (

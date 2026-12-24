@@ -412,8 +412,9 @@ export function StoreProvider({
         else if (had > 0 && !outbox.current?.items.length) toast('Wysłano zapisane offline treningi.');
         if (res === 'sent' && message) toast(message);
         return true;
-      } catch {
-        toast('Nie udało się zapisać. Sprawdź internet i spróbuj ponownie.');
+      } catch (e) {
+        // współpracownik bez uprawnień (data/staffRepository.ts): konkretny powód zamiast „sprawdź internet”
+        toast((e as { permission?: boolean } | null)?.permission ? (e as Error).message : 'Nie udało się zapisać. Sprawdź internet i spróbuj ponownie.');
         recent.current = recent.current.filter((r) => r !== mark);
         // cofamy podgląd zmiany, żeby ponowny zapis nie zdublował treningu
         const was = before as Db | null;

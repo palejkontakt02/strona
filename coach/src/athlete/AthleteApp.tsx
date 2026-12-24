@@ -105,6 +105,7 @@ import { runFromStart, type RunStart } from "./start";
 import { AthleteRunCards, isRunner } from "../components/RunVolume"; // funkcje: bieg
 import { History, SessionSheet, upcomingVisits } from "./History";
 import { TrainerTop, VacationBanner } from "./TrainerInfo";
+import { StaffConsentCard } from "./StaffConsent";
 import { QuickRun } from "./QuickRun";
 import { workoutMinutes } from "./estimate";
 import { useTrainerProfile } from "../data/trainerProfile";
@@ -698,6 +699,8 @@ export function AthleteApp({
               <button className="btn btn-secondary btn-block ath-set-row" onClick={openIntake}>
                 <Icon name="clipboard" size={18} /> {mode === "preview" ? "Ankieta podopiecznego" : "Moja ankieta"}
               </button>
+              <h4 className="form-section">Specjaliści</h4>
+              <StaffConsentCard clientId={clientId} />
               {mode === "client" && <MyData client={client} />}
               {mode === "client" && (
                 <button className="btn btn-ghost btn-block ath-logout" onClick={onExit}>
@@ -1131,6 +1134,7 @@ function TodayTab({
         <p className="muted first-cap">{fmtLong(today)}</p>
       </header>
       <VacationBanner profile={profile} />
+      {!run && <StaffConsentCard clientId={client.id} pendingOnly />}
       {!run && <PainMorningCard sessions={sessions} />}
       {/* raport tygodnia (pt–pn) i odpowiedź trenera — na Dziś, nie na dole Postępów */}
       {!run && <WeeklyReportCard client={client} />}

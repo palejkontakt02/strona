@@ -15,6 +15,7 @@ import { fitVideoFile, ShrinkSheet } from './SetVideo';
 import { canRecordInApp, VideoRecorder } from './VideoRecorder';
 import { canRecordVoice, useVoiceRecorder, VoicePlayer, type VoiceClip } from './VoiceNote';
 import { Icon } from './ui';
+import { useCan } from '../data/access';
 
 /* ---------- „przeczytane” po stronie podopiecznego (na tym urządzeniu) ---------- */
 
@@ -288,6 +289,8 @@ export function useSendMessage(client: Client, asCoach: boolean) {
  */
 export function Chat({ client, side, asTrainer, onOpenSession, full }: { client: Client; side: 'client' | 'coach'; asTrainer?: boolean; onOpenSession?: (sessionId: string, exIndex?: number) => void; full?: boolean }) {
   const { db, apply, ask, toast, cloud } = useStore();
+  // współpracownik: wiadomości tylko do podglądu (sekcja 49) — bez pola odpowiedzi
+  const readOnly = useCan().staff;
   const [text, setText] = useState('');
   // trener: czy podopieczny ma włączone powiadomienia na telefonie (null — nie wiadomo)
   const [push, setPush] = useState<boolean | null>(null);
@@ -542,6 +545,9 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
           ))
         )}
       </div>
+      {readOnly ? (
+        <p className="muted small chat-readonly">Podgląd rozmowy. Odpowiada trener.</p>
+      ) : (
       <form
         className={`chat-compose chat-compose2${full ? ' sticky' : ''}`}
         onSubmit={(e) => {
@@ -613,6 +619,7 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
           </div>
         )}
       </form>
+      )}
       {full && <div ref={endRef} className="chat-end" aria-hidden="true" />}
       {attach.ui}
       {shown && <SessionSheet plain s={shown} onClose={() => setShown(null)} />}
