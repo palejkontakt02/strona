@@ -12,6 +12,7 @@ import { ClubsPanel } from './ClubsPanel';
 import { AddPaymentButton, BulkRemindModal, BulkSubsModal, DueCell, ReminderModal, hasSubscriptionClients } from './payments/PayParts';
 import { MenuButton } from '../components/MenuButton';
 import { PaymentsReport } from './payments/PaymentsReport';
+import { BizNumbers } from './payments/BizNumbers';
 
 const FILTERS = ['Wszystkie', 'Do zapłaty', 'Zaległe', 'Opłacone'] as const;
 const TYPES = ['Każdy typ', 'Pakiety', 'Abonamenty', 'Sesje', 'Inne'] as const;
@@ -39,7 +40,7 @@ export function PaymentsView() {
   });
   const [type, setType] = useState<(typeof TYPES)[number]>('Każdy typ');
   const [q, setQ] = useState('');
-  const [tab, setTab] = useState<'Od podopiecznych' | 'Od klubów' | 'Raport'>('Od podopiecznych');
+  const [tab, setTab] = useState<'Od podopiecznych' | 'Od klubów' | 'Raport' | 'Liczby'>('Od podopiecznych');
   const all = allPayments(db);
   const month = today.slice(0, 7);
   const overdue = all.filter((p) => isOverdue(p, today));
@@ -73,9 +74,11 @@ export function PaymentsView() {
           <AddPaymentButton primary />
         </div>
       </div>
-      <Seg options={['Od podopiecznych', 'Od klubów', 'Raport'] as const} value={tab} onChange={setTab} label="Rozliczenia" />
+      <Seg options={['Od podopiecznych', 'Od klubów', 'Raport', 'Liczby'] as const} value={tab} onChange={setTab} label="Rozliczenia" />
       <div className="section-gap-sm" />
-      {tab === 'Raport' ? (
+      {tab === 'Liczby' ? (
+        <BizNumbers />
+      ) : tab === 'Raport' ? (
         <PaymentsReport />
       ) : tab === 'Od klubów' ? (
         <ClubsPanel />

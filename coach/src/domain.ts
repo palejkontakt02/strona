@@ -283,9 +283,16 @@ export interface Client {
   exNotes?: ExNote[];
   /** Powrót po przerwie (ustawia trener): od ilu dni bez treningu i o ile % lżej pierwszy trening (lib/comeback.ts). */
   comeback?: ComebackRule;
+  /** Skąd przyszedł (polecenie, strona, Instagram…) — opcjonalne, statystyki „Liczby” w Płatnościach (lib/bizStats.ts). */
+  source?: ClientSource;
+  /** Kiedy trener zakończył współpracę (status „zakończony”) i opcjonalny powód (lib/bizStats.ts). */
+  endedAt?: ISODate;
+  endReason?: string;
   /** Arkusz Fitowa podopiecznego w Arkuszach Google (synchronizowany automatycznie): id pliku i zakładki planów. */
   sheet?: { id: string; tabs: Record<string, string>; ids?: Record<string, number> };
 }
+
+export type ClientSource = 'polecenie' | 'strona' | 'instagram' | 'google' | 'inne';
 
 export type AbsenceReason = 'urlop' | 'choroba' | 'kontuzja' | 'inne';
 /** Nieobecność podopiecznego: od–do (włącznie). `to` < `from` = odwołana („Wracam wcześniej” w dniu startu). */

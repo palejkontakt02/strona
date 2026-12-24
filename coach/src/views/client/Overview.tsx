@@ -11,7 +11,9 @@ import { useStore } from '../../data/store';
 import { ago, fmtDate, fnum, pln } from '../../format';
 import { clientAlerts } from '../../lib/alerts';
 import { healthFlags, requestPrivateNotesFocus, trainerNotesOf } from './Health';
-import { packageStatus } from '../../lib/billing';
+import { PACKAGE_WARN_AT, packageStatus } from '../../lib/billing';
+import { useState } from 'react';
+import { CoopSummarySheet } from './CoopSummary';
 import { addDays, todayISO } from '../../lib/dates';
 import { loadVsBaseline } from '../../lib/load';
 import { currentPlan, nextWorkout, skipAlerts } from '../../lib/plan';
@@ -35,6 +37,9 @@ export function ClientOverview({ client }: { client: Client }) {
   const plan = currentPlan(plansOf(db, client.id));
   const nx = nextWorkout(plan, sessions);
   const unpaid = client.payments.filter((p) => p.status !== 'paid').reduce((a, p) => a + p.amount, 0);
+  const [coop, setCoop] = useState(false);
+  // koniec pakietu blisko: dobry moment na podsumowanie i propozycję kolejnego etapu
+  const pkgEnding = !!pk && pk.left <= PACKAGE_WARN_AT && (client.billing === 'pakiet' || !client.billing) && client.status !== 'zakończony';
 
   return (
     <div className="ov-sections">
@@ -49,7 +54,24 @@ export function ClientOverview({ client }: { client: Client }) {
           </div>
         ) : null;
       })()}
+      {pkgEnding && pk && (
+        <div className="coach-note pkg-end-hint" role="note">
+          <p>
+            <span className="eyebrow">Koniec pakietu blisko</span>
+            <br />
+            {pk.left > 0 ? `W pakiecie ${pk.left === 1 ? 'został 1 trening' : `zostały ${pk.left} treningi`}.` : 'Pakiet jest wykorzystany.'} Pokaż podopiecznemu postęp i zaproponuj kolejny etap.
+          </p>
+          <button className="btn btn-primary btn-sm" onClick={() => setCoop(true)}>
+            <Icon name="trophy" size={16} /> Podsumowanie współpracy
+          </button>
+        </div>
+      )}
       <div className="report-row">
+        {!pkgEnding && (
+          <button className="btn btn-ghost btn-sm" title="Było i jest: treningi, rekordy, pomiary. Do wysłania podopiecznemu." onClick={() => setCoop(true)}>
+            <Icon name="trophy" size={16} /> Podsumowanie współpracy
+          </button>
+        )}
         <button
           className="btn btn-ghost btn-sm"
           title="Raport treningowy do druku / PDF, np. dla lekarza lub fizjoterapeuty"
@@ -191,6 +213,7 @@ export function ClientOverview({ client }: { client: Client }) {
         </Card>
       </div>
       <MaterialsEditor client={client} />
+      {coop && <CoopSummarySheet client={client} onClose={() => setCoop(false)} />}
     </div>
   );
 }
