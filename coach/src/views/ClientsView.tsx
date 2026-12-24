@@ -27,6 +27,7 @@ import { ClientProfile } from './client/Profile';
 import { OverviewTable } from './OverviewTable';
 import { AddLeadSheet, LeadList, clearOpenLeads, peekOpenLeads } from './Leads';
 import { countNew } from '../lib/leads';
+import { LighterWeekModal } from '../components/LighterWeek';
 
 const MODES = ['Lista', 'Tabela'] as const;
 type Mode = (typeof MODES)[number];
@@ -62,6 +63,10 @@ export function ClientsView() {
     if (b && bar && (b.offsetLeft < bar.scrollLeft || b.offsetLeft + b.offsetWidth > bar.scrollLeft + bar.clientWidth)) bar.scrollLeft = b.offsetLeft - 8;
   }, [filterState]);
   const [addLead, setAddLead] = useState(false);
+  // zaznaczanie kilku osób (np. „Lżejszy tydzień dla zaznaczonych”); null = zwykła lista
+  const [picking, setPicking] = useState<string[] | null>(null);
+  const [lighterFor, setLighterFor] = useState<string[] | null>(null);
+  const togglePick = (id: string) => setPicking((cur) => (cur ? (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]) : cur));
   // „Zainteresowani” tylko, gdy lista jest dostępna (trener; w chmurze po założeniu tabeli leads)
   const filters = leads ? FILTERS : FILTERS.filter((f) => f !== 'Zainteresowani');
   const filter = !leads && filterState === 'Zainteresowani' ? 'Aktywni' : filterState;
@@ -115,9 +120,14 @@ export function ClientsView() {
               + Dodaj ręcznie
             </button>
           ) : (
-            <button className="btn btn-primary btn-sm" onClick={() => openModal({ kind: 'client' })}>
-              + Nowy
-            </button>
+            <>
+              <button className={`btn btn-sm ${picking ? 'btn-secondary' : 'btn-ghost'}`} aria-pressed={!!picking} onClick={() => setPicking(picking ? null : [])} title="Zaznacz kilka osób, np. lżejszy tydzień dla wszystkich">
+                {picking ? 'Gotowe' : 'Zaznacz'}
+              </button>
+              <button className="btn btn-primary btn-sm" onClick={() => openModal({ kind: 'client' })}>
+                + Nowy
+              </button>
+            </>
           )}
         </div>
         {addLead && <AddLeadSheet onClose={() => setAddLead(false)} />}
@@ -134,7 +144,12 @@ export function ClientsView() {
               .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
             return (
               <li key={c.id}>
-                <button className={`client-card ${c.id === clientId ? 'selected' : ''}`} onClick={() => openClient(c.id, clientTab)}>
+                <button className={`client-card ${c.id === clientId && !picking ? 'selected' : ''} ${picking?.includes(c.id) ? 'is-picked' : ''}`} aria-pressed={picking ? picking.includes(c.id) : undefined} onClick={() => (picking ? togglePick(c.id) : openClient(c.id, clientTab))}>
+                  {picking && (
+                    <span className="cl-pick" aria-hidden="true">
+                      {picking.includes(c.id) && <Icon name="check" size={14} />}
+                    </span>
+                  )}
                   <Avatar name={c.name} />
                   <div className="client-card-body">
                     <div className="client-card-top">
@@ -202,6 +217,25 @@ export function ClientsView() {
           {list.length === 0 && <li className="empty">Brak wyników.</li>}
         </ul>
         )}
+        {picking && !showLeads && (
+          <div className="cl-pickbar" role="region" aria-label="Zaznaczeni podopieczni">
+            <span className="small">
+              Zaznaczono <b>{picking.length}</b>
+              {list.length > picking.length && (
+                <>
+                  {' · '}
+                  <button type="button" className="link small" onClick={() => setPicking(list.map((c) => c.id))}>
+                    wszystkich z listy
+                  </button>
+                </>
+              )}
+            </span>
+            <button type="button" className="btn btn-primary btn-sm" disabled={!picking.length} onClick={() => setLighterFor(picking)}>
+              <Icon name="minus" size={14} /> Lżejszy tydzień dla zaznaczonych
+            </button>
+          </div>
+        )}
+        {lighterFor && <LighterWeekModal clientIds={lighterFor} onClose={() => setLighterFor(null)} />}
         {mode === 'Tabela' && !selected && (
           <div className="cl-table-mobile">
             <OverviewTable compact />

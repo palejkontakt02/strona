@@ -3,6 +3,8 @@ import { LoadPerToggle } from '../components/LoadPerToggle';
 import { emptyRunExercise, parseDur, parseKm, RUN_TEMPLATES } from '../lib/running';
 import { RunBuilder, RunTargetList } from '../components/RunBuilder';
 import { keepClientChanges } from '../lib/planMerge';
+import { checkPlan, planCheckOn, previousBlock } from '../lib/planCheck';
+import { PlanCheckSheet } from '../components/PlanCheckSheet';
 
 const CARDIO_TYPES: SetType[] = ['Rozgrzewka', 'Robocze', 'Schłodzenie'];
 const PL = new Intl.PluralRules('pl');
@@ -94,6 +96,9 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
     });
 
   const findWorkout = (d: Plan, wi: number, ki: number): PlanWorkout => d.weeks[wi].workouts[ki];
+  // arkusz „Sprawdź przed wysłaniem”: oczyszczony plan gotowy do zapisu (albo podgląd bez zapisu)
+  const [checking, setChecking] = useState<Plan | null>(null);
+  const [peek, setPeek] = useState(false);
 
   const save = async () => {
     const clean = structuredClone(p);
@@ -138,6 +143,13 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
           if (filled.length && filled.length < e.groups.length) e.groups = filled;
         }
       }
+    // „Sprawdź przed wysłaniem”: uwagi do objętości i rozkładu — arkusz z „Popraw” / „Zapisz mimo to” (da się wyłączyć w Ustawieniach)
+    if (!clean.extra && planCheckOn() && checkPlan(clean, previousBlock(clean, db.plans)).issues.length) return setChecking(clean);
+    await finish(clean);
+  };
+
+  /** Zapis po sprawdzeniu (także „Zapisz mimo to”). */
+  const finish = async (clean: Plan) => {
     const focused = clean.weeks.flatMap((w) => w.workouts).find((k) => k.id === m.focusWorkoutId);
     // przy błędzie zapisu edytor zostaje otwarty — zmiany nie przepadają
     // podopieczny w trakcie edycji odpuścił albo przeniósł trening — jego zmiany zostają (trener ich tu nie ruszał)
@@ -151,7 +163,13 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
   };
 
   return (
-    <Modal wide title={p.extra ? (only ? 'Trening poza planem' : 'Treningi poza planem') : tpl ? 'Szablon planu' : m.isNew ? 'Nowy plan' : 'Edycja planu'} onClose={close} onSubmit={save} submitLabel="Zapisz">
+    <Modal wide title={p.extra ? (only ? 'Trening poza planem' : 'Treningi poza planem') : tpl ? 'Szablon planu' : m.isNew ? 'Nowy plan' : 'Edycja planu'} onClose={close} onSubmit={save} submitLabel="Zapisz" extraActions={!p.extra && (
+        <button type="button" className="btn btn-ghost" onClick={() => setPeek(true)}>
+          Sprawdź plan
+        </button>
+      )}>
+      {checking && <PlanCheckSheet plan={checking} prev={previousBlock(checking, db.plans)} onFix={() => setChecking(null)} onSave={() => { const c = checking; setChecking(null); void finish(c); }} />}
+      {peek && <PlanCheckSheet plan={p} prev={previousBlock(p, db.plans)} onFix={() => setPeek(false)} />}
       {p.extra && (
         <p className="muted small">
           Plan i jego kolejność bez zmian. Z datą: trening na górze ekranu w tym dniu. Bez daty: na liście „poza planem”.

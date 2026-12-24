@@ -1,4 +1,5 @@
 import { SetGroup } from '../components/SetGroup';
+import { PlanCheckSetting } from '../components/PlanCheckSheet';
 import { GoogleSheetsSettings } from '../components/GoogleSheets';
 import { AccountsPanel } from '../components/accounts';
 import { useEffect, useRef, useState } from 'react';
@@ -585,6 +586,10 @@ export function DataModal() {
         <button type="button" className="btn btn-secondary" onClick={() => openModal({ kind: 'locations' })}>
           Miejsca i kluby…
         </button>
+      </SetGroup>
+      <SetGroup icon="clipboard" title="Plany" hint="Sprawdzanie planu przed zapisem">
+        <PlanCheckSetting />
+        <p className="muted small">Przed zapisem planu pokazuje serie na partię i uwagi. Niczego nie blokuje.</p>
       </SetGroup>
       <SetGroup icon="repeat" title="Automaty i integracje" hint="Automatyczne wiadomości, Arkusze Google">
         <p className="muted small">Rekord, przerwa w treningach, koniec pakietu, urodziny. Wysyłane same, raz.</p>
