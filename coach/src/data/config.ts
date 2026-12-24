@@ -33,6 +33,12 @@ export const VAPID_PUBLIC_KEY = 'BK9HmOcEHVlUor9l9Bdh_fJAZULa-tgxz3Ux-RCbXvZ6jbC
 export const AI_OCR_ENABLED = false;
 
 /**
+ * Plan ze zdjęcia kartki (funkcja Edge „read-plan”, supabase/AI.md). Wyłączony, dopóki funkcja nie jest wdrożona:
+ * trener widzi wtedy przykładowy odczyt z opisem. Włączenie: `true` po wdrożeniu (do testów: localStorage['fitowa-ai-plan'] = '1').
+ */
+export const AI_PLAN_ENABLED = false;
+
+/**
  * Arkusze Google ↔ plan (lib/gsheets.ts): identyfikator klienta OAuth (typ „Aplikacja internetowa”) z Google Cloud —
  * jawny z założenia, to nie jest sekret. Pusty = funkcja ukryta. Instrukcja: supabase/GOOGLE.md.
  */

@@ -102,3 +102,38 @@ Zrzut (dane o jedzeniu) jest przekazywany do Anthropic jako podmiotu przetwarzaj
 liczb. Dopisz Anthropic do listy odbiorców w klauzuli informacyjnej (patrz raport z wdrożenia / plik
 `src/components/Consents.tsx`, sekcja „Odbiorcy”) i — jeśli wymagasz — zaakceptuj warunki przetwarzania danych
 (DPA) w console.anthropic.com. API Anthropic domyślnie nie używa przesłanych danych do trenowania modeli.
+
+---
+
+# Plan ze zdjęcia kartki (funkcja Edge „read-plan”)
+
+Trener w karcie podopiecznego → **Plan → Nowy plan → Ze zdjęcia** robi zdjęcie kartki / wydruku / notatki z planem.
+Funkcja `read-plan` przepisuje je przez Claude do JSON
+`{dni:[{nazwa, ćwiczenia:[{nazwa, serie, powtórzenia, ciężar, uwagi, niepewne?}]}]}`, a aplikacja pokazuje podgląd:
+nazwy dopasowane do biblioteki ćwiczeń, niepewne pola zaznaczone na pomarańczowo. Po sprawdzeniu plan otwiera się
+w zwykłym edytorze i dopiero tam jest zapisywany. Zdjęcie nie jest nigdzie zapisywane.
+
+Dopóki funkcja nie jest wdrożona (stała `AI_PLAN_ENABLED = false` w `src/data/config.ts`), trener widzi
+przykładowy odczyt z opisem — można sprawdzić cały przepływ bez klucza.
+
+Wdrożenie (ten sam klucz i ta sama sekcja SQL co „read-screenshot”, kroki 1–3 wyżej muszą być zrobione):
+
+1. Supabase → **Edge Functions → Deploy a new function → Via Editor** → nazwa **`read-plan`** →
+   wklej całą zawartość `supabase/functions/read-plan/index.ts` → **Deploy**
+   (albo z terminala w katalogu `coach`: `supabase functions deploy read-plan`).
+2. Sekret `ANTHROPIC_API_KEY` jest już ustawiony dla „read-screenshot” — funkcje go współdzielą. Nie wpisuj klucza
+   nigdzie indziej.
+3. W `src/data/config.ts` ustaw `AI_PLAN_ENABLED = true` i zbuduj aplikację. (Do testu przed przełączeniem:
+   w konsoli przeglądarki `localStorage.setItem('fitowa-ai-plan', '1')`.)
+4. Test: karta podopiecznego → Plan → Nowy plan → Ze zdjęcia → zdjęcie kartki. Błędy: Edge Functions → `read-plan` → Logs.
+
+Szczegóły:
+
+- tylko zalogowany **trener** (funkcja sprawdza `is_trainer()`), limit **10 odczytów dziennie** (licznik `plan`
+  w `ai_quota_take`, sekcja 30 — osobny od zrzutów Fitatu; zmiana: stała `DAILY_LIMIT`),
+- model `claude-opus-5-6` (pismo odręczne czyta się wyraźnie lepiej niż tańszym modelem), z automatycznym
+  przejściem na inny model przy odmowie (`fallbacks: "default"`). Uwaga: ten model wymaga standardowej retencji
+  danych w Anthropic (30 dni) — przy koncie z „zero data retention” zmień `MODEL` na `claude-opus-5-5`,
+- koszt: rząd wielkości **ok. 0,05 USD (ok. 20 groszy) za odczyt** (zdjęcie ~2 tys. tokenów wejścia po 4 USD/mln, odpowiedź
+  1–3 tys. tokenów po 20 USD/mln). Taniej: `MODEL = 'claude-haiku-5-5'` (kilkadziesiąt razy taniej, gorzej z pismem odręcznym),
+- RODO: zdjęcie planu zwykle nie zawiera danych o zdrowiu, ale trafia do Anthropic tak jak zrzuty — ta sama klauzula.
