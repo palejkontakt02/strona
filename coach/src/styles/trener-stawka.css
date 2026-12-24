@@ -1,0 +1,262 @@
+/* Trener: realna stawka za godzinę (views/payments/HourlyRate.tsx), cele miesiąca (views/MonthGoals.tsx),
+   dojazdy między miejscami (components/TravelTimes.tsx), grafika z rekordem (views/client/RecordShareSheet.tsx). */
+
+/* ---------- Stawka ---------- */
+.hr-card,
+.biz-numbers .mg-card {
+  margin-top: var(--space-4);
+}
+.hr-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: end;
+}
+.hr-main,
+.hr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.hr-num {
+  font-family: var(--font-display, inherit);
+  font-size: clamp(34px, 9vw, 48px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+.hr-list {
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--color-divider);
+}
+.hr-list b {
+  font-size: 22px;
+  line-height: 1.1;
+}
+.hr-diff {
+  margin: var(--space-3) 0 0;
+}
+.hr-sub {
+  margin: var(--space-4) 0 var(--space-2);
+}
+.hr-split .pay-rep-row .muted {
+  margin-left: 4px;
+}
+.hr-split {
+  margin-bottom: var(--space-2);
+}
+.pay-rep-bar.hr-bar-travel > span {
+  background: var(--rpe-2);
+  opacity: 1;
+}
+.pay-rep-bar.hr-bar-cancelled > span {
+  background: var(--color-warn);
+  opacity: 1;
+}
+.pay-rep-bar.hr-bar-gaps > span {
+  background: var(--rpe-1);
+  opacity: 1;
+}
+.hr-locs .row {
+  gap: var(--space-2);
+}
+.hr-locs .loc-dot {
+  flex-shrink: 0;
+}
+.hr-foot {
+  margin-top: var(--space-3);
+}
+@media (max-width: 420px) {
+  .hr-split .pay-rep-row .muted {
+    display: block;
+    margin-left: 0;
+  }
+}
+
+/* ---------- Cele miesiąca ---------- */
+.mg-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  margin-bottom: var(--space-2);
+}
+button.mg-head {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mg-compact.is-open button.mg-head {
+  margin-bottom: var(--space-3);
+}
+.mg-title {
+  margin: 0;
+}
+.mg-empty-row .grow {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+/* pulpit: sekcja z nagłówkiem i linią (jak inne sekcje pulpitu) */
+.page-dash .mg-card .mg-head,
+.page-dash .mg-card .mg-empty-row {
+  min-height: 36px;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-divider);
+}
+.page-dash .mg-compact:not(.is-open) .mg-head {
+  margin-bottom: 0;
+}
+.mg-days {
+  flex: 1;
+  min-width: 0;
+}
+.mg-compact .dash-fold-chev {
+  transition: transform 0.15s;
+}
+.mg-compact.is-open .dash-fold-chev {
+  transform: rotate(180deg);
+}
+.mg-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.mg-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.mg-bar {
+  position: relative;
+  display: block;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 3px;
+  background: var(--color-divider);
+}
+.mg-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--color-text);
+}
+.mg-list li.is-done .mg-bar > i {
+  background: var(--color-ok);
+}
+/* kreska: tyle miesiąca już minęło */
+.mg-bar > em {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 12px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--color-neutral-400, #8a8a8a);
+}
+.mg-left {
+  display: block;
+  margin-top: 4px;
+}
+.mg-list li.is-done .mg-left {
+  color: var(--color-ok);
+}
+.mg-edit {
+  margin-top: var(--space-3);
+}
+.mg-empty-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.mg-empty p {
+  margin: var(--space-2) 0 0;
+}
+.mg-form {
+  margin: var(--space-3) 0;
+}
+
+/* ---------- Dojazdy ---------- */
+.tt-box {
+  margin-top: var(--space-4);
+}
+.tt-list .row {
+  gap: var(--space-2);
+}
+.tt-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.tt-pair > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tt-min {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.tt-min .input {
+  width: 64px;
+  text-align: right;
+}
+
+/* ---------- Grafika z rekordem ---------- */
+.rs-sub {
+  margin: 0 0 var(--space-3);
+}
+.rs-toggles {
+  justify-content: center;
+  margin-top: var(--space-3);
+}
+.rs-toggles .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.rs-consent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+.rs-consent p {
+  margin: 0;
+}
+.rs-asked {
+  text-align: center;
+}
+.rs-open {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+/* lista „Ostatnie rekordy” u trenera: na telefonie nazwa w pierwszym wierszu, wynik i „Grafika” pod nią */
+@media (max-width: 600px) {
+  .rs-row {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .rs-row > .grow {
+    flex: 1 1 calc(100% - 90px);
+    min-width: 0;
+  }
+  .rs-row > .rs-open {
+    margin-left: auto;
+  }
+}

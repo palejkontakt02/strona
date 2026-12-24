@@ -1,7 +1,7 @@
 import { recordRow } from '../../lib/clientCard';
 import { useState } from 'react';
 import { BarChart, LineChart, type Pt } from '../../components/charts';
-import { Card, Empty, Kpi, Seg } from '../../components/ui';
+import { Card, Empty, Icon, Kpi, Seg } from '../../components/ui';
 import type { Client } from '../../domain';
 import { sessionsOf } from '../../data/ops';
 import { useStore } from '../../data/store';
@@ -10,7 +10,8 @@ import { fmtDay, fmtShort, fnum, fx } from '../../format';
 import { addDays, todayISO, weekStart } from '../../lib/dates';
 import { loadStats, loadVsBaseline, sessionLoad, tonnage, trailingAvg, weekly } from '../../lib/load';
 import { num } from '../../lib/parse';
-import { e1rmHistory, exerciseE1, exerciseRecords, RECORD_REPS, records, type LiftRecord } from '../../lib/strength';
+import { e1rmHistory, exerciseE1, exerciseRecords, RECORD_REPS, records, type LiftRecord, type PersonalRecord } from '../../lib/strength';
+import { RecordShareSheet } from './RecordShareSheet';
 import { painHistory, painSpotsOf } from '../../lib/analytics';
 import { painLabel } from '../../lib/painMap';
 import { painStatus } from '../../lib/painModel';
@@ -145,6 +146,7 @@ function Basic({ client, sessions, today, athlete }: P) {
   const hasRun = weeklyKm.some((p) => p.y > 0) || !!client.run;
   const lr = longestRunFlag(sessions, today);
   const recs = records(sessions).slice(0, 6);
+  const [shareRec, setShareRec] = useState<PersonalRecord | null>(null);
 
   return (
     <>
@@ -247,7 +249,7 @@ function Basic({ client, sessions, today, athlete }: P) {
         ) : (
           <ul className="rows">
             {recs.map((r, i) => (
-              <li key={i} className="row">
+              <li key={i} className={`row${athlete ? "" : " rs-row"}`}>
                 <span className="row-time">{fmtDay(r.date)}</span>
                 <strong className="grow">{r.name}</strong>
                 <span className="small">
@@ -256,11 +258,17 @@ function Basic({ client, sessions, today, athlete }: P) {
                 <span className="tag tag-ok">
                   {athlete ? 'szac. max' : 'e1RM'} {fnum(r.e1, 1)} (+{fnum(r.gain, 1)})
                 </span>
+                {!athlete && (
+                  <button type="button" className="btn btn-ghost btn-sm rs-open" title="Grafika z rekordem na Instagram" aria-label={`Grafika z rekordem: ${r.name}`} onClick={() => setShareRec(r)}>
+                    <Icon name="image" size={15} /> Grafika
+                  </button>
+                )}
               </li>
             ))}
           </ul>
         )}
       </Card>
+      {shareRec && <RecordShareSheet client={client} sessions={sessions} rec={shareRec} onClose={() => setShareRec(null)} />}
     </>
   );
 }

@@ -37,7 +37,17 @@ export const CONSENT_TEXT: Record<ConsentKind, { title: string; short: string; n
     short: 'Zdjęcia postępów i filmy z serii. Widzi je tylko Twój trener, do oceny techniki i postępów.',
     needed: 'Bez tej zgody zdjęcia i nagrania są wyłączone. Reszta aplikacji działa normalnie.',
   },
+  publish: {
+    title: 'Publikacja moich wyników przez trenera',
+    short: 'Trener może pokazać Twój rekord (ćwiczenie, wynik, opcjonalnie imię) na grafice w mediach społecznościowych, np. na Instagramie. Bez zdjęć i bez danych o zdrowiu.',
+    needed: 'Bez tej zgody trener nie publikuje Twoich wyników. Zgoda jest dobrowolna.',
+  },
 };
+
+/** Zgody pytane przy pierwszym logowaniu (publikacja wyników jest tylko w Ustawieniach, na prośbę trenera). */
+export const PROMPT_CONSENTS: ConsentKind[] = ['health', 'media'];
+/** Wszystkie zgody w Ustawieniach (Moje dane). */
+export const ALL_CONSENTS: ConsentKind[] = ['health', 'media', 'publish'];
 
 const latest = (c: Pick<Client, 'consents'> | undefined, id: ConsentEntry['id']): ConsentEntry | undefined =>
   (c?.consents ?? []).filter((x) => x && x.id === id).at(-1);
@@ -72,7 +82,7 @@ export function consentDate(c: Pick<Client, 'consents' | 'intake'> | undefined, 
 
 /** Podopieczny jeszcze nie zdecydował o żadnej zgodzie — pokaż ekran zgód przy pierwszym logowaniu. */
 export function needsConsentPrompt(c: Pick<Client, 'consents' | 'intake'> | undefined): boolean {
-  return (['health', 'media'] as ConsentKind[]).some((k) => consentState(c, k) === 'unset');
+  return PROMPT_CONSENTS.some((k) => consentState(c, k) === 'unset');
 }
 
 /** Nowy wpis zgody / prośby (w chmurze daty i tak ustawia baza — sekcja 24). */

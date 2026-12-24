@@ -3,6 +3,8 @@ import { Card, Kpi, Seg } from '../../components/ui';
 import { useStore } from '../../data/store';
 import { fmtDate, plural, pln } from '../../format';
 import { todayISO } from '../../lib/dates';
+import { HourlyRateCard } from './HourlyRate';
+import { MonthGoalsCard } from '../MonthGoals';
 import { BIZ_PERIOD_LABEL, bizStats, type BizPeriod, type SourceBar } from '../../lib/bizStats';
 
 const PERIODS = ['Miesiąc', 'Kwartał', 'Rok'] as const;
@@ -71,6 +73,9 @@ export function BizNumbers() {
         <Kpi label="Średni czas współpracy" value={s.avgMonths != null ? `${n1(s.avgMonths)} mies.` : '—'} sub="wszyscy z datą początku" />
         <Kpi label="Treningi w okresie" value={s.sessions.count} sub={`${PREV[kind]}: ${s.sessions.prev} · odbyte wizyty: ${s.visits}`} />
       </div>
+
+      <HourlyRateCard kind={kind} />
+      <MonthGoalsCard />
 
       <Card title="Skąd przychodzą" className="biz-sources">
         {!anySource ? (

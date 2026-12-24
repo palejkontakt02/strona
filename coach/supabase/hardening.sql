@@ -3071,8 +3071,7 @@ create trigger guard_client_end_reason before insert or update on public.clients
   for each row execute function public.guard_client_end_reason();
 notify pgrst, 'reload schema';
 
--- ============================================================================================================
--- 47. Pilna wiadomość od podopiecznego (ból, odwołanie dziś). W wiadomości (clients.data.inbox[]) pole
+-- =====================================================================================================-- 47. Pilna wiadomość od podopiecznego (ból, odwołanie dziś). W wiadomości (clients.data.inbox[]) pole
 --     "urgent": true. a) add_client_note przepuszcza flagę, ale najwyżej 3 pilne w ciągu 7 dni od jednej osoby
 --     (po limicie wiadomość zapisuje się jako zwykła z dopiskiem, tak jak liczy aplikacja: lib/urgent.ts);
 --     b) powiadomienie push do trenera z dopiskiem „Pilne” w tytule. Treść funkcji jak w sekcji 29 (ostatnia
@@ -3189,4 +3188,48 @@ exception when others then
   return null;
 end $$;
 revoke execute on function public.push_on_clients() from public, anon, authenticated;
+=======
+
+-- 48. Zgoda „Publikacja moich wyników przez trenera” (grafika z rekordem na Instagram): nowy rodzaj zgody
+--     'publish' w clients.data.consents. Zapis jak pozostałe zgody: tylko przez save_consent i tylko przez
+--     SAMEGO podopiecznego (sekcja 24), daty ustawia baza. Ta sekcja tylko dopuszcza nowy rodzaj zgody.
+--     Profil trenera (trainer_profile.data) dostaje nowe pola: instagram, monthGoals (cele miesiąca),
+--     travel (czasy dojazdu między miejscami) — bez zmian w bazie (data jsonb). Można uruchomić ponownie.
+create or replace function public.save_consent(p_client_id text, p_kind text, p_entry jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  cid text := p_entry ->> 'id';
+  turn_on boolean;
+  old_e jsonb;
+  ts text := to_jsonb(now()) #>> '{}';
+begin
+  if p_client_id is null or p_client_id not in (select my_client_ids()) then raise exception 'Brak dostępu'; end if;
+  if p_kind is distinct from 'consents' then raise exception 'Nieznany rodzaj wpisu: %', p_kind; end if;
+  if jsonb_typeof(p_entry) is distinct from 'object' or coalesce(cid, '') not in ('health', 'media', 'publish', 'erasure')
+     or jsonb_typeof(p_entry -> 'on') is distinct from 'boolean' then raise exception 'Nieprawidłowa zgoda'; end if;
+  turn_on := (p_entry ->> 'on')::boolean;
+  perform set_config('fitowa.rpc', '1', true); -- zapis przez funkcję podopiecznego (patrz guard_client_owned / guard_client_consents)
+  select x into old_e from clients c,
+    jsonb_array_elements(case when jsonb_typeof(c.data -> 'consents') = 'array' then c.data -> 'consents' else '[]'::jsonb end) x
+  where c.id = p_client_id and x ->> 'id' = cid limit 1;
+  if old_e is not null and (old_e ->> 'on') = turn_on::text then return; end if; -- bez zmiany — data zostaje
+  update clients
+  set data = jsonb_set(data, '{consents}',
+        coalesce((select jsonb_agg(x) from jsonb_array_elements(case when jsonb_typeof(data -> 'consents') = 'array' then data -> 'consents' else '[]'::jsonb end) x
+                  where x ->> 'id' is distinct from cid), '[]'::jsonb)
+        || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object(
+             'id', cid, 'on', turn_on, 'at', ts,
+             'givenAt', case when turn_on then ts else old_e ->> 'givenAt' end,
+             'withdrawnAt', case when turn_on then old_e ->> 'withdrawnAt' else ts end,
+             'v', case when jsonb_typeof(p_entry -> 'v') = 'number' then least(greatest((p_entry ->> 'v')::numeric, 0), 1000)::int end,
+             -- historia zmian (dowód zgody, art. 7 ust. 1) — 20 ostatnich
+             'log', coalesce((select jsonb_agg(l order by ord) from (
+                      select l, ord from jsonb_array_elements(case when jsonb_typeof(old_e -> 'log') = 'array' then old_e -> 'log' else '[]'::jsonb end)
+                        with ordinality h(l, ord) order by ord desc limit 19) s), '[]'::jsonb)
+                    || jsonb_build_array(jsonb_build_object('on', turn_on, 'at', ts)))))),
+      updated_at = now()
+  where id = p_client_id;
+end $$;
+revoke all on function public.save_consent from public, anon;
+grant execute on function public.save_consent to authenticated;
 notify pgrst, 'reload schema';

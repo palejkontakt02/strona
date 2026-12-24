@@ -1,3 +1,4 @@
+import { igHandle } from '../lib/recordShare';
 import { DEFAULT_VISIT_TYPES } from '../lib/appts';
 import { useEffect, useRef, useState } from 'react';
 import { Field, Icon, Modal } from '../components/ui';
@@ -95,6 +96,7 @@ function toDraft(p: TrainerProfile): Draft {
     vacMsg: p.vacation?.message ?? '',
     visitReminder: visitReminderMode(p),
     googleReviewLink: p.googleReviewLink ?? '',
+    instagram: p.instagram ? `@${p.instagram}` : '',
   };
 }
 
@@ -119,6 +121,7 @@ function fromDraft(base: TrainerProfile, d: Draft): TrainerProfile {
     vacation: d.vacFrom && d.vacTo ? { from: d.vacFrom, to: d.vacTo, message: d.vacMsg } : undefined,
     visitReminder: d.visitReminder as VisitReminderMode,
     googleReviewLink: d.googleReviewLink,
+    instagram: d.instagram,
   });
 }
 
@@ -357,6 +360,13 @@ export function TrainerProfileModal() {
         </Field>
       </div>
       <ReviewAskStat />
+
+      <h4 className="form-section">Instagram</h4>
+      <div className="form-grid">
+        <Field label="Instagram" wide hint={d.instagram && !igHandle(d.instagram) ? 'Wpisz nazwę konta, np. @trener.sebastian (litery, cyfry, kropka, podkreślenie).' : 'Podpis na grafikach z rekordem podopiecznego, np. @trener.sebastian.'}>
+          {inp('instagram', { inputMode: 'text', autoCapitalize: 'none', placeholder: '@konto' })}
+        </Field>
+      </div>
 
       <h4 className="form-section">Zdanie na tydzień</h4>
       <Field label="Dopisuje się do zapowiedzi tygodnia" wide>
