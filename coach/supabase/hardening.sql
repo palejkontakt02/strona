@@ -2556,3 +2556,385 @@ alter policy own_row on public.trainers using (user_id = (select auth.uid()));
 alter policy own_read on public.push_subscriptions using (user_id = (select auth.uid()));
 alter policy own_delete on public.push_subscriptions using (user_id = (select auth.uid()));
 create index if not exists push_subscriptions_user_idx on public.push_subscriptions (user_id);
+
+-- ============================================================================================================
+-- 41. Automatyczne wiadomości: nowa reguła „Rocznica współpracy” (Ustawienia → „Automatyczne wiadomości”).
+--     W dniu, gdy od początku współpracy mija 3, 6 lub 12 miesięcy (progi do wyboru, rules.anniversary.months,
+--     liczby 1–12; brak = 3, 6, 12), potem co 12 miesięcy (24, 36…). Początek: clients.data.startDate, a bez niej
+--     data pierwszego treningu. Okno 2 dni jak inne zdarzenia (jeden dzień przerwy w harmonogramie jej nie gubi).
+--     Klucz deduplikacji: liczba miesięcy. Nie idzie przy pauzie ani zakończonej współpracy, ani w czasie urlopu
+--     trenera (warunek w auto_message_deliver, sekcja 29). Pola treści: {imię}, {miesiące} („pół roku”, „rok”,
+--     „2 lata”), {treningi} (treningi od początku współpracy). Kolejność: urodziny, pierwszy trening, N-ty trening,
+--     rocznica, rekord, pakiet, przerwa. Logika jak w aplikacji: src/lib/autoMessages.ts. Można uruchomić ponownie.
+-- ============================================================================================================
+create or replace function public.auto_months_text(m int) returns text
+language sql immutable set search_path = public, extensions as $$
+  select case
+    when m = 6 then 'pół roku'
+    when m = 18 then 'półtora roku'
+    when m = 12 then 'rok'
+    when m > 12 and m % 12 = 0 then (m / 12) || ' ' || case
+      when (m / 12) % 10 between 2 and 4 and ((m / 12) % 100 < 12 or (m / 12) % 100 > 14) then 'lata' else 'lat' end
+    else m || ' ' || case when m = 1 then 'miesiąc'
+                          when m % 10 between 2 and 4 and (m % 100 < 12 or m % 100 > 14) then 'miesiące'
+                          else 'miesięcy' end
+  end;
+$$;
+revoke all on function public.auto_months_text from public, anon, authenticated;
+
+-- auto_fill — pola z sekcji 25 + {miesiące}, {treningi}.
+create or replace function public.auto_fill(tpl text, vars jsonb) returns text
+language plpgsql immutable set search_path = public, extensions as $$
+declare t text := coalesce(tpl, ''); f record;
+begin
+  for f in select * from (values ('imię', 'imi[eę]'), ('dni', 'dni'), ('ćwiczenie', '[cć]wiczenie'), ('wynik', 'wynik'),
+                                 ('zostało', 'zosta[lł]o'), ('liczba', 'liczba'), ('miesiące', 'miesi[aą]ce'), ('treningi', 'treningi')) x(k, re) loop
+    if vars ? f.k then
+      t := regexp_replace(t, '\{\s*' || f.re || '\s*\}', replace(vars ->> f.k, '\', '\\'), 'gi');
+    end if;
+  end loop;
+  return trim(t);
+end $$;
+
+-- auto_messages_run — treść z sekcji 25 bez zmian + reguła (g) rocznica współpracy (między N-tym treningiem a rekordem).
+create or replace function public.auto_messages_run() returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  today date := (now() at time zone 'Europe/Warsaw')::date;
+  win date := today - 2;
+  rules jsonb;
+  c record; s record; e jsonb; ex jsonb;
+  cand jsonb; x jsonb;
+  nm text; paused boolean; n int; first_date date; last_date date; d int; xd int; m int; mdate date;
+  best jsonb; v numeric; b numeric; rec_day date; rec_sid text; rec_name text; rec_gain numeric; rec_load numeric; rec_reps numeric; rec_e1 numeric;
+  pk_total numeric; pk_used int; pk_left int; pk_id text;
+  an_start date; an_m int; an_n int; an_months int[];
+  sent int := 0;
+  on_ text[];
+begin
+  select r.data -> 'rules' into rules from auto_message_rules r where r.id = 'rules';
+  if rules is null then return 0; end if;
+  select coalesce(array_agg(k), '{}') into on_ from jsonb_object_keys(rules) k
+  where (rules -> k ->> 'on') = 'true' and length(trim(coalesce(rules -> k ->> 'text', ''))) > 0;
+  if cardinality(on_) = 0 then return 0; end if;
+
+  for c in
+    select cl.id, cl.data from clients cl
+    where coalesce(cl.data ->> 'status', 'aktywny') <> 'zakończony'
+      and length(trim(coalesce(cl.email, cl.data ->> 'email', ''))) > 0
+      -- najwyżej jedna automatyczna wiadomość dziennie
+      and not exists (select 1 from auto_message_log l where l.client_id = cl.id and (l.at at time zone 'Europe/Warsaw')::date = today)
+  loop
+   begin -- błąd u jednego podopiecznego nie zatrzymuje pozostałych
+    nm := coalesce(nullif(split_part(trim(c.data ->> 'name'), ' ', 1), ''), 'Cześć');
+    paused := (c.data ->> 'status') = 'pauza';
+    cand := '[]'::jsonb; -- w kolejności: urodziny, pierwszy, N-ty, rocznica, rekord, pakiet, przerwa
+
+    -- (e) urodziny
+    if 'birthday' = any (on_) and (c.data ->> 'dob') ~ '^\d{4}-\d{2}-\d{2}'
+       and (substr(c.data ->> 'dob', 6, 5) = to_char(today, 'MM-DD')
+            or (substr(c.data ->> 'dob', 6, 5) = '02-29' and to_char(today, 'MM-DD') = '02-28'
+                and extract(day from (date_trunc('year', today) + interval '1 month 28 days')::date) <> 29)) then
+      cand := cand || jsonb_build_array(jsonb_build_object('kind', 'birthday', 'key', extract(year from today)::text, 'vars', '{}'::jsonb));
+    end if;
+
+    if not paused then
+      select count(*), min((data ->> 'date')::date), max((data ->> 'date')::date) into n, first_date, last_date
+      from sessions where client_id = c.id and (data ->> 'date') ~ '^\d{4}-\d{2}-\d{2}$' and (data ->> 'date')::date <= today;
+
+      -- (a) pierwszy trening
+      if 'first' = any (on_) and n >= 1 and first_date >= win then
+        cand := cand || jsonb_build_array(jsonb_build_object('kind', 'first', 'key', 'first', 'vars', '{}'::jsonb));
+      end if;
+
+      -- (f) N-ty trening (największy próg, którego trening wypadł w ostatnich 2 dniach)
+      if 'milestone' = any (on_) and n >= 2 then
+        for m in select y::int from jsonb_array_elements_text(case when jsonb_typeof(rules #> '{milestone,counts}') = 'array' then rules #> '{milestone,counts}' else '[10,25,50,100]'::jsonb end) y
+                 where y ~ '^\d{1,4}$' and y::int between 2 and 1000 order by y::int desc loop
+          continue when n < m;
+          select (data ->> 'date')::date into mdate from sessions
+          where client_id = c.id and (data ->> 'date') ~ '^\d{4}-\d{2}-\d{2}$' and (data ->> 'date')::date <= today
+          order by data ->> 'date', coalesce(data ->> 'createdAt', ''), id offset m - 1 limit 1;
+          if mdate >= win then
+            cand := cand || jsonb_build_array(jsonb_build_object('kind', 'milestone', 'key', m::text, 'vars', jsonb_build_object('liczba', m)));
+            exit;
+          end if;
+        end loop;
+      end if;
+
+      -- (g) rocznica współpracy: progi z reguły (domyślnie 3, 6, 12 miesięcy), potem co 12 miesięcy (24, 36…);
+      --     dzień rocznicy w ostatnich 2 dniach; początek: startDate z profilu, a bez niej pierwszy trening; klucz = miesiące
+      if 'anniversary' = any (on_) and n >= 1 then
+        begin
+          an_start := case when coalesce(c.data ->> 'startDate', '') ~ '^\d{4}-\d{2}-\d{2}' then substr(c.data ->> 'startDate', 1, 10)::date else first_date end;
+        exception when others then an_start := first_date; -- zła data w profilu
+        end;
+        an_m := null;
+        if an_start < today then
+          an_months := array(select distinct y::int from jsonb_array_elements_text(case when jsonb_typeof(rules #> '{anniversary,months}') = 'array' then rules #> '{anniversary,months}' else '[]'::jsonb end) y
+                             where y ~ '^\d{1,2}$' and y::int between 1 and 12);
+          if cardinality(an_months) = 0 then an_months := array[3, 6, 12]; end if;
+          for m in
+            select t.y from (
+              select unnest(an_months) y
+              union
+              select g from generate_series(24, extract(year from age(today, an_start))::int * 12 + extract(month from age(today, an_start))::int + 1, 12) g
+            ) t order by t.y desc
+          loop
+            if (an_start + make_interval(months => m))::date between win and today then an_m := m; exit; end if;
+          end loop;
+          if an_m is not null then
+            select count(*) into an_n from sessions
+            where client_id = c.id and (data ->> 'date') ~ '^\d{4}-\d{2}-\d{2}$' and (data ->> 'date')::date between an_start and today;
+            cand := cand || jsonb_build_array(jsonb_build_object('kind', 'anniversary', 'key', an_m::text,
+              'vars', jsonb_build_object('miesiące', auto_months_text(an_m), 'treningi', auto_treningi(an_n))));
+          end if;
+        end if;
+      end if;
+
+      -- (c) rekord: e1RM wyższy o > 0,05 kg niż najlepszy wcześniejszy; najnowszy trening z ostatnich 2 dni
+      if 'record' = any (on_) and n >= 2
+         and not exists (select 1 from auto_message_log l where l.client_id = c.id and l.kind = 'record' and l.at > now() - interval '2 days') then
+        best := '{}'::jsonb; rec_day := null; rec_gain := null;
+        for s in select id, data from sessions
+                 where client_id = c.id and (data ->> 'date') ~ '^\d{4}-\d{2}-\d{2}$' and (data ->> 'date')::date <= today
+                 order by data ->> 'date', coalesce(data ->> 'createdAt', ''), id loop
+          for e in select y from jsonb_array_elements(case when jsonb_typeof(s.data -> 'exercises') = 'array' then s.data -> 'exercises' else '[]'::jsonb end) y loop
+            continue when jsonb_typeof(e -> 'name') is distinct from 'string';
+            ex := auto_ex(e);
+            continue when ex is null;
+            v := (ex ->> 'e1')::numeric;
+            b := (best ->> (e ->> 'name'))::numeric;
+            if b is not null and v > b + 0.05 and (s.data ->> 'date')::date >= win
+               and (rec_day is null or (s.data ->> 'date')::date > rec_day or ((s.data ->> 'date')::date = rec_day and v - b > rec_gain)) then
+              rec_day := (s.data ->> 'date')::date; rec_sid := s.id; rec_name := e ->> 'name'; rec_gain := v - b;
+              rec_load := (ex ->> 'load')::numeric; rec_reps := (ex ->> 'reps')::numeric; rec_e1 := v;
+            end if;
+            if b is null or v > b then best := best || jsonb_build_object(e ->> 'name', v); end if;
+          end loop;
+        end loop;
+        if rec_day is not null then
+          cand := cand || jsonb_build_array(jsonb_build_object('kind', 'record', 'key', rec_sid, 'vars', jsonb_build_object(
+            'ćwiczenie', rec_name,
+            'wynik', case when coalesce(rec_load, 0) > 0
+                          then auto_fmt(rec_load) || ' kg' || case when coalesce(rec_reps, 0) > 0 then ' × ' || floor(rec_reps)::int else '' end
+                          else 'szac. 1RM ' || auto_fmt(round(rec_e1, 1)) || ' kg' end)));
+        end if;
+      end if;
+
+      -- (d) pakiet: zostało od 1 do N treningów (raz na pakiet = ostatnią płatność „pakiet”)
+      if 'package' = any (on_) and jsonb_typeof(c.data -> 'payments') = 'array' then
+        select sum(coalesce(auto_num(p -> 'sessions'), 0)) into pk_total from jsonb_array_elements(c.data -> 'payments') p where p ->> 'type' = 'pakiet';
+        if pk_total is not null then
+          select coalesce(nullif(p ->> 'id', ''), p ->> 'date') into pk_id from jsonb_array_elements(c.data -> 'payments') with ordinality t(p, ord)
+          where p ->> 'type' = 'pakiet' order by coalesce(p ->> 'date', '') desc, ord limit 1;
+          select count(*) into pk_used from sessions where client_id = c.id and data ->> 'charge' = 'pakiet';
+          pk_used := pk_used + case when jsonb_typeof(c.data -> 'noShowCharges') = 'array' then jsonb_array_length(c.data -> 'noShowCharges') else 0 end;
+          pk_left := (pk_total - pk_used)::int;
+          xd := coalesce(case when (rules #>> '{package,left}') ~ '^\d{1,2}$' then (rules #>> '{package,left}')::int end, 2);
+          if pk_left between 1 and least(greatest(xd, 1), 10) and pk_id is not null then
+            cand := cand || jsonb_build_array(jsonb_build_object('kind', 'package', 'key', pk_id, 'vars', jsonb_build_object('zostało', auto_treningi(pk_left))));
+          end if;
+        end if;
+      end if;
+
+      -- (b) X dni bez treningu (od X do X + 30 dni), bez zgłoszonej nieobecności w ostatnich X dniach
+      --     (clients.data.absences z sekcji 26: od–do włącznie; to < from = odwołana)
+      xd := coalesce(case when (rules #>> '{inactive,days}') ~ '^\d{1,3}$' then (rules #>> '{inactive,days}')::int end, 7);
+      xd := least(greatest(xd, 3), 90);
+      if 'inactive' = any (on_) and n >= 1
+         and not exists (
+           select 1 from jsonb_array_elements(case when jsonb_typeof(c.data -> 'absences') = 'array' then c.data -> 'absences' else '[]'::jsonb end) a
+           where (a ->> 'from') ~ '^\d{4}-\d{2}-\d{2}$' and (a ->> 'to') ~ '^\d{4}-\d{2}-\d{2}$'
+             and (a ->> 'to') >= (a ->> 'from') and (a ->> 'from')::date <= today and (a ->> 'to')::date >= today - xd + 1) then
+        d := today - last_date;
+        if d >= xd and d <= xd + 30 then
+          cand := cand || jsonb_build_array(jsonb_build_object('kind', 'inactive', 'key', last_date::text, 'vars', jsonb_build_object('dni', d)));
+        end if;
+      end if;
+    end if;
+
+    -- pierwsza niewysłana (wg kolejności) — jedna na podopiecznego
+    for x in select y from jsonb_array_elements(cand) y loop
+      if not exists (select 1 from auto_message_log l where l.client_id = c.id and l.kind = x ->> 'kind' and l.key = x ->> 'key') then
+        if auto_message_deliver(c.id, x ->> 'kind', x ->> 'key',
+             auto_fill(rules -> (x ->> 'kind') ->> 'text', jsonb_build_object('imię', nm) || (x -> 'vars'))) then
+          sent := sent + 1;
+        end if;
+        exit;
+      end if;
+    end loop;
+   exception when others then
+    raise warning 'auto_messages_run (%): %', c.id, sqlerrm;
+   end;
+  end loop;
+  return sent;
+end $$;
+revoke all on function public.auto_messages_run from public, anon, authenticated;
+notify pgrst, 'reload schema';
+
+-- ============================================================================================================
+-- 42. Przypomnienie o wizycie: kiedy (Ustawienia → Mój profil → „Wizyty i godziny pracy”, trainer_profile.data.visitReminder):
+--     'morning' (brak pola, domyślnie) — jak dotąd poranne „Masz dziś trening” o 7:00 (push_daily_reminders);
+--     'before2h' — push, gdy do wizyty zostało od 1 do 3 godzin (pierwsze sprawdzenie o pełnej godzinie, zwykle
+--                  dokładnie 2 godziny przed): „Trening o 17:00 w Studio. Za 2 godziny.” Raz na wizytę (push_log);
+--     'evening'  — o 20:00 push o jutrzejszych wizytach: „Jutro trening o 17:00 w Studio.” Raz na dzień (push_log).
+--     Przy 'before2h' / 'evening' poranne przypomnienie dotyczy tylko treningów z planu (bez wizyt) — bez dubli.
+--     Tylko status „aktywny”, z włączonymi powiadomieniami, bez zgłoszonej nieobecności w dniu wizyty; wizyta
+--     zaplanowana (planned) i bez zapisanego treningu. Harmonogram „fitowa-push-daily” chodzi odtąd co godzinę
+--     (7:00 i 8:00 bez zmian — funkcje sprawdzają godzinę polską). Logika jak w aplikacji: src/lib/visitReminder.ts.
+--     Wymaga sekcji 20, 26 i 29 (pg_net, pg_cron, trainer_profile). Można uruchomić ponownie.
+-- ============================================================================================================
+create or replace function public.visit_reminder_mode() returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce((select case when data ->> 'visitReminder' in ('before2h', 'evening') then data ->> 'visitReminder' end
+                   from trainer_profile where id = 'me'), 'morning');
+$$;
+revoke all on function public.visit_reminder_mode from public, anon, authenticated;
+
+-- „godzinę”, „2 godziny”, „2,5 godziny”, „1 godz. 45 min” (jak inHours w lib/visitReminder.ts).
+create or replace function public.visit_in_hours(m int) returns text
+language sql immutable set search_path = public, extensions as $$
+  select case when m = 60 then 'godzinę'
+              when m % 60 = 0 then (m / 60) || ' godziny'
+              when m % 60 = 30 then (m / 60) || ',5 godziny'
+              when m < 60 then m || ' min'
+              else (m / 60) || ' godz. ' || (m % 60) || ' min' end;
+$$;
+revoke all on function public.visit_in_hours from public, anon, authenticated;
+
+-- „Trening o 17:00 w Studio” (rodzaj wizyty zamiast „Trening”; miejsce z listy miejsc, a bez niej opis miejsca).
+create or replace function public.visit_line(ad jsonb, loc_name text) returns text
+language sql immutable set search_path = public, extensions as $$
+  select coalesce(nullif(trim(ad ->> 'kind'), ''), 'Trening') || ' o ' || regexp_replace(ad ->> 'time', '^0(\d)', '\1')
+         || coalesce(' w ' || coalesce(nullif(trim(loc_name), ''), nullif(trim(ad ->> 'location'), '')), '');
+$$;
+revoke all on function public.visit_line from public, anon, authenticated;
+
+create or replace function public.push_visit_reminders() returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  tick timestamp := date_trunc('hour', now() at time zone 'Europe/Warsaw'); -- pełna godzina sprawdzenia
+  today date := (date_trunc('hour', now() at time zone 'Europe/Warsaw'))::date;
+  vmode text := visit_reminder_mode();
+  r record; n int := 0; mins int; once text; ln text;
+begin
+  if vmode = 'before2h' then
+    for r in
+      select a.id, a.client_id, a.data ad, l.data ->> 'name' loc_name
+      from appointments a
+      join clients c on c.id = a.client_id
+      left join locations l on l.id = a.data ->> 'locationId'
+      where a.data ->> 'status' = 'planned' and coalesce(a.data ->> 'sessionId', '') = ''
+        and a.data ->> 'date' in (today::text, (today + 1)::text)
+        and coalesce(a.data ->> 'time', '') ~ '^([01]?\d|2[0-3]):[0-5]\d$'
+        and coalesce(c.data ->> 'status', 'aktywny') = 'aktywny'
+        and exists (select 1 from push_subscriptions s where s.role = 'client' and s.client_id = a.client_id)
+        and not client_absent(c.data, case when a.data ->> 'date' ~ '^\d{4}-\d{2}-\d{2}$' then (a.data ->> 'date')::date end)
+    loop
+     begin
+      mins := (extract(epoch from (((r.ad ->> 'date')::date + (r.ad ->> 'time')::time) - tick)) / 60)::int;
+      continue when mins < 60 or mins >= 180;
+      once := 'visit-' || r.id || '-' || (r.ad ->> 'date') || '-' || (r.ad ->> 'time');
+      continue when exists (select 1 from push_log where key = 'client:' || r.client_id || ':' || once);
+      perform push_send('client', r.client_id, 'Niedługo wizyta', visit_line(r.ad, r.loc_name) || '. Za ' || visit_in_hours(mins) || '.', '/app/', 'visit', once);
+      update push_log set at = now() + interval '3 days' where key = 'client:' || r.client_id || ':' || once;
+      n := n + 1;
+     exception when others then
+      raise warning 'push_visit_reminders (%): %', r.id, sqlerrm;
+     end;
+    end loop;
+  elsif vmode = 'evening' and extract(hour from tick) = 20 then
+    for r in
+      select a.client_id, count(*) cnt,
+             string_agg(lower(left(visit_line(a.data, l.data ->> 'name'), 1)) || substr(visit_line(a.data, l.data ->> 'name'), 2), ', '
+                        order by (a.data ->> 'time')::time) lines
+      from appointments a
+      join clients c on c.id = a.client_id
+      left join locations l on l.id = a.data ->> 'locationId'
+      where a.data ->> 'status' = 'planned' and coalesce(a.data ->> 'sessionId', '') = ''
+        and a.data ->> 'date' = (today + 1)::text
+        and coalesce(a.data ->> 'time', '') ~ '^([01]?\d|2[0-3]):[0-5]\d$'
+        and coalesce(c.data ->> 'status', 'aktywny') = 'aktywny'
+        and exists (select 1 from push_subscriptions s where s.role = 'client' and s.client_id = a.client_id)
+        and not client_absent(c.data, today + 1)
+      group by a.client_id
+    loop
+     begin
+      once := 'visit-eve-' || (today + 1)::text;
+      continue when exists (select 1 from push_log where key = 'client:' || r.client_id || ':' || once);
+      ln := case when r.cnt = 1 then 'Jutro ' || r.lines || '.' else 'Jutro: ' || r.lines || '.' end;
+      perform push_send('client', r.client_id, case when r.cnt = 1 then 'Jutro wizyta' else 'Jutro wizyty' end, ln, '/app/', 'visit', once);
+      update push_log set at = now() + interval '3 days' where key = 'client:' || r.client_id || ':' || once;
+      n := n + 1;
+     exception when others then
+      raise warning 'push_visit_reminders (%): %', r.client_id, sqlerrm;
+     end;
+    end loop;
+  end if;
+  return n;
+end $$;
+revoke all on function public.push_visit_reminders from public, anon, authenticated;
+
+-- push_daily_reminders — treść z sekcji 26; wizyty tylko w trybie „rano” (inaczej sam trening z planu).
+create or replace function public.push_daily_reminders() returns int
+language plpgsql security definer set search_path = public as $$
+declare r record; n int := 0; today date := (now() at time zone 'Europe/Warsaw')::date; vmode text := visit_reminder_mode();
+begin
+  for r in
+    select c.id,
+      (select min(a.data ->> 'time') from appointments a where vmode = 'morning' and a.client_id = c.id and a.data ->> 'date' = today::text and a.data ->> 'status' = 'planned' and coalesce(a.data ->> 'kind', '') = '') appt_time,
+      -- wizyta inna niż trening (konsultacja, masaż, własne): osobny tekst przypomnienia
+      (select (a.data ->> 'kind') || ' o ' || coalesce(a.data ->> 'time', '') from appointments a where vmode = 'morning' and a.client_id = c.id and a.data ->> 'date' = today::text and a.data ->> 'status' = 'planned' and coalesce(a.data ->> 'kind', '') <> '' order by a.data ->> 'time' limit 1) other_visit,
+      (select k ->> 'name' from plans p,
+              jsonb_array_elements(case when jsonb_typeof(p.data -> 'weeks') = 'array' then p.data -> 'weeks' else '[]'::jsonb end) with ordinality wk(w, wi),
+              jsonb_array_elements(case when jsonb_typeof(w -> 'workouts') = 'array' then w -> 'workouts' else '[]'::jsonb end) k
+        where p.client_id = c.id
+          and (k ->> 'date' = today::text
+               or ((p.data ->> 'active') = 'true' and coalesce(p.data ->> 'extra', '') <> 'true' and (p.data ->> 'startDate') ~ '^\d{4}-\d{2}-\d{2}$'
+                   and (k ->> 'day') ~ '^[1-7]$'
+                   and date_trunc('week', (p.data ->> 'startDate')::date)::date + ((wi - 1) * 7 + (k ->> 'day')::int - 1)::int = today))
+        limit 1) wo_name
+    from clients c
+    where coalesce(c.data ->> 'status', 'aktywny') = 'aktywny'
+      and exists (select 1 from push_subscriptions s where s.role = 'client' and s.client_id = c.id)
+      and not exists (select 1 from sessions s where s.client_id = c.id and s.data ->> 'date' = today::text)
+      and not client_absent(c.data, today)
+  loop
+    continue when r.appt_time is null and r.wo_name is null and r.other_visit is null;
+    if r.appt_time is null and r.wo_name is null then
+      perform push_send('client', r.id, 'Masz dziś wizytę', r.other_visit, '/app/', 'daily', 'daily-' || today);
+    else
+      perform push_send('client', r.id, 'Masz dziś trening',
+        case when r.appt_time is not null then 'Wizyta o ' || r.appt_time else r.wo_name end
+          || case when r.other_visit is not null then '. Także: ' || r.other_visit else '' end, '/app/', 'daily', 'daily-' || today);
+    end if;
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke all on function public.push_daily_reminders from public, anon, authenticated;
+
+-- Harmonogram co godzinę: przypomnienia o wizytach (2 h przed / 20:00); 7:00 i 8:00 jak w sekcji 21.
+create or replace function public.push_daily_tick() returns void
+language plpgsql security definer set search_path = public as $$
+declare h int := extract(hour from now() at time zone 'Europe/Warsaw');
+begin
+  begin
+    perform push_visit_reminders();
+  exception when others then
+    raise warning 'push_visit_reminders: %', sqlerrm;
+  end;
+  if h = 7 then perform push_daily_reminders(); end if;
+  if h = 8 then perform push_checkin_reminders(); end if;
+end $$;
+revoke all on function public.push_daily_tick from public, anon, authenticated;
+do $$
+begin
+  if exists (select 1 from pg_namespace where nspname = 'cron') then
+    perform cron.schedule('fitowa-push-daily', '0 * * * *', 'select public.push_daily_tick()');
+  else
+    raise notice 'pg_cron nie jest włączone — przypomnienia wyłączone (Database → Extensions → pg_cron, potem uruchom sekcję 42 ponownie).';
+  end if;
+end $$;
+notify pgrst, 'reload schema';

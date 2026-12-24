@@ -45,6 +45,7 @@ export function normalizeProfile(raw: unknown): TrainerProfile {
   }
   const vt = cleanVisitTypes(raw.visitTypes);
   if (vt) p.visitTypes = vt;
+  if (raw.visitReminder === 'before2h' || raw.visitReminder === 'evening') p.visitReminder = raw.visitReminder;
   const dur = raw.defaultDuration;
   if (typeof dur === 'number' && Number.isInteger(dur) && dur >= 5 && dur <= 600) p.defaultDuration = dur;
   if (isRec(raw.workHours) && isTime(raw.workHours.from) && isTime(raw.workHours.to) && Array.isArray(raw.workHours.days)) {

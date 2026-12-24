@@ -6,12 +6,14 @@ import { useNav } from '../nav';
 import { todayISO } from '../lib/dates';
 import {
   AUTO_KINDS,
+  ANNIVERSARY_OPTIONS,
   AUTO_META,
   DEFAULT_TEXT,
   dueMessages,
   fillTemplate,
   firstName,
   normalizeRules,
+  monthsText,
   parseCounts,
   rulesPayload,
   sampleVars,
@@ -218,6 +220,7 @@ function RuleCard({
   const [days, setDays] = useState(String(rule.days ?? 7));
   const [left, setLeft] = useState(String(rule.left ?? 2));
   const [counts, setCounts] = useState((rule.counts ?? []).join(', '));
+  const [months, setMonths] = useState<number[]>(rule.months ?? []);
   const area = useRef<HTMLTextAreaElement>(null);
   const id = `am-${kind}`;
 
@@ -227,12 +230,13 @@ function RuleCard({
     setDays(String(rule.days ?? 7));
     setLeft(String(rule.left ?? 2));
     setCounts((rule.counts ?? []).join(', '));
+    setMonths(rule.months ?? []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing]);
 
   // podgląd: z edytowanymi wartościami, gdy edytujesz
   const draft: AutoRules = editing
-    ? { ...rules, [kind]: { ...rule, text, days: Number(days) || rule.days, left: Number(left) || rule.left, counts: parseCounts(counts).length ? parseCounts(counts) : rule.counts } }
+    ? { ...rules, [kind]: { ...rule, text, days: Number(days) || rule.days, left: Number(left) || rule.left, counts: parseCounts(counts).length ? parseCounts(counts) : rule.counts, months: months.length ? months : rule.months } }
     : rules;
   const preview = fillTemplate(editing ? text : rule.text, sampleVars(kind, draft, sampleName));
 
@@ -261,7 +265,9 @@ function RuleCard({
           ? 'Liczba treningów: od 1 do 10.'
           : kind === 'milestone' && parseCounts(counts).length === 0
             ? 'Podaj co najmniej jedną liczbę treningów (2–1000).'
-            : '';
+            : kind === 'anniversary' && months.length === 0
+              ? 'Zaznacz co najmniej jeden próg.'
+              : '';
 
   const submit = () => {
     if (problem) return;
@@ -269,10 +275,11 @@ function RuleCard({
     if (kind === 'inactive') next.days = daysN;
     if (kind === 'package') next.left = leftN;
     if (kind === 'milestone') next.counts = parseCounts(counts);
+    if (kind === 'anniversary') next.months = [...months].sort((a, b) => a - b);
     void onSave(next);
   };
 
-  const param = kind === 'inactive' ? `po ${rule.days} dniach` : kind === 'package' ? `zostało ≤ ${rule.left}` : kind === 'milestone' ? (rule.counts ?? []).join(', ') : '';
+  const param = kind === 'inactive' ? `po ${rule.days} dniach` : kind === 'package' ? `zostało ≤ ${rule.left}` : kind === 'milestone' ? (rule.counts ?? []).join(', ') : kind === 'anniversary' ? `${(rule.months ?? []).join(', ')} mies., potem co rok` : '';
 
   return (
     <li className={`am-rule card${rule.on ? ' is-on' : ''}`}>
@@ -324,6 +331,21 @@ function RuleCard({
               <span className="small">Po których treningach (po przecinku)</span>
               <input className="input" inputMode="numeric" value={counts} onChange={(e) => setCounts(e.target.value)} />
             </label>
+          )}
+          {kind === 'anniversary' && (
+            <div className="field">
+              <span className="small">Po ilu miesiącach współpracy (potem co rok: 2 lata, 3 lata…)</span>
+              <div className="am-fields" role="group" aria-label="Progi rocznicy">
+                {ANNIVERSARY_OPTIONS.map((m) => {
+                  const on = months.includes(m);
+                  return (
+                    <button key={m} type="button" className={`chip${on ? ' active' : ''}`} aria-pressed={on} onClick={() => setMonths(on ? months.filter((x) => x !== m) : [...months, m].sort((a, b) => a - b))}>
+                      {monthsText(m)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           )}
           {problem && <p className="small am-problem">{problem}</p>}
           <div className="am-actions">
