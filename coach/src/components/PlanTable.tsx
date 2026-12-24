@@ -23,6 +23,8 @@ export function fmtRest(rest: string | undefined): string {
 
 /** Tydzień odciążenia: nazwa z „deload”. */
 const isDeload = (name: string) => /deload/i.test(name);
+/** Tydzień odciążenia: z nazwy albo „Lżejszy tydzień” ustawiony przez trenera. */
+const dlw = (w: { name: string; lighter?: unknown }) => !!w.lighter || isDeload(w.name);
 const weekLabel = (name: string) => name.replace(/\s*[(–—-]?\s*deload\s*\)?\s*/i, ' ').trim() || name;
 
 /** Szacunek biegu w jednostce: „~8 km · ~50 min” / „~31 km · ~3:10 h”. */
@@ -263,10 +265,10 @@ function PlanMap({
           <tr>
             <td />
             {plan.weeks.map((w, wi) => (
-              <th key={w.id} scope="col" className={`${isDeload(w.name) ? 'pmap-dl' : ''} ${w.id === picked ? 'is-picked' : ''}`}>
-                <span className="pmap-wname">{isDeload(w.name) ? weekLabel(w.name) : w.name}</span>
+              <th key={w.id} scope="col" className={`${dlw(w) ? 'pmap-dl' : ''} ${w.id === picked ? 'is-picked' : ''}`}>
+                <span className="pmap-wname">{dlw(w) ? weekLabel(w.name) : w.name}</span>
                 <span className="pmap-wshort" aria-hidden="true">T{wi + 1}</span>
-                {isDeload(w.name) && <span className="ptab-deload-lbl">deload</span>}
+                {dlw(w) && <span className={`ptab-deload-lbl ${w.lighter ? 'is-lighter' : ''}`}>{w.lighter ? 'lżejszy' : 'deload'}</span>}
               </th>
             ))}
           </tr>
@@ -295,7 +297,7 @@ function PlanMap({
                     <td key={w.id}>
                       <button
                         type="button"
-                        className={`pmap-tile pmap-${st} ${isDeload(w.name) ? 'pmap-dl' : ''}`}
+                        className={`pmap-tile pmap-${st} ${dlw(w) ? 'pmap-dl' : ''}`}
                         onClick={() => onPick(s.name, wi)}
                         aria-label={`${s.name}, ${w.name}: ${label}${d ? `, ${fmtWeekdayDate(d)}` : ''}${late ? ', zaległy' : ''}`}
                       >
@@ -549,7 +551,7 @@ function GridTable({
               </th>
             )}
             {cols.map(({ week, k, date }) => {
-              const dl = isDeload(week.name);
+              const dl = dlw(week);
               const rt = runTotals ? runText([k], profile) : '';
               const shown = k.id === nextId && nextDate ? nextDate : date;
               return (
@@ -564,7 +566,7 @@ function GridTable({
                     week.name
                   )}
                   {k.id === nextId ? ' ▶' : done?.has(k.id) || actuals?.[cols.findIndex((c) => c.k.id === k.id)] ? ' ✓' : ''}
-                  {dl && <span className="ptab-deload-lbl">deload</span>}
+                  {dl && <span className="ptab-deload-lbl">{week.lighter ? 'lżejszy' : 'deload'}</span>}
                   {(() => {
                     // zrobione: data wykonania zamiast daty z planu (plan mógł być robiony w innym tygodniu / przejściu)
                     const a = actuals?.[cols.findIndex((c) => c.k.id === k.id)];
@@ -594,7 +596,7 @@ function GridTable({
           {!compact && (
           <tr>
             {cols.map(({ week, k }) => {
-              const c = `${cls(k.id, isDeload(week.name))} ${foc(week.id)}`;
+              const c = `${cls(k.id, dlw(week))} ${foc(week.id)}`;
               return [
                 <th key={`${week.id}-r`} className={`ptab-sub ptab-wk ${c}`}>
                   {run ? 'Odcinek' : 'Powt.'}
@@ -670,7 +672,7 @@ function GridTable({
                 {!noRest && <td className="ptab-rest" />}
                 {cols.map(({ week, k }) => (
                   <td key={week.id} colSpan={span} className={`ptab-wk ${k.id === nextId ? 'is-next' : ''} ${foc(week.id)}`}>
-                    {shortWeek(isDeload(week.name) ? weekLabel(week.name) : week.name)}
+                    {shortWeek(dlw(week) ? weekLabel(week.name) : week.name)}
                     {k.id === nextId ? ' ▶' : done?.has(k.id) ? ' ✓' : ''}
                   </td>
                 ))}
@@ -719,7 +721,7 @@ function GridTable({
                     const prev = prevC && prevC !== 'none' && !prevC.warm ? prevC : undefined;
                     const up = i > 0 ? r.lines[i - 1].cells[ci] : undefined;
                     const same = cmp && !got && !act && up && up !== 'none' && !up.warm && up.reps === c.reps && up.load === c.load && up.rpe === c.rpe;
-                    const base = `${id === nextId ? 'is-next' : ''} ${c && c !== 'none' && c.warm ? 'ptab-warm' : ''} ${isDeload(week.name) ? 'ptab-deload' : ''} ${got ? 'ptab-act' : ''} ${miss ? 'ptab-miss' : ''} ${same ? 'ptab-same' : ''} ${foc(week.id)}`;
+                    const base = `${id === nextId ? 'is-next' : ''} ${c && c !== 'none' && c.warm ? 'ptab-warm' : ''} ${dlw(week) ? 'ptab-deload' : ''} ${got ? 'ptab-act' : ''} ${miss ? 'ptab-miss' : ''} ${same ? 'ptab-same' : ''} ${foc(week.id)}`;
                     if (c === 'none')
                       return (
                         <td key={week.id} colSpan={span} className={`ptab-wk ${base} muted`}>

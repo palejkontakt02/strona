@@ -2029,6 +2029,7 @@ function plannedByDay(
           workoutId: k.id,
           exercises: k.exercises.filter((e) => e.name).map((e) => e.name),
           movable: plan.id === plan0?.id,
+          lighter: !!w.lighter || undefined,
         });
       }),
     );

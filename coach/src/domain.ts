@@ -487,6 +487,8 @@ export interface PlanWorkout {
 export interface PlanWeek {
   id: string;
   name: string;
+  /** „Lżejszy tydzień” (deload) ustawiony przez trenera: sposób (−40% serii / −15% ciężaru / oba) i kiedy. Widoczny też u podopiecznego. */
+  lighter?: { mode: 'sets' | 'load' | 'both'; at: string };
   workouts: PlanWorkout[];
 }
 

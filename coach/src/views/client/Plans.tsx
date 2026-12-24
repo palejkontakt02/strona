@@ -22,6 +22,8 @@ import { PlanImport } from '../../components/PlanImport';
 import { sheetUrl } from '../../lib/gsheets';
 import { nextBlock, nextBlockName, planDates, planEnd, shiftPlanFrom } from '../../lib/planShift';
 import { csvFileName, planToCsv } from '../../lib/sheetImport';
+import { CopyToModal } from '../../modals/CopyToModal';
+import { LighterWeekModal } from '../../components/LighterWeek';
 
 /** Plik CSV do pobrania (eksport planu). */
 function downloadCsv(name: string, text: string) {
@@ -89,6 +91,9 @@ export function ClientPlans({ client }: { client: Client }) {
   // „Termin” jednostki planu: dzień + godzina wizyty
   const [sched, setSched] = useState<{ plan: Plan; k: PlanWorkout; date: string; time: string; from?: string } | null>(null);
   const [importing, setImporting] = useState(false);
+  // „Kopiuj do…” (plan albo jednostka, z przeliczeniem ciężarów) i „Lżejszy tydzień”
+  const [copying, setCopying] = useState<{ plan?: Plan; workout?: PlanWorkout } | null>(null);
+  const [lighter, setLighter] = useState<Plan | null>(null);
   // „Powtórz tydzień”: plan i wybrany tydzień
   const [repeating, setRepeating] = useState<{ plan: Plan; week: number } | null>(null);
   /** Okno „Nowy plan”: od zera, z szablonu / od innego podopiecznego, z arkusza. */
@@ -187,6 +192,8 @@ export function ClientPlans({ client }: { client: Client }) {
   const rareItems = (p: Plan): MenuItem[] => [
     { icon: 'copy', text: `Duplikuj jako „${nextBlockName(p.name)}”`, run: () => dupPlan(p) },
     ...(p.active && !p.extra && repeatableWeeks(p).length ? [{ icon: 'repeat' as const, text: 'Powtórz tydzień…', run: () => setRepeating({ plan: p, week: repeatableWeeks(p).at(-1)! }) }] : []),
+    ...(!p.extra ? [{ icon: 'minus' as const, text: 'Lżejszy tydzień…', hint: 'mniej serii albo ciężaru w jednym tygodniu', run: () => setLighter(p) }] : []),
+    { icon: 'copy', text: 'Kopiuj do innej osoby…', hint: 'ciężary przeliczone na jej maksy', run: () => setCopying({ plan: p }) },
     { icon: 'lib', text: 'Zapisz jako szablon', run: () => saveTemplate(p) },
     { icon: 'trash', text: 'Usuń plan', run: () => void removePlan(p), danger: true },
   ];
@@ -361,6 +368,8 @@ export function ClientPlans({ client }: { client: Client }) {
           );
         })}
       </div>
+      {copying && <CopyToModal client={client} plan={copying.plan} workout={copying.workout} onClose={() => setCopying(null)} />}
+      {lighter && <LighterWeekModal clientIds={[client.id]} plan={lighter} onClose={() => setLighter(null)} />}
       {repeating && (
         <Modal title="Powtórz tydzień" onClose={() => setRepeating(null)} submitLabel="Powtórz tydzień" onSubmit={doRepeat}>
           <p className="small muted">
@@ -457,6 +466,7 @@ export function ClientPlans({ client }: { client: Client }) {
                   <ExtraTag st={states.get(k.id)!} />
                   <span className="row-inline">
                     <IconBtn icon="edit" label={`Edytuj ${k.name}`} onClick={() => openModal({ kind: 'plan', plan: extra!, focusWorkoutId: k.id })} />
+                    {k.exercises.some((e) => e.name) && <IconBtn icon="copy" label={`Kopiuj ${k.name} do innej osoby`} onClick={() => setCopying({ workout: k })} />}
                     <IconBtn icon="trash" label={`Usuń ${k.name}`} danger onClick={() => void removeExtra(k.id, k.name)} />
                   </span>
                   {k.exercises.some((e) => e.name) ? (

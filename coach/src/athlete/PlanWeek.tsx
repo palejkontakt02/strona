@@ -18,6 +18,8 @@ export interface PlanDayItem {
   movable?: boolean;
   /** Odpuszczony („Nie dam rady”) — z powodem; można cofnąć. */
   skipped?: { reason?: string };
+  /** Trening z tygodnia, który trener ustawił jako „Lżejszy tydzień”. */
+  lighter?: boolean;
 }
 
 const DOW = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd'];
@@ -51,6 +53,7 @@ export function PlanWeek({
   const days = Array.from({ length: 7 }, (_, i) => addDays(week, i));
   const offset = Math.round((new Date(week).getTime() - new Date(thisWeek).getTime()) / (7 * 86400000));
   const items = planned.get(sel) ?? [];
+  const lighterWeek = days.some((d) => (planned.get(d) ?? []).some((x) => x.lighter && !x.skipped));
   const doneNames = done.get(sel) ?? [];
   const goWeek = (w: string) => {
     setWeek(w);
@@ -69,6 +72,11 @@ export function PlanWeek({
           </button>
         </span>
       </div>
+      {lighterWeek && (
+        <p className="pw-lighter-note small">
+          <span className="tag tag-accent">Lżejszy tydzień</span> Trener zmniejszył serie albo ciężar, żeby ciało odpoczęło.
+        </p>
+      )}
       <div className="pw-strip" role="tablist" aria-label="Dni tygodnia">
         {days.map((d, i) => {
           const has = (planned.get(d) ?? []).some((x) => x.kind !== 'visit' && !x.skipped);
@@ -124,6 +132,7 @@ export function PlanWeek({
             <div key={i} className="pw-card">
               <b className="pw-name">
                 <Icon name={it.run ? 'run' : 'dumbbell'} size={16} /> {it.text}
+                {it.lighter && <span className="tag tag-accent pw-lighter">Lżejszy tydzień</span>}
               </b>
               {it.exercises && it.exercises.length > 0 && (
                 <ol className="pw-ex">

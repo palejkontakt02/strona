@@ -1,0 +1,267 @@
+/* Narzędzia planu (runda 3, A): „Sprawdź przed wysłaniem”, „Kopiuj do…”, „Lżejszy tydzień”, zaznaczanie podopiecznych. */
+
+/* ---------- Sprawdź przed wysłaniem ---------- */
+.pc {
+  display: grid;
+  gap: var(--space-4);
+}
+.pc-title {
+  margin: 2px 0 0;
+}
+.pc-weeks {
+  margin-bottom: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pc-weeks .chip {
+  flex: none;
+}
+.pc-sum {
+  margin: 0;
+}
+.pc-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.pc-bar {
+  display: grid;
+  grid-template-columns: 108px 1fr 34px;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--fs-sm, 0.875rem);
+}
+.pc-bar-name {
+  color: var(--color-neutral-300);
+}
+.pc-bar-track {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-text) 8%, transparent);
+  overflow: hidden;
+}
+.pc-bar-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-accent);
+}
+.pc-bar.is-low .pc-bar-track i {
+  background: color-mix(in srgb, var(--color-accent) 55%, var(--color-neutral-500));
+}
+.pc-bar-val {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.pc-bar.is-zero .pc-bar-name,
+.pc-bar.is-zero .pc-bar-val {
+  color: var(--color-warn);
+}
+.pc-issues {
+  display: grid;
+  gap: var(--space-2);
+}
+.pc-issues > p {
+  margin: 0;
+}
+.pc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.pc-issue {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: var(--radius-md, 10px);
+  background: color-mix(in srgb, var(--color-warn) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-warn) 28%, transparent);
+  font-size: var(--fs-sm, 0.875rem);
+  line-height: 1.4;
+}
+.pc-issue > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--color-warn);
+}
+.pc-ok {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  color: var(--color-ok);
+}
+.pc-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+/* ---------- Kopiuj do… ---------- */
+.cp-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5, 20px);
+}
+.cp-preview {
+  display: grid;
+  gap: var(--space-2);
+}
+.cp-list,
+.lw-list,
+.lw-people {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cp-list {
+  display: grid;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.cp-row {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+}
+.cp-row + .cp-row {
+  border-top: 1px solid var(--color-divider);
+}
+.cp-row.is-manual {
+  background: color-mix(in srgb, var(--color-warn) 7%, transparent);
+}
+.cp-row-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  align-items: center;
+}
+.cp-loads b {
+  color: var(--color-accent-200);
+}
+.cp-max {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: 4px;
+}
+.cp-max .input {
+  width: 96px;
+}
+
+/* ---------- Lżejszy tydzień ---------- */
+.lw-preview {
+  display: grid;
+  gap: var(--space-3);
+}
+.lw-workout {
+  display: grid;
+  gap: 4px;
+}
+.lw-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+.lw-row.is-same {
+  opacity: 0.6;
+}
+.lw-name {
+  min-width: 0;
+}
+.lw-change {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.lw-change b {
+  color: var(--color-accent-200);
+}
+.lw-blocked {
+  color: var(--warn-fg);
+}
+.lw-person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+.lw-person.is-off {
+  opacity: 0.65;
+}
+.ptab-deload-lbl {
+  text-transform: none;
+}
+
+/* podopieczny: etykieta lżejszego tygodnia */
+.pw-lighter-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  color: var(--color-neutral-300);
+}
+.pw-lighter-note .tag {
+  flex: none;
+}
+.pw-lighter {
+  margin-left: var(--space-2);
+  vertical-align: middle;
+}
+
+/* ---------- Podopieczni: zaznaczanie kilku osób ---------- */
+.client-card .cl-pick {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 10px;
+  border-radius: 6px;
+  border: 1.5px solid var(--color-neutral-500);
+  display: grid;
+  place-items: center;
+  color: var(--color-bg);
+}
+.client-card.is-picked {
+  border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+}
+.client-card.is-picked .cl-pick {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+.cl-pickbar {
+  position: sticky;
+  bottom: var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 35%, var(--color-divider));
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+  z-index: 5;
+}
+.pc-actions.is-one {
+  grid-template-columns: 1fr;
+}
+/* mapa planu na telefonie: etykieta „lżejszy” zostaje widoczna pod numerem tygodnia */
+@media (max-width: 640px) {
+  .pmap thead th .ptab-deload-lbl.is-lighter {
+    display: block;
+    margin: 2px auto 0;
+    width: fit-content;
+    font-size: 10px;
+  }
+}
