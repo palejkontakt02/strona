@@ -2937,7 +2937,7 @@ begin
     raise notice 'pg_cron nie jest włączone — przypomnienia wyłączone (Database → Extensions → pg_cron, potem uruchom sekcję 42 ponownie).';
   end if;
 end $$;
-=======
+-- ============================================================================================================
 -- 43. Zgłoszenia ze strony (formularz kontaktowy sebastianpalej.pl) → lista „Zainteresowani” w Podopiecznych.
 --     Tabela leads widzi i zmienia tylko trener (RLS); anon nie ma do niej dostępu. Strona bez logowania
 --     dodaje zgłoszenie wyłącznie przez submit_lead (SECURITY DEFINER), która zwraca tylko true / false.
