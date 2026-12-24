@@ -11,6 +11,7 @@ import { todayISO } from '../lib/dates';
 import { num } from '../lib/parse';
 import { cancelByTrainer, fmtAccount, normalizeProfile, onVacation, pricesLine, profileProblems, vacationAppointments, vacationReplyText, WEEKDAYS, workHoursLine } from '../lib/trainerProfile';
 import { useNav } from '../nav';
+import { reminderSendAt, reminderText, VISIT_REMINDER_OPTIONS, visitReminderMode, type VisitReminderMode } from '../lib/visitReminder';
 
 /* Profil trenera (Ustawienia → „Mój profil”): dane widoczne dla podopiecznych, cennik, godziny, urlop. */
 
@@ -90,6 +91,7 @@ function toDraft(p: TrainerProfile): Draft {
     vacFrom: p.vacation?.from ?? '',
     vacTo: p.vacation?.to ?? '',
     vacMsg: p.vacation?.message ?? '',
+    visitReminder: visitReminderMode(p),
   };
 }
 
@@ -112,6 +114,7 @@ function fromDraft(base: TrainerProfile, d: Draft): TrainerProfile {
     workHours: d.whFrom && d.whTo && days.length ? { from: d.whFrom, to: d.whTo, days } : undefined,
     weeklyNote: d.weeklyNote,
     vacation: d.vacFrom && d.vacTo ? { from: d.vacFrom, to: d.vacTo, message: d.vacMsg } : undefined,
+    visitReminder: d.visitReminder as VisitReminderMode,
   });
 }
 
@@ -328,6 +331,21 @@ export function TrainerProfileModal() {
         {draft.workHours && <span className="muted small">{workHoursLine(draft.workHours)}</span>}
       </div>
 
+      <div className="field field-wide">
+        <span>Przypomnienie o wizycie dla podopiecznego</span>
+        <div className="tp-days" role="radiogroup" aria-label="Kiedy przypominać o wizycie">
+          {VISIT_REMINDER_OPTIONS.map((o) => {
+            const on = (d.visitReminder || 'morning') === o.mode;
+            return (
+              <button key={o.mode} type="button" role="radio" className={`chip${on ? ' active' : ''}`} aria-checked={on} onClick={() => set('visitReminder', o.mode)}>
+                {o.label}
+              </button>
+            );
+          })}
+        </div>
+        <span className="muted small">{reminderPreview(visitReminderMode(draft), db.appointments, db.locations)}</span>
+      </div>
+
       <h4 className="form-section">Zdanie na tydzień</h4>
       <Field label="Dopisuje się do zapowiedzi tygodnia" wide>
         <textarea className="input" rows={2} maxLength={300} value={d.weeklyNote} onChange={(e) => set('weeklyNote', e.target.value)} placeholder="np. W tym tygodniu skupiamy się na technice przysiadu." />
@@ -354,4 +372,17 @@ export function TrainerProfileModal() {
       )}
     </Modal>
   );
+}
+
+/** Podgląd przypomnienia: najbliższa zaplanowana wizyta (albo przykładowa o 17:00) w wybranym trybie. */
+function reminderPreview(mode: VisitReminderMode, appts: Appointment[], locations: { id: string; name: string }[]): string {
+  const now = todayISO();
+  const next = appts.filter((a) => a.status === 'planned' && !a.sessionId && a.date >= now && a.time).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
+  const sample: Appointment = next ?? { id: 'sample', clientId: '', date: now, time: '17:00', status: 'planned', locationId: locations[0]?.id };
+  const { body } = reminderText(sample, mode, locations);
+  const at = reminderSendAt(sample, mode);
+  const hint = VISIT_REMINDER_OPTIONS.find((o) => o.mode === mode)?.hint ?? '';
+  const when = mode === 'evening' ? `dzień wcześniej o ${at.time}` : `o ${at.time.replace(/^0/, '')}`;
+  const time = sample.time.replace(/^0(\d)/, '$1');
+  return `${hint} Przy wizycie o ${time} podopieczny dostanie ${when}: „${body}”`;
 }

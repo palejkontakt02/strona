@@ -31,6 +31,8 @@ export interface TrainerProfile {
   weeklyNote?: string;
   /** Urlop trenera: daty YYYY-MM-DD (włącznie); message — automatyczna odpowiedź w rozmowie. */
   vacation?: { from: string; to: string; message?: string };
+  /** Kiedy przypominać podopiecznemu o wizycie (push): brak = rano tego dnia. Logika: lib/visitReminder.ts, baza: sekcja 42. */
+  visitReminder?: 'morning' | 'before2h' | 'evening';
 }
 
 /** Klucz w localStorage (tryb lokalny / demo). */
