@@ -3028,3 +3028,45 @@ end $$;
 revoke all on function public.submit_lead(text, text, text, text, text, text) from public;
 grant execute on function public.submit_lead(text, text, text, text, text, text) to anon, authenticated;
 notify pgrst, 'reload schema';
+
+-- 44. Powód zakończenia współpracy tylko dla trenera. Pole endReason było zapisywane w danych klienta
+--     (clients.data), które czyta też podopieczny. Teraz trzymamy je w trainer_notes.data.endReason (sekcja 15,
+--     dostęp tylko trener). a) przeniesienie starych zapisów, b) strażnik: endReason wpisane do danych klienta
+--     (np. starsza wersja aplikacji) trafia do notatek trenera i znika z clients.data. Można uruchomić ponownie.
+-- ============================================================================================================
+do $$
+begin
+  if to_regclass('public.trainer_notes') is null then
+    raise exception 'Brak tabeli trainer_notes. Najpierw uruchom sekcję 15.';
+  end if;
+  insert into public.trainer_notes (id, client_id, data, updated_at)
+  select c.id, c.id, jsonb_build_object('id', c.id, 'clientId', c.id, 'endReason', left(c.data ->> 'endReason', 200)), now()
+  from public.clients c
+  where nullif(btrim(c.data ->> 'endReason'), '') is not null
+  on conflict (id) do update
+    set data = public.trainer_notes.data || jsonb_build_object('endReason', excluded.data -> 'endReason'),
+        updated_at = now()
+    where public.trainer_notes.data ->> 'endReason' is null;
+  perform set_config('fitowa.rpc', '1', true); -- strażnicy z sekcji 11–27 przepuszczają tę jedną zmianę
+  update public.clients set data = data - 'endReason', updated_at = now() where data ? 'endReason';
+end $$;
+
+create or replace function public.guard_client_end_reason() returns trigger
+language plpgsql set search_path = public as $$
+declare r text := nullif(btrim(coalesce(new.data ->> 'endReason', '')), '');
+begin
+  if not (new.data ? 'endReason') then return new; end if;
+  if r is not null and (select public.is_trainer()) then
+    insert into trainer_notes (id, client_id, data, updated_at)
+    values (new.id, new.id, jsonb_build_object('id', new.id, 'clientId', new.id, 'endReason', left(r, 200)), now())
+    on conflict (id) do update
+      set data = trainer_notes.data || jsonb_build_object('endReason', left(r, 200)), updated_at = now();
+  end if;
+  new.data := new.data - 'endReason';
+  return new;
+end $$;
+revoke all on function public.guard_client_end_reason() from public, anon;
+drop trigger if exists guard_client_end_reason on public.clients;
+create trigger guard_client_end_reason before insert or update on public.clients
+  for each row execute function public.guard_client_end_reason();
+notify pgrst, 'reload schema';

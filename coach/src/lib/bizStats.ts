@@ -1,4 +1,4 @@
-import type { Appointment, Client, ClientSource, ISODate, Location, TrainingSession, YearMonth } from '../domain';
+import type { Appointment, Client, ClientSource, ISODate, Location, TrainerNotes, TrainingSession, YearMonth } from '../domain';
 import { shiftMonth } from './billing';
 import { addDays, daysBetween } from './dates';
 import { paidRows } from './paymentsReport';
@@ -83,6 +83,14 @@ export interface BizInput {
   sessions: TrainingSession[];
   appointments?: Appointment[];
   locations?: Location[];
+  /** Prywatne notatki trenera — stąd powód zakończenia współpracy (endReason). */
+  trainerNotes?: TrainerNotes[];
+}
+
+/** Powód zakończenia: z notatek trenera, a dla starszych zapisów z danych klienta. */
+export function endReasonOf(client: Pick<Client, 'id' | 'endReason'>, notes: TrainerNotes[] = []): string | undefined {
+  const r = notes.find((n) => n.clientId === client.id)?.endReason ?? client.endReason;
+  return r?.trim() || undefined;
 }
 
 export interface SourceBar {
@@ -146,7 +154,10 @@ export function bizStats(input: BizInput, kind: BizPeriod, today: ISODate): BizS
 
   const endedL = ls.filter((l) => l.end && inRange(l.end.date, cur));
   const reasons = new Map<string, number>();
-  for (const l of endedL) if (l.client.endReason?.trim()) reasons.set(l.client.endReason.trim(), (reasons.get(l.client.endReason.trim()) ?? 0) + 1);
+  for (const l of endedL) {
+    const r = endReasonOf(l.client, input.trainerNotes);
+    if (r) reasons.set(r, (reasons.get(r) ?? 0) + 1);
+  }
   const topReason = [...reasons.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pl'))[0];
 
   const label = () => '';

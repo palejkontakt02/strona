@@ -285,9 +285,15 @@ export interface Client {
   comeback?: ComebackRule;
   /** Skąd przyszedł (polecenie, strona, Instagram…) — opcjonalne, statystyki „Liczby” w Płatnościach (lib/bizStats.ts). */
   source?: ClientSource;
-  /** Kiedy trener zakończył współpracę (status „zakończony”) i opcjonalny powód (lib/bizStats.ts). */
+  /** Kiedy trener zakończył współpracę (status „zakończony”) — lib/bizStats.ts. */
   endedAt?: ISODate;
+  /**
+   * @deprecated Powód zakończenia trzymamy w prywatnych notatkach trenera (TrainerNotes.endReason) —
+   * dane klienta może odczytać podopieczny. Pole zostaje tylko do odczytu starszych zapisów (sekcja 44).
+   */
   endReason?: string;
+  /** Kiedy trener wysłał prośbę o opinię w Google (ISO) — lib/reviewAsk.ts; drugi raz karta nie proponuje tej osoby. */
+  reviewAskedAt?: string;
   /** Arkusz Fitowa podopiecznego w Arkuszach Google (synchronizowany automatycznie): id pliku i zakładki planów. */
   sheet?: { id: string; tabs: Record<string, string>; ids?: Record<string, number> };
 }
@@ -741,4 +747,6 @@ export interface TrainerNotes {
   /** Prywatne notatki trenera. */
   notes?: string;
   visits?: ClinicalNote[];
+  /** Powód zakończenia współpracy (okno „Zakończ współpracę”, statystyki „Liczby” — lib/bizStats.ts). Tylko trener. */
+  endReason?: string;
 }

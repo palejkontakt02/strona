@@ -1,8 +1,8 @@
 import { ComebackSettings } from './ComebackSettings';
-import { ClientHealth, ClientIntakeCard } from './Health';
+import { ClientHealth, ClientIntakeCard, trainerNotesOf } from './Health';
 import { useEffect, useRef, useState } from 'react';
 import { Card, Empty, Field, Icon, IconBtn, Modal, Tag } from '../../components/ui';
-import type { Billing, Client, ClientSource, ClientStatus } from '../../domain';
+import type { Billing, Client, ClientSource, ClientStatus, TrainerNotes } from '../../domain';
 import { END_REASONS, SOURCES, SOURCE_LABEL } from '../../lib/bizStats';
 import { del, put } from '../../data/db';
 import { sessionsOf } from '../../data/ops';
@@ -35,6 +35,14 @@ export function toDraft(c: Partial<Client>): Draft {
   d.runLthr = c.run?.lthr != null ? String(c.run.lthr) : '';
   d.source = c.source ?? '';
   return d;
+}
+
+/** Notatki trenera z ustawionym (albo usuniętym, gdy pusty) powodem zakończenia współpracy. */
+export function withEndReason(tn: TrainerNotes, reason: string): TrainerNotes {
+  const next: TrainerNotes = { ...tn };
+  if (reason.trim()) next.endReason = reason.trim();
+  else delete next.endReason;
+  return next;
 }
 
 export function fromDraft(base: Client, d: Draft): Client {
@@ -215,9 +223,10 @@ export function ClientProfile({ client }: { client: Client }) {
     const today = todayISO();
     const rp = refund ? refundPayment(ending, today, uid()) : null;
     const base = fromDraft(client, { ...d, status: 'zakończony' });
-    const next: Client = { ...base, endedAt: today, ...(reason ? { endReason: reason } : {}), ...(rp ? { payments: [...base.payments, rp] } : {}) };
-    if (!reason) delete next.endReason;
-    const changes: Change[] = [put('clients', next), ...ending.future.filter((a) => cancelIds.includes(a.id)).map((a) => put('appointments', cancelByTrainer(a)))];
+    const next: Client = { ...base, endedAt: today, ...(rp ? { payments: [...base.payments, rp] } : {}) };
+    // powód zakończenia: tylko w prywatnych notatkach trenera (dane klienta czyta też podopieczny)
+    delete next.endReason;
+    const changes: Change[] = [put('clients', next), put('trainer_notes', withEndReason(trainerNotesOf(db.trainer_notes, client.id), reason)), ...ending.future.filter((a) => cancelIds.includes(a.id)).map((a) => put('appointments', cancelByTrainer(a)))];
     const parts = [cancelIds.length && `odwołano ${cancelIds.length} ${plural(cancelIds.length, 'wizytę', 'wizyty', 'wizyt')}`, rp && `zwrot ${pln(-rp.amount)}`].filter(Boolean);
     if (await apply(changes, `Współpraca zakończona${parts.length ? `: ${parts.join(', ')}` : ''}.`)) {
       setD((x) => ({ ...x, status: 'zakończony' }));
@@ -226,9 +235,15 @@ export function ClientProfile({ client }: { client: Client }) {
     }
   };
 
+  /** Powrót do współpracy: powód zakończenia znika też z prywatnych notatek. */
+  const reasonCleanup = (next: Client): Change[] => {
+    const tn = db.trainer_notes.find((n) => n.clientId === client.id);
+    return next.status !== 'zakończony' && tn?.endReason ? [put('trainer_notes', withEndReason(tn, ''))] : [];
+  };
   const save = async (quiet = false) => {
     if (!d.name.trim()) return;
-    await apply([put('clients', fromDraft(client, d))], quiet ? undefined : 'Zapisano zmiany.');
+    const next = fromDraft(client, d);
+    await apply([put('clients', next), ...reasonCleanup(next)], quiet ? undefined : 'Zapisano zmiany.');
     setDirty(false);
   };
   // autozapis: chwilę po ostatniej zmianie i przy wyjściu z zakładki (zmiany nie giną po przejściu do „Przegląd”)

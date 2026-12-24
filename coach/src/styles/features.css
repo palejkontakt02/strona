@@ -1008,3 +1008,81 @@ body:has(.player) .update-bar { display: none; }
 .skips-panel { margin: 10px 0; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--color-warn, #c98a00) 10%, transparent); }
 .skips-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 4px; }
 .skips-head .btn { margin-left: auto; }
+
+/* Pulpit: „Dobry moment na opinię” (views/ReviewAsk.tsx) */
+.review-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.review-ask-msg {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2, var(--color-bg));
+  border: 1px solid var(--card-border);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.review-ask-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.dash-review-ask .card-head h4 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Podopieczny: grafika po treningu do udostępnienia (athlete/WorkoutShareSheet.tsx) */
+.ws-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: center;
+}
+.ws-preview {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 200px;
+  margin: var(--space-3) auto 0;
+  width: fit-content;
+  max-width: 100%;
+  flex-shrink: 0;
+}
+.ws-preview img {
+  display: block;
+  height: min(54vh, 620px);
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-md);
+}
+.ws-story img {
+  aspect-ratio: 9 / 16;
+}
+.ws-post img {
+  aspect-ratio: 4 / 5;
+}
+/* przezroczyste tło: szachownica w podglądzie, żeby było widać białe napisy */
+.ws-checker img {
+  background-color: #6b6b6b;
+  background-image: linear-gradient(45deg, #8a8a8a 25%, transparent 25%), linear-gradient(-45deg, #8a8a8a 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #8a8a8a 75%), linear-gradient(-45deg, transparent 75%, #8a8a8a 75%);
+  background-size: 24px 24px;
+  background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+}
+.ws-hint {
+  text-align: center;
+  margin: var(--space-2) 0;
+}
+.ws-photo {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}

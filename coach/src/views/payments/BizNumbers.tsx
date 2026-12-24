@@ -37,7 +37,7 @@ export function BizNumbers() {
   const today = todayISO();
   const [p, setP] = useState<(typeof PERIODS)[number]>('Miesiąc');
   const kind = KIND[p];
-  const s = bizStats({ clients: db.clients, sessions: db.sessions, appointments: db.appointments, locations: db.locations }, kind, today);
+  const s = bizStats({ clients: db.clients, sessions: db.sessions, appointments: db.appointments, locations: db.locations, trainerNotes: db.trainer_notes }, kind, today);
   const rev = s.revenue;
   const revSub =
     rev.prev || rev.total

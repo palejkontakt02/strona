@@ -52,6 +52,7 @@ import { reportsDesc } from "../lib/comms";
 import { weekSummary } from "../lib/freeSlots";
 import { useTrainerProfile } from "../data/trainerProfile";
 import { openLeads } from "./Leads";
+import { ReviewAskBody, useReviewAsk } from "./ReviewAsk";
 
 /** Zgodność z zapytaniem CSS (np. telefon) — aktualizowana przy zmianie rozmiaru okna. */
 export function useMedia(query: string): boolean {
@@ -167,6 +168,8 @@ export function Dashboard() {
   const { openClient, openModal, startLive, go } = useNav();
   // nowe zgłoszenia ze strony / wpisy w „Zainteresowani” (Podopieczni)
   const newLeads = (leads ?? []).filter((l) => l.status === "nowe");
+  // „Dobry moment na opinię”: jedna osoba (rekord, pół roku współpracy, koniec pakietu)
+  const reviewAsk = useReviewAsk();
   const { profile } = useTrainerProfile();
   const phone = useMedia("(max-width: 1000px)");
   const [folds, toggleFold, setFold] = useFolds();
@@ -1372,6 +1375,13 @@ export function Dashboard() {
       ),
     },
     {
+      id: "opinion",
+      title: "Dobry moment na opinię",
+      n: reviewAsk.cand ? 1 : 0,
+      open: true,
+      body: reviewAsk.cand && <ReviewAskBody key={reviewAsk.cand.client.id} cand={reviewAsk.cand} onLater={() => reviewAsk.snooze(reviewAsk.cand!.client.id)} />,
+    },
+    {
       id: "due",
       title: "Płatności",
       n: dues.overdue.length + dues.thisWeek.length,
@@ -1532,6 +1542,16 @@ export function Dashboard() {
               </span>
               <span className="muted small">Zobacz ›</span>
             </button>
+          )}
+          {reviewAsk.cand && (
+            <section className="card dash-review-ask">
+              <div className="card-head">
+                <h4>
+                  <span className="dot dot-accent" aria-hidden /> Dobry moment na opinię
+                </h4>
+              </div>
+              <ReviewAskBody key={reviewAsk.cand.client.id} cand={reviewAsk.cand} onLater={() => reviewAsk.snooze(reviewAsk.cand!.client.id)} />
+            </section>
           )}
           {/* „Do przejrzenia” ma własny kafel (otwiera kolejkę), karta zostaje dla szerokich ekranów */}
           {void reviewCard}

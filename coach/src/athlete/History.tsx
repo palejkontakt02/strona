@@ -14,6 +14,9 @@ import { put } from '../data/db';
 import { isSolo, sessionsOf } from '../data/ops';
 import { useStore } from '../data/store';
 import { StartButtons } from './StartButtons';
+import { WorkoutShareSheet } from './WorkoutShareSheet';
+import { records } from '../lib/strength';
+import { sessionRecordsFrom } from '../lib/workoutShare';
 import { fmtDay, fmtLong, fnum, nEx } from '../format';
 import { todayISO } from '../lib/dates';
 import { sessionLoad, tonnage } from '../lib/load';
@@ -184,6 +187,9 @@ export function SessionSheet({
   const load = sessionLoad(s);
   // widok podopiecznego (także podgląd trenera w trybie podopiecznego) — komentarze piszę jako podopieczny
   const athleteView = plain || (!onReview && !onAssign);
+  // grafika do udostępnienia (podopieczny): arkusz z podglądem zamiast szczegółów, „Zamknij” wraca tutaj
+  const [sharing, setSharing] = useState(false);
+  if (sharing) return <WorkoutShareSheet session={s} records={sessionRecordsFrom(records(sessionsOf(db, s.clientId)), s)} onClose={() => setSharing(false)} />;
   return (
     <Sheet label={`Trening ${fmtDay(s.date)}`} onClose={onClose}>
         <div className="between">
@@ -371,6 +377,11 @@ export function SessionSheet({
           <div className="hist-ref">
             <RefComment clientId={s.clientId} sessionId={s.id} label="Komentarz do treningu" />
           </div>
+        )}
+        {athleteView && s.exercises.length > 0 && (
+          <button type="button" className="btn btn-secondary btn-block hist-share" onClick={() => setSharing(true)}>
+            <Icon name="image" size={16} /> Udostępnij grafikę
+          </button>
         )}
         {onRepeat && s.exercises.length > 0 && <StartButtons onStart={onRepeat} onTrainer={onTrainer} label="Zrób ten trening jeszcze raz" />}
         {onAssign && s.exercises.length > 0 && (

@@ -11,6 +11,8 @@ import { todayISO } from '../lib/dates';
 import { num } from '../lib/parse';
 import { cancelByTrainer, fmtAccount, normalizeProfile, onVacation, pricesLine, profileProblems, vacationAppointments, vacationReplyText, WEEKDAYS, workHoursLine } from '../lib/trainerProfile';
 import { useNav } from '../nav';
+import { ReviewAskStat } from './ReviewAsk';
+import { reviewLinkProblem } from '../lib/reviewAsk';
 import { reminderSendAt, reminderText, VISIT_REMINDER_OPTIONS, visitReminderMode, type VisitReminderMode } from '../lib/visitReminder';
 
 /* Profil trenera (Ustawienia → „Mój profil”): dane widoczne dla podopiecznych, cennik, godziny, urlop. */
@@ -92,6 +94,7 @@ function toDraft(p: TrainerProfile): Draft {
     vacTo: p.vacation?.to ?? '',
     vacMsg: p.vacation?.message ?? '',
     visitReminder: visitReminderMode(p),
+    googleReviewLink: p.googleReviewLink ?? '',
   };
 }
 
@@ -115,6 +118,7 @@ function fromDraft(base: TrainerProfile, d: Draft): TrainerProfile {
     weeklyNote: d.weeklyNote,
     vacation: d.vacFrom && d.vacTo ? { from: d.vacFrom, to: d.vacTo, message: d.vacMsg } : undefined,
     visitReminder: d.visitReminder as VisitReminderMode,
+    googleReviewLink: d.googleReviewLink,
   });
 }
 
@@ -345,6 +349,14 @@ export function TrainerProfileModal() {
         </div>
         <span className="muted small">{reminderPreview(visitReminderMode(draft), db.appointments, db.locations)}</span>
       </div>
+
+      <h4 className="form-section">Opinie w Google</h4>
+      <div className="form-grid">
+        <Field label="Link do opinii Google" wide hint={reviewLinkProblem(d.googleReviewLink) ?? 'W Profilu firmy w Google: „Poproś o opinie”, skopiuj link (np. g.page/r/…/review).'}>
+          {inp('googleReviewLink', { type: 'url', inputMode: 'url', autoCapitalize: 'none', placeholder: 'https://g.page/r/…/review' })}
+        </Field>
+      </div>
+      <ReviewAskStat />
 
       <h4 className="form-section">Zdanie na tydzień</h4>
       <Field label="Dopisuje się do zapowiedzi tygodnia" wide>

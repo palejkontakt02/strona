@@ -33,6 +33,8 @@ export interface TrainerProfile {
   vacation?: { from: string; to: string; message?: string };
   /** Kiedy przypominać podopiecznemu o wizycie (push): brak = rano tego dnia. Logika: lib/visitReminder.ts, baza: sekcja 42. */
   visitReminder?: 'morning' | 'before2h' | 'evening';
+  /** Link do wystawienia opinii w Google (https, g.page/… albo search.google.com/local/writereview…) — lib/reviewAsk.ts. */
+  googleReviewLink?: string;
 }
 
 /** Klucz w localStorage (tryb lokalny / demo). */

@@ -2,6 +2,7 @@ import type { Appointment, Client, CoachReply, ISODate } from '../domain';
 import type { TrainerProfile } from '../data/trainerProfile';
 import { addDays, todayISO } from './dates';
 import { cleanVisitTypes } from './appts';
+import { reviewLinkProblem } from './reviewAsk';
 
 /* Profil trenera: porządkowanie zapisu, urlop, podpowiedzi stawek. Logika bez Reacta (testy: trainerProfile.test.ts). */
 
@@ -27,6 +28,7 @@ export function normalizeProfile(raw: unknown): TrainerProfile {
   s('blikPhone', 40);
   s('replyHours', 120);
   s('weeklyNote', 300);
+  s('googleReviewLink', 500);
   const photo = str(raw.photo, 300);
   if (photo && /^(sb|idb):/.test(photo) && !photo.includes('..')) p.photo = photo;
   if (isRec(raw.prices)) {
@@ -66,6 +68,8 @@ export function profileProblems(p: TrainerProfile): string[] {
     const digits = p.bankAccount.replace(/^PL/i, '').replace(/[\s-]/g, '');
     if (!/^\d{26}$/.test(digits)) out.push('Numer konta: 26 cyfr (np. 12 3456 7890 1234 5678 9012 3456).');
   }
+  const rl = reviewLinkProblem(p.googleReviewLink);
+  if (rl) out.push(rl);
   if (p.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(p.email)) out.push('Sprawdź adres e-mail.');
   if (p.workHours && p.workHours.from >= p.workHours.to) out.push('Godziny pracy: „do” musi być później niż „od”.');
   if (p.vacation && p.vacation.to < p.vacation.from) out.push('Urlop: data końca przed datą początku.');

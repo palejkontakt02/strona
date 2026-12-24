@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Client, TrainingSession } from '../domain';
-import { bizStats, coopEnd, periodRange } from './bizStats';
+import { bizStats, coopEnd, endReasonOf, periodRange } from './bizStats';
 
 const client = (id: string, over: Partial<Client> = {}): Client => ({
   id,
@@ -74,5 +74,22 @@ describe('bizStats', () => {
     const q = bizStats({ clients: [c], sessions: [] }, 'quarter', '2026-03-15');
     expect(q.revenue.total).toBe(1450);
     expect(q.revenue.pct).toBeNull();
+  });
+
+  it('powód zakończenia z prywatnych notatek trenera (pierwszeństwo przed starszym zapisem w danych klienta)', () => {
+    const clients = [
+      client('b', { startDate: '2025-06-01', status: 'zakończony', endedAt: '2026-03-05' }),
+      client('c', { startDate: '2025-06-01', status: 'zakończony', endedAt: '2026-03-06', endReason: 'Finanse' }),
+      client('d', { startDate: '2025-06-01', status: 'zakończony', endedAt: '2026-03-07' }),
+    ];
+    const trainerNotes = [
+      { id: 'b', clientId: 'b', endReason: 'Przeprowadzka' },
+      { id: 'c', clientId: 'c', endReason: 'Przeprowadzka' },
+    ];
+    expect(endReasonOf(clients[1], trainerNotes)).toBe('Przeprowadzka');
+    expect(endReasonOf(clients[1], [])).toBe('Finanse');
+    expect(endReasonOf(clients[2], trainerNotes)).toBeUndefined();
+    const s = bizStats({ clients, sessions: [], trainerNotes }, 'month', '2026-03-15');
+    expect(s.ended.topReason).toEqual({ reason: 'Przeprowadzka', count: 2 });
   });
 });
