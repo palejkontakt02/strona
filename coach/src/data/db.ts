@@ -169,7 +169,7 @@ export interface Repository {
   loadTrainerProfile?(): Promise<import('./trainerProfile').TrainerProfile>;
   saveTrainerProfile?(p: import('./trainerProfile').TrainerProfile): Promise<void>;
   /**
-   * Zainteresowani (zgłoszenia ze strony i wpisy trenera) — osobna tabela leads (sekcja 41 w hardening.sql),
+   * Zainteresowani (zgłoszenia ze strony i wpisy trenera) — osobna tabela leads (sekcja 43 w hardening.sql),
    * poza `Db`. Tylko trener; null = lista niedostępna (np. tabela jeszcze nie założona).
    */
   loadLeads?(): Promise<import('../lib/leads').Lead[] | null>;

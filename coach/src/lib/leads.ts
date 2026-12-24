@@ -1,7 +1,7 @@
 /**
  * Zainteresowani (leady): zgłoszenia z formularza na stronie, polecenia, Instagram, wpisy ręczne trenera.
  * Czysta logika: statusy, licznik nowych, walidacja, mapowanie na podopiecznego i na wiersz tabeli `leads`
- * (supabase/hardening.sql, sekcja 41).
+ * (supabase/hardening.sql, sekcja 43).
  */
 import type { Client } from '../domain';
 import { isEmail, normalizePhone } from './onboarding';

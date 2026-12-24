@@ -155,7 +155,7 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
 
     loadTrainerProfile: loadProfileCloud,
 
-    // zainteresowani: tabela leads (sekcja 41), tylko trener — podopieczny nie ma tych metod
+    // zainteresowani: tabela leads (sekcja 43), tylko trener — podopieczny nie ma tych metod
     ...(role === 'trainer'
       ? {
           async loadLeads() {
