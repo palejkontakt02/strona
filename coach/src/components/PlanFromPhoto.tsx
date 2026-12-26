@@ -3,9 +3,10 @@ import type { Plan } from '../domain';
 import { AI_PLAN_ENABLED, cloudMode } from '../data/config';
 import { useStore } from '../data/store';
 import { todayISO } from '../lib/dates';
+import { plural } from '../format';
 import { nextMonday } from '../lib/analytics';
 import { shrinkForOcr } from '../lib/nutritionOcr';
-import { extractJson, PHOTO_SAMPLE, photoToPlan, planPhotoError, unsureCount, validatePhotoPlan, type PhotoExercise, type PhotoField, type PhotoPlan } from '../lib/planFromPhoto';
+import { extractJson, PHOTO_SAMPLE, photoToPlan, planPhotoError, unsureFields, validatePhotoPlan, type PhotoExercise, type PhotoField, type PhotoPlan } from '../lib/planFromPhoto';
 import { Field, Icon, Modal, Tag } from './ui';
 import '../styles/kamera.css';
 
@@ -99,7 +100,8 @@ export function PlanFromPhoto({ clientId, active, onClose, onDone }: { clientId:
     if (!plan.days.some((d) => d.exercises.some((e) => e.name.trim()))) return toast('Plan nie ma ćwiczeń.');
     onDone(photoToPlan(plan, { clientId, name, startDate: start, active: makeActive }));
   };
-  const left = plan ? unsureCount(plan) : 0;
+  const left = plan ? unsureFields(plan) : 0;
+  const exCount = plan ? plan.days.reduce((n, d) => n + d.exercises.length, 0) : 0;
 
   return (
     <Modal title="Plan ze zdjęcia" wide onClose={onClose} onSubmit={plan ? submit : undefined} submitLabel="Utwórz plan i otwórz w edytorze">
@@ -135,7 +137,7 @@ export function PlanFromPhoto({ clientId, active, onClose, onDone }: { clientId:
             {preview && <img className="pp-thumb" src={preview} alt="Wybrane zdjęcie" />}
             <div>
               <p className="small">
-                Odczytano {plan.days.length} {plan.days.length === 1 ? 'trening' : 'treningi'}, {plan.days.reduce((n, d) => n + d.exercises.length, 0)} ćwiczeń.{' '}
+                Odczytano {plan.days.length} {plural(plan.days.length, 'trening', 'treningi', 'treningów')}, {exCount} {plural(exCount, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}.{' '}
                 {left > 0 ? <span className="pp-warn">Sprawdź zaznaczone pola ({left}).</span> : 'Wszystko czytelne, i tak rzuć okiem.'}
               </p>
               {plan.note && !sample && <p className="muted small">{plan.note}</p>}

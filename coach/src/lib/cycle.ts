@@ -123,6 +123,14 @@ export function cycleState(data: Pick<CycleData, 'starts' | 'periodDays'> | null
   return { day, length, phase, nextStart: addDays(lastStart, length), lastStart };
 }
 
+/** Najdalej wstecz można wpisać początek sprzed 120 dni (starsze wpisy nic nie wnoszą do szacunku). */
+export const START_BACK_DAYS = 120;
+
+/** Czy datę da się wpisać jako początek miesiączki: poprawna, nie z przyszłości i nie starsza niż 120 dni. */
+export function validStart(date: string, today: ISODate): boolean {
+  return isDate(date) && !Number.isNaN(Date.parse(date)) && date <= today && date >= addDays(today, -START_BACK_DAYS);
+}
+
 /** Dodanie początku miesiączki (np. „Dziś zaczęła się miesiączka”); ten sam dzień bez zmian. */
 export function addStart(data: CycleData, date: ISODate): CycleData {
   return normalizeCycle({ ...data, starts: [...data.starts, date] });

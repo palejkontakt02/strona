@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addStart, cycleHint, cycleLength, cycleState, normalizeCycle, normalizeRule, phaseForDay, removeStart, ruleText, setSymptoms, sharedSummary } from './cycle';
+import { addStart, cycleHint, cycleLength, cycleState, normalizeCycle, normalizeRule, phaseForDay, removeStart, ruleText, validStart, setSymptoms, sharedSummary } from './cycle';
 
 describe('długość cyklu', () => {
   it('bez historii 28 dni', () => {
@@ -81,5 +81,16 @@ describe('reguła trenera i widok trenera', () => {
     expect(sharedSummary(data, '2026-12-21')).toBe('Faza lutealna, 20. dzień cyklu (szacunek)');
     expect(sharedSummary({ ...data, share: false }, '2026-12-21')).toBeNull();
     expect(sharedSummary(null, '2026-12-21')).toBeNull();
+  });
+});
+
+describe('data początku miesiączki', () => {
+  it('nie przyjmuje przyszłości, dat sprzed 120 dni ani śmieci', () => {
+    expect(validStart('2026-12-26', '2026-12-26')).toBe(true);
+    expect(validStart('2026-08-28', '2026-12-26')).toBe(true);
+    expect(validStart('2026-12-27', '2026-12-26')).toBe(false);
+    expect(validStart('2026-08-27', '2026-12-26')).toBe(false);
+    expect(validStart('', '2026-12-26')).toBe(false);
+    expect(validStart('2026-13-40', '2026-12-26')).toBe(false);
   });
 });

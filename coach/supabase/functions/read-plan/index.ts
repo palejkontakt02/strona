@@ -125,11 +125,12 @@ Deno.serve(async (req) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const { data: u, error: uerr } = await sb.auth.getUser(auth.replace(/^Bearer\s+/, ''));
-  if (uerr || !u?.user) return fail(req, 401, 'Sesja wygasła — zaloguj się ponownie.');
+  if (uerr || !u?.user) return fail(req, 401, 'Sesja wygasła. Zaloguj się ponownie.');
   const { data: isTrainer } = await sb.rpc('is_trainer');
   if (isTrainer !== true) return fail(req, 403, 'Plan ze zdjęcia jest dostępny tylko dla trenera.');
 
-  // 2. obraz
+  // 2. obraz (zapytanie większe niż zdjęcie 2,5 MB w base64 + zapas odrzucamy, zanim trafi do pamięci)
+  if (Number(req.headers.get('content-length') ?? 0) > MAX_BYTES * 1.4 + 4096) return fail(req, 413, 'Zdjęcie jest za duże (limit 2,5 MB).');
   let body: { image?: unknown };
   try {
     body = await req.json();
@@ -150,7 +151,7 @@ Deno.serve(async (req) => {
     if (/Brak dostępu/.test(qerr.message)) return fail(req, 403, 'Brak dostępu do odczytu AI.');
     return fail(req, 503, 'Limit odczytów nie jest skonfigurowany (sekcja 30 w hardening.sql).');
   }
-  if (typeof used !== 'number' || used < 0) return fail(req, 429, `Wykorzystano dzienny limit ${DAILY_LIMIT} odczytów planu — spróbuj jutro.`);
+  if (typeof used !== 'number' || used < 0) return fail(req, 429, `Wykorzystano dzienny limit ${DAILY_LIMIT} odczytów planu. Spróbuj jutro.`);
 
   // 4. Claude (Messages API). Przy odmowie klasyfikatora API samo ponawia na innym modelu (fallbacks: "default").
   let res: Response;
@@ -182,18 +183,18 @@ Deno.serve(async (req) => {
     });
   } catch (e) {
     console.error('anthropic fetch', String(e));
-    return fail(req, 504, 'Odczyt AI nie odpowiedział — spróbuj ponownie.');
+    return fail(req, 504, 'Odczyt AI nie odpowiedział. Spróbuj ponownie.');
   }
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
     console.error('anthropic', res.status, detail.slice(0, 500));
-    if (res.status === 429 || res.status === 529) return fail(req, 503, 'Odczyt AI jest chwilowo przeciążony — spróbuj za chwilę.');
+    if (res.status === 429 || res.status === 529) return fail(req, 503, 'Odczyt AI jest chwilowo przeciążony. Spróbuj za chwilę.');
     if (res.status === 401 || res.status === 403) return fail(req, 503, 'Odczyt AI jest źle skonfigurowany (klucz API).');
-    return fail(req, 502, 'Odczyt AI się nie udał — spróbuj innego zdjęcia.');
+    return fail(req, 502, 'Odczyt AI się nie udał. Spróbuj innego zdjęcia.');
   }
   const msg = (await res.json().catch(() => null)) as { stop_reason?: string; content?: { type: string; text?: string }[] } | null;
-  if (!msg || msg.stop_reason === 'refusal') return fail(req, 502, 'Odczyt AI się nie udał — spróbuj innego zdjęcia.');
-  if (msg.stop_reason === 'max_tokens') return fail(req, 502, 'Plan jest za długi na jeden odczyt — zrób zdjęcie mniejszej części.');
+  if (!msg || msg.stop_reason === 'refusal') return fail(req, 502, 'Odczyt AI się nie udał. Spróbuj innego zdjęcia.');
+  if (msg.stop_reason === 'max_tokens') return fail(req, 502, 'Plan jest za długi na jeden odczyt. Zrób zdjęcie mniejszej części.');
   const text = (msg.content ?? [])
     .filter((b) => b.type === 'text' && typeof b.text === 'string')
     .map((b) => b.text)

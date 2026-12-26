@@ -401,6 +401,8 @@
 .pp-hint {
   font-size: var(--fs-2xs);
   color: var(--warn-fg, var(--color-warn));
+  /* długi odczyt bez spacji (adres, ciąg znaków) nie rozpycha okna */
+  overflow-wrap: anywhere;
 }
 .pp-hint-n {
   color: var(--color-neutral-400);

@@ -1,4 +1,4 @@
-import { takeIntent } from "../lib/shortcuts";
+import { onIntent, takeIntent } from "../lib/shortcuts";
 import { apptReplyState } from "../lib/appts";
 import {
   useEffect,
@@ -101,6 +101,21 @@ export function CalendarView() {
   );
   const [anchor, setAnchor] = useState<ISODate>(today);
   const [locSel, setLoc] = useState("");
+  // skrót użyty, gdy Kalendarz jest już otwarty: przełącza widok i wraca do dziś
+  useEffect(() => {
+    const day = onIntent("cal-day", () => {
+      setMode("Dzień");
+      setAnchor(todayISO());
+    });
+    const week = onIntent("cal-week", () => {
+      setMode("Tydzień");
+      setAnchor(todayISO());
+    });
+    return () => {
+      day();
+      week();
+    };
+  }, []);
   // telefon: „kto trenuje” i miejsca w arkuszu „Filtr (N)” zamiast dwóch dodatkowych rzędów przełączników
   const phone = useMedia("(max-width: 720px)");
   const [filterOpen, setFilterOpen] = useState(false);

@@ -1,7 +1,8 @@
 import type { Client, TrainingSession } from '../../domain';
+import { plural } from '../../format';
 import { todayISO } from '../../lib/dates';
 import { isFemale } from '../../lib/gender';
-import { LEVEL_LABEL, LIFT_LABEL, strengthProfile, thresholdMarks, type LiftScore, type StrengthLevel } from '../../lib/strengthNorms';
+import { ageFactor, LEVEL_LABEL, LIFT_LABEL, strengthProfile, thresholdMarks, type LiftScore, type StrengthLevel } from '../../lib/strengthNorms';
 import { Term } from '../../components/Term';
 
 const f1 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('pl-PL', { maximumFractionDigits: 2 });
@@ -41,8 +42,8 @@ export function StrengthNormsCard({ client, sessions }: { client: Client; sessio
     dob: client.dob,
     today: todayISO(),
   });
-  if (!p.lifts.length && !p.bw) return null;
-  const missingBw = !p.bw;
+  if (!p.lifts.length && !p.bw && !p.needBw.length) return null;
+  const missingBw = p.needBw.length > 0;
   return (
     <>
       <h2 className="ath-sec">
@@ -56,13 +57,13 @@ export function StrengthNormsCard({ client, sessions }: { client: Client; sessio
               <Row key={s.lift} s={s} sex={sex} bw={p.bw} />
             ))}
           </ul>
-        ) : (
+        ) : missingBw ? null : (
           <p className="muted small">Po treningach z przysiadem, martwym ciągiem, wyciskaniem leżąc albo podciąganiem zobaczysz tu swój poziom.</p>
         )}
-        {missingBw && p.lifts.length > 0 && <p className="small">Dodaj pomiar masy ciała (niżej, Ciało), żeby porównać przysiad, martwy ciąg i wyciskanie.</p>}
+        {missingBw && <p className="small">Dodaj pomiar masy ciała (niżej, Ciało), żeby zobaczyć poziom: {p.needBw.map((l) => LIFT_LABEL[l].toLowerCase()).join(', ')}.</p>}
         <p className="muted small sn-foot">
           Orientacyjnie: porównanie z typowymi wynikami osób trenujących ({sex === 'f' ? 'kobiety' : 'mężczyźni'}
-          {p.age != null ? `, z poprawką na wiek ${p.age} lat` : ''}). Szacunek z Twoich serii z ostatnich 6 miesięcy, nie test maksymalny.
+          {p.age != null && ageFactor(p.age) !== 1 ? `, z poprawką na wiek ${p.age} ${plural(p.age, 'rok', 'lata', 'lat')}` : ''}). Szacunek z Twoich serii z ostatnich 6 miesięcy, nie test maksymalny.
         </p>
       </section>
     </>

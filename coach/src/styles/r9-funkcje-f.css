@@ -183,6 +183,10 @@ button.term-q:focus-visible {
 .cycle-note {
   margin-top: var(--space-4);
 }
+/* „Dolegliwości” nie mieści się w kolumnie 76 px ze skal samopoczucia */
+.ci-compact.cycle-scales .checkin-row.ci-row {
+  grid-template-columns: 104px minmax(0, 1fr);
+}
 .cycle-settings {
   display: flex;
   flex-direction: column;

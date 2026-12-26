@@ -13,6 +13,7 @@ import { buildRun, buildRunExercise, emptyRun, sessionToRun, type Run } from '..
 import type { Db } from '../data/db';
 import { loadRun, storeRun } from './AthleteApp';
 import { Player } from './Player';
+import { TermsOff } from '../components/Term';
 import { runFromStart, type RunStart } from './start';
 
 /**
@@ -208,6 +209,7 @@ export function LiveSession({
       </div>}
       {pair && <p className="pair-who">Prowadzisz: <b>{client.name}</b></p>}
       {run ? (
+        <TermsOff.Provider value>
         <Player
           mode="trainer"
           onBack={pair ? undefined : () => void leaveRef.current()}
@@ -246,6 +248,7 @@ export function LiveSession({
             finish();
           }}
         />
+        </TermsOff.Provider>
       ) : (
         <div className="fade">
           <header className="ath-hello">

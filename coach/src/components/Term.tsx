@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Sheet } from './Sheet';
 import { Icon } from './ui';
@@ -18,6 +18,9 @@ function TermBody({ t }: { t: GlossaryTerm }) {
   );
 }
 
+/** Panel trenera (np. trening prowadzony przez trenera w odtwarzaczu) wyłącza znaki „?”: `<TermsOff.Provider value>`. */
+export const TermsOff = createContext(false);
+
 /** Arkusz w portalu (rodzic z transformacją, np. odtwarzacz, nie przesuwa arkusza). */
 const portal = (node: JSX.Element) => (typeof document === 'undefined' ? node : createPortal(node, document.body));
 
@@ -25,8 +28,9 @@ const portal = (node: JSX.Element) => (typeof document === 'undefined' ? node : 
 export function Term({ id, label, athleteOnly }: { id: TermId; /** Dopisek dla czytnika ekranu, gdy pojęcie nie stoi obok. */ label?: string; /** Tylko w aplikacji podopiecznego (wspólne komponenty, np. tabela planu). */ athleteOnly?: boolean }) {
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
+  const off = useContext(TermsOff);
   const t = termById(id);
-  if (!t) return null;
+  if (!t || off) return null;
   // AthleteApp ustawia klasę „athlete-mode” na <body> — panel trenera nie dostaje znaków „?”
   if (athleteOnly && typeof document !== 'undefined' && !document.body.classList.contains('athlete-mode')) return null;
   return (

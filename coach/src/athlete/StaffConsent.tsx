@@ -4,7 +4,8 @@ import { useStore } from '../data/store';
 import { decideRequest, loadMyRequests, onStaffChange, type StaffRequest } from '../data/staff';
 import { AREA_LABEL } from '../lib/staffPerms';
 
-const areas = (r: StaffRequest) => r.areas.map((a) => AREA_LABEL[a].toLowerCase()).join(', ');
+// nieznany obszar (nowszy wpis w bazie niż wersja aplikacji) nie wywraca ekranu
+const areas = (r: StaffRequest) => (Array.isArray(r.areas) ? r.areas : []).map((a) => (AREA_LABEL[a] ?? String(a)).toLowerCase()).join(', ');
 
 /**
  * Prośby specjalistów (fizjoterapeuta, dietetyk) o wgląd w dane podopiecznego. Decyduje tylko sam podopieczny

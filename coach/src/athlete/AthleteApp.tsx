@@ -5,7 +5,7 @@ import { CycleSettings, CycleToday } from "./Cycle";
 import { WelcomeTodayCard } from "./WelcomeVideo";
 import { StrengthNormsCard } from "./progress/StrengthNorms";
 import { isFemale } from "../lib/gender";
-import { consumeGo, setIntent, takeIntent } from "../lib/shortcuts";
+import { consumeGo, onIntent, setIntent, takeIntent } from "../lib/shortcuts";
 import { PlanWeek, type PlanDayItem } from "./PlanWeek";
 import { useBack } from "../lib/backStack";
 import { downloadXlsx } from "../lib/xlsxWrite";
@@ -752,7 +752,7 @@ export function AthleteApp({
             </SetGroup>
             {isFemale(client) && (
               <SetGroup icon="heart" title="Cykl miesiączkowy" hint="Dobrowolnie: dzień cyklu i orientacyjna faza">
-                <CycleSettings client={client} preview={mode === "preview"} />
+                <CycleSettings client={client} preview={mode === "preview" || readOnly} />
               </SetGroup>
             )}
             <SetGroup icon="lib" title="Słowniczek" hint="RPE, tempo, superseria i inne pojęcia">
@@ -764,7 +764,7 @@ export function AthleteApp({
               </button>
               <h4 className="form-section">Specjaliści</h4>
               <StaffConsentCard clientId={clientId} />
-              {mode === "client" && <MyData client={client} />}
+              {mode === "client" && <MyData client={client} readOnly={readOnly} />}
               {mode === "client" && (
                 <button className="btn btn-ghost btn-block ath-logout" onClick={onExit}>
                   Wyloguj
@@ -881,6 +881,7 @@ export function AthleteApp({
               onAbsence={() => setAbsOpen(true)}
               onLate={() => setLateOpen(true)}
               notify={mode === "client"}
+              viewOnly={readOnly}
               onDiscard={() => {
                 if (run)
                   dropUnsavedVideos(
@@ -1101,10 +1102,13 @@ function TodayTab({
   onAbsence,
   onLate,
   notify,
+  viewOnly,
 }: {
   onAbsence: () => void;
   onLate: () => void;
   notify: boolean;
+  /** „Zobacz jako…” u trenera: dane o cyklu jak dla trenera (tylko po zgodzie podopiecznej, bez objawów i bez zapisu). */
+  viewOnly?: boolean;
   clientId: string;
   plan: ReturnType<typeof currentPlan>;
   run: Run | null;
@@ -1203,7 +1207,7 @@ function TodayTab({
       {!run && <PainMorningCard sessions={sessions} />}
       {/* raport tygodnia (pt–pn) i odpowiedź trenera — na Dziś, nie na dole Postępów */}
       {!run && <WeeklyReportCard client={client} />}
-      {!run && <CycleToday client={client} preview={!notify} />}
+      {!run && <CycleToday client={client} preview={!notify || viewOnly} />}
 
       {liveMarkActive(client.liveBy) && (
         <div className="live-by-trainer" role="status">
@@ -2275,6 +2279,8 @@ function MonthCalendar({
 function BodyProgress({ client }: { client: Client }) {
   // skrót „Zapisz wagę” z ikony aplikacji otwiera od razu arkusz pomiaru
   const [adding, setAdding] = useState(() => takeIntent("weight"));
+  // zakładka Postępy była już otwarta (zapamiętana), gdy przyszedł skrót: arkusz otwiera się mimo to
+  useEffect(() => onIntent("weight", () => setAdding(true)), []);
   const ms = allMeasurements(client).sort((a, b) =>
     a.date.localeCompare(b.date),
   );

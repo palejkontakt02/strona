@@ -208,6 +208,10 @@ export function validatePhotoPlan(raw: unknown, library: string[] = []): PhotoPl
 
 export const unsureCount = (p: PhotoPlan) => p.days.reduce((n, d) => n + d.exercises.filter((e) => e.unsure.length).length, 0);
 
+/** Pola zaznaczone w podglądzie „do sprawdzenia” (nazwa, serie, powtórzenia, ciężar) — tyle, ile widać na ekranie. */
+const SHOWN: PhotoField[] = ['nazwa', 'serie', 'powtórzenia', 'ciężar'];
+export const unsureFields = (p: PhotoPlan) => p.days.reduce((n, d) => n + d.exercises.reduce((k, e) => k + e.unsure.filter((u) => SHOWN.includes(u)).length, 0), 0);
+
 /** Plan z podglądu (po poprawkach trenera): jeden tydzień, dzień z kartki = jednostka treningowa. */
 export function photoToPlan(p: PhotoPlan, o: { clientId: string; name: string; startDate: string; active: boolean }): Plan {
   const workouts: PlanWorkout[] = p.days.map((d) => ({

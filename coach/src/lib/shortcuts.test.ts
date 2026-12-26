@@ -1,6 +1,6 @@
 import manifestRaw from '../../public/manifest.webmanifest?raw';
 import { describe, expect, it } from 'vitest';
-import { GO_ACTIONS, parseGo, withoutGo } from './shortcuts';
+import { GO_ACTIONS, onIntent, parseGo, setIntent, takeIntent, withoutGo } from './shortcuts';
 
 const icons = import.meta.glob('../../public/shortcut-*.png');
 
@@ -37,5 +37,21 @@ describe('parametr skrótu ?go=', () => {
       expect(s.icons.some((i) => i.sizes === '96x96'), s.name).toBe(true);
       for (const i of s.icons) expect(Object.keys(icons), i.src).toContain(`../../public/${i.src.replace(/^\/app\//, '')}`);
     }
+  });
+  it('zamiar: ekran otwarty później odbiera go raz, ekran już otwarty dostaje go od razu', () => {
+    setIntent('weight');
+    expect(takeIntent('weight')).toBe(true);
+    let n = 0;
+    const off = onIntent('cal-day', () => n++);
+    setIntent('cal-day');
+    setIntent('cal-day');
+    expect(n).toBe(2);
+    expect(takeIntent('cal-day')).toBe(false);
+    off();
+    setIntent('cal-week');
+    let m = 0;
+    onIntent('cal-week', () => m++)();
+    expect(m).toBe(1);
+    expect(takeIntent('cal-week')).toBe(false);
   });
 });

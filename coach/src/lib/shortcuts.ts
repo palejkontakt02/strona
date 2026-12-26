@@ -64,7 +64,22 @@ export function consumeGo(): GoAction | null {
 /* Zamiary ze skrótu dla ekranów, które otwierają się później (np. arkusz „Dodaj pomiar” w Postępach). */
 const intents = new Set<string>();
 export type Intent = 'weight' | 'cal-day' | 'cal-week';
-export const setIntent = (k: Intent) => void intents.add(k);
+// ekrany już otwarte w chwili skrótu (np. zapamiętana zakładka Postępy) dostają zamiar od razu
+const listeners = new Map<Intent, Set<() => void>>();
+export const setIntent = (k: Intent) => {
+  const ls = listeners.get(k);
+  if (ls?.size) ls.forEach((f) => f());
+  else intents.add(k);
+};
+/** Ekran, który jest już na widoku: reaguje na skrót użyty później (drugie użycie skrótu). Zwraca funkcję wypisania. */
+export function onIntent(k: Intent, fn: () => void): () => void {
+  const ls = listeners.get(k) ?? new Set<() => void>();
+  listeners.set(k, ls);
+  ls.add(fn);
+  // zamiar ustawiony tuż przed zamontowaniem ekranu, którego stan początkowy go nie odebrał
+  if (intents.delete(k)) fn();
+  return () => void ls.delete(fn);
+}
 /** Czy ekran ma otworzyć się w trybie ze skrótu (jednorazowo). */
 export function takeIntent(k: Intent): boolean {
   const had = intents.has(k);
