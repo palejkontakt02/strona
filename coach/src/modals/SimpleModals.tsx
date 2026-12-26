@@ -28,7 +28,7 @@ import { useTrainerProfile } from '../data/trainerProfile';
 import { priceDefaults, pricesLine } from '../lib/trainerProfile';
 import { renameCounts, renameIn } from '../lib/library';
 import { convertedLead } from '../lib/leads';
-import { useAccess } from '../data/access';
+import { useAccess, useCan } from '../data/access';
 import { StaffOwnSettings, StaffSettings } from '../views/Staff';
 import { SecuritySettings } from '../views/Security';
 
@@ -429,6 +429,8 @@ export function InjuryModal({ m }: { m: Extract<ModalState, { kind: 'injury' }> 
 export function ExerciseModal({ m }: { m: Extract<ModalState, { kind: 'exercise' }> }) {
   const { apply, ask, db, toast } = useStore();
   const { closeModal } = useNav();
+  // współpracownik: dodaje i poprawia ćwiczenie; usuwanie i zmiana nazwy w historii treningów to sprawy trenera
+  const staff = useCan().staff;
   const e = m.exercise;
   const [name, setName] = useState(e?.name ?? m.name ?? '');
   const [cat, setCat] = useState<ExerciseCategory>(e?.cat ?? 'Dół ciała');
@@ -443,7 +445,7 @@ export function ExerciseModal({ m }: { m: Extract<ModalState, { kind: 'exercise'
       title={e ? 'Ćwiczenie' : 'Nowe ćwiczenie'}
       onClose={closeModal}
       extraActions={
-        e && (
+        e && !staff && (
           <button
             type="button"
             className="btn btn-ghost btn-danger-text"
@@ -476,7 +478,7 @@ export function ExerciseModal({ m }: { m: Extract<ModalState, { kind: 'exercise'
         };
         const item = put('library', row);
         // zmiana nazwy: ta sama nazwa w planach i historii — inaczej rozetnie historię i rekordy ćwiczenia
-        const n = e && e.name.trim() !== name.trim() ? renameCounts(db.plans, db.sessions, e.name) : null;
+        const n = e && !staff && e.name.trim() !== name.trim() ? renameCounts(db.plans, db.sessions, e.name) : null;
         if (e && n && (n.plans || n.sessions)) {
           const all = await ask(`Zmienić nazwę „${e.name}” → „${name.trim()}” też w planach (${n.plans}) i historii treningów (${n.sessions})? Dzięki temu historia i rekordy ćwiczenia zostaną razem.`, { confirm: 'Zmień wszędzie', cancel: 'Tylko w bibliotece', danger: false });
           const r = all ? renameIn(db.plans, db.sessions, e.name, name.trim()) : { plans: [], sessions: [] };

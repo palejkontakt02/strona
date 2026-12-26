@@ -1,3 +1,4 @@
+import { useCan } from '../data/access';
 import { useEffect, useRef, useState } from 'react';
 import type { Client, DayLog, DayTargets } from '../domain';
 import { put } from '../data/db';
@@ -135,7 +136,8 @@ const anyTarget = (t?: DayTargets) => hasTargets(t) || hasMacroTargets(t);
 export function CoachTargets({ client }: { client: Client }) {
   const { apply, toast } = useStore();
   const t = client.targets ?? {};
-  const [edit, setEdit] = useState(!anyTarget(client.targets));
+  const readOnly = useCan().staff;
+  const [edit, setEdit] = useState(!readOnly && !anyTarget(client.targets));
   const [v, setV] = useState<Record<string, string>>(() => Object.fromEntries(TARGET_FIELDS.map(([k]) => [k, t[k] != null ? String(t[k]).replace('.', ',') : ''])));
   const [range, setRange] = useState<7 | 28>(7);
   const save = async () => {
@@ -186,9 +188,9 @@ export function CoachTargets({ client }: { client: Client }) {
                 </button>
               ))}
             </span>
-            <button className="btn btn-ghost btn-sm" onClick={() => setEdit(true)}>
+            {!readOnly && <button className="btn btn-ghost btn-sm" onClick={() => setEdit(true)}>
               Zmień cele
-            </button>
+            </button>}
           </div>
           {a.loggedDays === 0 ? (
             <Empty>Brak wpisów w ostatnich {range} dniach.</Empty>

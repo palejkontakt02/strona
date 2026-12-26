@@ -22,6 +22,7 @@ import { deviceId, markNeedsUpdate, wantedMark } from './lib/liveMark';
 import { CalendarView } from './views/CalendarView';
 import { ClientsView } from './views/ClientsView';
 import { Dashboard } from './views/Dashboard';
+import { StaffDashboard } from './views/StaffDashboard';
 import { LibraryView } from './views/LibraryView';
 import { PaymentsView } from './views/PaymentsView';
 import { Inbox } from './views/Inbox';
@@ -30,7 +31,7 @@ import { withTransition } from './lib/vt';
 import { SearchSheet } from './views/SearchSheet';
 import { ViewAsAthlete } from './athlete/ViewAsAthlete';
 import { consumeGo, setIntent } from './lib/shortcuts';
-import { useCan } from './data/access';
+import { staffModalAllowed, useCan } from './data/access';
 import { StaffBar } from './views/Staff';
 
 const ICON: Record<Section, string> = {
@@ -150,13 +151,15 @@ export function App() {
   }, [apply, live, fresh, staff]);
   const unreadAll = staff ? 0 : db.clients.reduce((a, c) => a + trainerUnread(c), 0);
 
-  const go = useCallback((s: Section) => {
+  const go = useCallback((to: Section) => {
+    // współpracownik: sekcja spoza jego uprawnień (skrót, link z pulpitu, wyszukiwarka) → Pulpit zamiast pustej strony
+    const s = can.sections.includes(to) ? to : 'Pulpit';
     withTransition(() => {
       setSection(s);
       if (s !== 'Klienci') setClientId(null);
     });
     window.scrollTo(0, 0);
-  }, []);
+  }, [can]);
 
   // systemowy „Wstecz”: karta podopiecznego → lista → Pulpit (okna i trening mają własne wpisy)
   useBack(section !== 'Pulpit', () => go('Pulpit'));
@@ -180,19 +183,23 @@ export function App() {
       },
       setClientTab,
       closeClient: () => withTransition(() => setClientId(null), 'out'),
-      openModal: setModal,
+      // współpracownik: tylko okna z jego obszarów (pozostałe edytory zapisuje wyłącznie trener)
+      openModal: (m) => (staffModalAllowed(can, m) ? setModal(m) : undefined),
       closeModal: () => setModal(null),
       previewAthlete: (id) => {
+        if (staff) return;
         setModal(null);
         setViewAs(id);
         window.scrollTo(0, 0);
       },
       startAthlete: (id, start) => {
+        if (staff) return; // treningi zapisuje tylko trener albo podopieczny
         setModal(null);
         setAthlete({ id, start });
         window.scrollTo(0, 0);
       },
       startLive: (clientId, appointmentId, editSessionId, start) => {
+        if (staff) return;
         const go = () => {
           setModal(null);
           setAthlete(null);
@@ -218,7 +225,7 @@ export function App() {
         });
       },
     }),
-    [section, go, clientId, clientTab, ask, apply],
+    [section, go, clientId, clientTab, ask, apply, can, staff],
   );
 
   // Powiadomienie push → podopieczny i zakładka (adres /app/?c=<id>&t=<zakładka>): przy starcie i z otwartej aplikacji.
@@ -248,7 +255,9 @@ export function App() {
     const a = consumeGo();
     if (!a) return;
     if (a === 'wiadomosci') go('Wiadomości');
-    else if (a === 'wizyta') setModal({ kind: 'appt' });
+    else if (a === 'wizyta') {
+      if (addAppt) setModal({ kind: 'appt' });
+    }
     else {
       setIntent(a === 'plan' ? 'cal-week' : 'cal-day');
       go('Kalendarz');
@@ -378,7 +387,7 @@ export function App() {
       <main className="main" key={day}>
         {/* błąd w jednej sekcji nie zasłania menu ani Ustawień (np. kopii zapasowej) */}
         <ErrorBoundary key={section + (clientId ?? '')}>
-          {section === 'Pulpit' && <Dashboard />}
+          {section === 'Pulpit' && (staff ? <StaffDashboard /> : <Dashboard />)}
           {section === 'Kalendarz' && show('Kalendarz') && <CalendarView />}
           {section === 'Klienci' && <ClientsView />}
           {section === 'Płatności' && show('Płatności') && <PaymentsView />}

@@ -18,6 +18,23 @@ export const needsMfaCode = (a: AalInfo | null | undefined): boolean => !!a && a
 export const cleanTotp = (raw: string) => raw.replace(/[\s-]/g, '');
 export const isTotpCode = (raw: string) => /^\d{6}$/.test(cleanTotp(raw));
 
+/** Kod zapasowy (jednorazowy, z Ustawień): pokazujemy go w grupach po 4 znaki, do sprawdzenia idzie bez spacji i myślników. */
+export const cleanRecoveryCode = (raw: string) => raw.replace(/[\s-]/g, '');
+export const isRecoveryCode = (raw: string) => /^[A-Za-z0-9]{8,64}$/.test(cleanRecoveryCode(raw));
+
+/**
+ * Co pokazać na ekranie drugiego kroku:
+ * - 'totp': konto ma potwierdzony kod z aplikacji, pytamy o 6 cyfr (kod zapasowy jako wyjście awaryjne),
+ * - 'recovery': baza wymaga drugiego kroku, ale kodu z aplikacji już nie ma (został sam zestaw kodów zapasowych),
+ * - 'skip': nic nie wymaga kodu, wpuszczamy dalej.
+ * `required` = baza (account_role) odmówiła wejścia bez drugiego kroku. Wtedy NIE wolno przejść dalej bez kodu,
+ * bo ekran wracałby w kółko: baza odsyła do kodu, a aplikacja z powrotem do bazy.
+ */
+export function mfaStep(hasTotp: boolean, required: boolean): 'totp' | 'recovery' | 'skip' {
+  if (hasTotp) return 'totp';
+  return required ? 'recovery' : 'skip';
+}
+
 /** Sekret do przepisania ręcznie: grupy po 4 znaki. */
 export const groupSecret = (secret: string) => secret.replace(/\s/g, '').replace(/(.{4})(?=.)/g, '$1 ');
 
@@ -45,9 +62,9 @@ export const MFA_STEPS: readonly string[] = [
   'Od teraz po zalogowaniu hasłem aplikacja poprosi o kod. Bez kodu panel trenera się nie otworzy, także przez API.',
 ];
 
-/** Co zrobić, gdy telefon zginie (kodów zapasowych Supabase nie wydaje). */
+/** Co zrobić, gdy telefon zginie. */
 export const MFA_RECOVERY =
-  'Zapisz klucz w bezpiecznym miejscu (np. menedżer haseł) albo dodaj go w dwóch aplikacjach. Gdy stracisz telefon: Supabase, Authentication, Users, Twoje konto, usuń czynnik MFA. Potem zaloguj się hasłem i włącz kod od nowa.';
+  'Zapisz klucz w bezpiecznym miejscu (np. menedżer haseł) albo dodaj go w dwóch aplikacjach. Jeśli masz kody zapasowe, na ekranie kodu wybierz „Użyj kodu zapasowego”. Gdy stracisz telefon i nie masz kodów: Supabase, Authentication, Users, Twoje konto, usuń czynnik MFA. Potem zaloguj się hasłem i włącz kod od nowa.';
 
 /** Demo (bez chmury): ten kod „przechodzi”, każdy inny nie. */
 export const DEMO_TOTP = '123456';

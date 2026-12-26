@@ -115,8 +115,18 @@ export function SecuritySettings() {
     }
     setBusy(true);
     const { error } = await supabase.auth.mfa.unenroll({ factorId: state.factorId });
+    if (error) {
+      setBusy(false);
+      return setErr(mfaError(error.message));
+    }
+    // kody zapasowe to osobny czynnik: bez tego baza dalej wymagałaby drugiego kroku, a kodu z aplikacji już by nie było
+    try {
+      await supabase.auth.mfa.recoveryCodes.unenroll();
+    } catch {
+      // kody zapasowe nie są włączone w projekcie: nie ma czego usuwać
+    }
     setBusy(false);
-    if (error) return setErr(mfaError(error.message));
+    setCodes(null);
     await supabase.auth.refreshSession().catch(() => undefined);
     toast('Logowanie dwuetapowe wyłączone.');
     void refresh();

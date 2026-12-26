@@ -1,3 +1,4 @@
+import { useCan } from '../../data/access';
 import { useState } from 'react';
 import { Ring } from '../../components/ring';
 import { Card, Empty, Icon, IconBtn, Tag } from '../../components/ui';
@@ -103,6 +104,8 @@ export function ClientHabits({ client }: { client: Client }) {
   const [editing, setEditing] = useState<Habit | 'new' | null>(null);
   const today = todayISO();
   const habits = (client.habits ?? []).filter((h) => !h.archived);
+  // współpracownik: zadania i cele do czytania
+  const readOnly = useCan().staff;
   const save = (list: Habit[], msg: string) => apply([put('clients', { ...client, habits: list })], msg);
   const day = dayProgress(client.habits, client.habitLog, today);
   const week = rangeProgress(client.habits, client.habitLog, today, 7);
@@ -113,7 +116,7 @@ export function ClientHabits({ client }: { client: Client }) {
     <Card
       title="Zadania dzienne"
       action={
-        !editing && (
+        !editing && !readOnly && (
           <button className="btn btn-secondary btn-sm" onClick={() => setEditing('new')}>
             + Zadanie
           </button>
@@ -177,8 +180,8 @@ export function ClientHabits({ client }: { client: Client }) {
                 <HabitStats habit={h} client={client} today={today} />
               </div>
               {(client.habitLog ?? []).some((d) => d.date === today && d.done.includes(h.id)) && <Tag tone="ok"><Icon name="check" size={12} /> dziś</Tag>}
-              <IconBtn icon="edit" label={`Edytuj „${h.title}”`} onClick={() => setEditing(h)} />
-              <IconBtn
+              {!readOnly && <IconBtn icon="edit" label={`Edytuj „${h.title}”`} onClick={() => setEditing(h)} />}
+              {!readOnly && <IconBtn
                 icon="trash"
                 label={`Usuń „${h.title}”`}
                 danger
@@ -186,7 +189,7 @@ export function ClientHabits({ client }: { client: Client }) {
                   if (await ask(`Usunąć zadanie „${h.title}”? Historia odhaczeń zostanie w statystykach do dziś.`))
                     await save((client.habits ?? []).map((x) => (x.id === h.id ? { ...x, archived: true, archivedAt: today } : x)), 'Usunięto zadanie.');
                 }}
-              />
+              />}
             </li>
           ),
         )}

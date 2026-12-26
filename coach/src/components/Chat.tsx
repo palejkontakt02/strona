@@ -459,14 +459,14 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
 
   return (
     <div className={`chat ${coachView ? 'chat-coach' : 'chat-athlete'}${full ? ' chat-full' : ''}`}>
-      {coachView && unreadCoach > 0 && (
+      {coachView && !readOnly && unreadCoach > 0 && (
         <div className="chat-bar">
           <button className="btn btn-ghost btn-sm" onClick={() => void apply([put('clients', { ...client, inbox: readAll() })])}>
             Oznacz przeczytane
           </button>
         </div>
       )}
-      {coachView && (
+      {coachView && !readOnly && (
         <MoveApptBar
           client={client}
           onReply={(t) => {
@@ -519,19 +519,19 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
                           {time(m.at)}
                         </time>
                       </div>
-                      {canReply && (
+                      {canReply && !readOnly && (
                         <button type="button" className="chat-act" aria-label="Odpowiedz na tę wiadomość" title={videoOf(m) && writeAsCoach ? 'Odpowiedz. Możesz wstawić czas z nagrania' : 'Odpowiedz'} onClick={() => (setReply(m), areaRef.current?.focus())}>
                           <Icon name="chat" size={14} />
                         </button>
                       )}
-                      {coachView && (
+                      {coachView && !readOnly && (
                         <button type="button" className="chat-del" aria-label="Usuń wiadomość" title="Usuń wiadomość" onClick={() => void remove(m)}>
                           <Icon name="trash" size={14} />
                         </button>
                       )}
                     </div>
                     {m.from === 'client' &&
-                      (writeAsCoach ? (
+                      (writeAsCoach && !readOnly ? (
                         <div className={`chat-reacts ${mine(m.from) ? 'me' : 'them'}`} role="group" aria-label="Reakcja na wiadomość">
                           {REACTIONS.map((e) => (
                             <button key={e} type="button" className={`chat-react${m.react === e ? ' on' : ''}`} aria-pressed={m.react === e} aria-label={`Reakcja ${e}`} onClick={() => react(m, e)}>

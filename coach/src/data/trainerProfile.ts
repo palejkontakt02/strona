@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { normalizeProfile } from '../lib/trainerProfile';
+import { mergeProfileRows, normalizeProfile, profileRowData } from '../lib/trainerProfile';
 import type { MonthGoals } from '../lib/monthGoals';
 import type { TravelTable } from '../lib/hourlyRate';
 import { cloudMode } from './config';
@@ -90,14 +90,15 @@ export function saveProfileLocal(p: TrainerProfile): void {
 /* ---------- zapis w chmurze (tabela trainer_profile, sekcja 29) ---------- */
 
 export async function loadProfileCloud(): Promise<TrainerProfile> {
-  const { data, error } = await supabase.from('trainer_profile').select('data').eq('id', 'me').maybeSingle();
+  // trener dostaje dwa wiersze (me + private: cele miesiąca, dojazdy), pozostali tylko `me` (sekcja 54)
+  const { data, error } = await supabase.from('trainer_profile').select('id, data').in('id', ['me', 'private']);
   if (error && /does not exist|schema cache|relation/i.test(error.message)) return {};
   if (error) throw error;
-  return normalizeProfile((data as { data?: unknown } | null)?.data);
+  return mergeProfileRows(data as { id?: unknown; data?: unknown }[] | null);
 }
 
 export async function saveProfileCloud(p: TrainerProfile): Promise<void> {
-  const { error } = await supabase.from('trainer_profile').upsert({ id: 'me', data: normalizeProfile(p), updated_at: new Date().toISOString() });
+  const { error } = await supabase.from('trainer_profile').upsert({ id: 'me', data: profileRowData(p), updated_at: new Date().toISOString() });
   if (error && /does not exist|schema cache|relation/i.test(error.message)) throw new Error('DB_OUTDATED_29');
   if (error) throw error;
 }

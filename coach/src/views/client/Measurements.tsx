@@ -1,3 +1,4 @@
+import { useCan } from '../../data/access';
 import { allMeasurements } from '../../data/ops';
 import { useState } from 'react';
 import { LineChart, WeightTrendChart } from '../../components/charts';
@@ -34,6 +35,8 @@ export function testValue(t: TestResult) {
 export function ClientMeasurements({ client }: { client: Client }) {
   const { apply, ask } = useStore();
   const { openModal } = useNav();
+  // współpracownik: pomiary i testy do czytania
+  const readOnly = useCan().staff;
   const ms = allMeasurements(client).sort((a, b) => b.date.localeCompare(a.date));
   const weight = ms.find((m) => m.weight != null)?.weight ?? null;
   const [field, setField] = useState<(typeof MEASURE_FIELDS)[number][0]>('weight');
@@ -64,9 +67,9 @@ export function ClientMeasurements({ client }: { client: Client }) {
     <>
       <div className="toolbar">
         <h3>Pomiary</h3>
-        <button className="btn btn-primary" onClick={() => openModal({ kind: 'measurement', clientId: client.id })}>
+        {!readOnly && <button className="btn btn-primary" onClick={() => openModal({ kind: 'measurement', clientId: client.id })}>
           + Pomiar
-        </button>
+        </button>}
       </div>
       {ms.length === 0 ? (
         <Empty>Brak pomiarów.</Empty>
@@ -118,8 +121,8 @@ export function ClientMeasurements({ client }: { client: Client }) {
                       </td>
                     ))}
                     <td className="actions">
-                      {m.by !== 'client' && client.measurements.some((x) => x.id === m.id) && <IconBtn icon="edit" label="Edytuj pomiar" onClick={() => openModal({ kind: 'measurement', clientId: client.id, measurement: m })} />}
-                      <IconBtn icon="trash" label="Usuń pomiar" danger onClick={() => removeMeasurement(m.id)} />
+                      {!readOnly && m.by !== 'client' && client.measurements.some((x) => x.id === m.id) && <IconBtn icon="edit" label="Edytuj pomiar" onClick={() => openModal({ kind: 'measurement', clientId: client.id, measurement: m })} />}
+                      {!readOnly && <IconBtn icon="trash" label="Usuń pomiar" danger onClick={() => removeMeasurement(m.id)} />}
                     </td>
                   </tr>
                 ))}
@@ -131,9 +134,9 @@ export function ClientMeasurements({ client }: { client: Client }) {
 
       <div className="toolbar section-gap">
         <h3>Testy</h3>
-        <button className="btn btn-primary" onClick={() => openModal({ kind: 'test', clientId: client.id })}>
+        {!readOnly && <button className="btn btn-primary" onClick={() => openModal({ kind: 'test', clientId: client.id })}>
           + Wynik testu
-        </button>
+        </button>}
       </div>
       {names.length === 0 ? (
         <Empty>Brak wyników testów.</Empty>
@@ -160,7 +163,7 @@ export function ClientMeasurements({ client }: { client: Client }) {
             })}
           </div>
           {chosen && (
-            <Card title={chosen} action={<button className="btn btn-ghost btn-sm" onClick={() => openModal({ kind: 'test', clientId: client.id, name: chosen })}>+ Wynik</button>}>
+            <Card title={chosen} action={readOnly ? undefined : <button className="btn btn-ghost btn-sm" onClick={() => openModal({ kind: 'test', clientId: client.id, name: chosen })}>+ Wynik</button>}>
               {testPts.length >= 2 && <LineChart label={chosen} series={[{ label: chosen, pts: testPts }]} />}
               <ul className="rows">
                 {byName[chosen].map((t) => (
@@ -172,7 +175,7 @@ export function ClientMeasurements({ client }: { client: Client }) {
                       {t.note && <div className="muted small">{t.note}</div>}
                     </span>
                     {t.lsi != null && <Tag tone={lsiTone(t.lsi)}>LSI {fnum(t.lsi)}%</Tag>}
-                    <IconBtn icon="trash" label="Usuń wynik" danger onClick={() => removeTest(t.id)} />
+                    {!readOnly && <IconBtn icon="trash" label="Usuń wynik" danger onClick={() => removeTest(t.id)} />}
                   </li>
                 ))}
               </ul>

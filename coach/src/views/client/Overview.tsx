@@ -22,11 +22,16 @@ import { useNav } from '../../nav';
 import { APPT_STATUS } from '../CalendarView';
 import { BILLING_LABEL } from '../../components/location';
 import { StartChecklist } from '../../components/StartChecklist';
+import { useCan } from '../../data/access';
 
 
 export function ClientOverview({ client }: { client: Client }) {
   const { db } = useStore();
   const { setClientTab, openModal } = useNav();
+  // współpracownik: tylko karty z jego obszarów i bez akcji, które zapisuje trener
+  const can = useCan();
+  const staff = can.staff;
+  const sees = (a: Parameters<typeof can.view>[0]) => can.view(a, client.id);
   const today = todayISO();
   const sessions = sessionsOf(db, client.id);
   const lb = loadVsBaseline(sessions, today);
@@ -45,7 +50,7 @@ export function ClientOverview({ client }: { client: Client }) {
   return (
     <div className="ov-sections">
       {/* lista startowa nowej osoby (pierwsze 30 dni): konto, zgody, ankieta, zdjęcia, pomiary, plan, wizyta */}
-      <StartChecklist client={client} />
+      {!staff && <StartChecklist client={client} />}
       {(() => {
         const h = trainerNotesOf(db.trainer_notes, client.id).health;
         const txt = [h?.contraindications, h?.restrictions].filter(Boolean).join(' · ');
@@ -56,20 +61,20 @@ export function ClientOverview({ client }: { client: Client }) {
           </div>
         ) : null;
       })()}
-      {pkgEnding && pk && (
+      {pkgEnding && pk && !staff && (
         <div className="coach-note pkg-end-hint" role="note">
           <p>
             <span className="eyebrow">Koniec pakietu blisko</span>
             <br />
             {pk.left > 0 ? `W pakiecie ${pk.left === 1 ? 'został 1 trening' : `zostały ${pk.left} treningi`}.` : 'Pakiet jest wykorzystany.'} Pokaż podopiecznemu postęp i zaproponuj kolejny etap.
           </p>
-          <button className="btn btn-primary btn-sm" onClick={() => setCoop(true)}>
+          {!staff && <button className="btn btn-primary btn-sm" onClick={() => setCoop(true)}>
             <Icon name="trophy" size={16} /> Podsumowanie współpracy
-          </button>
+          </button>}
         </div>
       )}
-      <div className="report-row">
-        {!pkgEnding && (
+      {sees('plans') && <div className="report-row">
+        {!pkgEnding && !staff && (
           <button className="btn btn-ghost btn-sm" title="Było i jest: treningi, rekordy, pomiary. Do wysłania podopiecznemu." onClick={() => setCoop(true)}>
             <Icon name="trophy" size={16} /> Podsumowanie współpracy
           </button>
@@ -81,34 +86,34 @@ export function ClientOverview({ client }: { client: Client }) {
         >
           <Icon name="print" size={16} /> Raport dla lekarza / fizjo
         </button>
-      </div>
+      </div>}
       <div className="kpi-grid kpi-strip">
-        <Kpi label="Ostatni trening" value={ago(lastSessionDate(db, client.id))} sub={`${last4w} w ostatnich 4 tyg.`} />
-        <Kpi
+        {sees('plans') && <Kpi label="Ostatni trening" value={ago(lastSessionDate(db, client.id))} sub={`${last4w} w ostatnich 4 tyg.`} />}
+        {sees('plans') && <Kpi
           label="Obciążenie 7 dni"
           hint="Obciążenie = ocena trudności treningu (sRPE) × minuty, porównane z własną średnią z 4 poprzednich tygodni. To opis zmiany, nie prognoza kontuzji."
           value={`${fnum(lb.week, 0)} AU`}
           sub={lb.pct != null ? `${lb.pct >= 0 ? '+' : '−'}${Math.round(Math.abs(lb.pct) * 100)}% wobec średniej 4 tyg.` : 'zbieram dane (3 tygodnie)'}
           tone={lb.pct != null && lb.pct >= 0.5 ? 'warn' : undefined}
-        />
-        <Kpi
+        />}
+        {sees('payments') && <Kpi
           label={client.billing === 'pakiet' || (!client.billing && pk) ? 'Pakiet' : 'Rozliczenie'}
           value={pk && (client.billing === 'pakiet' || !client.billing) ? (pk.left < 0 ? `${-pk.left} ponad` : `zostało ${pk.left}`) : BILLING_LABEL[client.billing ?? 'brak']}
           sub={unpaid ? `do zapłaty ${pln(unpaid)}` : (client.billing === 'pakiet' || !client.billing) && !pk ? 'brak wykupionego pakietu' : 'wszystko opłacone'}
           tone={pk && pk.left <= 2 && client.billing === 'pakiet' ? 'warn' : unpaid ? 'warn' : undefined}
-        />
-        <Kpi
+        />}
+        {sees('calendar') && <Kpi
           label="Następna wizyta"
           value={next ? fmtDate(next.date) : '—'}
           sub={
             <>
               {next ? `${next.time} · ${APPT_STATUS[next.status].label}` : 'brak w kalendarzu'}{' '}
-              <button className="link small" onClick={() => openModal({ kind: 'appt', clientId: client.id })}>
+              {can.edit('calendar', client.id) && <button className="link small" onClick={() => openModal({ kind: 'appt', clientId: client.id })}>
                 + zaplanuj
-              </button>
+              </button>}
             </>
           }
-        />
+        />}
       </div>
 
       <div className="two-col">
@@ -127,7 +132,7 @@ export function ClientOverview({ client }: { client: Client }) {
           )}
         </Card>
 
-        <Card title="Następny trening z planu" action={<button className="btn btn-ghost btn-sm" onClick={() => setClientTab('Plan')}>Plan</button>}>
+        {sees('plans') && <Card title="Następny trening z planu" action={<button className="btn btn-ghost btn-sm" onClick={() => setClientTab('Plan')}>Plan</button>}>
           {nx ? (
             <>
               <p className="lead">
@@ -145,21 +150,21 @@ export function ClientOverview({ client }: { client: Client }) {
           ) : (
             <Empty>Brak planu treningowego.</Empty>
           )}
-        </Card>
+        </Card>}
       </div>
 
-      <ReturnPlanCard client={client} overview />
-      <ClientInbox client={client} />
+      {!staff && <ReturnPlanCard client={client} overview />}
+      {sees('messages') && <ClientInbox client={client} />}
 
       <div className="two-col">
-        <Card title="Kontakt">
+        {sees('calendar') && <Card title="Kontakt">
           <div className="stack-sm">
             {client.phone ? <a href={`tel:${client.phone.replace(/\s/g, '')}`}>{client.phone}</a> : <span className="muted">brak telefonu</span>}
             {client.email ? <a href={`mailto:${client.email}`}>{client.email}</a> : <span className="muted">brak e-maila</span>}
           </div>
-        </Card>
+        </Card>}
 
-        <Card title="Notatki" action={<button className="btn btn-ghost btn-sm" onClick={() => (requestPrivateNotesFocus(client.id), setClientTab('Profil'))}>Edytuj</button>}>
+        {!staff && <Card title="Notatki" action={<button className="btn btn-ghost btn-sm" onClick={() => (requestPrivateNotesFocus(client.id), setClientTab('Profil'))}>Edytuj</button>}>
           {(() => {
             const tn = trainerNotesOf(db.trainer_notes, client.id);
             const lastVisit = [...(tn.visits ?? [])].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))[0];
@@ -198,9 +203,9 @@ export function ClientOverview({ client }: { client: Client }) {
               </div>
             );
           })()}
-        </Card>
+        </Card>}
       </div>
-      <div className="two-col comms-cols">
+      {sees('body') && <div className="two-col comms-cols">
         <Card
           title={
             <>
@@ -214,8 +219,8 @@ export function ClientOverview({ client }: { client: Client }) {
         <Card title="Zdjęcia sylwetki" className="pp-panel">
           <CoachPhotos client={client} />
         </Card>
-      </div>
-      <MaterialsEditor client={client} />
+      </div>}
+      {!staff && <MaterialsEditor client={client} />}
       {coop && <CoopSummarySheet client={client} onClose={() => setCoop(false)} />}
     </div>
   );

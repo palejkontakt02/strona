@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Sheet } from '../components/Sheet';
 import { Avatar, Field, Icon, Modal, Seg, Tag } from '../components/ui';
@@ -11,9 +11,9 @@ import { addStaffNote, DEMO_AS_KEY, deleteStaff, deleteStaffNote, ensureDemoStaf
 import { cloudMode } from '../data/config';
 import { supabase } from '../data/supabase';
 import { inviteLink } from '../lib/onboarding';
-import { uid } from '../format';
 import type { Client } from '../domain';
 import {
+  newStaffId,
   accessOutdated,
   AREA_HINT,
   AREA_LABEL,
@@ -139,11 +139,13 @@ function StaffSheet({ member, state, onClose }: { member: StaffMember | null; st
   useEffect(() => {
     if (cloudMode()) void supabase.auth.getUser().then(({ data }) => setTrainerEmail(data.user?.email ?? undefined));
   }, []);
+  // jeden identyfikator na formularz (uuid, bo taki typ ma kolumna w bazie)
+  const newId = useRef(newStaffId());
   const switchRole = (r: StaffRole) => {
     setRole(r);
     setPerms(normalizePerms(r, member && member.role === r ? member.perms : ROLE_PRESET[r]));
   };
-  const draft: StaffMember = { id: saved?.id ?? uid(), email: email.trim().toLowerCase(), name: name.trim(), role, specialty: role === 'specjalista' ? specialty.trim() || undefined : undefined, perms, status: saved?.status ?? 'aktywny', createdAt: saved?.createdAt ?? new Date().toISOString() };
+  const draft: StaffMember = { id: saved?.id ?? newId.current, email: email.trim().toLowerCase(), name: name.trim(), role, specialty: role === 'specjalista' ? specialty.trim() || undefined : undefined, perms, status: saved?.status ?? 'aktywny', createdAt: saved?.createdAt ?? new Date().toISOString() };
   const save = async (m: StaffMember, msg: string) => {
     setBusy(true);
     setErr('');

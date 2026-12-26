@@ -1,3 +1,4 @@
+import { useCan } from '../../data/access';
 import { Card, Empty, Icon, IconBtn, Tag } from '../../components/ui';
 import type { Client, Plan } from '../../domain';
 import { extraPlanOf, extraState, plansOf, savePlan, sessionsOf } from '../../data/ops';
@@ -23,6 +24,10 @@ export function WorkoutList({ client }: { client: Client }) {
   // zadane na dzień i już zrobione — zwinięte (są w historii), żeby lista nie rosła z każdym tygodniem
   const [showDoneExtra, setShowDoneExtra] = useState(false);
   const { openModal, startLive, startAthlete } = useNav();
+  // współpracownik: lista do czytania; edytor planu tylko z edycją planów
+  const access = useCan();
+  const staff = access.staff;
+  const planEdit = access.edit('plans', client.id);
   const sessions = sessionsOf(db, client.id);
   const plan = currentPlan(plansOf(db, client.id));
   const extra = extraPlanOf(db, client.id);
@@ -79,7 +84,7 @@ export function WorkoutList({ client }: { client: Client }) {
     <Card
       title="Wszystkie treningi"
       action={
-        !plan && (
+        !plan && !staff && (
         <div className="actions">
           {(
             <button className="btn btn-ghost btn-sm" onClick={() => openModal({ kind: 'plan', plan: newPlan(client.id), isNew: true })}>
@@ -131,7 +136,7 @@ export function WorkoutList({ client }: { client: Client }) {
                     </div>
                     <span className="wl-actions">
                       {/* start od razu przy następnym (i dodatkowych); pozostałe — z podglądu */}
-                      {n > 0 && (isNext || g.plan.extra) && (
+                      {n > 0 && (isNext || g.plan.extra) && !staff && (
                         <>
                           <button className="btn btn-secondary btn-sm" title="Prowadzisz trening 1:1 na swoim telefonie, seria po serii" onClick={() => startLive(client.id, undefined, undefined, { planId: g.plan.id, workoutId: k.id })}>
                             <Icon name="play" size={14} /> Prowadź trening
@@ -142,12 +147,12 @@ export function WorkoutList({ client }: { client: Client }) {
                         </>
                       )}
                       <button className="btn btn-ghost btn-sm" onClick={() => setPreview({ workout: k, plan: g.plan })} title="Ćwiczenia, serie i start jako trener lub podopieczny">
-                        <Icon name="eye" size={15} /> {isNext || g.plan.extra ? 'Podgląd' : 'Podgląd i start'}
+                        <Icon name="eye" size={15} /> {isNext || g.plan.extra || staff ? 'Podgląd' : 'Podgląd i start'}
                       </button>
-                      <button className="btn btn-ghost btn-sm" onClick={() => openModal({ kind: 'plan', plan: g.plan, focusWorkoutId: k.id })}>
+                      {planEdit && <button className="btn btn-ghost btn-sm" onClick={() => openModal({ kind: 'plan', plan: g.plan, focusWorkoutId: k.id })}>
                         <Icon name="edit" size={15} /> Edytuj
-                      </button>
-                      {g.plan.extra && <IconBtn icon="trash" label={`Usuń „${k.name}”`} danger onClick={() => void removeExtra(k)} />}
+                      </button>}
+                      {g.plan.extra && !staff && <IconBtn icon="trash" label={`Usuń „${k.name}”`} danger onClick={() => void removeExtra(k)} />}
                     </span>
                   </li>
                 );
@@ -180,7 +185,7 @@ export function WorkoutList({ client }: { client: Client }) {
                   </div>
                 </div>
                 <span className="wl-actions">
-                  {s.exercises.length > 0 && (
+                  {s.exercises.length > 0 && !staff && (
                     <>
                       <button className="btn btn-secondary btn-sm" title="Prowadzisz trening 1:1 na swoim telefonie, seria po serii" onClick={() => startLive(client.id, undefined, undefined, { repeatSessionId: s.id })}>
                         <Icon name="play" size={14} /> Prowadź trening
@@ -193,9 +198,9 @@ export function WorkoutList({ client }: { client: Client }) {
                   <button className="btn btn-ghost btn-sm" onClick={() => setShown(s)}>
                     <Icon name="eye" size={15} /> Podgląd
                   </button>
-                  <button className="btn btn-ghost btn-sm" onClick={() => openModal({ kind: 'session', session: s })}>
+                  {!staff && <button className="btn btn-ghost btn-sm" onClick={() => openModal({ kind: 'session', session: s })}>
                     <Icon name="edit" size={15} /> Edytuj
-                  </button>
+                  </button>}
                 </span>
               </li>
             ))}
@@ -210,16 +215,16 @@ export function WorkoutList({ client }: { client: Client }) {
           session={lastSession(preview.plan, preview.workout.id)}
           onClose={() => setPreview(null)}
           onShowDone={() => setShown(lastSession(preview.plan, preview.workout.id) ?? null)}
-          onStart={preview.workout.exercises.some((e) => e.name) ? () => startAthlete(client.id, { planId: preview.plan.id, workoutId: preview.workout.id }) : undefined}
-          onTrainer={() => startLive(client.id, undefined, undefined, { planId: preview.plan.id, workoutId: preview.workout.id })}
+          onStart={!staff && preview.workout.exercises.some((e) => e.name) ? () => startAthlete(client.id, { planId: preview.plan.id, workoutId: preview.workout.id }) : undefined}
+          onTrainer={staff ? undefined : () => startLive(client.id, undefined, undefined, { planId: preview.plan.id, workoutId: preview.workout.id })}
         />
       )}
       {shown && (
         <SessionSheet
           s={shown}
           onClose={() => setShown(null)}
-          onEdit={() => (setShown(null), setPreview(null), openModal({ kind: 'session', session: shown }))}
-          onAssign={(other) => (setShown(null), setPreview(null), openModal({ kind: 'assign', clientId: other ? undefined : client.id, sessionId: shown.id }))}
+          onEdit={staff ? undefined : () => (setShown(null), setPreview(null), openModal({ kind: 'session', session: shown }))}
+          onAssign={staff ? undefined : (other) => (setShown(null), setPreview(null), openModal({ kind: 'assign', clientId: other ? undefined : client.id, sessionId: shown.id }))}
         />
       )}
     </Card>

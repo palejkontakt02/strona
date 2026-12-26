@@ -9,6 +9,15 @@ const time = (iso: string) => {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 };
 
+/** Link z niepełnym, przekręconym albo nieznanym kodem. */
+export function TrialInvalid() {
+  return (
+    <Screen title="Nieprawidłowy link">
+      <p className="muted">Ten link do tygodnia próbnego jest niepełny albo nieaktualny. Poproś trenera o nowy.</p>
+    </Screen>
+  );
+}
+
 /**
  * Tydzień próbny dla gościa (link z kodem, bez konta): jeden trening z filmami, rozmowa z trenerem, licznik dni,
  * zablokowane części „po dołączeniu” i przycisk „Dołącz”. Dane i ograniczenia trzyma baza (sekcja 49: trial_open / trial_send / trial_join).
@@ -17,7 +26,8 @@ export function TrialGuest({ code }: { code: string }) {
   const [trial, setTrial] = useState<GuestTrial | null | 'loading' | 'error'>('loading');
   const [tab, setTab] = useState<'trening' | 'czat'>('trening');
   const load = useCallback(() => {
-    void openTrial(code).then(setTrial, () => setTrial('error'));
+    // odświeżanie w tle bez sieci nie zabiera treningu z ekranu: błąd pokazujemy tylko, gdy nie ma jeszcze czego pokazać
+    void openTrial(code).then(setTrial, () => setTrial((cur) => (cur && cur !== 'loading' && cur !== 'error' ? cur : 'error')));
   }, [code]);
   useEffect(() => {
     load();
@@ -38,12 +48,7 @@ export function TrialGuest({ code }: { code: string }) {
         </button>
       </Screen>
     );
-  if (!trial)
-    return (
-      <Screen title="Nieprawidłowy link">
-        <p className="muted">Ten link do tygodnia próbnego jest niepełny albo nieaktualny. Poproś trenera o nowy.</p>
-      </Screen>
-    );
+  if (!trial) return <TrialInvalid />;
   if (trial.status === 'expired')
     return (
       <Screen title="Tydzień próbny minął">
