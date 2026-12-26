@@ -19,11 +19,20 @@ import { LocationSelect } from '../components/location';
 import { useTrainerProfile } from '../data/trainerProfile';
 import { hhmm, nextFree, dowShort } from '../lib/freeSlots';
 import { DEFAULT_VISIT_TYPES, cleanVisitTypes } from '../lib/appts';
+import { useCan } from '../data/access';
+import type { Change } from '../data/db';
 
 export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
-  const { db, apply, ask, choose, toast } = useStore();
+  const { db, apply: applyAll, ask, choose, toast } = useStore();
   const { closeModal, openModal, startLive, openClient } = useNav();
-  const [quick, setQuick] = useState(!!m.quick && !!m.appt);
+  // współpracownik: bez edycji kalendarza tylko krótka karta; z edycją zapisuje same wizyty (i plan, gdy ma plany),
+  // treningi, pakiet i profil trenera zostają u trenera
+  const can = useCan();
+  const staff = can.staff;
+  const canEdit = can.edit('calendar', m.appt?.clientId ?? m.clientId ?? null);
+  const apply = (changes: Change[], msg?: string) =>
+    applyAll(staff ? changes.filter((c) => c.col === 'appointments' || (c.col === 'plans' && can.edit('plans'))) : changes, msg);
+  const [quick, setQuick] = useState((!!m.quick || !canEdit) && !!m.appt);
   const { profile, save: saveProfile } = useTrainerProfile();
   const editing = m.appt;
   const [clientId, setClientId] = useState(editing?.clientId ?? m.clientId ?? '');
@@ -169,9 +178,10 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
     if (seriesChanged && !what) return;
     const allNext = what === 'confirm';
     // nieobecność / późne odwołanie: opcjonalnie 1 trening z pakietu
-    const chargeNow = !kind && charged && (draft.status === 'noshow' || draft.status === 'cancel');
+    if (staff && editing?.sessionId && editing.date !== draft.date) return toast('Do tej wizyty jest zapisany trening. Jej dzień zmienia tylko trener.');
+    const chargeNow = !staff && !kind && charged && (draft.status === 'noshow' || draft.status === 'cancel');
     const wasCharged = !!cl?.noShowCharges?.includes(draft.id);
-    const chargeChange = cl && chargeNow !== wasCharged ? [put('clients', { ...cl, noShowCharges: chargeNow ? [...(cl.noShowCharges ?? []), draft.id] : (cl.noShowCharges ?? []).filter((x) => x !== draft.id) })] : [];
+    const chargeChange = !staff && cl && chargeNow !== wasCharged ? [put('clients', { ...cl, noShowCharges: chargeNow ? [...(cl.noShowCharges ?? []), draft.id] : (cl.noShowCharges ?? []).filter((x) => x !== draft.id) })] : [];
     if (kind && linkedSessionId) return toast('Do tej wizyty jest zapisany trening, więc zostaje treningiem. Usuń trening, żeby zmienić rodzaj.');
     if (partners.includes(clientId)) return toast('Ta sama osoba jest wybrana dwa razy.');
     // wizyta z zapisanym treningiem: odwołanie / nieobecność rozjechałyby się z treningiem (pakiet, płatność)
@@ -190,7 +200,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
     if (editing && draft.status === 'planned') moveSession.push(...followPlan(db, editing, draft.date));
     if (!(await apply([...main, ...(allNext && editing ? seriesEdit(db, editing, d2) : []), ...chargeChange, ...moveSession], msg + pairMsg + (moveSession.length ? ' Zapisany trening przeniesiony na ten sam dzień.' : '')))) return;
     // „Odbyta” bez zapisanego treningu nie zejdzie z pakietu ani nie doliczy się klubowi
-    if (!kind && draft.status === 'done' && !draft.sessionId && editing?.status !== 'done') {
+    if (!staff && !kind && draft.status === 'done' && !draft.sessionId && editing?.status !== 'done') {
       if (await ask('Wizyta odbyta bez zapisanego treningu: nie zejdzie z pakietu ani nie doliczy się klubowi. Zapisać trening teraz?', { confirm: 'Wpisz wykonany trening', danger: false })) {
         openModal({ kind: 'session', appt: draft, clientId: draft.clientId, date: draft.date });
         return;
@@ -245,9 +255,11 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
         title={editing.kind || 'Wizyta'}
         onClose={closeModal}
         extraActions={
-          <button type="button" className="btn btn-secondary" onClick={() => setQuick(false)}>
-            Edytuj
-          </button>
+          canEdit ? (
+            <button type="button" className="btn btn-secondary" onClick={() => setQuick(false)}>
+              Edytuj
+            </button>
+          ) : undefined
         }
       >
         <div className="appt-quick">
@@ -258,7 +270,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
           <p className="muted small">{[place, st.label].filter(Boolean).join(' · ')}</p>
           {editing.note && <p className="pre small">{editing.note}</p>}
           <div className="appt-quick-actions">
-            {linkedSession ? (
+            {staff ? null : linkedSession ? (
               <button type="button" className="btn btn-primary btn-lg" onClick={() => openModal({ kind: 'session', session: linkedSession })}>
                 Pokaż trening
               </button>
@@ -304,7 +316,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
             <button type="button" className="btn btn-ghost btn-danger-text" onClick={remove}>
               Usuń
             </button>
-            {linkedSession ? (
+            {staff ? null : linkedSession ? (
               <button type="button" className="btn btn-secondary" onClick={() => openModal({ kind: 'session', session: linkedSession })}>
                 Pokaż trening
               </button>
@@ -367,7 +379,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
                 {t.name}
               </button>
             ))}
-            {newKind == null && (
+            {newKind == null && !staff && (
               <button type="button" className="chip-btn chip-add" onClick={() => setNewKind('')}>
                 + własny
               </button>
@@ -545,7 +557,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
             </select>
           </Field>
         )}
-        {editing && !kind && (status === 'noshow' || status === 'cancel') && pk && (
+        {!staff && editing && !kind && (status === 'noshow' || status === 'cancel') && pk && (
           <label className="check field-wide">
             <input type="checkbox" checked={charged} onChange={(e) => setCharged(e.target.checked)} /> Pobierz 1 trening z pakietu (nieobecność / późne odwołanie)
           </label>

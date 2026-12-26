@@ -1,3 +1,4 @@
+import { useCan } from '../../data/access';
 import { downloadXlsx } from '../../lib/xlsxWrite';
 import { sessionsWorkbook, xlsxName } from '../../lib/excelExport';
 import { useMemo, useState } from 'react';
@@ -113,6 +114,7 @@ function PainCell({ s }: { s: TrainingSession }) {
 function NextCard({ client, sessions }: { client: Client; sessions: TrainingSession[] }) {
   const { db } = useStore();
   const { startLive, startAthlete } = useNav();
+  const staff = useCan().staff;
   const plan = currentPlan(plansOf(db, client.id));
   const nx = nextWorkout(plan, sessions);
   if (!plan || !nx) return null;
@@ -127,7 +129,7 @@ function NextCard({ client, sessions }: { client: Client; sessions: TrainingSess
         <strong>{nx.workout.name}</strong>
         <span className="muted small">{[date, nx.week.name, plan.name].filter(Boolean).join(' · ')}</span>
       </div>
-      {can && (
+      {can && !staff && (
         <span className="sess-next-actions">
           <button className="btn btn-secondary btn-sm" title="Prowadzisz trening 1:1 na swoim telefonie, seria po serii" onClick={() => startLive(client.id, undefined, undefined, { planId: plan.id, workoutId: nx.workout.id })}>
             <Icon name="play" size={14} /> Prowadź trening
@@ -144,6 +146,8 @@ function NextCard({ client, sessions }: { client: Client; sessions: TrainingSess
 export function ClientSessions({ client }: { client: Client }) {
   const { db } = useStore();
   const { openModal, startLive, startAthlete } = useNav();
+  // współpracownik: historia treningów do czytania (zapisuje trener albo podopieczny)
+  const staff = useCan().staff;
   const sessions = sessionsOf(db, client.id);
   const [shown, setShown] = useState<TrainingSession | null>(null);
   const [filter, setFilter] = useState<SessionFilter>('all');
@@ -193,12 +197,12 @@ export function ClientSessions({ client }: { client: Client }) {
               <Icon name="download" size={16} /> Excel
             </button>
           )}
-          <button className="btn btn-ghost" onClick={() => openModal({ kind: 'session', clientId: client.id, paste: true })}>
+          {!staff && <button className="btn btn-ghost" onClick={() => openModal({ kind: 'session', clientId: client.id, paste: true })}>
             <Icon name="clipboard" size={16} /> Wklej z notatki
-          </button>
-          <button className="btn btn-secondary" onClick={() => openModal({ kind: 'session', clientId: client.id })}>
+          </button>}
+          {!staff && <button className="btn btn-secondary" onClick={() => openModal({ kind: 'session', clientId: client.id })}>
             <Icon name="plus" size={16} /> Zapisz wykonany trening
-          </button>
+          </button>}
         </div>
       </div>
       {sessions.length > 0 && (
@@ -241,12 +245,12 @@ export function ClientSessions({ client }: { client: Client }) {
                     </span>
                     {s.notes && <span className="muted small ellipsis">„{s.notes}”</span>}
                   </button>
-                  {sessionVideos(s).length > 0 ? (
+                  {sessionVideos(s).length > 0 && !staff ? (
                     <IconBtn icon="play" label="Przejrzyj nagrania" onClick={() => openModal({ kind: 'review', sessionId: s.id })} />
                   ) : (
                     <IconBtn icon="eye" label="Podgląd treningu" onClick={() => setShown(s)} />
                   )}
-                  <IconBtn icon="edit" label="Edytuj trening" onClick={() => openModal({ kind: 'session', session: s })} />
+                  {!staff && <IconBtn icon="edit" label="Edytuj trening" onClick={() => openModal({ kind: 'session', session: s })} />}
                 </li>
               );
             })}
@@ -304,9 +308,9 @@ export function ClientSessions({ client }: { client: Client }) {
                       </td>
                       <td className="muted small">{CHARGE_SHORT[s.charge]}</td>
                       <td className="actions nowrap">
-                        {sessionVideos(s).length > 0 && <IconBtn icon="play" label="Przejrzyj nagrania" onClick={() => openModal({ kind: 'review', sessionId: s.id })} />}
+                        {sessionVideos(s).length > 0 && !staff && <IconBtn icon="play" label="Przejrzyj nagrania" onClick={() => openModal({ kind: 'review', sessionId: s.id })} />}
                         <IconBtn icon="eye" label="Podgląd treningu" onClick={() => setShown(s)} />
-                        <IconBtn icon="edit" label="Edytuj trening" onClick={() => openModal({ kind: 'session', session: s })} />
+                        {!staff && <IconBtn icon="edit" label="Edytuj trening" onClick={() => openModal({ kind: 'session', session: s })} />}
                       </td>
                     </tr>
                   );
@@ -327,11 +331,11 @@ export function ClientSessions({ client }: { client: Client }) {
         <SessionSheet
           s={shown}
           onClose={() => setShown(null)}
-          onEdit={() => (setShown(null), openModal({ kind: 'session', session: shown }))}
-          onTrainer={shown.exercises.length ? () => startLive(client.id, undefined, undefined, { repeatSessionId: shown.id }) : undefined}
-          onRepeat={shown.exercises.length ? () => startAthlete(client.id, { repeatSessionId: shown.id }) : undefined}
-          onReview={() => (setShown(null), openModal({ kind: 'review', sessionId: shown.id }))}
-          onAssign={(other) => (setShown(null), openModal({ kind: 'assign', clientId: other ? undefined : client.id, sessionId: shown.id }))}
+          onEdit={staff ? undefined : () => (setShown(null), openModal({ kind: 'session', session: shown }))}
+          onTrainer={!staff && shown.exercises.length ? () => startLive(client.id, undefined, undefined, { repeatSessionId: shown.id }) : undefined}
+          onRepeat={!staff && shown.exercises.length ? () => startAthlete(client.id, { repeatSessionId: shown.id }) : undefined}
+          onReview={staff ? undefined : () => (setShown(null), openModal({ kind: 'review', sessionId: shown.id }))}
+          onAssign={staff ? undefined : (other) => (setShown(null), openModal({ kind: 'assign', clientId: other ? undefined : client.id, sessionId: shown.id }))}
         />
       )}
     </>

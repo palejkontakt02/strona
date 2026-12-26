@@ -3982,4 +3982,98 @@ begin
     execute format('revoke truncate, references, trigger on public.%I from authenticated', t);
   end loop;
 end $$;
+-- 54. Poprawki po przeglądzie sekcji 49 (współpracownicy, tydzień próbny, logowanie dwuetapowe).
+--     a) mfa_ok(): drugi krok wymagany tylko wtedy, gdy konto ma potwierdzony KOD Z APLIKACJI (albo klucz /
+--        telefon). Sam zestaw kodów zapasowych (osobny czynnik w auth.mfa_factors) nie może wymuszać kodu:
+--        po wyłączeniu kodu z aplikacji trener nie miałby czym się potwierdzić i panel by się nie otwierał.
+--     b) Cele miesiąca i czasy dojazdu trenera (trainer_profile.data.monthGoals / travel) czytał każdy
+--        zalogowany (reguła read_all using (true)), czyli także każdy podopieczny i współpracownik przez API.
+--        Teraz leżą w osobnym wierszu id = 'private', który czyta i zapisuje tylko trener. Wiersz 'me'
+--        (imię, kontakt, cennik, godziny, urlop) czytają wszyscy jak dotąd. Wyzwalacz przenosi te dwa pola
+--        z zapisu wiersza 'me' do 'private' (także ze starszej wersji aplikacji): wartość null usuwa pole,
+--        brak klucza zostawia je bez zmian.
+--     c) Notatki współpracownika dla trenera: najwyżej 50 na dobę od jednej osoby (ochrona przed zalaniem).
+--     Wymaga sekcji 29 i 49. Można uruchomić ponownie.
+-- ============================================================================================================
+create or replace function public.mfa_ok() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2'
+      or not exists (select 1 from auth.mfa_factors f
+                     where f.user_id = auth.uid() and f.status::text = 'verified'
+                       and f.factor_type::text in ('totp', 'webauthn', 'phone'));
+$$;
+revoke all on function public.mfa_ok() from public, anon;
+grant execute on function public.mfa_ok() to authenticated;
+
+-- b) prywatna część profilu trenera
+do $$
+declare c record;
+begin
+  if to_regclass('public.trainer_profile') is null then
+    raise exception 'Brak tabeli trainer_profile. Najpierw uruchom sekcję 29.';
+  end if;
+  -- dotychczasowe ograniczenie „tylko wiersz me” (nazwa nadana przez bazę) zastępujemy listą dwóch wierszy
+  for c in select conname from pg_constraint
+           where conrelid = 'public.trainer_profile'::regclass and contype = 'c'
+             and pg_get_constraintdef(oid) ilike '%id%=%''me''%' loop
+    execute format('alter table public.trainer_profile drop constraint %I', c.conname);
+  end loop;
+end $$;
+alter table public.trainer_profile drop constraint if exists trainer_profile_rows;
+alter table public.trainer_profile add constraint trainer_profile_rows check (id in ('me', 'private'));
+
+drop trigger if exists trainer_profile_split on public.trainer_profile;
+insert into public.trainer_profile (id, data)
+  select 'private', jsonb_strip_nulls(jsonb_build_object('monthGoals', data -> 'monthGoals', 'travel', data -> 'travel'))
+  from public.trainer_profile where id = 'me' and data ?| array['monthGoals', 'travel']
+on conflict (id) do update set data = public.trainer_profile.data || excluded.data, updated_at = now();
+update public.trainer_profile set data = data - 'monthGoals' - 'travel'
+  where id = 'me' and data ?| array['monthGoals', 'travel'];
+
+create or replace function public.trainer_profile_split() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  priv jsonb;
+  k text;
+begin
+  if new.id <> 'me' or not (new.data ?| array['monthGoals', 'travel']) then return new; end if;
+  if not is_trainer() then return new; end if; -- zapis i tak odrzuci reguła trainer_all
+  select data into priv from trainer_profile where id = 'private';
+  priv := coalesce(priv, '{}'::jsonb);
+  foreach k in array array['monthGoals', 'travel'] loop
+    if new.data ? k then
+      if jsonb_typeof(new.data -> k) = 'null' then priv := priv - k;
+      else priv := jsonb_set(priv, array[k], new.data -> k);
+      end if;
+    end if;
+  end loop;
+  insert into trainer_profile (id, data, updated_at) values ('private', priv, now())
+  on conflict (id) do update set data = excluded.data, updated_at = now();
+  new.data := new.data - 'monthGoals' - 'travel';
+  return new;
+end $$;
+revoke all on function public.trainer_profile_split() from public, anon, authenticated;
+create trigger trainer_profile_split before insert or update on public.trainer_profile
+  for each row execute function public.trainer_profile_split();
+
+drop policy if exists read_all on public.trainer_profile;
+create policy read_all on public.trainer_profile for select to authenticated using (id = 'me');
+
+-- c) limit notatek współpracownika
+create or replace function public.staff_note_fill() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare me staff := staff_me();
+begin
+  if me.id is null then raise exception 'Brak dostępu' using errcode = '42501'; end if;
+  if (select count(*) from staff_notes n where n.staff_id = me.id and n.created_at > now() - interval '1 day') >= 50 then
+    raise exception 'Za dużo notatek jednego dnia. Spróbuj jutro.' using errcode = '54000';
+  end if;
+  new.id := gen_random_uuid();
+  new.staff_id := me.id;
+  new.author := left(coalesce(nullif(btrim(me.name), ''), me.email) || coalesce(' · ' || me.specialty, ''), 200);
+  new.text := left(btrim(new.text), 4000);
+  new.created_at := now();
+  return new;
+end $$;
+revoke all on function public.staff_note_fill() from public, anon, authenticated;
 notify pgrst, 'reload schema';

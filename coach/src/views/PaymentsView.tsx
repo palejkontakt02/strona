@@ -1,3 +1,4 @@
+import { useCan } from '../data/access';
 import { useRef, useState } from 'react';
 import { Empty, Icon, Kpi, Seg, Tag } from '../components/ui';
 import { allPayments, paymentLabel, setPaymentStatus } from '../data/ops';
@@ -21,6 +22,10 @@ const TYPE_KEY = { Pakiety: 'pakiet', Abonamenty: 'abonament', Sesje: 'pojedyncz
 export function PaymentsView() {
   const { db, apply, toast } = useStore();
   const { openClient } = useNav();
+  // współpracownik: tylko lista płatności podopiecznych; raport, liczby i rozliczenia z klubami to sprawy trenera
+  const can = useCan();
+  const staff = can.staff;
+  const payEdit = can.edit('payments');
   const dbRef = useRef(db);
   dbRef.current = db;
   const [remind, setRemind] = useState<{ clientId: string; paymentId: string } | null>(null);
@@ -40,7 +45,8 @@ export function PaymentsView() {
   });
   const [type, setType] = useState<(typeof TYPES)[number]>('Każdy typ');
   const [q, setQ] = useState('');
-  const [tab, setTab] = useState<'Od podopiecznych' | 'Od klubów' | 'Raport' | 'Liczby'>('Od podopiecznych');
+  const [tab0, setTab] = useState<'Od podopiecznych' | 'Od klubów' | 'Raport' | 'Liczby'>('Od podopiecznych');
+  const tab = staff ? 'Od podopiecznych' : tab0;
   const all = allPayments(db);
   const month = today.slice(0, 7);
   const overdue = all.filter((p) => isOverdue(p, today));
@@ -65,16 +71,16 @@ export function PaymentsView() {
     <div className="page fade page-pay">
       <div className="page-head">
         <h2>Płatności</h2>
-        <div className="actions">
+        {payEdit && <div className="actions">
           {hasSubscriptionClients(db) && (
             <button className="btn btn-ghost" onClick={() => setBulk(true)}>
               <Icon name="money" size={16} /> Wystaw abonamenty
             </button>
           )}
           <AddPaymentButton primary />
-        </div>
+        </div>}
       </div>
-      <Seg options={['Od podopiecznych', 'Od klubów', 'Raport', 'Liczby'] as const} value={tab} onChange={setTab} label="Rozliczenia" />
+      {!staff && <Seg options={['Od podopiecznych', 'Od klubów', 'Raport', 'Liczby'] as const} value={tab} onChange={setTab} label="Rozliczenia" />}
       <div className="section-gap-sm" />
       {tab === 'Liczby' ? (
         <BizNumbers />
@@ -106,7 +112,7 @@ export function PaymentsView() {
           ))}
         </select>
         <input className="input input-sm pay-search" type="search" placeholder="Szukaj podopiecznego…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Szukaj podopiecznego" />
-        {overdue.length > 0 && (
+        {overdue.length > 0 && !staff && (
           <button type="button" className="btn btn-ghost btn-sm pay-remind-all" onClick={() => setBulkRemind(true)}>
             <Icon name="mail" size={16} /> Przypomnij wszystkim zaległym ({overdue.length})
           </button>
@@ -144,7 +150,7 @@ export function PaymentsView() {
                   </td>
                   <td className="pay-status-cell">{p.status === 'paid' ? <Tag tone="ok">Opłacone</Tag> : isOverdue(p, today) ? <Tag tone="danger">Zaległe</Tag> : <Tag>Do zapłaty</Tag>}</td>
                   <td className="actions">
-                    {p.status !== 'paid' && (
+                    {p.status !== 'paid' && payEdit && (
                       <MenuButton
                         label={`Oznacz opłacone: ${p.client.name}, ${paymentLabel(p)}`}
                         className={`btn btn-sm ${isOverdue(p, today) ? 'btn-secondary' : 'btn-ghost'}`}
@@ -153,7 +159,7 @@ export function PaymentsView() {
                         Opłacone ▾
                       </MenuButton>
                     )}
-                    <MenuButton
+                    {payEdit && <MenuButton
                       label={`Więcej: ${p.client.name}, ${paymentLabel(p)}`}
                       title={`${p.client.name} · ${pln(p.amount)}`}
                       className="icon-btn"
@@ -161,11 +167,11 @@ export function PaymentsView() {
                         p.status === 'paid'
                           ? [{ icon: 'repeat', text: 'Cofnij opłacenie', run: () => void apply([setPaymentStatus(p.client, p.id, false, today)]) }]
                           : [
-                              { icon: 'mail', text: 'Przypomnij', run: () => setRemind({ clientId: p.client.id, paymentId: p.id }) },
+                              ...(staff ? [] : [{ icon: 'mail' as const, text: 'Przypomnij', run: () => setRemind({ clientId: p.client.id, paymentId: p.id }) }]),
                               { icon: 'user', text: 'Karta podopiecznego', run: () => openClient(p.client.id, 'Płatności') },
                             ]
                       }
-                    />
+                    />}
                   </td>
                 </tr>
               ))}

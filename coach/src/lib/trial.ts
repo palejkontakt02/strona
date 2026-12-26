@@ -79,6 +79,9 @@ export function readTrialCode(search: string): string | null {
   return v && isTrialCode(v) ? normalizeTrialCode(v) : null;
 }
 
+/** Adres ma parametr ?proba=, choć kod może być niepełny (ucięty link). Wtedy pokazujemy „Nieprawidłowy link”, a nie logowanie. */
+export const hasTrialParam = (search: string) => new URLSearchParams(search).has('proba');
+
 const DAY = 86_400_000;
 export const trialExpiry = (createdAt: Date, days = TRIAL_DAYS) => new Date(createdAt.getTime() + days * DAY).toISOString();
 

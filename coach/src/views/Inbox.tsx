@@ -1,3 +1,4 @@
+import { useCan } from '../data/access';
 import { useMemo, useRef, useState } from 'react';
 import type { Client, CoachReply, WeeklyReport } from '../domain';
 import { Chat } from '../components/Chat';
@@ -83,7 +84,10 @@ export function Inbox() {
   const { db, apply, ask } = useStore();
   const { openClient, openModal } = useNav();
   const today = todayISO();
-  const [tab, setTab] = useState<InboxTab>(() => (take(TAB_KEY) === 'Do przejrzenia' ? 'Do przejrzenia' : 'Rozmowy'));
+  // współpracownik: tylko czytanie rozmów (bez kolejki przeglądu, wysyłki i oznaczania)
+  const readOnly = useCan().staff;
+  const [tab0, setTab] = useState<InboxTab>(() => (take(TAB_KEY) === 'Do przejrzenia' ? 'Do przejrzenia' : 'Rozmowy'));
+  const tab: InboxTab = readOnly ? 'Rozmowy' : tab0;
   const [openId, setOpenId] = useState<string | null>(() => take(OPEN_KEY));
   const [bcast, setBcast] = useState(false);
   const convos = useMemo(() => conversations(db.clients), [db.clients]);
@@ -110,11 +114,10 @@ export function Inbox() {
           <h2>Wiadomości</h2>
           <p className="muted small">
             {unread ? `${unread} ${plural(unread, 'nieprzeczytana', 'nieprzeczytane', 'nieprzeczytanych')}` : 'Wszystko przeczytane'}
-            {' · '}
-            {queue.length} do przejrzenia
+            {!readOnly && ` · ${queue.length} do przejrzenia`}
           </p>
         </div>
-        <div className="actions inbox-head-actions">
+        {!readOnly && <div className="actions inbox-head-actions">
           {tab === 'Rozmowy' && unread > 0 && (
             <button className="btn btn-secondary btn-sm" onClick={() => void readAll()}>
               <Icon name="check" size={14} /> Oznacz wszystkie jako przeczytane
@@ -123,11 +126,11 @@ export function Inbox() {
           <button className="btn btn-primary btn-sm" onClick={() => setBcast(true)}>
             <Icon name="users" size={14} /> Nowa wiadomość do…
           </button>
-        </div>
+        </div>}
       </div>
       {bcast && <BroadcastModal onClose={() => setBcast(false)} />}
 
-      <div className="inbox-tabs" role="tablist" aria-label="Skrzynka">
+      {!readOnly && <div className="inbox-tabs" role="tablist" aria-label="Skrzynka">
         {TABS.map((t) => {
           const n = t === 'Rozmowy' ? unread : queue.length;
           return (
@@ -137,9 +140,9 @@ export function Inbox() {
             </button>
           );
         })}
-      </div>
+      </div>}
 
-      {tab === 'Rozmowy' && <UrgentList clients={db.clients} onReply={setOpenId} />}
+      {tab === 'Rozmowy' && !readOnly && <UrgentList clients={db.clients} onReply={setOpenId} />}
       {tab === 'Rozmowy' ? (
         <div className={`inbox-md${open ? ' show-detail' : ''}`}>
           <div className="inbox-list-wrap">
@@ -183,7 +186,7 @@ export function Inbox() {
                 ))}
               </ul>
             )}
-            {without.length > 0 && (
+            {without.length > 0 && !readOnly && (
               <label className="inbox-new">
                 <span className="muted small">Napisz do podopiecznego</span>
                 <select className="input" value="" onChange={(e) => e.target.value && setOpenId(e.target.value)}>

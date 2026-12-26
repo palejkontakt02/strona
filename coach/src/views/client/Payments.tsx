@@ -1,3 +1,4 @@
+import { useCan } from '../../data/access';
 import { useState } from 'react';
 import { Card, Empty, IconBtn, Tag } from '../../components/ui';
 import type { Client } from '../../domain';
@@ -45,6 +46,9 @@ export function Barbell({ left, size }: { left: number; size: number }) {
 export function ClientPayments({ client }: { client: Client }) {
   const { db, apply, ask, toast } = useStore();
   const { openModal } = useNav();
+  // współpracownik: bez edycji płatności sama lista; przypomnienia (wiadomości) wysyła tylko trener
+  const access = useCan();
+  const payEdit = access.edit('payments', client.id);
   const [remind, setRemind] = useState<{ clientId: string; paymentId: string } | null>(null);
   const today = todayISO();
   const pk = packageStatus(client, sessionsOf(db, client.id));
@@ -55,12 +59,12 @@ export function ClientPayments({ client }: { client: Client }) {
     <>
       <div className="toolbar">
         <h3>Płatności</h3>
-        <div className="actions">
+        {payEdit && <div className="actions">
           <AddPaymentButton clientId={client.id} />
-        </div>
+        </div>}
       </div>
 
-      {client.billing === 'klub' && (() => {
+      {client.billing === 'klub' && !access.staff && (() => {
         const club = db.locations.find((l) => l.id === client.locationId);
         const n = club ? clubSessions(sessionsOf(db, client.id), club.id, today.slice(0, 7)).length : 0;
         return (
@@ -137,7 +141,7 @@ export function ClientPayments({ client }: { client: Client }) {
                     <DueCell p={p} />
                   </td>
                   <td>{p.status === 'paid' ? <Tag tone="ok">Opłacone</Tag> : isOverdue(p, today) ? <Tag tone="danger">Zaległe</Tag> : <Tag>Do zapłaty</Tag>}</td>
-                  <td className="actions">
+                  <td className="actions">{payEdit && <>
                     {p.status === 'paid' ? (
                       <MenuButton label={`Więcej: ${paymentLabel(p)}`} className="icon-btn" items={[{ icon: 'repeat', text: 'Cofnij opłacenie', run: () => void apply([setPaymentStatus(client, p.id, false, today)], 'Cofnięto. Znowu do zapłaty.') }]} />
                     ) : (
@@ -149,7 +153,7 @@ export function ClientPayments({ client }: { client: Client }) {
                         Opłacone ▾
                       </MenuButton>
                     )}
-                    <RemindButton client={client} p={p} onOpen={setRemind} />
+                    {!access.staff && <RemindButton client={client} p={p} onOpen={setRemind} />}
                     <IconBtn icon="edit" label="Edytuj płatność" onClick={() => openModal({ kind: 'payment', clientId: client.id, type: p.type, payment: p })} />
                     <IconBtn
                       icon="trash"
@@ -159,7 +163,7 @@ export function ClientPayments({ client }: { client: Client }) {
                         if (await ask('Usunąć tę płatność?')) await apply([put('clients', { ...client, payments: client.payments.filter((x) => x.id !== p.id) })], 'Płatność usunięta.');
                       }}
                     />
-                  </td>
+                  </>}</td>
                 </tr>
               ))}
             </tbody>

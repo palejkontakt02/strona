@@ -1,3 +1,4 @@
+import { useCan } from '../../data/access';
 import { planLate } from '../../lib/dashboard';
 import { downloadXlsx } from '../../lib/xlsxWrite';
 import { planWorkbook, xlsxName } from '../../lib/excelExport';
@@ -52,6 +53,11 @@ export function newPlan(clientId: string): Plan {
 export function ClientPlans({ client }: { client: Client }) {
   const { db, apply, ask, toast } = useStore();
   const { openModal, startLive, startAthlete } = useNav();
+  // współpracownik: plan czyta; z edycją planów otwiera tylko edytor planu. Prowadzenie treningu, terminy,
+  // kopie, szablony i zadawanie treningów zostają u trenera.
+  const can = useCan();
+  const staff = can.staff;
+  const planEdit = can.edit('plans', client.id);
   // kolejność: aktywny główny, aktywne równoległe (np. bieganie), potem reszta od ostatnio zmienianych
   const rank = (p: Plan) => (p.active ? (p.parallel ? 1 : 0) : 2);
   const plans = [...plansOf(db, client.id), ...parallelPlansOf(db, client.id, false)].sort((a, b) => rank(a) - rank(b) || (b.updatedAt || '').localeCompare(a.updatedAt || ''));
@@ -204,11 +210,11 @@ export function ClientPlans({ client }: { client: Client }) {
     <>
       <div className="toolbar">
         <h3>Plany treningowe</h3>
-        <div className="actions">
+        {!staff && <div className="actions">
           <button className="btn btn-secondary" onClick={() => setStarting(true)} aria-haspopup="dialog">
             <Icon name="plus" size={16} /> Nowy plan
           </button>
-        </div>
+        </div>}
       </div>
       {plans.length === 0 && <Empty>Ten podopieczny nie ma jeszcze planu treningowego.</Empty>}
       <div className="stack">
@@ -232,7 +238,13 @@ export function ClientPlans({ client }: { client: Client }) {
                   </span>
                 </button>
               }
-              action={
+              action={staff ? (planEdit ? (
+                <div className="actions pl-actions">
+                  <button className="btn btn-ghost btn-sm pl-edit" aria-label="Edytuj plan" onClick={() => openModal({ kind: 'plan', plan: p })}>
+                    <Icon name="edit" size={16} /> <span className="pl-btn-text">Edytuj</span>
+                  </button>
+                </div>
+              ) : undefined) : (
                 <div className="actions pl-actions">
                   {!p.active && (
                     <button className="btn btn-ghost btn-sm" onClick={() => apply(savePlan(db, { ...p, active: true }), p.parallel ? 'Plan równoległy włączony. Główny plan działa dalej.' : 'Plan ustawiony jako aktywny.')}>
@@ -260,7 +272,7 @@ export function ClientPlans({ client }: { client: Client }) {
                   )}
                   <MenuButton label="Więcej akcji planu" title={p.name} items={phone ? [...exportItems(p), ...rareItems(p)] : rareItems(p)} className="icon-btn pl-more" />
                 </div>
-              }
+              )}
             >
               <p className="muted small">
                 {p.startDate && `Start ${fmtDate(p.startDate)} · `}
@@ -286,7 +298,7 @@ export function ClientPlans({ client }: { client: Client }) {
                     Plan skończył się {fmtShort(st.endDate)}. {plans.some((x) => !x.active && !x.extra && !!x.parallel === !!p.parallel && x.startDate && x.startDate > (p.startDate ?? '')) ? 'Kolejny blok czeka.' : 'Zaplanuj kolejny blok.'}
                     {nx && <span className="muted small"> Następny w kolejce: {nx.workout.name} ({nx.week.name}).</span>}
                   </span>
-                  <span className="pl-ended-actions">
+                  {!staff && <span className="pl-ended-actions">
                     {(() => {
                       // przygotowany już kolejny blok — włączamy jego, zamiast robić drugą kopię
                       const prepared = plans.filter((x) => !x.active && !x.extra && !!x.parallel === !!p.parallel && x.startDate && x.startDate > (p.startDate ?? '')).sort((a, b) => a.startDate!.localeCompare(b.startDate!))[0];
@@ -303,13 +315,13 @@ export function ClientPlans({ client }: { client: Client }) {
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => void restartDates(p)} title="Ten sam plan jeszcze raz od tygodnia 1, od najbliższego poniedziałku (z cofnięciem)">
                       Ustaw daty od nowa
                     </button>
-                  </span>
+                  </span>}
                 </div>
               )}
               {isOpen && p.notes && <p className="small pre">{p.notes}</p>}
-              {isOpen && p.active && <AbsenceNotice client={client} plan={p} sessions={sessions} onShift={(from, days) => setShift({ planId: p.id, preset: { from, days } })} />}
+              {isOpen && p.active && !staff && <AbsenceNotice client={client} plan={p} sessions={sessions} onShift={(from, days) => setShift({ planId: p.id, preset: { from, days } })} />}
               {p.active && shift?.planId === p.id && <ShiftPanel key={JSON.stringify(shift.preset ?? null)} plan={p} sessions={sessions} preset={shift.preset} onClose={() => setShift(null)} />}
-              {isOpen && p.active && <LoadSuggestPanel plan={p} sessions={sessions} />}
+              {isOpen && p.active && !staff && <LoadSuggestPanel plan={p} sessions={sessions} />}
               {p.active && !p.extra && (() => {
                 const month = recentSkips(p, addDaysISO(today, -28), sessions);
                 const open = p.weeks.flatMap((w) => w.workouts.filter((k) => skipStands(p, k, sessions)).map((k) => ({ w, k })));
@@ -320,7 +332,7 @@ export function ClientPlans({ client }: { client: Client }) {
                     <div className="skips-head">
                       <b>Odpuszczone treningi</b>
                       <span className="muted small"> · {month.length} w ostatnich 4 tygodniach</span>
-                      {unseen && (
+                      {unseen && !staff && (
                         <button type="button" className="btn btn-ghost btn-sm" onClick={() => void apply(savePlan(db, markSkipsSeen(p)))} title="Znika z „Wymaga uwagi” na pulpicie">
                           Przyjąłem
                         </button>
@@ -336,9 +348,9 @@ export function ClientPlans({ client }: { client: Client }) {
                               {k.skipped!.reason ? ` · ${k.skipped!.reason}` : ''} · {k.skipped!.by === 'client' ? 'odpuścił podopieczny' : 'odpuszczony przez Ciebie'}
                             </div>
                           </span>
-                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void apply(savePlan(db, unskipWorkoutInPlan(p, k.id)), `„${k.name}” wraca do zrobienia.`)}>
+                          {!staff && <button type="button" className="btn btn-secondary btn-sm" onClick={() => void apply(savePlan(db, unskipWorkoutInPlan(p, k.id)), `„${k.name}” wraca do zrobienia.`)}>
                             Przywróć
-                          </button>
+                          </button>}
                         </li>
                       ))}
                     </ul>
@@ -354,11 +366,11 @@ export function ClientPlans({ client }: { client: Client }) {
                   nextDate={nd}
                   profile={client.run}
                   dob={client.dob}
-                  nextExtra={<QuickShift plan={p} sessions={sessions} />}
-                  onLive={(id) => startLive(client.id, undefined, undefined, { planId: p.id, workoutId: id })}
-                  onAthlete={(id) => startAthlete(client.id, { planId: p.id, workoutId: id })}
+                  nextExtra={staff ? undefined : <QuickShift plan={p} sessions={sessions} />}
+                  onLive={staff ? undefined : (id) => startLive(client.id, undefined, undefined, { planId: p.id, workoutId: id })}
+                  onAthlete={staff ? undefined : (id) => startAthlete(client.id, { planId: p.id, workoutId: id })}
                   apptTime={(id) => workoutAppointment(db, p.id, id)?.time}
-                  onSchedule={(k, date) => {
+                  onSchedule={staff ? undefined : (k, date) => {
                     const a = workoutAppointment(db, p.id, k.id);
                     // podpowiedź godziny: wizyta tego dnia, inaczej ostatnia godzina wizyty tego podopiecznego
                     const last = db.appointments.filter((x) => x.clientId === client.id && x.time).sort((x, y) => (y.date + y.time).localeCompare(x.date + x.time))[0];
@@ -461,7 +473,7 @@ export function ClientPlans({ client }: { client: Client }) {
         className="extra-card"
         title="Treningi poza planem"
         action={
-          <div className="actions">
+          staff ? undefined : <div className="actions">
             {extra && extraWorkouts.length > 1 && <IconBtn icon="edit" label="Edytuj wszystkie treningi poza planem" onClick={() => openModal({ kind: 'plan', plan: extra })} />}
             <button className="btn btn-secondary btn-sm" onClick={addExtra}>
               + Zadaj trening
@@ -478,12 +490,12 @@ export function ClientPlans({ client }: { client: Client }) {
                 <div className="plan-workout-head">
                   <strong>{k.name}</strong>
                   <ExtraTag st={states.get(k.id)!} />
-                  <span className="row-inline">
+                  {staff ? (planEdit && <span className="row-inline"><IconBtn icon="edit" label={`Edytuj ${k.name}`} onClick={() => openModal({ kind: 'plan', plan: extra!, focusWorkoutId: k.id })} /></span>) : <span className="row-inline">
                     <IconBtn icon="edit" label={`Edytuj ${k.name}`} onClick={() => openModal({ kind: 'plan', plan: extra!, focusWorkoutId: k.id })} />
                     {k.exercises.some((e) => e.name) && <IconBtn icon="copy" label={`Kopiuj ${k.name} do innej osoby`} onClick={() => setCopying({ workout: k })} />}
                     <IconBtn icon="trash" label={`Usuń ${k.name}`} danger onClick={() => void removeExtra(k.id, k.name)} />
-                  </span>
-                  {k.exercises.some((e) => e.name) ? (
+                  </span>}
+                  {staff ? null : k.exercises.some((e) => e.name) ? (
                     <span className="plan-workout-actions">
                       <button className="btn btn-secondary btn-sm" title="Prowadzisz trening 1:1 na swoim telefonie, seria po serii" onClick={() => startLive(client.id, undefined, undefined, { planId: extra!.id, workoutId: k.id })}>
                         <Icon name="play" size={14} /> Prowadź trening

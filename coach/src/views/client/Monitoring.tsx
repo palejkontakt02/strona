@@ -1,3 +1,4 @@
+import { useCan } from '../../data/access';
 import { recordRow } from '../../lib/clientCard';
 import { useState } from 'react';
 import { BarChart, LineChart, type Pt } from '../../components/charts';
@@ -59,7 +60,9 @@ export function ClientMonitoring({ client, athlete = false }: { client: Client; 
     }
   };
 
-  const daily = !athlete && (
+  // współpracownik: wykresy do czytania, bez ustawień podopiecznego i grafik
+  const readOnly = useCan().staff;
+  const daily = !athlete && !readOnly && (
     <select
       className="input input-sm mon-share"
       value={client.checkinDaily ? 'daily' : 'training'}
@@ -73,7 +76,7 @@ export function ClientMonitoring({ client, athlete = false }: { client: Client; 
       <option value="daily">Ankieta samopoczucia: codziennie (np. rehabilitacja)</option>
     </select>
   );
-  const share = !athlete && (
+  const share = !athlete && !readOnly && (
     <select
       className="input input-sm mon-share"
       value={client.monitoring ?? ''}
@@ -127,6 +130,7 @@ function LoadWeeks({ sessions, today }: Omit<P, 'client'>) {
 }
 
 function Basic({ client, sessions, today, athlete }: P) {
+  const readOnly = useCan().staff;
   const lb = loadVsBaseline(sessions, today);
   const thisWeek = sessions.filter((s) => s.date >= weekStart(today)).length;
   const prev4 = sessions.filter((s) => s.date >= addDays(weekStart(today), -28) && s.date < weekStart(today)).length / 4;
@@ -258,7 +262,7 @@ function Basic({ client, sessions, today, athlete }: P) {
                 <span className="tag tag-ok">
                   {athlete ? 'szac. max' : 'e1RM'} {fnum(r.e1, 1)} (+{fnum(r.gain, 1)})
                 </span>
-                {!athlete && (
+                {!athlete && !readOnly && (
                   <button type="button" className="btn btn-ghost btn-sm rs-open" title="Grafika z rekordem na Instagram" aria-label={`Grafika z rekordem: ${r.name}`} onClick={() => setShareRec(r)}>
                     <Icon name="image" size={15} /> Grafika
                   </button>

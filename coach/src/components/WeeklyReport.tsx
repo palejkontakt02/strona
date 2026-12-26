@@ -13,6 +13,7 @@ import { LineChart } from './charts';
 import { PhotoImg, PosePicker, uploadPoses, type PoseFiles } from './ProgressPhotos';
 import { Sheet } from './Sheet';
 import { Icon, IconBtn, Tag } from './ui';
+import { useCan } from '../data/access';
 
 const SCALES: [keyof Pick<WeeklyReport, 'sleep' | 'stress' | 'energy' | 'adherence'>, string, string][] = [
   ['sleep', 'Sen w tygodniu', '1 źle · 5 świetnie'],
@@ -226,6 +227,8 @@ export function WeeklyReportCard({ client }: { client: Client }) {
 
 export function ReportRow({ client, r, prev }: { client: Client; r: WeeklyReport; prev?: WeeklyReport }) {
   const { apply } = useStore();
+  // współpracownik tylko czyta raport (odpowiada i oznacza trener)
+  const readOnly = useCan().staff;
   const [note, setNote] = useState(r.coachNote ?? '');
   const [edit, setEdit] = useState(!r.coachNote);
   const photos = (client.progressPhotos ?? []).filter((p) => r.photoIds?.includes(p.id));
@@ -280,7 +283,13 @@ export function ReportRow({ client, r, prev }: { client: Client; r: WeeklyReport
           ))}
         </div>
       )}
-      {edit ? (
+      {readOnly ? (
+        r.coachNote ? (
+          <p className="small wr-coach">
+            <span className="muted">Odpowiedź trenera:</span> {r.coachNote}
+          </p>
+        ) : null
+      ) : edit ? (
         <div className="wr-note">
           <input className="input input-sm" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Krótka odpowiedź (zobaczy ją w aplikacji)" aria-label={`Odpowiedź na raport ${weekLabel(r.week)}`} />
           <button
@@ -373,13 +382,14 @@ export function CoachReports({ client }: { client: Client }) {
   const reps = reportsDesc(client);
   const weights = reportWeights(client.weeklyReports);
   const on = !!client.weeklyReport;
+  const readOnly = useCan().staff;
   return (
     <>
-      <label className="wr-switch">
+      {!readOnly && <label className="wr-switch">
         <input type="checkbox" role="switch" checked={on} onChange={() => void apply([put('clients', { ...client, weeklyReport: !on })], on ? 'Raport tygodniowy wyłączony.' : 'Raport tygodniowy włączony (karta od piątku do poniedziałku).')} />
         <span>Raport tygodniowy: {on ? 'wymagany' : 'niewymagany'}</span>
-      </label>
-      <ReportQuestions client={client} />
+      </label>}
+      {!readOnly && <ReportQuestions client={client} />}
       {reps.length === 0 ? (
         <p className="empty">{on ? 'Brak raportów. Karta pojawia się od piątku do poniedziałku.' : 'Co tydzień: waga, sen, stres, energia, kroki i zdjęcia.'}</p>
       ) : (
