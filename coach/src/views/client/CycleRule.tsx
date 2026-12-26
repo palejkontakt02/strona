@@ -5,6 +5,7 @@ import { put } from '../../data/db';
 import { useCycle } from '../../data/cycle';
 import { useStore } from '../../data/store';
 import { numIn } from '../../lib/parse';
+import { hasConsent } from '../../lib/rodo';
 import { todayISO } from '../../lib/dates';
 import { normalizeRule, PHASE_LABEL, ruleText, sharedSummary, type CyclePhase } from '../../lib/cycle';
 
@@ -23,7 +24,8 @@ export function CycleRuleSettings({ client }: { client: Client }) {
   const [phase, setPhase] = useState<CyclePhase>(cur?.phase ?? 'lutealna');
   const [pct, setPct] = useState(String(cur?.pct ?? 10));
   const [note, setNote] = useState(cur?.note ?? '');
-  const shared = sharedSummary(data, todayISO());
+  // po wycofaniu zgody na dane o zdrowiu trener nie widzi fazy, nawet jeśli „Pokaż trenerowi” zostało włączone
+  const shared = hasConsent(client, 'health') ? sharedSummary(data, todayISO()) : null;
   const dirty = on !== (!!cur && !cur.off) || phase !== (cur?.phase ?? 'lutealna') || pct !== String(cur?.pct ?? 10) || note !== (cur?.note ?? '');
   const save = async () => {
     const p = numIn(pct, 1, 30);

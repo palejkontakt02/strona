@@ -3,6 +3,8 @@
 const CACHE = 'fitowa-coach-v7';
 const FONTS = 'fitowa-fonts-v1';
 const GEN = '/app/__assets.json';
+// pliki z hashem w nazwie: ta sama treść niezależnie od nagłówków (serwer z „Vary: Origin” nie gubi trafień)
+const HASHED = { ignoreVary: true };
 const SHELL = ['/app/', '/app/manifest.webmanifest', '/app/icon-192.png'];
 
 // instalacja: strona i WSZYSTKIE paczki aktualnej wersji od razu w pamięci — offline działa już po pierwszym wejściu
@@ -22,11 +24,12 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
+    // model wykrywania sylwetki (fitowa-pose-*, ok. 6 MB, athlete/poseEngine.ts) zostaje — nie pobieramy go po każdej aktualizacji
     // stare pamięci usuwamy dopiero, gdy nowa ma stronę — po nieudanej instalacji (słaby zasięg) zostaje działająca kopia offline
     caches
       .open(CACHE)
       .then((c) => c.match('/app/'))
-      .then((ready) => (ready ? caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== FONTS).map((k) => caches.delete(k)))) : undefined))
+      .then((ready) => (ready ? caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== FONTS && !k.startsWith('fitowa-pose-')).map((k) => caches.delete(k)))) : undefined))
       .catch(() => undefined)
       .then(() => self.clients.claim()),
   );
@@ -50,19 +53,30 @@ const pruneAssets = (html) =>
     const live = new Set((html.match(/\/app\/assets\/[^"']+/g) || []).map((p) => new URL(p, location.origin).pathname));
     // paczki ładowane później (panel trenera, import aktywności) wskazują kolejne — idziemy w głąb, aż nic nie przybywa
     const seen = new Set();
+    // duże pliki pobierane dopiero przy użyciu (silnik WASM kamery, 14 MB): nie ściągamy ich z góry, ale raz pobrane zostają
+    const lazy = new Set();
     for (let round = 0; round < 6; round++) {
       const todo = [...live].filter((x) => x.endsWith('.js') && !seen.has(x));
       if (!todo.length) break;
       for (const p of todo) {
         seen.add(p);
-        const res = (await c.match(p)) || (await fetch(p).catch(() => null));
+        const res = (await c.match(p, HASHED)) || (await fetch(p).catch(() => null));
         const js = res ? await res.clone().text().catch(() => '') : '';
         for (const m of js.match(/assets\/[A-Za-z0-9_.-]+\.(?:js|css)/g) || []) live.add('/app/' + m);
+        for (const m of js.match(/assets\/[A-Za-z0-9_.-]+\.wasm/g) || []) lazy.add('/app/' + m);
+        // moduły wczytywane względnie (import("./x.js"): silnik kamery) — też tylko „zostają, jeśli już są”
+        for (const m of js.match(/import\("\.\/[A-Za-z0-9_.-]+\.js"\)/g) || []) lazy.add('/app/assets/' + m.slice(10, -2));
       }
+    }
+    for (const p of [...lazy]) {
+      if (!p.endsWith('.js') || live.has(p)) continue;
+      const res = await c.match(p, HASHED);
+      const js = res ? await res.text().catch(() => '') : '';
+      for (const m of js.match(/assets\/[A-Za-z0-9_.-]+\.(?:wasm|js)/g) || []) lazy.add('/app/' + m);
     }
     // wszystkie moduły aktualnej wersji od razu do pamięci (też te ładowane później, np. import z zegarka) — działają offline
     let complete = true;
-    for (const p of live) if (!(await c.match(p))) await fetch(p).then((res) => (res.ok ? c.put(p, res) : (complete = false))).catch(() => (complete = false));
+    for (const p of live) if (!(await c.match(p, HASHED))) await fetch(p).then((res) => (res.ok ? c.put(p, res) : (complete = false))).catch(() => (complete = false));
     // nie wszystko doszło (słaby zasięg) — stara, kompletna wersja zostaje w pamięci; nic nie sprzątamy
     if (!complete) return false;
     // otwarta jeszcze poprzednia wersja strony dociąga swoje paczki później — zostają do następnego wdrożenia
@@ -71,7 +85,7 @@ const pruneAssets = (html) =>
     const sameGen = cur.length === live.size && cur.every((x) => live.has(x));
     const prev = sameGen ? (meta && meta.prev) || [] : cur;
     if (!sameGen) await c.put(GEN, new Response(JSON.stringify({ cur: [...live], prev }), { headers: { 'content-type': 'application/json' } }));
-    const keepSet = new Set([...live, ...prev]);
+    const keepSet = new Set([...live, ...prev, ...lazy]);
     const reqs = await c.keys();
     await Promise.all(reqs.filter((r) => new URL(r.url).pathname.startsWith('/app/assets/') && !keepSet.has(new URL(r.url).pathname)).map((r) => c.delete(r)));
     return true;

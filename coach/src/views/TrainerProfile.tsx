@@ -378,7 +378,7 @@ export function TrainerProfileModal() {
       <p className="muted small">Nowy podopieczny zobaczy je na ekranie Dziś przy pierwszym wejściu (po obejrzeniu karta znika), a później zawsze w zakładce Trener.</p>
       <div className="form-grid">
         <Field label="Link do filmu (YouTube albo Vimeo)" wide hint={wvProblem ?? 'Film może być „niepubliczny” na YouTube: zobaczą go tylko osoby z linkiem.'}>
-          {inp('welcomeUrl', { type: 'url', inputMode: 'url', autoCapitalize: 'none', placeholder: 'https://youtu.be/…' })}
+          {inp('welcomeUrl', { type: 'text', inputMode: 'url', autoCorrect: 'off', spellCheck: false, autoCapitalize: 'none', placeholder: 'https://youtu.be/…' })}
         </Field>
         <Field label="Dopisek pod filmem (opcjonalnie)" wide>
           {inp('welcomeNote', { maxLength: 200, placeholder: 'np. Kilka słów o tym, jak będziemy pracować' })}

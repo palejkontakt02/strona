@@ -6,7 +6,7 @@ import { useCycle } from '../data/cycle';
 import { useStore } from '../data/store';
 import { fmtDay } from '../format';
 import { addDays, todayISO } from '../lib/dates';
-import { addStart, cycleHint, cycleState, normalizeCycle, PHASE_LABEL, PHASE_TEXT, removeStart, setSymptoms, type CycleData, type CycleSymptoms } from '../lib/cycle';
+import { addStart, DEFAULT_LENGTH, START_BACK_DAYS, validStart, cycleHint, cycleState, normalizeCycle, PHASE_LABEL, PHASE_TEXT, removeStart, setSymptoms, type CycleData, type CycleSymptoms } from '../lib/cycle';
 import { hasConsent } from '../lib/rodo';
 
 /*
@@ -103,9 +103,9 @@ function CycleSheet({ data, onSave, onClose }: { data: CycleData; onSave: (d: Cy
       <div className="cycle-start">
         <label className="field grow">
           <span>Pierwszy dzień</span>
-          <input className="input" type="date" value={date} min={addDays(today, -120)} max={today} onChange={(e) => setDate(e.target.value)} />
+          <input className="input" type="date" value={date} min={addDays(today, -START_BACK_DAYS)} max={today} onChange={(e) => setDate(e.target.value)} />
         </label>
-        <button type="button" className="btn btn-primary" disabled={!date || data.starts.includes(date)} onClick={() => void onSave(addStart(data, date), `Zapisano początek: ${fmtDay(date)}.`)}>
+        <button type="button" className="btn btn-primary" disabled={!validStart(date, today) || data.starts.includes(date)} onClick={() => void onSave(addStart(data, date), `Zapisano początek: ${fmtDay(date)}.`)}>
           Zapisz
         </button>
       </div>
@@ -124,9 +124,9 @@ function CycleSheet({ data, onSave, onClose }: { data: CycleData; onSave: (d: Cy
             ))}
         </ul>
       )}
-      {st && <p className="muted small">Średnia długość cyklu: {st.length} dni{data.starts.length < 3 ? ' (na razie przyjęte 28, dokładniej po kilku wpisach)' : ''}.</p>}
+      {st && <p className="muted small">Średnia długość cyklu: {st.length} dni{st.length === DEFAULT_LENGTH && data.starts.length < 3 ? ' (na razie przyjęte 28, dokładniej po kilku wpisach)' : ''}.</p>}
       <h4 className="form-section">Objawy dziś (opcjonalnie)</h4>
-      <div className="ci-compact">
+      <div className="ci-compact cycle-scales">
         <Scale label="Dolegliwości" ends={['brak', 'bardzo silne']} value={sym.pain} onChange={(v) => setSym({ ...sym, pain: v })} />
         <Scale label="Energia" ends={['bardzo niska', 'bardzo dobra']} value={sym.energy} onChange={(v) => setSym({ ...sym, energy: v })} />
       </div>
@@ -143,8 +143,8 @@ export function CycleToday({ client, preview }: { client: Client; preview?: bool
   const { toast } = useStore();
   const { data, save } = useCycle(client.id, preview);
   const [open, setOpen] = useState(false);
-  // bez zgody na dane o zdrowiu (wycofanej) karta znika; wpisy zostają, dopóki podopieczna nie wyłączy śledzenia
-  if (!data || (!preview && !hasConsent(client, 'health'))) return null;
+  // bez zgody na dane o zdrowiu (wycofanej) karta znika, także u trenera; wpisy zostają, dopóki podopieczna nie wyłączy śledzenia
+  if (!data || !hasConsent(client, 'health')) return null;
   const today = todayISO();
   const st = cycleState(data, today);
   const onSave = async (d: CycleData, msg: string) => {
@@ -192,7 +192,7 @@ export function CycleToday({ client, preview }: { client: Client; preview?: bool
 /** Podpowiedź w odtwarzaczu z reguły trenera (np. faza lutealna −10%). Plan bez zmian. */
 export function CycleHint({ client, trainer }: { client: Client; trainer?: boolean }) {
   const { data } = useCycle(client.id, trainer);
-  const text = client.cycleRule ? cycleHint(client.cycleRule, cycleState(data, todayISO())) : null;
+  const text = client.cycleRule && hasConsent(client, 'health') ? cycleHint(client.cycleRule, cycleState(data, todayISO())) : null;
   if (!text) return null;
   return (
     <div className="comeback-bar cycle-hint" role="status">

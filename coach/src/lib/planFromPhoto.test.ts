@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractJson, matchLibrary, nameSimilarity, PHOTO_SAMPLE, photoToPlan, planPhotoError, unsureCount, validatePhotoPlan, weekdayOf } from './planFromPhoto';
+import { extractJson, matchLibrary, nameSimilarity, PHOTO_SAMPLE, photoToPlan, planPhotoError, unsureCount, unsureFields, validatePhotoPlan, weekdayOf } from './planFromPhoto';
 
 const LIB = ['Przysiad ze sztangą', 'Martwy ciąg rumuński', 'Wykroki z hantlami', 'Deska', 'Wyciskanie sztangi na ławce', 'Wiosłowanie hantlem', 'Podciąganie nachwytem', 'Face pull'];
 
@@ -34,6 +34,13 @@ describe('planFromPhoto: walidacja pól', () => {
     expect(pull.name).toBe('Podciąganie nachwytem');
     expect(p.note).toMatch(/Przykładowy/);
     expect(unsureCount(p)).toBeGreaterThanOrEqual(1);
+  });
+  it('licznik „do sprawdzenia” liczy pola widoczne w podglądzie, nie ćwiczenia', () => {
+    const p = validatePhotoPlan({ dni: [{ nazwa: 'A', ćwiczenia: [{ nazwa: 'Kosmiczny ruch', serie: '40', powtórzenia: '5', niepewne: ['uwagi'] }, { nazwa: 'Deska', serie: '3', powtórzenia: '30 s' }] }] }, LIB)!;
+    expect(p.days[0].exercises[0].unsure).toEqual(expect.arrayContaining(['nazwa', 'serie']));
+    expect(unsureFields(p)).toBe(2);
+    p.days[0].exercises[0].unsure = ['uwagi'];
+    expect(unsureFields(p)).toBe(0);
   });
   it('„4x8” w powtórzeniach rozdziela na serie i powtórzenia', () => {
     const p = validatePhotoPlan({ dni: [{ nazwa: 'A', ćwiczenia: [{ nazwa: 'Deska', powtórzenia: '3x30 s' }] }] }, LIB)!;

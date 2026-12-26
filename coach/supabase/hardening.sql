@@ -4076,4 +4076,43 @@ begin
   return new;
 end $$;
 revoke all on function public.staff_note_fill() from public, anon, authenticated;
+-- 55. Cykl menstruacyjny (sekcja 50): dwie poprawki bezpieczeństwa po testach. Można uruchomić ponownie.
+--     a) Tabela client_cycle powstała po sekcjach 33 i 39, więc przy uruchamianiu sekcji po kolei nie dostała
+--        blokady zapisu dla połączonych aplikacji (tokeny OAuth mają tylko czytać). Pętla jak w sekcji 33
+--        zakłada blokadę na wszystkich tabelach, także dodanych później.
+--     b) cycle_for_trainer: trener dostaje daty tylko wtedy, gdy podopieczna udostępniła cykl ORAZ ma aktualną
+--        zgodę na dane o zdrowiu (ostatni wpis zgody „health” włączony albo zgoda z dawnej ankiety,
+--        tak jak liczy aplikacja: lib/rodo.ts). Po wycofaniu zgody baza przestaje oddawać daty, a nie tylko
+--        aplikacja przestaje je pokazywać. Objawy dalej nie wychodzą do trenera.
+-- ============================================================================================================
+do $$
+declare t text;
+begin
+  for t in select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+           where n.nspname = 'public' and c.relkind = 'r'
+  loop
+    execute format('drop trigger if exists zz_block_oauth_writes on public.%I', t);
+    execute format('create trigger zz_block_oauth_writes before insert or update or delete on public.%I for each row execute function public.block_oauth_writes()', t);
+  end loop;
+end $$;
+
+create or replace function public.cycle_for_trainer(p_client_id text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_strip_nulls(jsonb_build_object(
+           'starts', case when jsonb_typeof(c.data -> 'starts') = 'array' then c.data -> 'starts' else '[]'::jsonb end,
+           'periodDays', c.data -> 'periodDays',
+           'share', true))
+  from client_cycle c
+  join clients k on k.id = c.client_id
+  where c.client_id = p_client_id and c.share and (select public.is_trainer())
+    and coalesce(
+          (select x ->> 'on' = 'true'
+             from jsonb_array_elements(case when jsonb_typeof(k.data -> 'consents') = 'array' then k.data -> 'consents' else '[]'::jsonb end)
+                  with ordinality as e(x, ord)
+            where x ->> 'id' = 'health'
+            order by ord desc limit 1),
+          coalesce(k.data #>> '{intake,consentAt}', '') <> '');
+$$;
+revoke all on function public.cycle_for_trainer(text) from public, anon;
+grant execute on function public.cycle_for_trainer(text) to authenticated;
 notify pgrst, 'reload schema';

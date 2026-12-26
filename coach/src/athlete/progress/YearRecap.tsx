@@ -9,6 +9,7 @@ import { Icon } from '../../components/ui';
 import { Sheet } from '../../components/Sheet';
 import { sessionsOf } from '../../data/ops';
 import { useStore } from '../../data/store';
+import { plural } from '../../format';
 import { useTrainerProfile } from '../../data/trainerProfile';
 import { absentWeek } from '../../lib/absence';
 import { todayISO } from '../../lib/dates';
@@ -115,7 +116,7 @@ function ShareSheet({ r, onClose }: { r: YearRecap; onClose: () => void }) {
     <Sheet label={`Twój ${r.year}: obraz do udostępnienia`} onClose={onClose}>
       <h2>Twój {r.year}</h2>
       <div className="yr-preview">
-        {url ? <img src={url} alt={`Podsumowanie roku ${r.year}: ${r.sessions} treningów`} /> : <p className="muted small">{err ? 'Nie udało się przygotować obrazu.' : 'Przygotowuję obraz…'}</p>}
+        {url ? <img src={url} alt={`Podsumowanie roku ${r.year}: ${r.sessions} ${plural(r.sessions, 'trening', 'treningi', 'treningów')}`} /> : <p className="muted small">{err ? 'Nie udało się przygotować obrazu.' : 'Przygotowuję obraz…'}</p>}
       </div>
       <button type="button" className="btn btn-primary btn-block" disabled={!blob || busy} onClick={share}>
         <Icon name="download" size={18} /> Udostępnij

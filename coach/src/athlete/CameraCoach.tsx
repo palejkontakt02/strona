@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/ui';
+import { useDialog } from '../components/useDialog';
 import { plural } from '../format';
 import { initRep, REP_KINDS, repHint, repKindByName, repMetric, stepRep, type Pt, type RepKind, type RepState } from '../lib/repCounter';
 import { barReps, barSet, blendPatch, cutPatch, dropLimit, fmtVel, LOST_ERR, matchPatch, PLATE_DEFAULT_CM, pxPerMeter, toGray, type BarRep, type Patch, type Sample } from '../lib/barSpeed';
@@ -66,12 +67,17 @@ export function CameraCoach({
   const [lost, setLost] = useState(false);
   const [bars, setBars] = useState<BarRep[]>([]);
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  // Escape i systemowy „Wstecz” zamykają kamerę (strumień zatrzymuje się przy zamknięciu), fokus zostaje w środku
+  useDialog(rootRef, onClose);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const workRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<PoseEngine | null>(null);
   const repRef = useRef(rep);
   const trackRef = useRef<Track | null>(null);
+  const statusRef = useRef(status);
+  statusRef.current = status;
   const live = useRef({ mode, kind, facing });
   live.current = { mode, kind, facing };
   const sim = simMode();
@@ -86,7 +92,8 @@ export function CameraCoach({
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error(), { name: 'NoApi' });
         stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });
-        if (stop) return stream.getTracks().forEach((t) => t.stop());
+        // zamknięte w międzyczasie albo błąd (np. model się nie pobrał): kamera nie zostaje włączona
+        if (stop || statusRef.current === 'error') return stream.getTracks().forEach((t) => t.stop());
         const v = videoRef.current!;
         v.srcObject = stream;
         await v.play().catch(() => undefined);
@@ -143,6 +150,15 @@ export function CameraCoach({
   useEffect(() => {
     if (status === 'model' && (engineRef.current || mode === 'speed') && videoRef.current?.srcObject) setStatus('ready');
   }, [status, mode]);
+
+  // błąd (np. model się nie pobrał): kamera nie zostaje włączona pod komunikatem
+  useEffect(() => {
+    if (status !== 'error') return;
+    const v = videoRef.current;
+    const st = v?.srcObject as MediaStream | null | undefined;
+    st?.getTracks().forEach((t) => t.stop());
+    if (v) v.srcObject = null;
+  }, [status]);
 
   // nowy rodzaj ruchu = liczenie od zera
   useEffect(() => {
@@ -333,7 +349,7 @@ export function CameraCoach({
     : bars.length ? `Kończ serię przy spadku ${limit}% od pierwszego powtórzenia.` : 'Śledzę talerz. Zacznij serię.';
 
   return (
-    <div className="camc" role="dialog" aria-modal="true" aria-label={`Kamera: ${exName}`}>
+    <div ref={rootRef} className="camc" role="dialog" aria-modal="true" aria-label={`Kamera: ${exName}`} tabIndex={-1}>
       <video ref={videoRef} className="camc-video" playsInline muted aria-hidden />
       <canvas ref={canvasRef} className={`camc-canvas ${mode === 'speed' && !tracking ? 'is-tap' : ''}`} onPointerDown={onTap} aria-label={mode === 'speed' && !tracking ? 'Podgląd kamery: dotknij krawędzi talerza' : 'Podgląd kamery'} />
 

@@ -170,6 +170,8 @@ export interface StrengthProfile {
   age: number | null;
   bw: number | null;
   lifts: LiftScore[];
+  /** Boje, w których jest wynik, ale bez masy ciała nie da się go porównać (karta prosi o pomiar). */
+  needBw: Lift[];
 }
 
 /** Karta „Twoja siła”: wszystkie boje z wynikiem (kolejność: przysiad, martwy ciąg, wyciskanie, podciąganie). */
@@ -184,10 +186,12 @@ export function strengthProfile(input: {
   const age = ageOn(input.dob, input.today);
   const bw = latestWeight(input.measurements);
   const lifts: LiftScore[] = [];
+  const needBw: Lift[] = [];
   for (const lift of ['squat', 'deadlift', 'bench', 'pullup'] as Lift[]) {
     const b = bestLift(input.sessions, input.tests, lift, input.today);
     const s = b && scoreLift(lift, b.value, bw, input.sex, age, b.from);
     if (s) lifts.push(s);
+    else if (b && b.value > 0 && lift !== 'pullup' && !bw) needBw.push(lift);
   }
-  return { sex: input.sex, age, bw, lifts };
+  return { sex: input.sex, age, bw, lifts, needBw };
 }

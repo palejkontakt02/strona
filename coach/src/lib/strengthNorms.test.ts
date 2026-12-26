@@ -83,6 +83,16 @@ describe('wynik z treningów', () => {
     expect(Math.round(b.value)).toBe(123);
     expect(bestLift(s, [{ name: '1RM przysiad', date: '2026-12-01', value: 130 }], 'squat', '2026-12-20')).toEqual({ value: 130, from: 'test 1RM' });
   });
+  it('brak masy ciała: boje ze sztangą czekają na pomiar, podciąganie liczy się od razu', () => {
+    const base = { tests: [], sex: 'm' as const, today: '2026-12-20' };
+    const p = strengthProfile({ ...base, sessions: [sess('2026-12-01', 'Przysiad ze sztangą', 100, 5, 9), sess('2026-12-02', 'Podciąganie', 0, 6)], measurements: [] });
+    expect(p.bw).toBeNull();
+    expect(p.lifts.map((l) => l.lift)).toEqual(['pullup']);
+    expect(p.needBw).toEqual(['squat']);
+    const q = strengthProfile({ ...base, sessions: [sess('2026-12-01', 'Przysiad ze sztangą', 100, 5, 9)], measurements: [{ date: '2026-12-01', weight: 80 }] });
+    expect(q.needBw).toEqual([]);
+    expect(strengthProfile({ ...base, sessions: [], measurements: [] })).toMatchObject({ lifts: [], needBw: [], bw: null });
+  });
   it('profil: tylko boje z wynikiem, masa z ostatniego pomiaru', () => {
     const p = strengthProfile({
       sessions: [sess('2026-12-01', 'Martwy ciąg', 140, 3, 9), sess('2026-12-02', 'Podciąganie', 0, 6)],
