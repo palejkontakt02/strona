@@ -11,6 +11,11 @@ export function WarmupBlockCard({ warm, onChange }: { warm: RunWarm; onChange: (
   const done = warm.items.filter((x) => x.done).length;
   const all = done === warm.items.length;
   const [open, setOpen] = useState(!all);
+  // odhaczenie ostatniej pozycji zwija blok do jednej linii (wcześniej zwijał się dopiero po ponownym otwarciu treningu)
+  const change = (w: RunWarm) => {
+    onChange(w);
+    if (w.items.every((x) => x.done)) setOpen(false);
+  };
   if (all && !open)
     return (
       <button type="button" className="wub wub-done" onClick={() => setOpen(true)} aria-expanded={false}>
@@ -40,7 +45,7 @@ export function WarmupBlockCard({ warm, onChange }: { warm: RunWarm; onChange: (
       <ul className="wub-list">
         {warm.items.map((x, i) => (
           <li key={i}>
-            <button type="button" className={`wub-item ${x.done ? 'on' : ''}`} aria-pressed={x.done} onClick={() => onChange(toggleWarm(warm, i))}>
+            <button type="button" className={`wub-item ${x.done ? 'on' : ''}`} aria-pressed={x.done} onClick={() => change(toggleWarm(warm, i))}>
               <span className="wub-check" aria-hidden="true">
                 {x.done && <Icon name="check" size={14} />}
               </span>
@@ -51,7 +56,7 @@ export function WarmupBlockCard({ warm, onChange }: { warm: RunWarm; onChange: (
         ))}
       </ul>
       <div className="between wub-foot">
-        <button type="button" className="link small" onClick={() => onChange(toggleWarm(warm, -1))}>
+        <button type="button" className="link small" onClick={() => change(toggleWarm(warm, -1))}>
           {all ? 'Odznacz wszystko' : 'Odhacz wszystko'}
         </button>
         {all && (

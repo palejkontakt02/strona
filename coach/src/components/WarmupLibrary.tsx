@@ -24,9 +24,10 @@ export function WarmupLibrarySheet({ onClose, onPick }: { onClose: () => void; o
   const [edit, setEdit] = useState<WarmupPreset | null>(null);
   const list = warmupList(profile.warmups, FMAP[filter]);
 
-  const store = async (next: WarmupPreset[], msg: string) => {
-    if (await save({ ...profile, warmups: next })) toast(msg);
-    else toast('Nie udało się zapisać. Sprawdź połączenie.');
+  const store = async (next: WarmupPreset[], msg: string): Promise<boolean> => {
+    const ok = await save({ ...profile, warmups: next });
+    toast(ok ? msg : 'Nie udało się zapisać. Sprawdź połączenie.');
+    return ok;
   };
 
   const body = edit ? (
@@ -35,7 +36,8 @@ export function WarmupLibrarySheet({ onClose, onPick }: { onClose: () => void; o
       isNew={!(profile.warmups ?? []).some((x) => x.id === edit.id)}
       onCancel={() => setEdit(null)}
       onSave={async (w) => {
-        await store(upsertWarmup(profile.warmups, w), 'Zapisano rozgrzewkę.');
+        // błąd zapisu: formularz zostaje otwarty, wpisane ćwiczenia nie przepadają
+        if (!(await store(upsertWarmup(profile.warmups, w), 'Zapisano rozgrzewkę.'))) return;
         setEdit(null);
         setFilter('Moje');
         setOpenId(w.id);
@@ -126,8 +128,14 @@ export function WarmupLibrarySheet({ onClose, onPick }: { onClose: () => void; o
 }
 
 function WarmupForm({ w, isNew, onCancel, onSave }: { w: WarmupPreset; isNew: boolean; onCancel: () => void; onSave: (w: WarmupPreset) => Promise<void> }) {
-  const [d, setD] = useState<WarmupPreset>(w);
+  // czas policzony z ćwiczeń (nie wpisany ręcznie) zostaje „automatyczny”: po zmianie listy liczy się od nowa
+  const [d, setDraft] = useState<WarmupPreset>(() => (w.min === warmupMinutes(w.items.filter((x) => x.name.trim())) ? { ...w, min: 0 } : w));
   const [err, setErr] = useState<string | null>(null);
+  // każda zmiana w formularzu chowa komunikat o błędzie (wcześniej zostawał po poprawieniu pola)
+  const setD: typeof setDraft = (v) => {
+    setErr(null);
+    setDraft(v);
+  };
   const setItem = (i: number, patch: Partial<WarmupItem>) => setD((x) => ({ ...x, items: x.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) }));
   const est = warmupMinutes(d.items.filter((x) => x.name.trim()));
   return (

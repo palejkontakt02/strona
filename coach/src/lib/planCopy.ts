@@ -102,9 +102,9 @@ export function convertExercises(ex: PlanExercise[], src: MaxFn, dst: MaxFn, opt
   });
 }
 
-/** Jednostka treningowa dla innej osoby: nowe id, bez terminu i stanu (przeniesienia, odpuszczenia) ze źródła. */
+/** Jednostka treningowa dla innej osoby: nowe id, bez terminu i stanu (przeniesienia, odpuszczenia) ze źródła. Rozgrzewka z biblioteki zostaje. */
 export function copyWorkout(k: PlanWorkout, src: MaxFn, dst: MaxFn, opts: CopyOptions = COPY_DEFAULTS, override: Record<string, number> = {}): PlanWorkout {
-  return { id: uid(), name: k.name, day: k.day, exercises: convertExercises(k.exercises, src, dst, opts, override) };
+  return { id: uid(), name: k.name, day: k.day, ...(k.warmup ? { warmup: structuredClone(k.warmup) } : {}), exercises: convertExercises(k.exercises, src, dst, opts, override) };
 }
 
 /**

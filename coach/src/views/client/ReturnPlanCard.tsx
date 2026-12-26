@@ -16,6 +16,7 @@ import {
   newReturnPlan,
   stageLabel,
   stageView,
+  syncAutoText,
   toggleCriterion,
   withStages,
   type ReturnPlan,
@@ -217,10 +218,32 @@ function NewPlanForm({ client, onCancel, onSave }: { client: Client; onCancel: (
   );
 }
 
-const intIn = (v: string, lo: number, hi: number, d: number) => {
-  const n = parseInt(v, 10);
-  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d;
-};
+/**
+ * Pole progu (liczba całkowita w zakresie). Podczas pisania wolno je wyczyścić i wpisać nową liczbę
+ * (wcześniej puste pole od razu wracało do wartości domyślnej i z „7” robiło się np. „71”); poza zakresem — przycięte.
+ */
+function NumIn({ value, lo, hi, label, onChange }: { value: number; lo: number; hi: number; label: string; onChange: (n: number) => void }) {
+  const [txt, setTxt] = useState<string | null>(null);
+  return (
+    <input
+      className="input input-sm"
+      inputMode="numeric"
+      value={txt ?? String(value)}
+      aria-label={label}
+      onChange={(e) => {
+        const raw = e.target.value.replace(/\D/g, '').slice(0, 3);
+        setTxt(raw);
+        const n = parseInt(raw, 10);
+        if (Number.isFinite(n) && n >= lo && n <= hi) onChange(n);
+      }}
+      onBlur={() => {
+        const n = parseInt(txt ?? '', 10);
+        if (Number.isFinite(n)) onChange(Math.min(hi, Math.max(lo, n)));
+        setTxt(null);
+      }}
+    />
+  );
+}
 
 /** Edycja etapów: nazwy, cele, kryteria (z danymi: liczby progów). */
 function StagesEditor({ plan, onClose, onSave }: { plan: ReturnPlan; onClose: () => void; onSave: (s: RtpStage[]) => void }) {
@@ -231,7 +254,14 @@ function StagesEditor({ plan, onClose, onSave }: { plan: ReturnPlan; onClose: ()
       fn(d);
       return d;
     });
-  const setAuto = (si: number, ci: number, patch: Partial<RtpAuto>) => upd((d) => void (d[si].criteria[ci].auto = { ...d[si].criteria[ci].auto!, ...patch } as RtpAuto));
+  // zmiana progu poprawia też tekst kryterium (podopieczny czyta tekst, a sprawdzamy liczbę)
+  const setAuto = (si: number, ci: number, patch: Partial<RtpAuto>) =>
+    upd((d) => {
+      const c = d[si].criteria[ci];
+      const next = { ...c.auto!, ...patch } as RtpAuto;
+      c.text = syncAutoText(c.text, c.auto!, next);
+      c.auto = next;
+    });
   return createPortal(
     <Sheet label="Etapy powrotu" onClose={onClose}>
       <div>
@@ -258,23 +288,23 @@ function StagesEditor({ plan, onClose, onSave }: { plan: ReturnPlan; onClose: ()
                 <div className="rtp-edit-auto muted small">
                   {c.auto.kind === 'pain' && (
                     <>
-                      Z danych: ból ≤ <input className="input input-sm" inputMode="numeric" value={c.auto.max} aria-label="Ból najwyżej" onChange={(e) => setAuto(si, ci, { max: intIn(e.target.value, 0, 10, 2) })} />/10 przez{' '}
-                      <input className="input input-sm" inputMode="numeric" value={c.auto.days} aria-label="Dni" onChange={(e) => setAuto(si, ci, { days: intIn(e.target.value, 1, 60, 7) })} /> dni
+                      Z danych: ból ≤ <NumIn value={c.auto.max} lo={0} hi={10} label="Ból najwyżej" onChange={(n) => setAuto(si, ci, { max: n })} />/10 przez{' '}
+                      <NumIn value={c.auto.days} lo={1} hi={60} label="Dni" onChange={(n) => setAuto(si, ci, { days: n })} /> dni
                     </>
                   )}
                   {c.auto.kind === 'painFree' && (
                     <>
                       Z danych:{' '}
-                      <input className="input input-sm" inputMode="numeric" value={c.auto.count} aria-label="Ile treningów" onChange={(e) => setAuto(si, ci, { count: intIn(e.target.value, 1, 20, 3) })} /> treningi z bólem ≤{' '}
-                      <input className="input input-sm" inputMode="numeric" value={c.auto.max} aria-label="Ból najwyżej" onChange={(e) => setAuto(si, ci, { max: intIn(e.target.value, 0, 10, 2) })} />/10
+                      <NumIn value={c.auto.count} lo={1} hi={20} label="Ile treningów" onChange={(n) => setAuto(si, ci, { count: n })} /> treningi z bólem ≤{' '}
+                      <NumIn value={c.auto.max} lo={0} hi={10} label="Ból najwyżej" onChange={(n) => setAuto(si, ci, { max: n })} />/10
                     </>
                   )}
                   {c.auto.kind === 'load' && (
                     <>
                       Z danych:{' '}
                       <input className="input input-sm rtp-ex" list="lib-exercises" value={c.auto.exercise} aria-label="Ćwiczenie" onChange={(e) => setAuto(si, ci, { exercise: e.target.value })} />{' '}
-                      <input className="input input-sm" inputMode="numeric" value={c.auto.pct} aria-label="Procent maksa" onChange={(e) => setAuto(si, ci, { pct: intIn(e.target.value, 5, 120, 50) })} />% maksa, ból ≤{' '}
-                      <input className="input input-sm" inputMode="numeric" value={c.auto.pain} aria-label="Ból najwyżej" onChange={(e) => setAuto(si, ci, { pain: intIn(e.target.value, 0, 10, 2) })} />/10
+                      <NumIn value={c.auto.pct} lo={5} hi={120} label="Procent maksa" onChange={(n) => setAuto(si, ci, { pct: n })} />% maksa, ból ≤{' '}
+                      <NumIn value={c.auto.pain} lo={0} hi={10} label="Ból najwyżej" onChange={(n) => setAuto(si, ci, { pain: n })} />/10
                     </>
                   )}
                 </div>

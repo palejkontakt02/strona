@@ -241,7 +241,8 @@ export function ClientsView() {
             </button>
           </div>
         )}
-        {lighterFor && <LighterWeekModal clientIds={lighterFor} onClose={() => setLighterFor(null)} />}
+        {/* portal: panel listy ma własną warstwę, więc okno w nim chowało się pod przyklejoną kolumną tabeli (komputer) */}
+        {lighterFor && createPortal(<LighterWeekModal clientIds={lighterFor} onClose={() => setLighterFor(null)} />, document.body)}
         {mode === 'Tabela' && !selected && (
           <div className="cl-table-mobile">
             <OverviewTable compact />

@@ -68,30 +68,79 @@ export function loadExerciseFor(area?: string): string {
 
 const shortName = (ex: string) => ex.replace(/ ze sztangą| sztangi leżąc/, '');
 
+const PL = new Intl.PluralRules('pl');
+const nTr = (n: number) => `${n} ${n === 1 ? 'trening' : PL.select(n) === 'few' ? 'treningi' : 'treningów'}`;
+const nDni = (n: number) => (n === 1 ? '1 dzień' : `${n} dni`);
+
+/** Tekst kryterium z danymi, zgodny z jego progami (np. „Ból ≤ 2/10 przez 7 dni”). */
+export function autoText(a: RtpAuto): string {
+  if (a.kind === 'pain') return `Ból ≤ ${a.max}/10 przez ${nDni(a.days)}`;
+  if (a.kind === 'painFree') return `${nTr(a.count)} z rzędu z bólem ≤ ${a.max}/10`;
+  // do 2/10 to w aplikacji „bez bólu” (jak w lib/painModel.ts); inny próg podajemy liczbą
+  return `${shortName(a.exercise.trim()) || 'Ćwiczenie'} ${a.pct}% maksa ${a.pain === 2 ? 'bez bólu' : `z bólem ≤ ${a.pain}/10`}`;
+}
+
+/** Tekst w kształcie tworzonym przez `autoText` (same progi mogą być inne) — wolno go podmienić po zmianie progu. */
+function autoShaped(text: string, kind: RtpAuto['kind']): boolean {
+  const t = text.trim();
+  if (kind === 'pain') return /^Ból ≤ \d+\/10 przez \d+ (dni|dzień)$/.test(t);
+  if (kind === 'painFree') return /^\d+ trening\S* z rzędu z bólem ≤ \d+\/10$/.test(t);
+  return /^.+ \d+% maksa (bez bólu|z bólem ≤ \d+\/10)$/.test(t);
+}
+
+/**
+ * Tekst kryterium po zmianie progów (edycja etapów): nasz gotowy tekst (albo pusty) liczymy od nowa z progów,
+ * a w tekście wpisanym przez trenera podmieniamy tylko zmienione liczby („3/10” → „4/10”, „7 dni” → „10 dni”,
+ * „3 treningi” → „5 treningów”, „50%” → „60%”). Dzięki temu podopieczny nie widzi innej liczby niż ta, którą sprawdzamy.
+ */
+export function syncAutoText(text: string, prev: RtpAuto, next: RtpAuto): string {
+  if (!text.trim() || autoShaped(text, next.kind) || text.trim() === autoText(prev)) return autoText(next);
+  let out = text;
+  const swap = (re: RegExp, was: number, now: number, make: (n: number) => string) => {
+    if (was === now) return;
+    let hit = false;
+    out = out.replace(re, (m, n: string) => {
+      if (hit || Number(n) !== was) return m;
+      hit = true;
+      return make(now);
+    });
+  };
+  const p = prev as Record<string, unknown>;
+  const n = next as Record<string, unknown>;
+  const num = (o: Record<string, unknown>, k: string) => (typeof o[k] === 'number' ? (o[k] as number) : NaN);
+  const painKey = next.kind === 'load' ? 'pain' : 'max';
+  swap(/(\d+)\s*\/\s*10/g, num(p, painKey), num(n, painKey), (v) => `${v}/10`);
+  if (next.kind === 'pain') swap(/(\d+)\s*(?:dni|dzień|dnia)/g, num(p, 'days'), num(n, 'days'), nDni);
+  if (next.kind === 'painFree') swap(/(\d+)\s*trening[a-zóęą]*/g, num(p, 'count'), num(n, 'count'), nTr);
+  if (next.kind === 'load') swap(/(\d+)\s*%/g, num(p, 'pct'), num(n, 'pct'), (v) => `${v}%`);
+  return out;
+}
+
 /** Domyślne 4 etapy (Ochrona → Ruch bez bólu → Obciążanie → Pełny trening). */
 export function defaultStages(area: string | undefined, newId: () => string): RtpStage[] {
   const ex = loadExerciseFor(area);
-  const c = (text: string, auto?: RtpAuto): RtpCriterion => ({ id: newId(), text, ...(auto ? { auto } : {}) });
+  const c = (text: string): RtpCriterion => ({ id: newId(), text });
+  const a = (auto: RtpAuto): RtpCriterion => ({ id: newId(), text: autoText(auto), auto });
   return [
     {
       id: newId(),
       name: 'Ochrona',
       goal: 'Uspokoić ból i obrzęk, chronić miejsce urazu, ruszać tym, co nie boli.',
-      criteria: [c('Ból ≤ 3/10 przez 3 dni', { kind: 'pain', max: 3, days: 3 }), c('Codzienne czynności bez bólu'), c('Brak obrzęku')],
+      criteria: [a({ kind: 'pain', max: 3, days: 3 }), c('Codzienne czynności bez bólu'), c('Brak obrzęku')],
     },
     {
       id: newId(),
       name: 'Ruch bez bólu',
       goal: 'Odzyskać pełny zakres ruchu i spokojne napięcie mięśni.',
-      criteria: [c('Ból ≤ 2/10 przez 7 dni', { kind: 'pain', max: 2, days: 7 }), c('Pełny zakres ruchu'), c('Ćwiczenia izometryczne bez bólu')],
+      criteria: [a({ kind: 'pain', max: 2, days: 7 }), c('Pełny zakres ruchu'), c('Ćwiczenia izometryczne bez bólu')],
     },
     {
       id: newId(),
       name: 'Obciążanie',
       goal: 'Stopniowo dokładać ciężar i objętość, pilnując bólu następnego dnia.',
       criteria: [
-        c(`${shortName(ex)} 50% maksa bez bólu`, { kind: 'load', exercise: ex, pct: 50, pain: 2 }),
-        c('3 treningi z rzędu z bólem ≤ 2/10', { kind: 'painFree', count: 3, max: 2 }),
+        a({ kind: 'load', exercise: ex, pct: 50, pain: 2 }),
+        a({ kind: 'painFree', count: 3, max: 2 }),
         c('Siła po obu stronach podobna (różnica do 10%)'),
       ],
     },
@@ -100,8 +149,8 @@ export function defaultStages(area: string | undefined, newId: () => string): Rt
       name: 'Powrót do pełnego treningu',
       goal: 'Pełny plan, sport i skoki bez ograniczeń.',
       criteria: [
-        c(`${shortName(ex)} 80% maksa bez bólu`, { kind: 'load', exercise: ex, pct: 80, pain: 2 }),
-        c('Ból ≤ 2/10 przez 14 dni', { kind: 'pain', max: 2, days: 14 }),
+        a({ kind: 'load', exercise: ex, pct: 80, pain: 2 }),
+        a({ kind: 'pain', max: 2, days: 14 }),
         c('Zgoda fizjoterapeuty lub lekarza'),
         c('Pewność w ruchu, bez obaw przed urazem'),
       ],
@@ -144,9 +193,6 @@ export interface RtpCtx {
 
 const nf1 = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 1 });
 const nf0 = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 0 });
-const PL = new Intl.PluralRules('pl');
-const nTr = (n: number) => `${n} ${n === 1 ? 'trening' : PL.select(n) === 'few' ? 'treningi' : 'treningów'}`;
-
 /** Ból treningu w miejscu kontuzji: z mapy bólu, a bez mapy — ogólny (w trakcie i rano). null = brak oceny. */
 export function sessionPain(s: TrainingSession, area?: string, side?: 'L' | 'P'): number | null {
   const general = [s.pain, s.painNext?.level].filter((v): v is number => typeof v === 'number');
@@ -287,7 +333,13 @@ export function toggleCriterion(plan: ReturnPlan, stageIdx: number, id: string, 
 /** Zapis edycji etapów: bez pustych kryteriów i etapów, bieżący etap w zakresie. */
 export function cleanStages(stages: RtpStage[]): RtpStage[] {
   return stages
-    .map((s) => ({ ...s, name: s.name.trim(), goal: s.goal?.trim() || undefined, criteria: s.criteria.map((c) => ({ ...c, text: c.text.trim() })).filter((c) => c.text) }))
+    .map((s) => ({
+      ...s,
+      name: s.name.trim(),
+      goal: s.goal?.trim() || undefined,
+      // kryterium z danymi: nasz gotowy tekst (albo pusty) zawsze zgodny z progami — także w planach zapisanych przed poprawką
+      criteria: s.criteria.map((c) => ({ ...c, text: c.auto ? syncAutoText(c.text, c.auto, c.auto).trim() : c.text.trim() })).filter((c) => c.text),
+    }))
     .filter((s) => s.name);
 }
 
