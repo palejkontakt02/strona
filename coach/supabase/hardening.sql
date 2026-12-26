@@ -3955,3 +3955,31 @@ begin
   end loop;
 end $$;
 notify pgrst, 'reload schema';
+
+-- ============================================================================================================
+-- 56. Miejsca u podopiecznego bez finansów trenera. Tabela locations trzyma w data także stawkę klubu (clubRate)
+--     i historię wypłat (payouts), a reguła client_read pozwalała podopiecznemu czytać całe wiersze. Teraz
+--     podopieczny dostaje miejsca tylko przez client_locations() (bez clubRate, payouts puste), a bezpośredni
+--     odczyt tabeli ma wyłącznie trener (współpracownik: staff_snapshot, sekcja 49). Dodatkowo: zbędne uprawnienia
+--     anon i TRUNCATE / REFERENCES / TRIGGER zdjęte z tabel (RLS i tak blokował odczyt). Można uruchomić ponownie.
+-- ============================================================================================================
+create or replace function public.client_locations() returns setof jsonb
+language sql stable security definer set search_path = public as $$
+  select (l.data - 'clubRate') || '{"payouts": []}'::jsonb
+  from locations l
+  where exists (select 1 from my_client_ids())
+  order by l.id;
+$$;
+revoke all on function public.client_locations() from public, anon;
+grant execute on function public.client_locations() to authenticated;
+drop policy if exists client_read on public.locations;
+
+do $$
+declare t text;
+begin
+  for t in select c.relname from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' loop
+    execute format('revoke all on public.%I from anon', t);
+    execute format('revoke truncate, references, trigger on public.%I from authenticated', t);
+  end loop;
+end $$;
+notify pgrst, 'reload schema';

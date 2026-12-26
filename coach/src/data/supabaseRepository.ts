@@ -37,6 +37,17 @@ async function selectAll(table: Collection): Promise<unknown[]> {
   return out;
 }
 
+/** Miejsca dla podopiecznego: nazwa, adres, kolor — bez stawki klubu i wypłat trenera. */
+async function selectClientLocations(): Promise<unknown[]> {
+  const { data, error } = await supabase.rpc('client_locations');
+  if (error) {
+    // funkcji jeszcze nie ma (SQL nie uruchomiony) — odczyt jak dotąd
+    if (/does not exist|schema cache|PGRST202|42883/i.test(`${error.code ?? ''} ${error.message ?? ''}`)) return selectAll('locations');
+    throw error;
+  }
+  return Array.isArray(data) ? data : [];
+}
+
 /**
  * Dane w Supabase: każda kolekcja to tabela (id, data jsonb). Reguły RLS decydują,
  * co widzi trener (wszystko), a co klient (tylko swoje).
@@ -69,7 +80,8 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
     async load() {
       const scope = `snap:${await repo.outboxScope!()}`;
       try {
-        const lists = await Promise.all(TABLES.map(selectAll));
+        // podopieczny: miejsca bez stawek klubu i wypłat (funkcja client_locations, sekcja 56); starsza baza — zwykły odczyt
+        const lists = await Promise.all(TABLES.map((t) => (role === 'client' && t === 'locations' ? selectClientLocations() : selectAll(t))));
         const db = normalizeDb(Object.fromEntries(TABLES.map((t, i) => [t, lists[i]])) as Partial<Db>);
         void saveSnapshot(scope, db);
         repo.stale = false;
