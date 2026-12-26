@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Plan, PlanExercise, TrainingSession } from '../domain';
+import { mergePlan } from './planMerge';
 import { safeMerge } from './sheetSync';
 
 const ex = (id: string, name: string, reps = '5') => ({ id, name, groups: [{ type: 'Robocze', sets: '3', reps, load: '', rpe: '' }] }) as PlanExercise;
@@ -58,6 +59,41 @@ describe('arkusz → plan: co wchodzi samo, co czeka', () => {
     const r = safeMerge(plan, imp, sessions, today);
     expect(r.pending).toEqual(['Tydzień 3: tydzień usunięty']);
     expect(r.plan.weeks).toHaveLength(3);
+  });
+});
+
+describe('arkusz → plan: pola, których arkusz nie przenosi, zostają', () => {
+  // arkusz (Excel / Arkusze Google) nie ma kolumn na rozgrzewkę z biblioteki ani znacznik lżejszego tygodnia
+  const warmup = { name: 'Dół ciała', min: 8, items: [{ name: 'Mostek biodrowy', dose: '12 powt.' }], from: 'wu-lower' };
+  const rich: Plan = structuredClone(plan);
+  rich.weeks[2].lighter = { mode: 'sets', at: '2026-11-10T10:00:00.000Z' };
+  rich.weeks[2].workouts[0].warmup = warmup;
+  rich.weeks[1].workouts[0].warmup = warmup;
+  /** Plan odczytany z arkusza: nowe id, bez pól spoza arkusza. */
+  const fromSheet = (p: Plan): Plan => ({
+    ...p,
+    weeks: p.weeks.map((w, wi) => ({ id: `iw${wi}`, name: w.name, workouts: w.workouts.map((k, ki) => ({ id: `ik${wi}${ki}`, name: k.name, day: k.day, exercises: k.exercises.map((e, ei) => ({ ...structuredClone(e), id: `ie${wi}${ki}${ei}` })) })) })),
+  });
+  it('synchronizacja ze zmianą: rozgrzewka jednostki i lżejszy tydzień nie znikają', () => {
+    const imp = fromSheet(rich);
+    imp.weeks[2].workouts[0].exercises[0].groups[0].reps = '6';
+    imp.weeks[2].workouts[0].exercises.push(ex('x', 'Plank', '30 s'));
+    const r = safeMerge(rich, imp, sessions, today);
+    expect(r.auto.length).toBeGreaterThan(0);
+    expect(r.plan.weeks[2].lighter).toEqual(rich.weeks[2].lighter);
+    expect(r.plan.weeks[2].workouts[0].warmup).toEqual(warmup);
+    expect(r.plan.weeks[1].workouts[0].warmup).toEqual(warmup);
+    expect(r.plan.weeks[2].workouts[0].exercises[0].groups[0].reps).toBe('6');
+  });
+  it('wczytanie arkusza (mergePlan) także po zmianie nazwy jednostki i tygodnia', () => {
+    const imp = fromSheet(rich);
+    imp.weeks[2].name = 'Tydzień 3 (lżej)';
+    imp.weeks[2].workouts[0].name = 'A – dół';
+    const out = mergePlan(rich, imp).plan;
+    expect(out.weeks[2].id).toBe('w3');
+    expect(out.weeks[2].lighter).toEqual(rich.weeks[2].lighter);
+    expect(out.weeks[2].workouts[0].id).toBe('k3');
+    expect(out.weeks[2].workouts[0].warmup).toEqual(warmup);
   });
 });
 

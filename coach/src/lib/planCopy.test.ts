@@ -60,6 +60,13 @@ describe('kopia jednostki i planu', () => {
     expect(k.exercises[3].groups[0].load).toBe('5');
     expect(wo.exercises[0].groups[1].load).toBe('100');
   });
+  it('jednostka: rozgrzewka z biblioteki przechodzi na kopię (osobna kopia, nie ten sam obiekt)', () => {
+    const src1: PlanWorkout = { ...wo, warmup: { name: 'Dół ciała', min: 8, items: [{ name: 'Mostek', dose: '12 powt.' }], from: 'wu-lower' } };
+    const k = copyWorkout(src1, src, dst);
+    expect(k.warmup).toEqual(src1.warmup);
+    expect(k.warmup).not.toBe(src1.warmup);
+    expect(copyWorkout(wo, src, dst)).not.toHaveProperty('warmup');
+  });
   it('bez „zostaw powtórzenia” — powtórzenia puste', () => {
     const k = copyWorkout(wo, src, dst, { round: true, keepReps: false });
     expect(k.exercises[0].groups[1].reps).toBe('');

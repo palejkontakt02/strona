@@ -3,6 +3,7 @@ import type { TrainingSession } from '../domain';
 import {
   advanceStage,
   autoCheck,
+  autoText,
   backStage,
   defaultStages,
   loadExerciseFor,
@@ -10,6 +11,7 @@ import {
   sessionPain,
   stageLabel,
   stageView,
+  syncAutoText,
   toggleCriterion,
   withStages,
 } from './returnToPlay';
@@ -136,5 +138,46 @@ describe('plan powrotu: etapy', () => {
     expect(p.stages[1].criteria.some((c) => c.id === 'x')).toBe(false);
     expect(p.stages[1].from).toBeTruthy();
     expect(withStages(p, [])).toBe(p);
+  });
+
+  it('tekst kryterium zgadza się z progami: domyślne etapy', () => {
+    for (const st of defaultStages('kolano', id)) for (const c of st.criteria) if (c.auto) expect(c.text).toBe(autoText(c.auto));
+    expect(autoText({ kind: 'pain', max: 2, days: 7 })).toBe('Ból ≤ 2/10 przez 7 dni');
+    expect(autoText({ kind: 'pain', max: 0, days: 1 })).toBe('Ból ≤ 0/10 przez 1 dzień');
+    expect(autoText({ kind: 'painFree', count: 3, max: 2 })).toBe('3 treningi z rzędu z bólem ≤ 2/10');
+    expect(autoText({ kind: 'painFree', count: 5, max: 1 })).toBe('5 treningów z rzędu z bólem ≤ 1/10');
+    expect(autoText({ kind: 'load', exercise: 'Przysiad ze sztangą', pct: 50, pain: 2 })).toBe('Przysiad 50% maksa bez bólu');
+    expect(autoText({ kind: 'load', exercise: 'Martwy ciąg', pct: 70, pain: 3 })).toBe('Martwy ciąg 70% maksa z bólem ≤ 3/10');
+  });
+
+  it('zmiana progu poprawia tekst kryterium (gotowy tekst od nowa, własny — tylko zmieniona liczba)', () => {
+    const was = { kind: 'pain', max: 2, days: 7 } as const;
+    expect(syncAutoText('Ból ≤ 2/10 przez 7 dni', was, { ...was, max: 4 })).toBe('Ból ≤ 4/10 przez 7 dni');
+    expect(syncAutoText('Ból ≤ 2/10 przez 7 dni', was, { ...was, days: 10 })).toBe('Ból ≤ 2/10 przez 10 dni');
+    // plan zapisany przed poprawką: tekst już nie pasował do liczby — po kolejnej zmianie znów się zgadza
+    expect(syncAutoText('Ból ≤ 2/10 przez 7 dni', { kind: 'pain', max: 5, days: 7 }, { kind: 'pain', max: 5, days: 3 })).toBe('Ból ≤ 5/10 przez 3 dni');
+    expect(syncAutoText('', was, was)).toBe('Ból ≤ 2/10 przez 7 dni');
+    // własny tekst trenera zostaje, zmienia się tylko liczba
+    expect(syncAutoText('Kolano spokojne (najwyżej 2/10) przez 7 dni z rzędu', was, { ...was, max: 3 })).toBe('Kolano spokojne (najwyżej 3/10) przez 7 dni z rzędu');
+    expect(syncAutoText('Kolano spokojne (najwyżej 2/10) przez 7 dni z rzędu', was, { ...was, days: 14 })).toBe('Kolano spokojne (najwyżej 2/10) przez 14 dni z rzędu');
+    expect(syncAutoText('Bez bólu po schodach', was, { ...was, max: 3 })).toBe('Bez bólu po schodach');
+    const pf = { kind: 'painFree', count: 3, max: 2 } as const;
+    expect(syncAutoText('3 treningi z rzędu z bólem ≤ 2/10', pf, { ...pf, count: 5 })).toBe('5 treningów z rzędu z bólem ≤ 2/10');
+    expect(syncAutoText('Trzeba zrobić 3 treningi spokojnie', pf, { ...pf, count: 1 })).toBe('Trzeba zrobić 1 trening spokojnie');
+    const ld = { kind: 'load', exercise: 'Przysiad ze sztangą', pct: 50, pain: 2 } as const;
+    expect(syncAutoText('Przysiad 50% maksa bez bólu', ld, { ...ld, pct: 65 })).toBe('Przysiad 65% maksa bez bólu');
+    expect(syncAutoText('Przysiad 50% maksa bez bólu', ld, { ...ld, pain: 4 })).toBe('Przysiad 50% maksa z bólem ≤ 4/10');
+    expect(syncAutoText('Przysiad 50% maksa bez bólu', ld, { ...ld, exercise: 'Martwy ciąg' })).toBe('Martwy ciąg 50% maksa bez bólu');
+    expect(syncAutoText('Przysiad do 50% tego co przed urazem', ld, { ...ld, pct: 60 })).toBe('Przysiad do 60% tego co przed urazem');
+  });
+
+  it('zapis etapów naprawia gotowy tekst, który nie pasował do progu', () => {
+    let p = newReturnPlan({ injury: 'Kolano', start: '2026-12-01' }, id, 'now');
+    const st = structuredClone(p.stages);
+    st[0].criteria[0].auto = { kind: 'pain', max: 5, days: 10 }; // stary błąd: liczba zmieniona, tekst „Ból ≤ 3/10 przez 3 dni”
+    st[0].criteria[1].text = 'Chodzenie po schodach bez bólu';
+    p = withStages(p, st, 'now');
+    expect(p.stages[0].criteria[0].text).toBe('Ból ≤ 5/10 przez 10 dni');
+    expect(p.stages[0].criteria[1].text).toBe('Chodzenie po schodach bez bólu');
   });
 });

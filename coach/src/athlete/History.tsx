@@ -303,6 +303,12 @@ export function SessionSheet({
               {plain && '/10'}
             </span>
           )}
+          {s.warmup && s.warmup.total > 0 && (
+            // rozgrzewka z planu (biblioteka rozgrzewek): ile pozycji odhaczono w odtwarzaczu
+            <span title={`Rozgrzewka: ${s.warmup.name}`}>
+              rozgrzewka <b>{s.warmup.done}</b>/{s.warmup.total}
+            </span>
+          )}
           {s.pain != null && s.pain > 0 && (
             <span className={painTextClass(s.pain) || undefined}>
               ból <b>{s.pain}</b>/10

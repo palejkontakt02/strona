@@ -246,13 +246,18 @@ export function sessionToWorkout(s: TrainingSession, plans?: Plan[]): PlanWorkou
     name: s.workoutName?.trim() || `Trening z ${fmtDay(s.date)}`,
     exercises: s.exercises
       .filter((e) => e.name.trim())
-      .map((e) => {
+      .map((e, i, all) => {
         const per = loadPerOf({ name: e.name, loadPer: e.loadPer, cardio: e.cardio });
         const planGroups = src ? expandSets(src.exercises.find((x) => x.name === e.name)?.groups ?? []) : [];
         let ref: number | undefined;
+        // superseria / obwód z zapisu (etykiety „C1”, „C2”, „C3”): ćwiczenie zostaje połączone z poprzednim
+        const blk = (l?: string) => l?.trim().match(/^([A-Z]+)(\d+)$/);
+        const cur = blk(e.label);
+        const prev = blk(all[i - 1]?.label);
         return {
           id: uid(),
           name: e.name,
+          ...(cur && prev && cur[1] === prev[1] && Number(cur[2]) === Number(prev[2]) + 1 ? { linked: true } : {}),
           rest: e.rest,
           notes: e.notes,
           perSide: e.perSide,
