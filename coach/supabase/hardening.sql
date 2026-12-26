@@ -3955,3 +3955,74 @@ begin
   end loop;
 end $$;
 notify pgrst, 'reload schema';
+
+-- ============================================================================================================
+-- 53. Prywatne dane trenera: cele miesiąca (w tym cel przychodu) i czasy dojazdu. Były zapisywane w profilu
+--     trenera (trainer_profile.data.monthGoals / .travel, sekcja 48), a profil czyta każdy zalogowany
+--     podopieczny (sekcja 29, reguła read_all). Teraz leżą w osobnej tabeli trainer_private (tylko trener).
+--     a) tabela trainer_private (id, data jsonb, updated_at) + RLS tylko is_trainer(),
+--     b) przeniesienie istniejących wartości z trainer_profile.data i usunięcie ich stamtąd,
+--     c) strażnik: gdy starsza wersja aplikacji wpisze monthGoals / travel do profilu, baza przenosi je
+--        do trainer_private i usuwa z profilu (podopieczny nigdy ich nie zobaczy),
+--     d) połączone aplikacje (sekcja 33) tylko czytają.
+--     Aplikacja: src/data/trainerProfile.ts (odczyt i zapis), src/lib/trainerPrivate.ts.
+--     Wymaga sekcji 6, 29 i 33 (is_trainer, trainer_profile, block_oauth_writes). Można uruchomić ponownie.
+-- ============================================================================================================
+create table if not exists public.trainer_private (
+  id text primary key,
+  data jsonb not null default '{}'::jsonb check (jsonb_typeof(data) = 'object'),
+  updated_at timestamptz not null default now()
+);
+alter table public.trainer_private enable row level security;
+drop policy if exists trainer_all on public.trainer_private;
+create policy trainer_all on public.trainer_private for all to authenticated
+  using ((select public.is_trainer())) with check ((select public.is_trainer()));
+revoke all on public.trainer_private from public, anon, authenticated;
+grant select, insert, update on public.trainer_private to authenticated;
+
+-- b) przeniesienie: wartości już zapisane w trainer_private mają pierwszeństwo (ponowne uruchomienie nic nie psuje)
+do $$
+begin
+  if to_regclass('public.trainer_profile') is null then
+    raise exception 'Brak tabeli trainer_profile. Najpierw uruchom sekcję 29.';
+  end if;
+  insert into public.trainer_private (id, data, updated_at)
+  select p.id,
+         jsonb_strip_nulls(jsonb_build_object(
+           'monthGoals', case when jsonb_typeof(p.data -> 'monthGoals') = 'object' then p.data -> 'monthGoals' end,
+           'travel', case when jsonb_typeof(p.data -> 'travel') = 'object' then p.data -> 'travel' end)),
+         now()
+  from public.trainer_profile p
+  where p.data ? 'monthGoals' or p.data ? 'travel'
+  on conflict (id) do update
+    set data = excluded.data || public.trainer_private.data, updated_at = now();
+  update public.trainer_profile set data = data - 'monthGoals' - 'travel', updated_at = now()
+  where data ? 'monthGoals' or data ? 'travel';
+end $$;
+
+-- c) strażnik na profilu: prywatne pola nigdy nie zostają w trainer_profile.data
+create or replace function public.guard_trainer_profile_private() returns trigger
+language plpgsql set search_path = public as $$
+declare priv jsonb;
+begin
+  if not (new.data ? 'monthGoals' or new.data ? 'travel') then return new; end if;
+  priv := jsonb_strip_nulls(jsonb_build_object(
+    'monthGoals', case when jsonb_typeof(new.data -> 'monthGoals') = 'object' then new.data -> 'monthGoals' end,
+    'travel', case when jsonb_typeof(new.data -> 'travel') = 'object' then new.data -> 'travel' end));
+  if priv <> '{}'::jsonb and (select public.is_trainer()) then
+    insert into trainer_private (id, data, updated_at) values (new.id, priv, now())
+    on conflict (id) do update set data = trainer_private.data || excluded.data, updated_at = now();
+  end if;
+  new.data := new.data - 'monthGoals' - 'travel';
+  return new;
+end $$;
+revoke all on function public.guard_trainer_profile_private() from public, anon;
+drop trigger if exists guard_trainer_profile_private on public.trainer_profile;
+create trigger guard_trainer_profile_private before insert or update on public.trainer_profile
+  for each row execute function public.guard_trainer_profile_private();
+
+-- d) połączone aplikacje (sekcja 33) tylko czytają, także nową tabelę
+drop trigger if exists zz_block_oauth_writes on public.trainer_private;
+create trigger zz_block_oauth_writes before insert or update or delete on public.trainer_private
+  for each row execute function public.block_oauth_writes();
+notify pgrst, 'reload schema';

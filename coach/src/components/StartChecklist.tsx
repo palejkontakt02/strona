@@ -27,7 +27,7 @@ export function stepsFor(db: Db, client: Client, accounts: AccountsState) {
   return { steps, sessions };
 }
 
-/** Karta „Start: 3 z 7” na Przeglądzie nowej osoby (pierwsze 30 dni). Logika: lib/onboardingChecklist.ts. */
+/** Karta „Start: 3 z 9” na Przeglądzie nowej osoby (pierwsze 30 dni). Logika: lib/onboardingChecklist.ts. */
 export function StartChecklist({ client }: { client: Client }) {
   const { db, cloud, apply } = useStore();
   const { setClientTab, openModal, go } = useNav();
@@ -46,6 +46,11 @@ export function StartChecklist({ client }: { client: Client }) {
 
   const run = (s: StartStep) => {
     switch (s.id) {
+      case 'contact':
+        setClientTab('Profil');
+        return scrollTo('client-data');
+      case 'billing':
+        return openModal({ kind: 'payment', clientId: client.id, type: client.billing === 'abonament' ? 'abonament' : client.billing === 'pojedyncza' ? 'pojedyncza' : 'pakiet' });
       case 'account':
         if (cloud) void refreshAccounts();
         return setInvite(true);

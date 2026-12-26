@@ -20,6 +20,8 @@ export const SEARCH_GROUPS: { kind: SearchKind | 'all'; label: string }[] = [
 export type SearchTarget =
   | { to: 'chat'; clientId: string }
   | { to: 'client'; clientId: string; tab: 'Przegląd' | 'Treningi' | 'Profil' | 'Plan' }
+  /** Komentarz do treningu: karta osoby (Treningi) i od razu okno tego treningu, gdzie komentarz widać. */
+  | { to: 'session'; clientId: string; sessionId: string }
   | { to: 'exercise'; exerciseId: string }
   | { to: 'plan'; planId: string };
 
@@ -160,7 +162,7 @@ export function searchAll(db: Db, query: string, limitPerKind = 50): SearchHit[]
   for (const s of db.sessions) {
     const who = name.get(s.clientId);
     if (!who || !s.coachNote || !fuzzyMatch(s.coachNote, q)) continue;
-    push({ kind: 'note', id: `s-${s.id}`, title: who, sub: `komentarz do treningu · ${s.workoutName || 'trening'} · ${dm(s.date)}`, snippet: snippet(s.coachNote, q), at: s.date, target: { to: 'client', clientId: s.clientId, tab: 'Treningi' } }, false);
+    push({ kind: 'note', id: `s-${s.id}`, title: who, sub: `komentarz do treningu · ${s.workoutName || 'trening'} · ${dm(s.date)}`, snippet: snippet(s.coachNote, q), at: s.date, target: { to: 'session', clientId: s.clientId, sessionId: s.id } }, false);
   }
 
   // ćwiczenia z biblioteki

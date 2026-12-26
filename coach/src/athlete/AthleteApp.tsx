@@ -737,7 +737,8 @@ export function AthleteApp({
           <div className="set-groups">
             <SetGroup icon="eye" title="Wygląd i powiadomienia" hint="Kolory, powiadomienia na telefonie" open>
               {mode === "client" && !readOnly && <PushSettings role="client" />}
-              <PalettePicker />
+              {/* podgląd trenera: wybór kolorów zmieniłby wygląd panelu trenera, nie aplikacji podopiecznego */}
+              {readOnly ? <p className="muted small">Kolory i wygląd podopieczny wybiera u siebie. W podglądzie nic się nie zmienia.</p> : <PalettePicker />}
             </SetGroup>
             <SetGroup icon="cal" title="Plan" hint="Urlop, choroba, przerwa w treningach">
               <button

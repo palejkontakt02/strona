@@ -8,7 +8,7 @@ import { useStore } from '../data/store';
 import { fmtDay, uid } from '../format';
 import { todayISO } from '../lib/dates';
 import { athleteUnread, byDay, chatThread, dayLabel, REACTIONS, trainerUnread, type ChatMsg } from '../lib/comms';
-import { fmtClock, mediaLabel, refText, splitStamps, videoOf } from '../lib/chat';
+import { fmtClock, mediaLabel, refText, splitLinks, splitStamps, videoOf } from '../lib/chat';
 import { SessionSheet } from '../athlete/History';
 import { Sheet } from './Sheet';
 import { fitVideoFile, ShrinkSheet } from './SetVideo';
@@ -121,16 +121,25 @@ export function MediaItem({ m, videoRef }: { m: MsgMedia; videoRef?: (el: HTMLVi
 
 /** Tekst wiadomości; w odpowiedzi na nagranie znaczniki „0:07” są przyciskami przewijającymi wideo. */
 export function MsgText({ text, onSeek }: { text: string; onSeek?: (t: number) => void }) {
-  if (!onSeek) return <p className="pre">{text}</p>;
   return (
     <p className="pre">
-      {splitStamps(text).map((p, i) =>
-        't' in p ? (
-          <button key={i} type="button" className="chat-stamp" onClick={() => onSeek(p.t)} aria-label={`Przewiń nagranie do ${p.text}`}>
-            {p.text}
-          </button>
+      {splitLinks(text).map((l, i) =>
+        l.href ? (
+          <a key={i} className="chat-link" href={l.href} target="_blank" rel="noopener noreferrer nofollow">
+            {l.text}
+          </a>
+        ) : !onSeek ? (
+          <span key={i}>{l.text}</span>
         ) : (
-          <span key={i}>{p.text}</span>
+          splitStamps(l.text).map((p, j) =>
+            't' in p ? (
+              <button key={`${i}-${j}`} type="button" className="chat-stamp" onClick={() => onSeek(p.t)} aria-label={`Przewiń nagranie do ${p.text}`}>
+                {p.text}
+              </button>
+            ) : (
+              <span key={`${i}-${j}`}>{p.text}</span>
+            ),
+          )
         ),
       )}
     </p>

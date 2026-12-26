@@ -58,6 +58,34 @@ export function splitStamps(text: string): TextPart[] {
   return out;
 }
 
+export interface LinkPart {
+  text: string;
+  /** Adres do otwarcia (tylko http / https). */
+  href?: string;
+}
+
+/**
+ * Dzieli tekst wiadomości na zwykłe fragmenty i adresy stron (https://…, http://…), żeby link w rozmowie
+ * dało się dotknąć (np. link do opinii Google). Kropka, przecinek czy nawias na końcu zdania nie wchodzą do adresu.
+ */
+export function splitLinks(text: string): LinkPart[] {
+  const out: LinkPart[] = [];
+  const re = /https?:\/\/[^\s<>"']+/gi;
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    let url = m[0].replace(/[.,;:!?…”’»]+$/, '');
+    // nawias zamykający należy do adresu tylko wtedy, gdy adres ma też otwierający
+    while (url.endsWith(')') && (url.match(/\)/g) ?? []).length > (url.match(/\(/g) ?? []).length) url = url.slice(0, -1);
+    if (url.length < 12 || !/^https?:\/\/[^/?#]+\.[^/?#]+/i.test(url)) continue;
+    if (m.index > last) out.push({ text: text.slice(last, m.index) });
+    out.push({ text: url, href: url });
+    last = m.index + url.length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last) });
+  return out.length ? out : [{ text }];
+}
+
 /** Format wiadomości głosowej: MP4/AAC (iPhone, nowe przeglądarki), inaczej WebM/Opus (Android). */
 export function pickAudioMime(isSupported: (m: string) => boolean): string {
   const opts = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/aac', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'];
