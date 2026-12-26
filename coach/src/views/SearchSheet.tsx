@@ -21,7 +21,7 @@ export function SearchSheet({ onClose }: { onClose: () => void }) {
   const { db } = useStore();
   const { go, openClient, openModal } = useNav();
   const [q, setQ] = useState('');
-  const [kind, setKind] = useState<SearchKind | 'all'>('all');
+  const [picked, setKind] = useState<SearchKind | 'all'>('all');
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const t = window.setTimeout(() => input.current?.focus(), 60);
@@ -29,6 +29,8 @@ export function SearchSheet({ onClose }: { onClose: () => void }) {
   }, []);
   const hits = useMemo(() => searchAll(db, q), [db, q]);
   const counts = countByKind(hits);
+  // wybrana zakładka bez trafień po zmianie zapytania wraca do „Wszystko” (inaczej lista byłaby pusta bez słowa wyjaśnienia)
+  const kind = picked !== 'all' && !counts[picked] ? 'all' : picked;
   const shown = kind === 'all' ? hits : hits.filter((h) => h.kind === kind);
   // „Wszystko”: grupy w stałej kolejności, po 5 trafień z linkiem „Pokaż wszystkie”
   const groups = kind === 'all' ? SEARCH_GROUPS.filter((g) => g.kind !== 'all' && counts[g.kind] > 0).map((g) => ({ ...g, items: hits.filter((h) => h.kind === g.kind).slice(0, 5) })) : [];
@@ -38,6 +40,11 @@ export function SearchSheet({ onClose }: { onClose: () => void }) {
     const t = h.target;
     if (t.to === 'chat') return openInbox(go, { clientId: t.clientId });
     if (t.to === 'client') return openClient(t.clientId, t.tab);
+    if (t.to === 'session') {
+      openClient(t.clientId, 'Treningi');
+      window.setTimeout(() => openModal({ kind: 'review', sessionId: t.sessionId }), 0);
+      return;
+    }
     if (t.to === 'exercise') {
       const ex = db.library.find((e) => e.id === t.exerciseId);
       go('Ćwiczenia');

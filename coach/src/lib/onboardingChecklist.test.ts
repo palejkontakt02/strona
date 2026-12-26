@@ -6,10 +6,10 @@ const base = (extra: Partial<Client> = {}) => ({ id: 'n', name: 'Nowa Osoba', st
 const input = (c: Client, extra: Partial<StartInput> = {}): StartInput => ({ client: c, account: 'unknown', healthDone: false, plans: 0, appointments: 0, sessions: 0, ...extra });
 
 describe('lista startowa', () => {
-  it('nowa osoba bez niczego: 0 z 7', () => {
+  it('nowa osoba bez niczego: 0 z 9', () => {
     const s = startSteps(input(base()));
-    expect(s.map((x) => x.id)).toEqual(['account', 'rodo', 'intake', 'photos', 'measure', 'plan', 'visit']);
-    expect(startProgress(s)).toEqual({ done: 0, total: 7 });
+    expect(s.map((x) => x.id)).toEqual(['contact', 'account', 'rodo', 'intake', 'photos', 'measure', 'plan', 'billing', 'visit']);
+    expect(startProgress(s)).toEqual({ done: 0, total: 9 });
   });
   it('kroki liczą się z danych', () => {
     const c = base({
@@ -22,7 +22,7 @@ describe('lista startowa', () => {
     });
     const s = startSteps(input(c, { account: 'active', plans: 1, appointments: 1 }));
     const done = Object.fromEntries(s.map((x) => [x.id, x.done]));
-    expect(done).toEqual({ account: true, rodo: true, intake: false, photos: true, measure: true, plan: true, visit: true });
+    expect(done).toEqual({ contact: false, account: true, rodo: true, intake: false, photos: true, measure: true, plan: true, billing: false, visit: true });
     expect(startProgress(s).done).toBe(6);
   });
   it('ukryte zdjęcia i pomiary się nie liczą; ankieta przez wywiad trenera', () => {
@@ -42,6 +42,17 @@ describe('lista startowa', () => {
     expect(startVisible(c, s.map((x) => ({ ...x, done: true })), '2026-12-24', 0)).toBe(false);
     // start w przyszłości też widoczny
     expect(startVisible({ ...c, startDate: '2027-01-10' }, s, '2026-12-24', 0)).toBe(true);
+  });
+  it('dane kontaktowe i pakiet lub płatność liczą się z danych (kroki z dawnej karty „Pierwsze kroki”)', () => {
+    const step = (c: Client, id: string) => startSteps(input(c)).find((x) => x.id === id)!;
+    expect(step(base(), 'contact')).toMatchObject({ done: false, note: 'brak e-maila, bez niego nie połączy konta' });
+    expect(step(base({ email: 'zly-adres' }), 'contact')).toMatchObject({ done: false, note: 'popraw adres e-mail' });
+    expect(step(base({ email: ' ola@example.com ', phone: '600 100 200' }), 'contact')).toMatchObject({ done: true, note: 'ola@example.com · +48 600 100 200' });
+    expect(step(base(), 'billing')).toMatchObject({ done: false, note: 'dodaj pakiet albo pierwszą płatność' });
+    expect(step(base({ billing: 'abonament', subRate: 500 }), 'billing')).toMatchObject({ done: true, note: 'rozliczenie ustawione' });
+    expect(step(base({ billing: 'abonament' }), 'billing').done).toBe(false);
+    expect(step(base({ billing: 'klub' }), 'billing').done).toBe(true);
+    expect(step(base({ payments: [{ id: 'p', date: '2026-12-01', amount: 100 }] as Client['payments'] }), 'billing')).toMatchObject({ done: true, note: 'płatność zapisana' });
   });
   it('bez daty startu: do 3 treningów', () => {
     const c = base();

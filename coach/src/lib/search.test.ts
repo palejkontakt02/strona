@@ -26,6 +26,8 @@ describe('wyszukiwarka', () => {
     expect(kinds.note).toBe(2); // notatka prywatna + z wizyty („kolana” to inne słowo, ale zawiera „kolan”)
     expect(searchAll(db, 'bol').some((h) => h.kind === 'note' && h.id === 'v-v1')).toBe(true);
     expect(searchAll(db, 'swietne').map((h) => h.id)).toEqual(['s-s1']);
+    // komentarz do treningu prowadzi do okna tego treningu (na liście treningów komentarza nie widać)
+    expect(searchAll(db, 'swietne')[0].target).toEqual({ to: 'session', clientId: 'j', sessionId: 's1' });
   });
   it('ćwiczenia z biblioteki i plany (także po ćwiczeniu w planie)', () => {
     expect(searchAll(db, 'przysiad').map((h) => h.kind).sort()).toEqual(['ex', 'msg', 'msg']);

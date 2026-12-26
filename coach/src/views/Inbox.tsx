@@ -1,5 +1,5 @@
 import { useCan } from '../data/access';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Client, CoachReply, WeeklyReport } from '../domain';
 import { Chat } from '../components/Chat';
 import { BarChart, LineChart } from '../components/charts';
@@ -33,13 +33,20 @@ export function openInbox(go: (s: 'Wiadomości') => void, opts: { clientId?: str
   }
   go('Wiadomości');
 }
-function take(key: string): string | null {
+/** Odczyt bez czyszczenia (inicjalizator stanu może być wołany dwa razy); czyści efekt po zamontowaniu. */
+function peek(key: string): string | null {
   try {
-    const v = sessionStorage.getItem(key);
-    sessionStorage.removeItem(key);
-    return v;
+    return sessionStorage.getItem(key);
   } catch {
     return null;
+  }
+}
+function clearHandoff() {
+  try {
+    sessionStorage.removeItem(OPEN_KEY);
+    sessionStorage.removeItem(TAB_KEY);
+  } catch {
+    /* bez sessionStorage */
   }
 }
 
@@ -86,9 +93,10 @@ export function Inbox() {
   const today = todayISO();
   // współpracownik: tylko czytanie rozmów (bez kolejki przeglądu, wysyłki i oznaczania)
   const readOnly = useCan().staff;
-  const [tab0, setTab] = useState<InboxTab>(() => (take(TAB_KEY) === 'Do przejrzenia' ? 'Do przejrzenia' : 'Rozmowy'));
+  const [tab0, setTab] = useState<InboxTab>(() => (peek(TAB_KEY) === 'Do przejrzenia' ? 'Do przejrzenia' : 'Rozmowy'));
   const tab: InboxTab = readOnly ? 'Rozmowy' : tab0;
-  const [openId, setOpenId] = useState<string | null>(() => take(OPEN_KEY));
+  const [openId, setOpenId] = useState<string | null>(() => peek(OPEN_KEY));
+  useEffect(clearHandoff, []);
   const [bcast, setBcast] = useState(false);
   const convos = useMemo(() => conversations(db.clients), [db.clients]);
   const queue = useMemo(() => reviewQueue(db.clients, db.sessions, today), [db.clients, db.sessions, today]);
@@ -142,7 +150,18 @@ export function Inbox() {
         })}
       </div>}
 
-      {tab === 'Rozmowy' && !readOnly && <UrgentList clients={db.clients} onReply={setOpenId} />}
+      {tab === 'Rozmowy' && !readOnly && (
+        <div className={`inbox-urgent${open ? ' with-detail' : ''}`}>
+          <UrgentList
+            clients={db.clients}
+            onReply={(id) => {
+              setOpenId(id);
+              // rozmowa otwiera się pod listą pilnych: przewiń do niej, żeby było widać pole odpowiedzi
+              window.setTimeout(() => document.querySelector('.inbox-detail')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 80);
+            }}
+          />
+        </div>
+      )}
       {tab === 'Rozmowy' ? (
         <div className={`inbox-md${open ? ' show-detail' : ''}`}>
           <div className="inbox-list-wrap">
@@ -210,7 +229,9 @@ export function Inbox() {
                   <Avatar name={open.name} size={36} />
                   <b className="grow ellipsis">{open.name}</b>
                   <button className="btn btn-ghost btn-sm" onClick={() => openClient(open.id, 'Przegląd')}>
-                    Karta <span className="hide-xs">podopiecznego</span>
+                    <span>
+                      Karta<span className="hide-xs"> podopiecznego</span>
+                    </span>
                   </button>
                 </div>
                 <Chat key={open.id} client={open} side="coach" onOpenSession={(sessionId) => openModal({ kind: 'review', sessionId })} />

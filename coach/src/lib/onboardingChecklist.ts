@@ -1,14 +1,14 @@
 /**
- * Lista startowa nowego podopiecznego („Start: 3 z 7”): kroki liczone automatycznie z danych, nic nie odhacza się
+ * Lista startowa nowego podopiecznego („Start: 3 z 9”): kroki liczone automatycznie z danych, nic nie odhacza się
  * ręcznie. Karta widoczna przez pierwsze 30 dni współpracy (albo do odhaczenia wszystkiego / ukrycia).
  * Na Pulpicie: „Nowe osoby z niedokończonym startem”.
  */
 import type { Client } from '../domain';
 import { daysBetween } from './dates';
-import { inviteState, intakeDone, type AccountKnown } from './onboarding';
+import { billingDone, inviteState, intakeDone, isEmail, normalizePhone, type AccountKnown } from './onboarding';
 import { needsConsentPrompt } from './rodo';
 
-export type StartStepId = 'account' | 'rodo' | 'intake' | 'photos' | 'measure' | 'plan' | 'visit';
+export type StartStepId = 'contact' | 'account' | 'rodo' | 'intake' | 'photos' | 'measure' | 'plan' | 'billing' | 'visit';
 export interface StartStep {
   id: StartStepId;
   label: string;
@@ -41,7 +41,17 @@ export function startSteps(i: StartInput): StartStep[] {
   const meas = c.measurements.length + (c.selfMeasurements ?? []).filter((m) => !m.hidden).length;
   const rodo = !needsConsentPrompt(c);
   const intake = intakeDone(c, i.healthDone);
+  const mail = isEmail(c.email);
+  const phone = normalizePhone(c.phone);
+  const paid = billingDone(c);
   return [
+    {
+      id: 'contact',
+      label: 'Dane kontaktowe',
+      done: mail,
+      note: mail ? [c.email!.trim(), phone].filter(Boolean).join(' · ') : c.email?.trim() ? 'popraw adres e-mail' : 'brak e-maila, bez niego nie połączy konta',
+      action: 'Uzupełnij',
+    },
     {
       id: 'account',
       label: 'Konto założone',
@@ -54,6 +64,7 @@ export function startSteps(i: StartInput): StartStep[] {
     { id: 'photos', label: 'Zdjęcia początkowe', done: photos > 0, note: photos ? `${photos} ${photos === 1 ? 'zdjęcie' : photos < 5 ? 'zdjęcia' : 'zdjęć'}` : 'przód, bok, tył na start (dodaje podopieczny)', action: 'Poproś' },
     { id: 'measure', label: 'Pomiary początkowe', done: meas > 0, note: meas ? 'jest punkt odniesienia' : 'waga, obwody', action: 'Dodaj' },
     { id: 'plan', label: 'Pierwszy plan przypisany', done: i.plans > 0, note: i.plans ? 'plan gotowy' : 'brak planu', action: 'Utwórz' },
+    { id: 'billing', label: 'Pakiet lub płatność', done: paid, note: paid ? (c.payments.length ? 'płatność zapisana' : 'rozliczenie ustawione') : 'dodaj pakiet albo pierwszą płatność', action: 'Dodaj' },
     { id: 'visit', label: 'Pierwsza wizyta umówiona', done: i.appointments > 0 || i.sessions > 0, note: i.appointments > 0 || i.sessions > 0 ? 'w kalendarzu' : 'brak wizyty', action: 'Umów' },
   ];
 }

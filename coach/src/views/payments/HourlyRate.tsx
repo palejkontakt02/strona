@@ -88,8 +88,10 @@ export function HourlyRateCard({ kind }: { kind: BizPeriod }) {
             ))}
           </ul>
           <p className="muted small">
-            {r.visits} {plural(r.visits, 'wizyta', 'wizyty', 'wizyt')}
-            {r.cancelled ? ` i ${r.cancelled} ${plural(r.cancelled, 'odwołana', 'odwołane', 'odwołanych')}` : ''} w {r.days} {plural(r.days, 'dzień', 'dni', 'dni')} pracy.
+            {/* te same liczby co kafelek „odbyte wizyty” wyżej: każda osoba osobno */}
+            {r.counts.done} {plural(r.counts.done, 'odbyta wizyta', 'odbyte wizyty', 'odbytych wizyt')}
+            {r.counts.absent ? `, ${r.counts.absent} ${plural(r.counts.absent, 'nieobecność lub późne odwołanie', 'nieobecności lub późne odwołania', 'nieobecności lub późnych odwołań')}` : ''}
+            {r.counts.cancelled ? ` i ${r.counts.cancelled} ${plural(r.counts.cancelled, 'odwołana', 'odwołane', 'odwołanych')}` : ''} w {r.days} {plural(r.days, 'dzień', 'dni', 'dni')} pracy.
           </p>
 
           {r.byLocation.length > 1 && (

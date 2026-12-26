@@ -307,7 +307,8 @@ export function ClientProfile({ client }: { client: Client }) {
         <ClientHealth client={client} />
       </div>
       <form
-        className="card"
+        id="client-data"
+        className="card scroll-anchor"
         onSubmit={(e) => {
           e.preventDefault();
           void save();

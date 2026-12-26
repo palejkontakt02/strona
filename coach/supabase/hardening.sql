@@ -3957,43 +3957,84 @@ end $$;
 notify pgrst, 'reload schema';
 
 -- ============================================================================================================
--- 56. Miejsca u podopiecznego bez finansów trenera. Tabela locations trzyma w data także stawkę klubu (clubRate)
---     i historię wypłat (payouts), a reguła client_read pozwalała podopiecznemu czytać całe wiersze. Teraz
---     podopieczny dostaje miejsca tylko przez client_locations() (bez clubRate, payouts puste), a bezpośredni
---     odczyt tabeli ma wyłącznie trener (współpracownik: staff_snapshot, sekcja 49). Dodatkowo: zbędne uprawnienia
---     anon i TRUNCATE / REFERENCES / TRIGGER zdjęte z tabel (RLS i tak blokował odczyt). Można uruchomić ponownie.
+-- 53. Prywatne dane trenera: cele miesiąca (w tym cel przychodu) i czasy dojazdu. Były zapisywane w profilu
+--     trenera (trainer_profile.data.monthGoals / .travel, sekcja 48), a profil czyta każdy zalogowany
+--     podopieczny (sekcja 29, reguła read_all). Teraz leżą w osobnej tabeli trainer_private (tylko trener).
+--     a) tabela trainer_private (id, data jsonb, updated_at) + RLS tylko is_trainer(),
+--     b) przeniesienie istniejących wartości z trainer_profile.data i usunięcie ich stamtąd,
+--     c) strażnik: gdy starsza wersja aplikacji wpisze monthGoals / travel do profilu, baza przenosi je
+--        do trainer_private i usuwa z profilu (podopieczny nigdy ich nie zobaczy),
+--     d) połączone aplikacje (sekcja 33) tylko czytają.
+--     Aplikacja: src/data/trainerProfile.ts (odczyt i zapis), src/lib/trainerPrivate.ts.
+--     Wymaga sekcji 6, 29 i 33 (is_trainer, trainer_profile, block_oauth_writes). Można uruchomić ponownie.
 -- ============================================================================================================
-create or replace function public.client_locations() returns setof jsonb
-language sql stable security definer set search_path = public as $$
-  select (l.data - 'clubRate') || '{"payouts": []}'::jsonb
-  from locations l
-  where exists (select 1 from my_client_ids())
-  order by l.id;
-$$;
-revoke all on function public.client_locations() from public, anon;
-grant execute on function public.client_locations() to authenticated;
-drop policy if exists client_read on public.locations;
+create table if not exists public.trainer_private (
+  id text primary key,
+  data jsonb not null default '{}'::jsonb check (jsonb_typeof(data) = 'object'),
+  updated_at timestamptz not null default now()
+);
+alter table public.trainer_private enable row level security;
+drop policy if exists trainer_all on public.trainer_private;
+create policy trainer_all on public.trainer_private for all to authenticated
+  using ((select public.is_trainer())) with check ((select public.is_trainer()));
+revoke all on public.trainer_private from public, anon, authenticated;
+grant select, insert, update on public.trainer_private to authenticated;
 
+-- b) przeniesienie: wartości już zapisane w trainer_private mają pierwszeństwo (ponowne uruchomienie nic nie psuje)
 do $$
-declare t text;
 begin
-  for t in select c.relname from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' loop
-    execute format('revoke all on public.%I from anon', t);
-    execute format('revoke truncate, references, trigger on public.%I from authenticated', t);
-  end loop;
+  if to_regclass('public.trainer_profile') is null then
+    raise exception 'Brak tabeli trainer_profile. Najpierw uruchom sekcję 29.';
+  end if;
+  insert into public.trainer_private (id, data, updated_at)
+  select p.id,
+         jsonb_strip_nulls(jsonb_build_object(
+           'monthGoals', case when jsonb_typeof(p.data -> 'monthGoals') = 'object' then p.data -> 'monthGoals' end,
+           'travel', case when jsonb_typeof(p.data -> 'travel') = 'object' then p.data -> 'travel' end)),
+         now()
+  from public.trainer_profile p
+  where p.data ? 'monthGoals' or p.data ? 'travel'
+  on conflict (id) do update
+    set data = excluded.data || public.trainer_private.data, updated_at = now();
+  update public.trainer_profile set data = data - 'monthGoals' - 'travel', updated_at = now()
+  where data ? 'monthGoals' or data ? 'travel';
 end $$;
+
+-- c) strażnik na profilu: prywatne pola nigdy nie zostają w trainer_profile.data
+create or replace function public.guard_trainer_profile_private() returns trigger
+language plpgsql set search_path = public as $$
+declare priv jsonb;
+begin
+  if not (new.data ? 'monthGoals' or new.data ? 'travel') then return new; end if;
+  priv := jsonb_strip_nulls(jsonb_build_object(
+    'monthGoals', case when jsonb_typeof(new.data -> 'monthGoals') = 'object' then new.data -> 'monthGoals' end,
+    'travel', case when jsonb_typeof(new.data -> 'travel') = 'object' then new.data -> 'travel' end));
+  if priv <> '{}'::jsonb and (select public.is_trainer()) then
+    insert into trainer_private (id, data, updated_at) values (new.id, priv, now())
+    on conflict (id) do update set data = trainer_private.data || excluded.data, updated_at = now();
+  end if;
+  new.data := new.data - 'monthGoals' - 'travel';
+  return new;
+end $$;
+revoke all on function public.guard_trainer_profile_private() from public, anon;
+drop trigger if exists guard_trainer_profile_private on public.trainer_profile;
+create trigger guard_trainer_profile_private before insert or update on public.trainer_profile
+  for each row execute function public.guard_trainer_profile_private();
+
+-- d) połączone aplikacje (sekcja 33) tylko czytają, także nową tabelę
+drop trigger if exists zz_block_oauth_writes on public.trainer_private;
+create trigger zz_block_oauth_writes before insert or update or delete on public.trainer_private
+  for each row execute function public.block_oauth_writes();
+notify pgrst, 'reload schema';
+
+-- ============================================================================================================
 -- 54. Poprawki po przeglądzie sekcji 49 (współpracownicy, tydzień próbny, logowanie dwuetapowe).
 --     a) mfa_ok(): drugi krok wymagany tylko wtedy, gdy konto ma potwierdzony KOD Z APLIKACJI (albo klucz /
 --        telefon). Sam zestaw kodów zapasowych (osobny czynnik w auth.mfa_factors) nie może wymuszać kodu:
 --        po wyłączeniu kodu z aplikacji trener nie miałby czym się potwierdzić i panel by się nie otwierał.
---     b) Cele miesiąca i czasy dojazdu trenera (trainer_profile.data.monthGoals / travel) czytał każdy
---        zalogowany (reguła read_all using (true)), czyli także każdy podopieczny i współpracownik przez API.
---        Teraz leżą w osobnym wierszu id = 'private', który czyta i zapisuje tylko trener. Wiersz 'me'
---        (imię, kontakt, cennik, godziny, urlop) czytają wszyscy jak dotąd. Wyzwalacz przenosi te dwa pola
---        z zapisu wiersza 'me' do 'private' (także ze starszej wersji aplikacji): wartość null usuwa pole,
---        brak klucza zostawia je bez zmian.
---     c) Notatki współpracownika dla trenera: najwyżej 50 na dobę od jednej osoby (ochrona przed zalaniem).
---     Wymaga sekcji 29 i 49. Można uruchomić ponownie.
+--     b) Notatki współpracownika dla trenera: najwyżej 50 na dobę od jednej osoby (ochrona przed zalaniem).
+--     (Prywatne cele i dojazdy trenera: sekcja 53, tabela trainer_private.)
+--     Wymaga sekcji 49. Można uruchomić ponownie.
 -- ============================================================================================================
 create or replace function public.mfa_ok() returns boolean
 language sql stable security definer set search_path = public as $$
@@ -4005,61 +4046,7 @@ $$;
 revoke all on function public.mfa_ok() from public, anon;
 grant execute on function public.mfa_ok() to authenticated;
 
--- b) prywatna część profilu trenera
-do $$
-declare c record;
-begin
-  if to_regclass('public.trainer_profile') is null then
-    raise exception 'Brak tabeli trainer_profile. Najpierw uruchom sekcję 29.';
-  end if;
-  -- dotychczasowe ograniczenie „tylko wiersz me” (nazwa nadana przez bazę) zastępujemy listą dwóch wierszy
-  for c in select conname from pg_constraint
-           where conrelid = 'public.trainer_profile'::regclass and contype = 'c'
-             and pg_get_constraintdef(oid) ilike '%id%=%''me''%' loop
-    execute format('alter table public.trainer_profile drop constraint %I', c.conname);
-  end loop;
-end $$;
-alter table public.trainer_profile drop constraint if exists trainer_profile_rows;
-alter table public.trainer_profile add constraint trainer_profile_rows check (id in ('me', 'private'));
-
-drop trigger if exists trainer_profile_split on public.trainer_profile;
-insert into public.trainer_profile (id, data)
-  select 'private', jsonb_strip_nulls(jsonb_build_object('monthGoals', data -> 'monthGoals', 'travel', data -> 'travel'))
-  from public.trainer_profile where id = 'me' and data ?| array['monthGoals', 'travel']
-on conflict (id) do update set data = public.trainer_profile.data || excluded.data, updated_at = now();
-update public.trainer_profile set data = data - 'monthGoals' - 'travel'
-  where id = 'me' and data ?| array['monthGoals', 'travel'];
-
-create or replace function public.trainer_profile_split() returns trigger
-language plpgsql security definer set search_path = public as $$
-declare
-  priv jsonb;
-  k text;
-begin
-  if new.id <> 'me' or not (new.data ?| array['monthGoals', 'travel']) then return new; end if;
-  if not is_trainer() then return new; end if; -- zapis i tak odrzuci reguła trainer_all
-  select data into priv from trainer_profile where id = 'private';
-  priv := coalesce(priv, '{}'::jsonb);
-  foreach k in array array['monthGoals', 'travel'] loop
-    if new.data ? k then
-      if jsonb_typeof(new.data -> k) = 'null' then priv := priv - k;
-      else priv := jsonb_set(priv, array[k], new.data -> k);
-      end if;
-    end if;
-  end loop;
-  insert into trainer_profile (id, data, updated_at) values ('private', priv, now())
-  on conflict (id) do update set data = excluded.data, updated_at = now();
-  new.data := new.data - 'monthGoals' - 'travel';
-  return new;
-end $$;
-revoke all on function public.trainer_profile_split() from public, anon, authenticated;
-create trigger trainer_profile_split before insert or update on public.trainer_profile
-  for each row execute function public.trainer_profile_split();
-
-drop policy if exists read_all on public.trainer_profile;
-create policy read_all on public.trainer_profile for select to authenticated using (id = 'me');
-
--- c) limit notatek współpracownika
+-- b) limit notatek współpracownika
 create or replace function public.staff_note_fill() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare me staff := staff_me();
@@ -4076,6 +4063,9 @@ begin
   return new;
 end $$;
 revoke all on function public.staff_note_fill() from public, anon, authenticated;
+notify pgrst, 'reload schema';
+
+-- ============================================================================================================
 -- 55. Cykl menstruacyjny (sekcja 50): dwie poprawki bezpieczeństwa po testach. Można uruchomić ponownie.
 --     a) Tabela client_cycle powstała po sekcjach 33 i 39, więc przy uruchamianiu sekcji po kolei nie dostała
 --        blokady zapisu dla połączonych aplikacji (tokeny OAuth mają tylko czytać). Pętla jak w sekcji 33
@@ -4115,4 +4105,32 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.cycle_for_trainer(text) from public, anon;
 grant execute on function public.cycle_for_trainer(text) to authenticated;
+notify pgrst, 'reload schema';
+
+-- ============================================================================================================
+-- 56. Miejsca u podopiecznego bez finansów trenera. Tabela locations trzyma w data także stawkę klubu (clubRate)
+--     i historię wypłat (payouts), a reguła client_read pozwalała podopiecznemu czytać całe wiersze. Teraz
+--     podopieczny dostaje miejsca tylko przez client_locations() (bez clubRate, payouts puste), a bezpośredni
+--     odczyt tabeli ma wyłącznie trener (współpracownik: staff_snapshot, sekcja 49). Dodatkowo: zbędne uprawnienia
+--     anon i TRUNCATE / REFERENCES / TRIGGER zdjęte z tabel (RLS i tak blokował odczyt). Można uruchomić ponownie.
+-- ============================================================================================================
+create or replace function public.client_locations() returns setof jsonb
+language sql stable security definer set search_path = public as $$
+  select (l.data - 'clubRate') || '{"payouts": []}'::jsonb
+  from locations l
+  where exists (select 1 from my_client_ids())
+  order by l.id;
+$$;
+revoke all on function public.client_locations() from public, anon;
+grant execute on function public.client_locations() to authenticated;
+drop policy if exists client_read on public.locations;
+
+do $$
+declare t text;
+begin
+  for t in select c.relname from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' loop
+    execute format('revoke all on public.%I from anon', t);
+    execute format('revoke truncate, references, trigger on public.%I from authenticated', t);
+  end loop;
+end $$;
 notify pgrst, 'reload schema';

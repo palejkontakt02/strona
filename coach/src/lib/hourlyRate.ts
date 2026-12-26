@@ -135,6 +135,11 @@ export interface HourlyRate {
   avgVisitMin: number;
   visits: number;
   cancelled: number;
+  /**
+   * Liczniki wizyt z kalendarza (każda osoba osobno, jak kafelek „odbyte wizyty” w Liczbach):
+   * odbyte, nieobecności razem z późnymi odwołaniami (płatne) i odwołane bez opłaty.
+   */
+  counts: { done: number; absent: number; cancelled: number };
   days: number;
   byLocation: LocRate[];
 }
@@ -205,6 +210,14 @@ export function hourlyRate(input: HourlyInput, kind: BizPeriod, today: ISODate):
         if (po.sessions > 0) (units += po.sessions), (unitSum += po.amount);
       }
 
+  const counts = { done: 0, absent: 0, cancelled: 0 };
+  for (const a of input.appointments) {
+    if (a.date < range.from || a.date > to) continue;
+    if (a.status === 'done') counts.done++;
+    else if (a.status === 'noshow' || paidCancel(a)) counts.absent++;
+    else if (a.status === 'cancel') counts.cancelled++;
+  }
+
   const visitBlocks = bs.filter((b) => b.kind === 'visit');
   const avgVisitMin = visitBlocks.length ? visitBlocks.reduce((a, b) => a + (b.end - b.start), 0) / visitBlocks.length : input.defaultDuration || DEFAULT_MIN;
   const perVisit = units ? unitSum / units : input.listPrice && input.listPrice > 0 ? input.listPrice : null;
@@ -235,6 +248,7 @@ export function hourlyRate(input: HourlyInput, kind: BizPeriod, today: ISODate):
     avgVisitMin: Math.round(avgVisitMin),
     visits: visitBlocks.length,
     cancelled: bs.length - visitBlocks.length,
+    counts,
     days: byDay.size,
     byLocation,
   };

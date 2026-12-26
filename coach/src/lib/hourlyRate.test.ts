@@ -126,6 +126,26 @@ describe('hourlyRate: stawka w okresie', () => {
     expect(r2).toMatchObject({ perVisit: 150, list: 150, listSource: 'profile', real: 0 });
     expect(r.byLocation[0]).toMatchObject({ id: 'c', revenue: 400, minutes: 30 });
   });
+  it('liczniki wizyt jak w kafelku „odbyte wizyty”: każda osoba osobno, nieobecności i odwołane osobno', () => {
+    const r = hourlyRate(
+      {
+        clients: [client('a'), client('b')],
+        appointments: [
+          ap('a', '2026-03-02', '08:00', { groupId: 'g' }),
+          ap('b', '2026-03-02', '08:00', { groupId: 'g' }),
+          ap('a', '2026-03-03', '08:00', { status: 'noshow' }),
+          ap('a', '2026-03-04', '08:00', { status: 'cancel', reply: { kind: 'cancel', at: 'x', late: true } }),
+          ap('a', '2026-03-05', '08:00', { status: 'cancel' }),
+          ap('a', '2026-03-06', '08:00', { status: 'planned' }),
+          ap('a', '2026-04-06', '08:00'),
+        ],
+      },
+      'month',
+      '2026-03-20',
+    );
+    expect(r.counts).toEqual({ done: 2, absent: 2, cancelled: 1 });
+    expect(r.visits).toBe(3); // terminy w kalendarzu: para to jeden termin
+  });
   it('brak wizyt: brak stawki', () => {
     const r = hourlyRate({ clients: [], appointments: [] }, 'quarter', '2026-03-15');
     expect(r.real).toBeNull();

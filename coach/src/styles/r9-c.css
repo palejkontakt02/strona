@@ -62,7 +62,7 @@
   gap: var(--space-3);
   margin-bottom: var(--space-6);
 }
-.urgent-eyebrow { margin: 0; --neo-c: var(--neo-p, #ff2e8a); }
+.urgent-eyebrow { margin: 0; justify-self: start; --neo-c: var(--neo-p, #ff2e8a); }
 .urgent-eyebrow::before { background: var(--neo-p, #ff2e8a) !important; }
 .urgent-card {
   border: 1.5px solid var(--neo-p, #ff2e8a) !important;
@@ -291,12 +291,22 @@
   .detail-actions { flex: 1 1 100%; }
   /* Wiadomości: lista rozmów węższa */
   .inbox-md { grid-template-columns: 300px minmax(0, 1fr); }
+  /* Podopieczni: filtr listy w osobnym wierszu (obok „Zaznacz” i „+ Nowy” mieściło się półtorej opcji) */
+  .master-detail .sidebar-row { flex-wrap: wrap; }
+  .master-detail .sidebar-row .seg { flex: 1 1 100%; }
 }
 @media (min-width: 900px) and (max-width: 1100px) {
   /* górny pasek mieści lupę i ustawienia */
   .topbar .nav-links button { padding-left: 10px; padding-right: 10px; }
   .topbar { gap: var(--space-3); }
   .detail-pane .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Kalendarz, tydzień: w wąskiej kolumnie dnia „+” nie jest ucinany (dziś i niedziela mają najdłuższy nagłówek) */
+  .week-axis-grid > .week-day { padding-left: var(--space-2); padding-right: var(--space-2); }
+  .week-axis-grid > .week-day header { gap: 4px; padding-left: 0; }
+  .week-axis-grid > .week-day header > span { min-width: 0; overflow: hidden; white-space: nowrap; }
+  .week-axis-grid > .week-day header strong { flex: none; font-size: var(--fs-sm); }
+  .week-axis-grid > .week-day.is-today header strong { padding-left: 6px; padding-right: 6px; }
+  .week-axis-grid > .week-day header .icon-btn { flex: none; width: 24px; min-width: 24px; padding: 0; }
 }
 /* Kalendarz: karta wizyty jako panel po prawej, tydzień zostaje widoczny i klikalny po lewej */
 @media (min-width: 900px) and (orientation: landscape) {
@@ -320,5 +330,37 @@
     box-shadow: -12px 0 32px -18px rgba(0, 0, 0, 0.25);
   }
   body:has(.appt-quick) .main { margin-right: 360px; }
+  /* tydzień obok panelu jest węższy o 360 px: nagłówek dnia bez nazwy dnia, „+” zostaje cały, kafelki z pełną godziną */
+  body:has(.appt-quick) .week-axis-grid > .week-day { padding-left: var(--space-1, 4px); padding-right: var(--space-1, 4px); }
+  body:has(.appt-quick) .week-axis-grid > .week-day header { gap: 2px; padding-left: 0; }
+  body:has(.appt-quick) .week-axis-grid > .week-day header > span { min-width: 0; overflow: hidden; white-space: nowrap; }
+  body:has(.appt-quick) .week-axis-grid > .week-day header strong { flex: none; font-size: var(--fs-sm); }
+  body:has(.appt-quick) .week-axis-grid > .week-day.is-today header strong { padding-left: 5px; padding-right: 5px; }
+  body:has(.appt-quick) .week-axis-grid > .week-day header .icon-btn { flex: none; width: 20px; min-width: 20px; padding: 0; }
   body.no-scroll:has(.appt-quick) { overflow: auto; }
+}
+
+/* Telefon: otwarta rozmowa zastępuje listę, więc pilne (nad listą) też się chowają, żeby pole odpowiedzi było od razu widać. */
+@media (max-width: 900px) {
+  .inbox-urgent.with-detail { display: none; }
+}
+
+/* Tablet poziomo z otwartym panelem wizyty: kolumny dnia mają ok. 75-100 px, więc zostaje sama data (kolejność dni: pon.-niedz.). */
+@media (min-width: 900px) and (max-width: 1280px) and (orientation: landscape) {
+  body:has(.appt-quick) .week-axis-grid > .week-day header > span { display: none; }
+}
+@media (min-width: 900px) and (max-width: 1100px) and (orientation: landscape) {
+  body:has(.appt-quick) .week-axis-grid > .week-day header strong { font-size: 13px; }
+  body:has(.appt-quick) .week-axis-grid > .week-day.is-today header strong { padding-left: 3px; padding-right: 3px; }
+  body:has(.appt-quick) .week-axis-grid > .week-day header .icon-btn { width: 18px; min-width: 18px; }
+}
+
+/* Prowadzenie treningu na tablecie poziomo (1024×768): boczne kolumny brały po 280 px i środkowej zostawało ok. 370 px,
+   a układ pól serii liczy od 700 px szerokości ekranu na szeroką kartę: pole „kg” miało 16 px, podpis kroku był ucięty.
+   Węższe boki oddają miejsce środkowi (ok. 500 px przy 1024 px). Od 1280 px bez zmian. */
+@media (min-width: 1000px) and (max-width: 1279px) {
+  .player.player-live {
+    grid-template-columns: minmax(180px, 220px) minmax(0, 600px) minmax(180px, 220px);
+    column-gap: var(--space-5);
+  }
 }

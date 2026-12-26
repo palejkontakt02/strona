@@ -18,35 +18,6 @@ const isDate = (x: unknown): x is string => typeof x === 'string' && /^\d{4}-\d{
 const isTime = (x: unknown): x is string => typeof x === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x);
 
 /** Porządkuje profil (dane z bazy / formularza): puste pola znikają, złe liczby i daty są pomijane. */
-/**
- * Pola profilu tylko dla trenera (cele miesiąca, czasy dojazdu). W bazie leżą w osobnym wierszu `private`,
- * którego nie czyta podopieczny ani współpracownik (hardening.sql, sekcja 54).
- */
-export const PRIVATE_PROFILE_KEYS = ['monthGoals', 'travel'] as const;
-
-/** Wiersze tabeli trainer_profile (`me` + `private`, gdy konto je widzi) złożone w jeden profil. */
-export function mergeProfileRows(rows: readonly { id?: unknown; data?: unknown }[] | null | undefined): TrainerProfile {
-  const pick = (id: string) => {
-    const d = rows?.find((r) => r.id === id)?.data;
-    return isRec(d) ? d : {};
-  };
-  const me = pick('me');
-  const priv = pick('private');
-  const out: Record<string, unknown> = { ...me };
-  for (const k of PRIVATE_PROFILE_KEYS) if (priv[k] != null) out[k] = priv[k];
-  return normalizeProfile(out);
-}
-
-/**
- * Dane do zapisu wiersza `me`. Puste pole prywatne idzie jako null: baza (sekcja 54) rozumie to jako
- * „usuń”, a brak klucza jako „zostaw” (tak zapisuje starsza wersja aplikacji, która tych pól nie wczytała).
- */
-export function profileRowData(p: TrainerProfile): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...normalizeProfile(p) };
-  for (const k of PRIVATE_PROFILE_KEYS) if (out[k] == null) out[k] = null;
-  return out;
-}
-
 export function normalizeProfile(raw: unknown): TrainerProfile {
   if (!isRec(raw)) return {};
   const p: TrainerProfile = {};
