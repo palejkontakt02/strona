@@ -23,6 +23,7 @@ import { APPT_STATUS } from '../CalendarView';
 import { BILLING_LABEL } from '../../components/location';
 import { StartChecklist } from '../../components/StartChecklist';
 import { useCan } from '../../data/access';
+import { AfterNotesCard } from './AfterNotes';
 
 
 export function ClientOverview({ client }: { client: Client }) {
@@ -204,6 +205,7 @@ export function ClientOverview({ client }: { client: Client }) {
             );
           })()}
         </Card>}
+        {!staff && <AfterNotesCard client={client} />}
       </div>
       {sees('body') && <div className="two-col comms-cols">
         <Card

@@ -64,6 +64,10 @@ import { Term } from '../components/Term';
 import { CycleHint } from './Cycle';
 import { fmtVel } from '../lib/barSpeed';
 import '../styles/kamera.css';
+import { NextUpBar, PinnedBar, PinnedChips, QuickAdd, SetNoteSheet, SwapSheet } from './LiveTools';
+import { ModeTimer } from './ModeTimer';
+import { useLiveCmd } from './liveCmd';
+import { insertExercise, insertIndex, pinnedOver, quickExercise, swapInPlan } from '../lib/liveCoach';
 
 /** Kamera przy ćwiczeniu (licznik powtórzeń, prędkość sztangi) — osobna paczka, ładowana po „Licz kamerą”. */
 const CameraCoach = lazy(() => import('./CameraCoach').then((m) => ({ default: m.CameraCoach })));
@@ -110,8 +114,8 @@ interface Props {
   /** Anulowanie rozpoczętego treningu (nic się nie zapisuje). */
   onCancel?: () => void;
   appointmentId?: string;
-  /** Trening w parze: koniec przerwy tej osoby (zakładka partnera pokazuje odliczanie). */
-  onRest?: (end: number | null) => void;
+  /** Trening w parze: przerwa tej osoby (zakładka partnera i widok pary pokazują odliczanie). */
+  onRest?: (rest: { end: number; total: number } | null) => void;
 }
 
 interface Finish {
@@ -181,8 +185,16 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     }
   }, [rest, restKey, run.startedAt]);
   useEffect(() => {
-    onRest?.(rest?.end ?? null);
-  }, [rest, onRest]);
+    onRest?.(rest ? { end: rest.end, total: rest.total } : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rest?.end, rest?.total, onRest]);
+  // trener: szybka notatka do serii, zamiana ćwiczenia w locie i stoper trybów
+  const [rowNote, setRowNote] = useState<{ k: number; i: number; num: string } | null>(null);
+  const [swapFor, setSwapFor] = useState<number | null>(null);
+  const [timerOpen, setTimerOpen] = useState(false);
+  // polecenia z widoku pary (zaliczenie serii, wynik, przerwa) trafiają do tych samych funkcji co dotknięcia tutaj
+  const cmdRef = useRef<(c: import('./liveCmd').LiveCmd) => void>(() => {});
+  useLiveCmd(mode === 'trainer', client.id, (c) => cmdRef.current(c));
   const [hold, setHold] = useState<Hold | null>(null);
   const [plates, setPlates] = useState<{ kg: number; title: string } | null>(null);
   // kamera przy ćwiczeniu: które ćwiczenie i do której serii trafią powtórzenia
@@ -709,7 +721,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       setRest(null);
       setHold(null);
       setRun({ ...run, editSessionId: session.id });
-      setCoachDone({ clientId: client.id, name: session.workoutName || 'Trening', date: session.date, duration: session.duration, rows });
+      setCoachDone({ clientId: client.id, name: session.workoutName || 'Trening', date: session.date, duration: session.duration, rows, sessionId: session.id, records: recordsOf(before).map((p) => ({ name: p.name, text: `${fnum(p.hit.load)} kg × ${p.hit.reps}` })) });
       return;
     }
     if (summary) {
@@ -1046,6 +1058,12 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             <Icon name="trophy" size={15} /> {s.pr}
           </div>
         )}
+        {trainer && !e.cardio && (s.note || s.done) && (
+          <button type="button" className={`link small set-note ${s.note ? 'has-note' : ''}`} aria-label={`Notatka do serii ${num}, ${e.name}`} onClick={() => setRowNote({ k, i, num })}>
+            {s.note ? <>Notatka: {s.note}</> : '+ notatka do serii'}
+          </button>
+        )}
+        {trainer && !s.done && lastSet?.note && <div className="prevhint set-note-last">notatka z ostatniego razu: {lastSet.note}</div>}
         {(() => {
           const sug = s.sug && !s.done && !e.cardio ? <div className="sughint">{commaNum(s.sug)}</div> : null;
           const hint = sug || lastLine ? (sug && lastLine ? <div className="hintcol">{sug}{lastLine}</div> : sug ?? lastLine) : null;
@@ -1198,6 +1216,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             {note.text}
           </p>
         )}
+        {trainer && <PinnedChips pinned={pinnedNote} exName={e.name} over={e.sets.some((x) => pinnedOver(pinnedNote, e.name, x.load))} />}
         {warm && warm.index === k && (
           <button type="button" className="link small warm-calc-link" onClick={() => setWarmOpen({ kg: warm.kg, title: e.name })}>
             Rozgrzewka do {fnum(warm.kg)} kg
@@ -1242,7 +1261,12 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
                 <Icon name="plus" size={16} /> kg
               </button>
             )}
-            {alts.length > 0 && (
+            {trainer && !e.cardio && !e.sets.some((x) => x.done) && (
+              <button type="button" className="btn btn-ghost btn-sm ex-tool ex-tool-swap" aria-label={`Zamień ćwiczenie: ${e.name}`} onClick={() => setSwapFor(k)}>
+                <Icon name="repeat" size={16} /> Zamień
+              </button>
+            )}
+            {!trainer && alts.length > 0 && (
               <MenuButton label={`Zamiennik: ${e.name}`} title="Zamiennik na ten trening" className="btn btn-ghost btn-sm ex-tool" items={alts.map((a) => ({ text: a, hint: 'tylko na ten trening', run: () => swapEx(k, a) }))}>
                 <Icon name="repeat" size={16} /> {trainer ? 'Zamień' : 'Zamiennik'}
               </MenuButton>
@@ -1639,6 +1663,40 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     );
   };
 
+  const pinnedNote = trainer ? db.trainer_notes.find((n) => n.clientId === client.id)?.pinned : undefined;
+  cmdRef.current = (c) => {
+    if (coachDone || finish) return;
+    if (c.cmd === 'done' && run.ex[c.k]?.sets[c.i]) void onDone(c.k, c.i);
+    else if (c.cmd === 'set' && run.ex[c.k]?.sets[c.i]) setSet(c.k, c.i, c.patch);
+    else if (c.cmd === 'rest') setRest(c.rest);
+    else if (c.cmd === 'idx' && run.ex[c.k] && run.idx !== c.k) {
+      setHintNext(null);
+      setNextSet(null);
+      update((r) => void (r.idx = c.k));
+    }
+  };
+  /** Szybkie dodanie spoza planu: serie jak ostatnio, na koniec albo zaraz po bieżącym ćwiczeniu; trener zostaje przy tym, co robi. */
+  const quickAdd = (pick: { name: string; recent?: import('../lib/liveCoach').RecentEx }, where: 'end' | 'after') => {
+    const lib = libOf(pick.name);
+    const ex = { ...quickExercise(pick.name, pick.recent), video: lib?.video, ...(lib?.perSide ? { perSide: true } : {}) };
+    const first = run.ex.length === 0;
+    setRun(insertExercise(run, ex, insertIndex(blocks, run.idx, where, run.ex.length)));
+    setAdding(false);
+    toast(`Dodano: ${pick.name}${first ? '' : where === 'after' ? ' (po tym ćwiczeniu)' : ' (na koniec)'}.`);
+  };
+  /** Zamiana ćwiczenia w locie; „na stałe” zmienia też nazwę w tej jednostce planu. */
+  const swapPick = async (k: number, name: string, scope: 'today' | 'plan') => {
+    const from = run.ex[k];
+    setSwapFor(null);
+    if (!from || name.trim().toLowerCase() === from.name.trim().toLowerCase()) return;
+    swapEx(k, name);
+    if (scope !== 'plan') return void toast(`Dziś zamiast „${from.name}”: ${name}. Plan bez zmian.`);
+    const plan = db.plans.find((p) => p.id === run.planId);
+    const next = plan ? swapInPlan(plan, run.workoutId, { planExId: from.planExId, name: from.name }, name) : null;
+    if (!next) return void toast('Zamienione na dziś. W planie nie znaleziono tego ćwiczenia, więc plan zostaje bez zmian.');
+    await apply(savePlan(db, next), `W planie na stałe: ${name} zamiast „${from.name}”.`);
+  };
+
   if (coachDone)
     return (
       <div className="player">
@@ -1693,6 +1751,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             </div>
           ) : null;
         })()}
+      {trainer && <PinnedBar pinned={pinnedNote} />}
       <div className={`between ${onBack ? 'live-top' : ''}`}>
         {onBack ? (
           <button className="btn btn-ghost btn-sm live-top-back" onClick={onBack} aria-label="Wróć do panelu (trening trwa)" title="Wróć do panelu (trening trwa)">
@@ -1718,7 +1777,12 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
               <Icon name="edit" size={14} /> <span className="btn-txt">Układ</span>
             </button>
           )}
-          {tempoEx && (
+          {trainer && (
+            <button className="btn btn-ghost btn-sm live-timer-btn" aria-label="Stoper trybów: EMOM, AMRAP, tabata, tempo" onClick={() => setTimerOpen(true)}>
+              <Icon name="timer" size={16} /> <span className="btn-txt">Stoper</span>
+            </button>
+          )}
+          {tempoEx && !trainer && (
             <button className="btn btn-ghost btn-sm" onClick={() => setTempoOpen(true)}>
               ◷ Tempo
             </button>
@@ -1797,7 +1861,12 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         </section>
       )}
 
+      {trainer && !last && blocks[bi + 1] && <NextUpBar block={blocks[bi + 1].map((k) => run.ex[k])} onGo={() => go(bi + 1)} />}
+
       {run.ex.length === 0 && !adding && <p className="muted">Ten trening nie ma jeszcze ćwiczeń.</p>}
+      {adding && trainer && (
+        <QuickAdd sessions={history()} library={db.library} inRun={run.ex.map((e) => e.name)} before={run.date} canAfter={run.ex.length > 0 && !last} onAdd={quickAdd} />
+      )}
       {adding ? (
         <AddExercise
           onCancel={run.ex.length ? () => setAdding(false) : undefined}
@@ -1829,7 +1898,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         )
       )}
 
-      {!last && blocks[bi + 1] && (
+      {!trainer && !last && blocks[bi + 1] && (
         <div className="acard nextup">
           <span className="muted small">Dalej</span> {blockName(blocks[bi + 1])}
         </div>
@@ -1889,6 +1958,18 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
                 }}
               >
                 + Dodaj ćwiczenie
+              </button>
+            )}
+            {trainer && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-block"
+                onClick={() => {
+                  setMoreOpen(false);
+                  setTimerOpen(true);
+                }}
+              >
+                <Icon name="timer" size={16} /> Stoper: EMOM, AMRAP, tabata, tempo
               </button>
             )}
             <button
@@ -2047,6 +2128,39 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
           }
           endText="Koniec. Zalicz serię ✓"
           onEnd={onHoldEnd}
+        />
+      )}
+      {rowNote && run.ex[rowNote.k]?.sets[rowNote.i] && (
+        <SetNoteSheet
+          exName={run.ex[rowNote.k].name}
+          setNo={rowNote.num}
+          result={[run.ex[rowNote.k].sets[rowNote.i].load && `${commaNum(run.ex[rowNote.k].sets[rowNote.i].load)} kg`, run.ex[rowNote.k].sets[rowNote.i].reps && `× ${run.ex[rowNote.k].sets[rowNote.i].reps}`].filter(Boolean).join(' ')}
+          note={run.ex[rowNote.k].sets[rowNote.i].note}
+          onClose={() => setRowNote(null)}
+          onSave={(note) => {
+            setSet(rowNote.k, rowNote.i, { note: note || undefined });
+            setRowNote(null);
+          }}
+        />
+      )}
+      {swapFor != null && run.ex[swapFor] && (
+        <SwapSheet
+          ex={run.ex[swapFor]}
+          library={db.library}
+          history={history()}
+          before={run.date}
+          inRun={run.ex.map((e) => e.name)}
+          canPlan={!!run.planId && !run.extraOf && !!db.plans.find((p) => p.id === run.planId)?.weeks.some((w) => w.workouts.some((k) => k.id === run.workoutId))}
+          onClose={() => setSwapFor(null)}
+          onPick={(name, scope) => void swapPick(swapFor, name, scope)}
+        />
+      )}
+      {timerOpen && (
+        <ModeTimer
+          what={block.length ? `${client.name.split(' ')[0]} · ${blockName(block)}` : undefined}
+          tempo={tempoEx?.tempo}
+          reps={tempoEx ? repsN(tempoEx.sets.find((s) => !s.done)?.reps) || undefined : undefined}
+          onClose={() => setTimerOpen(false)}
         />
       )}
       {plates && <PlateCalc kg={plates.kg} title={plates.title} onClose={() => setPlates(null)} />}

@@ -558,6 +558,8 @@ export interface SetLog {
   hr?: number;
   /** Średnia prędkość fazy koncentrycznej z kamery (m/s, VBT beta; lib/barSpeed.ts). */
   vel?: number;
+  /** Szybka notatka trenera do serii (etykiety i dopisek, lib/liveCoach.ts); pokazuje się przy tej serii następnym razem. */
+  note?: string;
 }
 
 export interface SessionExercise {
@@ -759,6 +761,25 @@ export interface ClinicalNote {
   id: string;
   date: ISODate;
   text: string;
+  /** Notatka po treningu (ekran „Trening zapisany” albo karta podopiecznego): trening, którego dotyczy. */
+  after?: boolean;
+  sessionId?: string;
+  /** Nagranie głosowe notatki (do 20 s). */
+  audio?: MsgMedia;
+  /** Etykiety, np. „technika”, „bark”. */
+  tags?: string[];
+}
+
+/** Jedna najważniejsza uwaga o osobie, przypięta na karcie i w prowadzeniu treningu (tylko trener). */
+export interface PinnedNote {
+  /** Krótko, do paska w treningu, np. „Przepuklina L5: osiowo do 60 kg”. */
+  title: string;
+  text?: string;
+  /** Ćwiczenia, których dotyczy: fragmenty nazw po przecinku, np. „martwy ciąg, przysiad”. */
+  ex?: string;
+  /** Limit ciężaru (kg) przy tych ćwiczeniach. */
+  limitKg?: number;
+  at?: string;
 }
 
 export interface TrainerNotes {
@@ -771,4 +792,6 @@ export interface TrainerNotes {
   visits?: ClinicalNote[];
   /** Powód zakończenia współpracy (okno „Zakończ współpracę”, statystyki „Liczby” — lib/bizStats.ts). Tylko trener. */
   endReason?: string;
+  /** Przypięta notatka (karta podopiecznego i prowadzenie treningu). */
+  pinned?: PinnedNote;
 }

@@ -20,6 +20,7 @@ import { useNav, type ClientTab } from '../nav';
 import { MenuButton } from '../components/MenuButton';
 import { ClientHabits, ClientTargets } from './client/Habits';
 import { ClientOverview } from './client/Overview';
+import { PinnedNoteCard } from './client/PinnedNote';
 import { ClientPlans } from './client/Plans';
 import { ClientSessions } from './client/Sessions';
 import { ClientMonitoring } from './client/Monitoring';
@@ -301,6 +302,7 @@ export function ClientsView() {
             </header>
 
             {!can.staff && <ConsentAlerts client={selected} />}
+            {!can.staff && <PinnedNoteCard client={selected} />}
 
             {/* telefon (wygląd Nowoczesny / Sportowy): jedna główna akcja pod kciukiem, reszta pod „⋯” */}
             {!can.staff && createPortal(

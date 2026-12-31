@@ -45,6 +45,8 @@ export interface RunSet {
   pace?: string;
   /** Średnia prędkość sztangi z kamery (m/s, tekst jak inne pola), VBT beta. */
   vel?: string;
+  /** Szybka notatka trenera do serii (zapis w SetLog.note). */
+  note?: string;
 }
 
 export interface RunExercise {
@@ -465,7 +467,7 @@ export function runToExercises(run: Run) {
         const reps = lr ? lr[0] : unit === 's' ? secOf(s.reps) ?? repsN(s.reps) ?? undefined : unit ? repsN(s.reps) ?? undefined : sumReps(s.reps) ?? undefined;
         const repsR = lr && lr[1] !== lr[0] ? lr[1] : undefined;
         const vel = numIn(s.vel, 0.01, 5);
-        return { load: num(s.load) ?? undefined, reps, repsR, unit, rpe: numIn(s.rpe, 0, 10) ?? undefined, warmup: s.warmup || undefined, label: s.label, complex: cx, video: s.video, ...(vel != null ? { vel } : {}) };
+        return { load: num(s.load) ?? undefined, reps, repsR, unit, rpe: numIn(s.rpe, 0, 10) ?? undefined, warmup: s.warmup || undefined, label: s.label, complex: cx, video: s.video, ...(vel != null ? { vel } : {}), ...(s.note?.trim() ? { note: s.note.trim() } : {}) };
       });
     // cardio: schłodzenie i trucht między seriami to nie odcinki robocze
     const work = log.filter((s) => !s.warmup && !(e.cardio && 'label' in s && (s.label === 'Schłodzenie' || s.label === 'Przerwa')));
@@ -563,6 +565,7 @@ export function sessionToRun(s: TrainingSession, now = Date.now()): Run {
           dist: x.dist != null ? String(x.dist).replace('.', ',') : undefined,
           hr: x.hr != null ? String(x.hr) : undefined,
           ...(x.vel != null ? { vel: String(x.vel) } : {}),
+          ...(x.note ? { note: x.note } : {}),
         }))
       : Array.from({ length: repsN(e.sets) || 1 }, () => ({ ...base, load: e.load ?? '', reps: e.reps ?? '', rpe: e.rpe ?? '', warmup: false }));
     const m = e.label?.match(/^[A-Z]+(\d+)$/);

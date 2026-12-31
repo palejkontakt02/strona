@@ -15,6 +15,11 @@ import { loadRun, storeRun } from './AthleteApp';
 import { Player } from './Player';
 import { TermsOff } from '../components/Term';
 import { runFromStart, type RunStart } from './start';
+import { PreWorkoutCard } from './PreWorkoutCard';
+import { PairBoard, type PairRest } from './PairBoard';
+import { ModeTimer } from './ModeTimer';
+import { sendLive } from './liveCmd';
+import { sharedRestTargets } from '../lib/pairView';
 
 /**
  * Ten sam trening co partner: jednostka z planu partnera przeliczona na historię tej osoby
@@ -72,8 +77,8 @@ export function LiveSession({
   onDone?: () => void;
   /** W parze: zmiana postępu (do paska z osobami). */
   onChange?: () => void;
-  /** W parze: koniec przerwy tej osoby (null = bez przerwy). */
-  onRest?: (end: number | null) => void;
+  /** W parze: przerwa tej osoby (null = bez przerwy). */
+  onRest?: (rest: PairRest) => void;
 }) {
   const { db, toast, ask } = useStore();
   const client = clientById(db, clientId);
@@ -91,6 +96,23 @@ export function LiveSession({
     setRunState(r && !r.editSessionId ? { ...r, appointmentId: r.appointmentId ?? appointmentId, pairWith: pair ? pairWith : r.pairWith } : r);
   const finish = onDone ?? onExit;
   const [planId, setPlanId] = useState<string | null>(null);
+  // karta „Przed treningiem”: raz na trening, przed pierwszą serią (zapamiętane na tym urządzeniu)
+  const briefKey = `fitowa-brief:${clientId}`;
+  const [briefed, setBriefed] = useState<number | null>(() => {
+    try {
+      return Number(localStorage.getItem(briefKey)) || null;
+    } catch {
+      return null;
+    }
+  });
+  const markBriefed = (startedAt: number) => {
+    setBriefed(startedAt);
+    try {
+      localStorage.setItem(briefKey, String(startedAt));
+    } catch {
+      /* bez zapamiętania */
+    }
+  };
 
   useEffect(() => {
     if (!editing) storeRun(clientId, run?.editSessionId ? null : run, 'live');
@@ -208,7 +230,9 @@ export function LiveSession({
         </button>
       </div>}
       {pair && <p className="pair-who">Prowadzisz: <b>{client.name}</b></p>}
-      {run ? (
+      {run && !pair && !editing && run.ex.length > 0 && briefed !== run.startedAt && !run.ex.some((e) => e.sets.some((x) => x.done)) ? (
+        <PreWorkoutCard client={client} run={run} onStart={() => (markBriefed(run.startedAt), window.scrollTo(0, 0))} onBack={() => void leaveRef.current()} />
+      ) : run ? (
         <TermsOff.Provider value>
         <Player
           mode="trainer"
@@ -402,15 +426,50 @@ export function LiveSession({
 export function PairLive({ people: initial, onExit }: { people: { clientId: string; appointmentId?: string }[]; onExit: () => void }) {
   const { db, ask, toast } = useStore();
   const [people, setPeople] = useState(initial);
-  const [active, setActive] = useState(initial[0]?.clientId);
+  // 'board' = widok pary: wszyscy na jednym ekranie; id = pełny widok jednej osoby
+  const [active, setActive] = useState<string>(initial[0]?.clientId);
+  const [timer, setTimer] = useState(false);
+  const [restMode, setRestModeState] = useState<'shared' | 'own'>(() => {
+    try {
+      return localStorage.getItem('fitowa-pair-rest') === 'shared' ? 'shared' : 'own';
+    } catch {
+      return 'own';
+    }
+  });
+  const setRestMode = (m: 'shared' | 'own') => {
+    setRestModeState(m);
+    try {
+      localStorage.setItem('fitowa-pair-rest', m);
+    } catch {
+      /* bez zapamiętania */
+    }
+  };
+  const [wide, setWide] = useState(() => typeof matchMedia === 'function' && matchMedia('(min-width: 900px)').matches);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const mq = matchMedia('(min-width: 900px)');
+    const on = () => setWide(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
   const [done, setDone] = useState<string[]>([]);
   const [, setTick] = useState(0);
   const [adding, setAdding] = useState(false);
   useBack(true, onExit);
-  // przerwy osób (koniec, ms) — odliczanie na zakładce osoby, której nie widać
-  const [rests, setRests] = useState<Record<string, number | null>>({});
-  const restCb = useRef<Record<string, (end: number | null) => void>>({});
-  const onRestOf = (id: string) => (restCb.current[id] ??= (end) => setRests((r) => (r[id] === end ? r : { ...r, [id]: end })));
+  // przerwy osób — odliczanie na zakładce osoby, której nie widać, i w widoku pary
+  const [rests, setRests] = useState<Record<string, PairRest>>({});
+  const restCb = useRef<Record<string, (rest: PairRest) => void>>({});
+  const live = useRef({ restMode, rests, left: [] as string[] });
+  const onRestOf = (id: string) =>
+    (restCb.current[id] ??= (rest) => {
+      setRests((r) => (r[id]?.end === rest?.end && r[id]?.total === rest?.total ? r : { ...r, [id]: rest }));
+      // przerwa wspólna: zaliczona seria jednej osoby uruchamia ten sam licznik u pozostałych
+      const cur = live.current;
+      if (rest && cur.restMode === 'shared') {
+        const ends = Object.fromEntries(Object.entries(cur.rests).map(([k, v]) => [k, v?.end ?? null]));
+        for (const other of sharedRestTargets(ends, cur.left, id, rest.end)) if (loadRun(other, 'live')?.ex.length) sendLive(other, { cmd: 'rest', rest });
+      }
+    });
   const anyRest = Object.values(rests).some((e) => e != null);
   useEffect(() => {
     if (!anyRest) return;
@@ -419,6 +478,19 @@ export function PairLive({ people: initial, onExit }: { people: { clientId: stri
   }, [anyRest]);
   const ids = people.map((x) => x.clientId);
   const left = ids.filter((id) => !done.includes(id));
+  live.current = { restMode, rests, left };
+  const board = active === 'board' && left.length >= 2;
+  // osoba na ekranie w pełnym widoku (po zapisie ostatniej osoby z pary zostaje ta, która jeszcze ćwiczy)
+  const shown = board ? '' : left.includes(active) ? active : left[0];
+  // wszyscy mają już wybrany trening: raz przechodzimy do widoku pary (potem trener przełącza sam)
+  const autoBoard = useRef(false);
+  const allPicked = left.length >= 2 && left.every((id) => (loadRun(id, 'live')?.ex.length ?? 0) > 0);
+  useEffect(() => {
+    if (autoBoard.current || !allPicked) return;
+    autoBoard.current = true;
+    setActive('board');
+    window.scrollTo(0, 0);
+  }, [allPicked]);
   const progress = (id: string) => {
     const r = loadRun(id, 'live');
     if (!r) return null;
@@ -434,21 +506,27 @@ export function PairLive({ people: initial, onExit }: { people: { clientId: stri
   };
   return (
     <div className="pair-live">
-      <div className="ath-preview live-bar pair-bar">
+      <div className={`ath-preview live-bar pair-bar ${board && wide ? 'pair-bar-wide' : ''}`}>
         <div className="pair-tabs" role="tablist" aria-label="Osoby w treningu">
+          {left.length >= 2 && (
+            <button role="tab" aria-selected={board} className={`pair-tab pair-tab-all ${board ? 'active' : ''}`} onClick={() => (setActive('board'), window.scrollTo(0, 0))}>
+              <Icon name="users" size={16} />
+              <span className="pair-name">Razem</span>
+            </button>
+          )}
           {people.map(({ clientId: id }) => {
             const c = clientById(db, id);
             const p = progress(id);
             const isDone = done.includes(id);
             return (
-              <button key={id} role="tab" aria-selected={active === id} className={`pair-tab ${active === id ? 'active' : ''} ${isDone ? 'done' : ''}`} onClick={() => (setActive(id), window.scrollTo(0, 0))} disabled={isDone}>
+              <button key={id} role="tab" aria-selected={shown === id} className={`pair-tab ${shown === id ? 'active' : ''} ${isDone ? 'done' : ''}`} onClick={() => (setActive(id), window.scrollTo(0, 0))} disabled={isDone}>
                 <Avatar name={c?.name ?? '?'} size={22} />
                 <span className="pair-name">{c?.name.split(' ')[0] ?? '—'}</span>
                 <span className="pair-prog">{isDone ? <><Icon name="check" size={12} /> zapisany</> : p ? `${p.d}/${p.t}` : 'wybór'}</span>
                 {(() => {
                   // przerwa osoby niewidocznej na ekranie: odliczanie, potem „gotowy”
-                  const end = rests[id];
-                  if (end == null || active === id || isDone) return null;
+                  const end = rests[id]?.end;
+                  if (end == null || shown === id || isDone || board) return null;
                   const sec = Math.round((end - Date.now()) / 1000);
                   return sec > 0 ? <span className="pair-rest"><Icon name="timer" size={14} /> {Math.floor(sec / 60)}:{String(sec % 60).padStart(2, '0')}</span> : <span className="pair-rest ready">gotowy</span>;
                 })()}
@@ -497,6 +575,19 @@ export function PairLive({ people: initial, onExit }: { people: { clientId: stri
           <Icon name="chevL" size={16} /> Wróć do panelu <span className="muted small live-back-note">(trening trwa)</span>
         </button>
       </div>
+      {board && (
+        <PairBoard
+          ids={left}
+          runs={Object.fromEntries(left.map((id) => [id, loadRun(id, 'live')]))}
+          rests={rests}
+          restMode={restMode}
+          onRestMode={setRestMode}
+          wide={wide}
+          onOpen={(id) => (setActive(id), window.scrollTo(0, 0))}
+          onTimer={() => setTimer(true)}
+        />
+      )}
+      {timer && <ModeTimer onClose={() => setTimer(false)} />}
       {people.map(({ clientId: id, appointmentId }) =>
         done.includes(id) ? null : (
           <LiveSession
@@ -504,7 +595,7 @@ export function PairLive({ people: initial, onExit }: { people: { clientId: stri
             clientId={id}
             appointmentId={appointmentId}
             pairWith={ids.filter((x) => x !== id)}
-            hidden={active !== id}
+            hidden={shown !== id}
             onExit={onExit}
             onDone={() => finished(id)}
             onChange={() => setTick((t) => t + 1)}
