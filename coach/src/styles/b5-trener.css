@@ -1,0 +1,124 @@
+/* Budowa 5 (zespół F): pulpit, kalendarz, pakiety. Tylko nowe klasy z przedrostkiem b5-, na zmiennych motywu. */
+
+.b5-block { display: block; }
+.b5-row-acts { display: inline-flex; gap: var(--space-2); flex-wrap: wrap; }
+
+/* ---- 18: plan dnia ---- */
+.b5-dayspan { margin: 0 0 var(--space-2); }
+.b5-brief { display: flex; flex-wrap: wrap; gap: 2px var(--space-4); font-size: var(--fs-xs); color: var(--color-neutral-400); min-width: 0; max-width: 100%; text-align: left; }
+.b5-brief i { font-style: normal; font-weight: 600; text-transform: uppercase; font-size: 0.6875rem; letter-spacing: 0.04em; margin-right: 4px; }
+.b5-brief-item { min-width: 0; overflow-wrap: anywhere; }
+.b5-brief-item.is-warn { color: var(--color-warn); }
+.b5-brief-soon { font-weight: 600; color: var(--color-text); }
+
+/* ---- 110: kto wymaga uwagi ---- */
+.b5-attn-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.b5-attn-item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px solid var(--color-divider); flex-wrap: wrap; }
+.b5-attn-item:last-child { border-bottom: 0; }
+.b5-attn-who { flex: 1 1 100%; min-width: 0; display: flex; align-items: center; gap: var(--space-3); background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; min-height: var(--tap); }
+.b5-attn-txt { display: grid; min-width: 72px; flex: 1 1 auto; }
+.b5-attn-why { margin-left: auto; font-size: var(--fs-xs); font-weight: 600; padding: 3px 10px; border-radius: var(--radius-pill); background: var(--color-surface-2); text-align: right; max-width: 56%; flex: 0 1 auto; overflow-wrap: anywhere; }
+.b5-attn-item.is-urgent .b5-attn-why { background: color-mix(in srgb, var(--color-danger) 14%, transparent); color: var(--color-danger); }
+.b5-attn-acts { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.b5-attn > .btn { margin-top: var(--space-2); }
+.b5-attn-acts { margin-left: 48px; }
+
+/* ---- 112: przegląd tygodnia; 53: zdanie na niedzielę ---- */
+.b5-review-card { display: flex; gap: var(--space-4); align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.b5-review-card h4 { margin: 2px 0 4px; }
+.b5-review-card p { margin: 0; }
+.b5-review-acts { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.b5-review-links { display: flex; gap: 4px var(--space-5); flex-wrap: wrap; padding: 0 2px; margin: -4px 0; }
+.b5-review-links .link { min-height: 32px; }
+.b5-review-range { margin-top: 0; }
+.b5-review-wins { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: grid; gap: var(--space-2); }
+.b5-review-wins li { display: flex; gap: var(--space-3); align-items: flex-start; }
+.b5-review-wins svg { margin-top: 3px; flex: none; color: var(--color-ok); }
+.b5-review-next { margin: 0 0 var(--space-5); display: grid; }
+.b5-review-next > div { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) 0; border-bottom: 1px solid var(--color-divider); }
+.b5-review-next dt { color: var(--color-neutral-400); }
+.b5-review-next dd { margin: 0; font-weight: 600; text-align: right; }
+
+.b5-notes-list { list-style: none; margin: var(--space-3) 0; padding: 0; display: grid; }
+.b5-notes-list > li { border-bottom: 1px solid var(--color-divider); }
+.b5-notes-head { width: 100%; display: flex; align-items: center; gap: var(--space-3); background: none; border: 0; padding: var(--space-3) 0; color: inherit; font: inherit; text-align: left; cursor: pointer; min-height: var(--tap); }
+.b5-notes-head:disabled { cursor: default; opacity: 0.7; }
+.b5-notes-edit { display: grid; gap: var(--space-3); padding: 0 0 var(--space-4); }
+.b5-notes-edit p { margin: 0; }
+.b5-notes-acts { display: flex; justify-content: flex-end; gap: var(--space-2); flex-wrap: wrap; }
+
+/* ---- 32: stałe terminy ---- */
+.b5-standing-row { flex-wrap: wrap; }
+.b5-standing-ex { display: block; margin-top: 2px; overflow-wrap: anywhere; }
+.b5-standing-weeks { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; margin: var(--space-3) 0; }
+.b5-standing-mark { display: inline-flex; align-items: center; gap: 3px; }
+
+/* ---- 34 / 35 / 38: kalendarz ---- */
+.b5-cal-extras { display: grid; gap: var(--space-3); margin-bottom: var(--space-3); }
+.b5-cal-tools { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.b5-hol-banner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-3) var(--space-4); border: 1px solid var(--color-divider); border-left: 3px solid var(--color-warn); border-radius: var(--radius-lg); background: var(--color-surface); }
+.b5-holiday-tag { display: inline-block; font-size: 0.6875rem; font-weight: 600; line-height: 1.2; padding: 1px 6px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-warn) 18%, transparent); color: var(--color-text); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.tile.b5-block-tile { border-left: 3px dashed var(--color-neutral-500); background: repeating-linear-gradient(135deg, var(--color-surface-2), var(--color-surface-2) 6px, transparent 6px, transparent 12px); color: var(--color-neutral-400); cursor: pointer; font: inherit; }
+.tile.b5-block-tile .tile-name { font-weight: 600; }
+.b5-block-form { margin: var(--space-3) 0; }
+.b5-hol-list .check { align-items: flex-start; width: 100%; min-height: var(--tap); }
+.b5-hol-row .grow { display: grid; gap: 1px; }
+.b5-hol-from { display: block; }
+
+.b5-load-nav { display: flex; align-items: center; justify-content: center; gap: var(--space-4); margin-bottom: var(--space-3); }
+.b5-load-kpi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin: 0 0 var(--space-4); }
+.b5-load-kpi > div { padding: var(--space-3) var(--space-4); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); min-width: 0; }
+.b5-load-kpi dt { font-size: var(--fs-2xs); color: var(--color-neutral-400); }
+.b5-load-kpi dd { margin: 2px 0 0; font-size: var(--fs-md); font-weight: 600; overflow-wrap: anywhere; }
+.b5-load-kpi dd small { font-size: var(--fs-2xs); font-weight: 500; }
+.b5-load-days { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: grid; gap: var(--space-2); }
+.b5-load-days li { display: grid; grid-template-columns: 88px minmax(0, 1fr) 96px; align-items: center; gap: var(--space-3); font-size: var(--fs-xs); }
+.b5-load-bar { height: 10px; border-radius: var(--radius-pill); background: var(--color-surface-2); overflow: hidden; }
+.b5-load-bar i { display: block; height: 100%; background: var(--color-accent); border-radius: inherit; }
+.b5-load-num { text-align: right; font-variant-numeric: tabular-nums; color: var(--color-neutral-400); }
+.b5-load-win { flex-wrap: wrap; }
+
+/* ---- 40: pakiet z datą ważności (okno płatności) ---- */
+.b5-karnet-fields { display: grid; gap: var(--space-3); }
+.b5-karnet-date-in { display: flex; align-items: center; gap: var(--space-3); }
+.b5-karnet-date-in .input { flex: 1; min-width: 0; }
+.b5-karnet-fields .check { align-items: flex-start; }
+
+/* ---- 42 / 43 / 80 ---- */
+.b5-confirm { margin: 0 0 var(--space-4); display: grid; }
+.b5-confirm > div { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) 0; border-bottom: 1px solid var(--color-divider); }
+.b5-confirm dt { color: var(--color-neutral-400); }
+.b5-confirm dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.b5-confirm > div:last-child dd { font-size: var(--fs-md); }
+
+.b5-forecast { padding: 0; margin-bottom: var(--space-4); }
+.b5-forecast-head { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); background: none; border: 0; padding: var(--space-4); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.b5-forecast-head strong { display: block; font-size: var(--fs-lg); }
+.b5-forecast > :not(.b5-forecast-head) { margin-left: var(--space-4); margin-right: var(--space-4); }
+.b5-forecast > p:last-child { margin-bottom: var(--space-4); }
+.b5-forecast-bars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); align-items: end; margin-bottom: var(--space-4); }
+.b5-forecast-bars span { display: grid; gap: 4px; text-align: center; min-width: 0; }
+.b5-forecast-bars b { font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.b5-forecast-bars i { display: block; border-radius: var(--radius-md) var(--radius-md) 0 0; background: var(--color-neutral-600); }
+.b5-forecast-bars .is-forecast i { background: var(--color-accent); }
+.b5-forecast-bars small { color: var(--color-neutral-400); }
+.b5-forecast-sure { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: var(--space-4); }
+
+.b5-backup { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); margin-bottom: var(--space-3); }
+.b5-backup.is-due { border-color: var(--color-warn); }
+.b5-backup p { margin: 0; }
+.b5-month { display: grid; gap: var(--space-2); margin: var(--space-5) 0; padding-top: var(--space-4); border-top: 1px solid var(--color-divider); }
+.b5-month p { margin: 0; }
+.b5-month-pick { width: auto; max-width: 170px; }
+
+/* ---- 63 / 77 u trenera ---- */
+.b5-refby { margin: var(--space-2) 0; }
+.b5-refsum { margin: 0 0 var(--space-3); padding: 0 var(--space-2); }
+.b5-simple { margin-top: var(--space-4); }
+.b5-simple .check { align-items: flex-start; }
+.b5-simple-list { list-style: none; margin: var(--space-3) 0; padding: 0; display: grid; gap: var(--space-2); }
+.b5-simple-list li { display: grid; grid-template-columns: minmax(0, 1fr) 56px auto 48px auto; gap: var(--space-2); align-items: center; }
+.b5-simple-n { text-align: center; padding-left: 4px; padding-right: 4px; }
+.b5-simple-rate { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.b5-simple-sleep { display: grid; gap: var(--space-2); margin: var(--space-4) 0 var(--space-2); }
+.b5-simple-sleep input { width: 100%; accent-color: var(--color-accent); min-height: 32px; }

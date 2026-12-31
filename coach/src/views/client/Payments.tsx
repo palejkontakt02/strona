@@ -1,7 +1,8 @@
 import { useCan } from '../../data/access';
+import { PayConfirmModal } from '../../components/MoneyExtras';
 import { useState } from 'react';
 import { Card, Empty, IconBtn, Tag } from '../../components/ui';
-import type { Client } from '../../domain';
+import type { Client, Payment } from '../../domain';
 import { put } from '../../data/db';
 import { paymentLabel, sessionsOf, setPaymentStatus } from '../../data/ops';
 import { markPaid, PAID_QUICK } from '../../data/payActions';
@@ -50,6 +51,7 @@ export function ClientPayments({ client }: { client: Client }) {
   const access = useCan();
   const payEdit = access.edit('payments', client.id);
   const [remind, setRemind] = useState<{ clientId: string; paymentId: string } | null>(null);
+  const [confirm, setConfirm] = useState<Payment | null>(null);
   const today = todayISO();
   const pk = packageStatus(client, sessionsOf(db, client.id));
   const pays = [...client.payments].sort((a, b) => b.date.localeCompare(a.date));
@@ -143,7 +145,7 @@ export function ClientPayments({ client }: { client: Client }) {
                   <td>{p.status === 'paid' ? <Tag tone="ok">Opłacone</Tag> : isOverdue(p, today) ? <Tag tone="danger">Zaległe</Tag> : <Tag>Do zapłaty</Tag>}</td>
                   <td className="actions">{payEdit && <>
                     {p.status === 'paid' ? (
-                      <MenuButton label={`Więcej: ${paymentLabel(p)}`} className="icon-btn" items={[{ icon: 'repeat', text: 'Cofnij opłacenie', run: () => void apply([setPaymentStatus(client, p.id, false, today)], 'Cofnięto. Znowu do zapłaty.') }]} />
+                      <MenuButton label={`Więcej: ${paymentLabel(p)}`} className="icon-btn" items={[{ icon: 'mail', text: 'Potwierdzenie wpłaty', run: () => setConfirm(p) }, { icon: 'repeat', text: 'Cofnij opłacenie', run: () => void apply([setPaymentStatus(client, p.id, false, today)], 'Cofnięto. Znowu do zapłaty.') }]} />
                     ) : (
                       <MenuButton
                         label={`Oznacz opłacone: ${paymentLabel(p)}`}
@@ -171,6 +173,7 @@ export function ClientPayments({ client }: { client: Client }) {
         </div>
       )}
       {remind && <ReminderModal {...remind} onClose={() => setRemind(null)} />}
+      {confirm && <PayConfirmModal client={client} payment={confirm} trainer onClose={() => setConfirm(null)} />}
     </>
   );
 }

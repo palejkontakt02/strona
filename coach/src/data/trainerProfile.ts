@@ -50,6 +50,10 @@ export interface TrainerProfile {
   travel?: TravelTable;
   /** Wideo powitalne dla nowych podopiecznych (link YouTube / Vimeo / plik https) — lib/welcomeVideo.ts. */
   welcomeVideo?: import('../lib/welcomeVideo').WelcomeVideo;
+  /** Przerwy i czas prywatny w grafiku (tylko trener, część prywatna profilu) — lib/timeBlocks.ts. */
+  blocks?: import('../lib/timeBlocks').TimeBlock[];
+  /** Dni wolne od pracy, w które trener pracuje (tylko trener) — lib/holidays.ts. */
+  holidayWork?: string[];
 }
 
 /** Klucz w localStorage (tryb lokalny / demo). */

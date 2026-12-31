@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { ReferralSummary, ReferredBy } from './LeadsRefer';
 import { createPortal } from 'react-dom';
 import { Dot, Field, Icon } from '../components/ui';
 import { Sheet } from '../components/Sheet';
@@ -85,6 +86,7 @@ export function LeadList({ leads, query }: { leads: Lead[]; query: string }) {
   const open = leads.find((l) => l.id === openId);
   return (
     <>
+      <ReferralSummary leads={leads} />
       <ul className="client-list lead-list">
         {list.map((l) => (
           <li key={l.id}>
@@ -135,6 +137,7 @@ function LeadSheet({ lead, onClose }: { lead: Lead; onClose: () => void }) {
             {lead.goal}
           </p>
         )}
+        <ReferredBy lead={lead} />
         {lead.message && <p className="lead-msg">{lead.message}</p>}
         <div className="lead-contact">
           {lead.phone && (

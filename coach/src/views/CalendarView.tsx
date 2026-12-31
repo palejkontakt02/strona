@@ -58,6 +58,10 @@ import { useTrainerProfile } from "../data/trainerProfile";
 import { useMedia } from "./Dashboard";
 
 /** Przeciąganie wizyt (komputer, mysz): typ danych przeciągania i czy urządzenie ma precyzyjny wskaźnik. */
+import { BlockTile, CalendarExtras, HolidayTag, isBlockAppt } from "./calendar/CalendarExtras";
+import { blockAppts } from "../lib/timeBlocks";
+import { isStanding } from "../lib/standing";
+
 const DRAG_TYPE = "application/x-fitowa-appt";
 const finePointer = () =>
   typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches;
@@ -86,6 +90,7 @@ type Who = (typeof WHO)[number];
 
 export function CalendarView() {
   const { db, apply, choose, toast } = useStore();
+  const { profile: calProfile } = useTrainerProfile();
   const [dropDay, setDropDay] = useState<ISODate | null>(null);
   const { openModal } = useNav();
   // współpracownik bez edycji kalendarza: sam podgląd (bez dodawania i przesuwania wizyt)
@@ -175,7 +180,8 @@ export function CalendarView() {
       const g = list.filter((x) => x.groupId === a.groupId);
       return (g.find((x) => x.status !== "cancel") ?? g[0]).id === a.id;
     };
-    return list.filter(rep).sort((a, b) => a.time.localeCompare(b.time));
+    // przerwy i czas prywatny trenera (lib/timeBlocks.ts): bloki tylko w pamięci, rysowane jak zajęty czas
+    return [...list.filter(rep), ...(loc ? [] : blockAppts(calProfile.blocks, date, date))].sort((a, b) => a.time.localeCompare(b.time));
   };
   const linked = new Set(
     db.appointments.map((a) => a.sessionId).filter(Boolean),
@@ -471,12 +477,13 @@ export function CalendarView() {
           </div>
         </Modal>
       )}
+      <CalendarExtras ws={ws} anchor={anchor} canEdit={canAdd} />
       {mode === "Dzień" && (
         // pasek tygodnia: szybki wybór dnia, kropka = coś zaplanowane
         <div className="day-strip" role="tablist" aria-label="Dzień tygodnia">
           {Array.from({ length: 7 }, (_, i) => addDays(ws, i)).map((date) => {
             const n =
-              apptsOn(date).length +
+              apptsOn(date).filter((a) => !isBlockAppt(a)).length +
               looseOn(date).length +
               assignedOn(date).length;
             return (
@@ -506,7 +513,7 @@ export function CalendarView() {
           >
             <header>
               <span className="first-cap">{fmtWeekday(anchor)}</span>{" "}
-              <strong>{fmtShort(anchor)}</strong>
+              <strong>{fmtShort(anchor)}</strong> <HolidayTag date={anchor} full />
               {canAdd && (
                 <button
                   className="icon-btn icon-btn-sm"
@@ -560,7 +567,7 @@ export function CalendarView() {
             >
               <header>
                 <span className="first-cap">{fmtWeekday(date)}</span>{" "}
-                <strong>{fmtShort(date)}</strong>
+                <strong>{fmtShort(date)}</strong> <HolidayTag date={date} />
                 {canAdd && (
                   <button
                     className="icon-btn icon-btn-sm"
@@ -611,7 +618,11 @@ export function CalendarView() {
   );
 }
 
-function ApptTile({
+function ApptTile(p: { a: Appointment; onDragEnd?: () => void; style?: React.CSSProperties; className?: string }) {
+  return isBlockAppt(p.a) ? <BlockTile a={p.a} style={p.style} className={p.className} /> : <ApptTileInner {...p} />;
+}
+
+function ApptTileInner({
   a,
   onDragEnd,
   style,
@@ -708,6 +719,11 @@ function ApptTile({
       )}
       <span className="tile-meta">
         <LocationTag id={a.locationId} short />
+        {isStanding(a) && (
+          <span className="tile-status b5-standing-mark" title="Stały termin: wizyty dopisują się same">
+            <Icon name="repeat" size={11} /> stały
+          </span>
+        )}
         {mixed ? (
           <span className="tile-status">
             {all
@@ -893,7 +909,7 @@ function WeekAxis({
         >
           <header className="wk-head">
             <span className="first-cap">{fmtWeekday(date)}</span>{" "}
-            <strong>{fmtShort(date)}</strong>
+            <strong>{fmtShort(date)}</strong> <HolidayTag date={date} />
             {canAdd && (
               <button
                 className="icon-btn icon-btn-sm"
@@ -1013,7 +1029,7 @@ function DayAxis({
   const free =
     date < today
       ? []
-      : freeSlots(db.appointments, date, profile.workHours, {
+      : freeSlots([...db.appointments, ...blockAppts(profile.blocks, date, date)], date, profile.workHours, {
           notBefore: date === today ? nowMin : undefined,
           off: profile.vacation,
         });

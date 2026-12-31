@@ -18,6 +18,8 @@ import { ClientSelect } from './ModalHost';
 import { LocationSelect } from '../components/location';
 import { useTrainerProfile } from '../data/trainerProfile';
 import { hhmm, nextFree, dowShort } from '../lib/freeSlots';
+import { blockAppts } from '../lib/timeBlocks';
+import { isStanding, retimeSlot } from '../lib/standing';
 import { DEFAULT_VISIT_TYPES, cleanVisitTypes } from '../lib/appts';
 import { useCan } from '../data/access';
 import type { Change } from '../data/db';
@@ -130,7 +132,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
     if (editing || !profile.workHours) return [];
     const now = new Date();
     const need = numIn(duration, 5, 600) ?? 60;
-    return nextFree(db.appointments, todayISO(), now.getHours() * 60 + now.getMinutes(), profile.workHours, { limit: 8, until: addDays(todayISO(), 7), off: profile.vacation })
+    return nextFree([...db.appointments, ...blockAppts(profile.blocks, todayISO(), addDays(todayISO(), 7))], todayISO(), now.getHours() * 60 + now.getMinutes(), profile.workHours, { limit: 8, until: addDays(todayISO(), 7), off: profile.vacation })
       .filter((f) => f.slot.to - f.slot.from >= need)
       .slice(0, 4);
   })();
@@ -155,7 +157,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
   // „do końca pakietu”: pozostałe treningi minus już zaplanowane wizyty
   const untilPkg = pk && !editing && !kind ? Math.min(24, visitsLeftInPackage(db, clientId, pk.left, todayISO())) : 0;
   const dateRef = useRef<HTMLInputElement>(null);
-  const clash = weeklyDates(draft.date, repeatN).flatMap((d) => clashes({ ...draft, date: d }, db.appointments)).filter((c) => !partners.includes(c.clientId) || c.date !== draft.date || c.time !== draft.time);
+  const clash = weeklyDates(draft.date, repeatN).flatMap((d) => clashes({ ...draft, date: d }, [...db.appointments, ...blockAppts(profile.blocks, d, d)])).filter((c) => !partners.includes(c.clientId) || c.date !== draft.date || c.time !== draft.time);
 
   const linkedSessionId = editing?.sessionId;
   /** Wizyta z serii z nowym terminem: najpierw „Zapisz wizytę” (pytanie o kolejne wizyty), dopiero potem trening. */
@@ -198,7 +200,9 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
     const moveSession = linkedS && editing && editing.date !== draft.date ? [put('sessions', { ...linkedS, date: draft.date })] : [];
     // wizyta umówiona na jednostkę planu („Termin” w planie) — jednostka przechodzi na nowy dzień
     if (editing && draft.status === 'planned') moveSession.push(...followPlan(db, editing, draft.date));
-    if (!(await apply([...main, ...(allNext && editing ? seriesEdit(db, editing, d2) : []), ...chargeChange, ...moveSession], msg + pairMsg + (moveSession.length ? ' Zapisany trening przeniesiony na ten sam dzień.' : '')))) return;
+    // stały termin (lib/standing.ts): „Ta i następne” przenosi też sam termin, żeby kolejne wizyty dopisywały się po nowemu
+    const reSlot = allNext && editing && isStanding(editing) && cl && !chargeChange.length ? retimeSlot(cl, editing, d2) : null;
+    if (!(await apply([...main, ...(allNext && editing ? seriesEdit(db, editing, d2) : []), ...chargeChange, ...moveSession, ...(reSlot ? [put('clients', reSlot)] : [])], msg + pairMsg + (moveSession.length ? ' Zapisany trening przeniesiony na ten sam dzień.' : '')))) return;
     // „Odbyta” bez zapisanego treningu nie zejdzie z pakietu ani nie doliczy się klubowi
     if (!staff && !kind && draft.status === 'done' && !draft.sessionId && editing?.status !== 'done') {
       if (await ask('Wizyta odbyta bez zapisanego treningu: nie zejdzie z pakietu ani nie doliczy się klubowi. Zapisać trening teraz?', { confirm: 'Wpisz wykonany trening', danger: false })) {
@@ -568,7 +572,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
         <Field label="Notatka" wide>
           <input className="input" value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
-        {editing?.seriesId && <p className="muted small field-wide"><Icon name="repeat" size={14} /> Wizyta cykliczna (co tydzień). Zmianę godziny, czasu lub miejsca możesz zastosować do kolejnych wizyt z serii.</p>}
+        {editing?.seriesId && <p className="muted small field-wide"><Icon name="repeat" size={14} /> {isStanding(editing) ? 'Stały termin (wizyty dopisują się same).' : 'Wizyta cykliczna (co tydzień).'} Zmianę godziny, czasu lub miejsca możesz zastosować do kolejnych wizyt z serii.</p>}
         {!editing && (
           <div className="field-wide check-row repeat-row">
             <label className="check">
@@ -606,7 +610,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
       </div>
       {clash.length > 0 && (
         <p className="warn-box">
-          Kolizja{repeatN > 1 ? ` (${clash.length} w serii)` : ''}: {clash.map((c) => `${repeatN > 1 ? fmtShort(c.date) + ' ' : ''}${clientById(db, c.clientId)?.name ?? '—'} ${c.time}`).join(', ')}
+          Kolizja{repeatN > 1 ? ` (${clash.length} w serii)` : ''}: {clash.map((c) => `${repeatN > 1 ? fmtShort(c.date) + ' ' : ''}${clientById(db, c.clientId)?.name ?? c.kind ?? '—'} ${c.time}`).join(', ')}
         </p>
       )}
     </Modal>

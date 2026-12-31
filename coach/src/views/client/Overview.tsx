@@ -1,4 +1,5 @@
 import { MaterialsEditor } from '../../components/Materials';
+import { StandingCard } from './StandingCard';
 import { ReturnPlanCard } from './ReturnPlanCard';
 import { nextAppointment } from '../../lib/moveAppt';
 import { printReport } from '../../lib/print';
@@ -165,6 +166,7 @@ export function ClientOverview({ client }: { client: Client }) {
           </div>
         </Card>}
 
+        {!staff && <StandingCard client={client} />}
         {!staff && <Card title="Notatki" action={<button className="btn btn-ghost btn-sm" onClick={() => (requestPrivateNotesFocus(client.id), setClientTab('Profil'))}>Edytuj</button>}>
           {(() => {
             const tn = trainerNotesOf(db.trainer_notes, client.id);

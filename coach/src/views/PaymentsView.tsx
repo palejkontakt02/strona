@@ -1,4 +1,5 @@
 import { useCan } from '../data/access';
+import { ForecastCard } from '../components/MoneyExtras';
 import { useRef, useState } from 'react';
 import { Empty, Icon, Kpi, Seg, Tag } from '../components/ui';
 import { allPayments, paymentLabel, setPaymentStatus } from '../data/ops';
@@ -90,6 +91,7 @@ export function PaymentsView() {
         <ClubsPanel />
       ) : (
         <>
+      {!staff && <ForecastCard />}
       <div className="kpi-grid kpi-strip">
         <Kpi label="Wpłaty w tym miesiącu" value={pln(all.filter((p) => p.status === 'paid' && (p.paidDate || p.date).startsWith(month)).reduce((a, p) => a + p.amount, 0))} />
         <Kpi label="Do zapłaty" value={pln(unpaid.reduce((a, p) => a + p.amount, 0))} sub={`${unpaid.length} ${plural(unpaid.length, 'pozycja', 'pozycje', 'pozycji')}`} />
