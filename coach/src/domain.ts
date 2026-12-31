@@ -327,6 +327,12 @@ export interface Client {
   pin?: import('./lib/pin').ChatPin;
   /** Kto polecił tę osobę (id podopiecznego) — lib/referral.ts. */
   referredBy?: string;
+  /** Cele z datą, paskiem i prognozą (ustawia trener, podopieczny widzi w Postępach) — lib/goals.ts. */
+  goals?: import('./lib/goals').DatedGoal[];
+  /** Miesięczne raporty postępów od trenera (podopieczny czyta w Postępach) — lib/monthReport.ts. */
+  monthReports?: import('./lib/monthReport').MonthReport[];
+  /** Zastój w ćwiczeniu: decyzje trenera (zmiana w planie albo „nie teraz”) — lib/plateau.ts. */
+  plateau?: import('./lib/plateau').PlateauDecision[];
 }
 
 export type ClientSource = 'polecenie' | 'strona' | 'instagram' | 'google' | 'inne';

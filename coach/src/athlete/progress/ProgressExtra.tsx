@@ -168,7 +168,10 @@ function MuscleCard({ sessions, today }: { sessions: TrainingSession[]; today: s
               <MuscleBar key={r.muscle} r={r} max={max} />
             ))}
           </ul>
-          <Body sets={sets} />
+          <Body
+            paint={{ cls: (m) => `pg-tier-${muscleTier(sets[m])}`, title: (m) => `${MUSCLE_LABEL[m]}: ${NF1.format(sets[m])} ${plural(Math.round(sets[m]), 'seria', 'serie', 'serii')}` }}
+            legend={TIER_NAME.map((n, t) => [`pg-tier-${t}`, n])}
+          />
         </div>
       )}
     </section>
@@ -192,17 +195,19 @@ function MuscleBar({ r, max }: { r: MuscleWeekRow; max: number }) {
   );
 }
 
-function Part({ m, sets, children }: { m: Muscle; sets: Record<Muscle, number>; children: ReactNode }) {
+type BodyPaint = { cls: (m: Muscle) => string; title: (m: Muscle) => string };
+
+function Part({ m, paint, children }: { m: Muscle; paint: BodyPaint; children: ReactNode }) {
   return (
-    <g className={`pg-m pg-tier-${muscleTier(sets[m])}`}>
-      <title>{`${MUSCLE_LABEL[m]}: ${NF1.format(sets[m])} ${plural(Math.round(sets[m]), 'seria', 'serie', 'serii')}`}</title>
+    <g className={`pg-m ${paint.cls(m)}`}>
+      <title>{paint.title(m)}</title>
       {children}
     </g>
   );
 }
 
-/** Prosta sylwetka przód / tył; odcień partii wg liczby serii w tym tygodniu. */
-function Body({ sets }: { sets: Record<Muscle, number> }) {
+/** Prosta sylwetka przód / tył; odcień partii wg `paint` (serie w tygodniu albo zmiana siły w Mapie siły), `legend`: [klasa, opis]. */
+export function Body({ paint, legend }: { paint: BodyPaint; legend: [string, string][] }) {
   const base = (
     <g className="pg-body-base">
       <circle cx={50} cy={15} r={10} />
@@ -219,22 +224,22 @@ function Body({ sets }: { sets: Record<Muscle, number> }) {
           {base}
           <ellipse className="pg-body-base" cx={41} cy={170} rx={6} ry={16} />
           <ellipse className="pg-body-base" cx={59} cy={170} rx={6} ry={16} />
-          <Part sets={sets} m="barki">
+          <Part paint={paint} m="barki">
             <ellipse cx={29} cy={42} rx={8} ry={7} />
             <ellipse cx={71} cy={42} rx={8} ry={7} />
           </Part>
-          <Part sets={sets} m="klatka">
+          <Part paint={paint} m="klatka">
             <path d="M36 36h13v20c-5 2-10 1-13-2z" />
             <path d="M64 36H51v20c5 2 10 1 13-2z" />
           </Part>
-          <Part sets={sets} m="biceps">
+          <Part paint={paint} m="biceps">
             <ellipse cx={23} cy={64} rx={5.5} ry={12} />
             <ellipse cx={77} cy={64} rx={5.5} ry={12} />
           </Part>
-          <Part sets={sets} m="brzuch">
+          <Part paint={paint} m="brzuch">
             <rect x={39} y={59} width={22} height={31} rx={5} />
           </Part>
-          <Part sets={sets} m="czworoglowe">
+          <Part paint={paint} m="czworoglowe">
             <ellipse cx={41} cy={128} rx={8.5} ry={21} />
             <ellipse cx={59} cy={128} rx={8.5} ry={21} />
           </Part>
@@ -244,26 +249,26 @@ function Body({ sets }: { sets: Record<Muscle, number> }) {
       <figure>
         <svg viewBox="0 0 100 200" role="img" aria-label="Sylwetka z tyłu">
           {base}
-          <Part sets={sets} m="barki">
+          <Part paint={paint} m="barki">
             <ellipse cx={29} cy={42} rx={8} ry={7} />
             <ellipse cx={71} cy={42} rx={8} ry={7} />
           </Part>
-          <Part sets={sets} m="plecy">
+          <Part paint={paint} m="plecy">
             <path d="M37 35h26l1 16-6 38H42l-6-38z" />
           </Part>
-          <Part sets={sets} m="triceps">
+          <Part paint={paint} m="triceps">
             <ellipse cx={23} cy={64} rx={5.5} ry={12} />
             <ellipse cx={77} cy={64} rx={5.5} ry={12} />
           </Part>
-          <Part sets={sets} m="posladki">
+          <Part paint={paint} m="posladki">
             <ellipse cx={42.5} cy={104} rx={8} ry={9} />
             <ellipse cx={57.5} cy={104} rx={8} ry={9} />
           </Part>
-          <Part sets={sets} m="dwuglowe">
+          <Part paint={paint} m="dwuglowe">
             <ellipse cx={41} cy={133} rx={7.5} ry={18} />
             <ellipse cx={59} cy={133} rx={7.5} ry={18} />
           </Part>
-          <Part sets={sets} m="lydki">
+          <Part paint={paint} m="lydki">
             <ellipse cx={41} cy={170} rx={6.5} ry={15} />
             <ellipse cx={59} cy={170} rx={6.5} ry={15} />
           </Part>
@@ -271,9 +276,9 @@ function Body({ sets }: { sets: Record<Muscle, number> }) {
         <figcaption>Tył</figcaption>
       </figure>
       <ul className="pg-key" aria-label="Odcienie">
-        {TIER_NAME.map((n, t) => (
+        {legend.map(([c, n]) => (
           <li key={n}>
-            <i className={`pg-tier-${t}`} /> {n}
+            <i className={c} /> {n}
           </li>
         ))}
       </ul>

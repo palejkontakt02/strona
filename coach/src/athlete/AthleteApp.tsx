@@ -106,6 +106,7 @@ import { NutritionCard } from "./Nutrition";
 import { TrainerTab } from "./TrainerTab";
 import { MyData } from "./MyData";
 import { ProgressExtra } from "./progress/ProgressExtra";
+import { ProgressHub } from "./progress/ProgressHub";
 import { YearRecapLink } from "./progress/YearRecap";
 import { usePlanStreak } from "./progress/WeekHub";
 import { CountUp } from "../components/CountUp";
@@ -944,7 +945,7 @@ export function AthleteApp({
             />
           )}
           {tab === "progress" && (
-            <ProgressTab client={client} canImport={!run} />
+            <ProgressTab client={client} canImport={!run} onGo={setTab} />
           )}
           {tab === "history" && (
             <div className="ath-page fade">
@@ -2014,12 +2015,15 @@ const PROGRESS_VIEWS = ["Postępy", "Monitoring"] as const;
 function ProgressTab({
   client,
   canImport,
+  onGo,
 }: {
   client: Client;
   canImport: boolean;
+  onGo: (t: Tab) => void;
 }) {
   const { db } = useStore();
   const [view, setView] = useState<(typeof PROGRESS_VIEWS)[number]>("Postępy");
+  const [measure, setMeasure] = useState(false);
   const sessions = sessionsOf(db, client.id);
   const recs = records(sessions).slice(0, 5);
   const extra = extraPlanOf(db, client.id);
@@ -2049,8 +2053,18 @@ function ProgressTab({
     );
   return (
     <div className="ath-page fade">
-      <h1 className="ath-page-title">Postępy</h1>
-      {client.monitoring && <Seg options={PROGRESS_VIEWS} value={view} onChange={setView} label="Widok" />}
+      {/* „Mój postęp” jako pierwszy ekran; podekrany (rekordy, mapa siły, cele…) zastępują widok zakładki */}
+      <ProgressHub
+        client={client}
+        onMeasure={() => setMeasure(true)}
+        onGo={onGo}
+        head={
+          <>
+            <h1 className="ath-page-title">Postępy</h1>
+            {client.monitoring && <Seg options={PROGRESS_VIEWS} value={view} onChange={setView} label="Widok" />}
+          </>
+        }
+      >
       <ProgressExtra client={client} />
       {recs.length > 0 && (
         <>
@@ -2089,6 +2103,8 @@ function ProgressTab({
         <Progress clientId={client.id} />
       </details>
       <YearRecapLink client={client} />
+      </ProgressHub>
+      {measure && <AddMeasurement client={client} onClose={() => setMeasure(false)} />}
     </div>
   );
 }

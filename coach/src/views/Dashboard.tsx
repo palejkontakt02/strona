@@ -57,6 +57,7 @@ import { openLeads } from "./Leads";
 import { ReviewAskBody, useReviewAsk } from "./ReviewAsk";
 import { UrgentDashCard } from "./UrgentList";
 import { StartPendingCard } from "../components/StartChecklist";
+import { ProgressDashCard } from "./ProgressBoard";
 import { MonthGoalsCard } from "./MonthGoals";
 
 /** Zgodność z zapytaniem CSS (np. telefon) — aktualizowana przy zmianie rozmiaru okna. */
@@ -1494,6 +1495,7 @@ export function Dashboard() {
           <SheetPendingCard />
           <UrgentDashCard />
           <StartPendingCard />
+          <ProgressDashCard />
           {(() => {
             const people = new Map(alerts.map((a) => [a.client.id, a.level === "red"] as const));
             for (const a of alerts) if (a.level === "red") people.set(a.client.id, true);
@@ -1603,6 +1605,7 @@ export function Dashboard() {
             <SheetPendingCard />
             <UrgentDashCard />
             <StartPendingCard />
+            <ProgressDashCard />
             {kpis}
             {msgsCard}
             {card(byId("reports"))}

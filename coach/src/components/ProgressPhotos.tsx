@@ -7,6 +7,10 @@ import { useStore } from '../data/store';
 import { fmtDay, fmtLong, plural, uid } from '../format';
 import { todayISO } from '../lib/dates';
 import { photoAt, photoDates, POSES } from '../lib/comms';
+import { allMeasurements } from '../data/ops';
+import { photoDelta } from '../lib/bodyTimeline';
+import { signedPl } from '../lib/progressBase';
+import '../styles/zdjecia-liczby.css';
 import { Sheet } from './Sheet';
 import { Icon } from './ui';
 
@@ -169,13 +173,17 @@ export function PhotoCompare({ client, coach }: { client: Client; coach?: boolea
   const dates = photoDates(photos, pose, coach);
   const [a, setA] = useState<string | undefined>();
   const [b, setB] = useState<string | undefined>();
-  const [mode, setMode] = useState<'side' | 'slider'>('side');
+  // 51: aplikacja sama zestawia pierwsze zdjęcie z najnowszym, suwak od razu; daty zmienia się na życzenie
+  const [mode, setMode] = useState<'side' | 'slider'>('slider');
+  const [pickDates, setPickDates] = useState(false);
   const [pos, setPos] = useState(50);
   const before = a && dates.includes(a) ? a : dates[dates.length - 1];
   const after = b && dates.includes(b) ? b : dates[0];
   if (!avail.length) return <p className="muted small">Brak zdjęć do porównania.</p>;
   const pa = before ? photoAt(photos, pose, before, coach) : undefined;
   const pb = after ? photoAt(photos, pose, after, coach) : undefined;
+  const two = !!pa && !!pb && pa.id !== pb.id;
+  const delta = two && before && after ? photoDelta(allMeasurements(client), before <= after ? before : after, before <= after ? after : before) : null;
   const sel = (v: string | undefined, set: (d: string) => void, label: string) => (
     <select className="input input-sm" value={v} onChange={(e) => set(e.target.value)} aria-label={label}>
       {dates.map((d) => (
@@ -193,16 +201,6 @@ export function PhotoCompare({ client, coach }: { client: Client; coach?: boolea
             <span className="first-cap">{p}</span>
           </button>
         ))}
-      </div>
-      <div className="pp-pick">
-        {sel(before, setA, 'Wcześniejsza data')}
-        <span aria-hidden="true">→</span>
-        {sel(after, setB, 'Późniejsza data')}
-        {pa && pb && pa.id !== pb.id && (
-          <button type="button" className="btn btn-ghost btn-sm" aria-pressed={mode === 'slider'} onClick={() => setMode(mode === 'side' ? 'slider' : 'side')}>
-            {mode === 'side' ? 'Suwak' : 'Obok siebie'}
-          </button>
-        )}
       </div>
       {mode === 'slider' && pa && pb && pa.id !== pb.id ? (
         <div className="pp-slider">
@@ -227,6 +225,47 @@ export function PhotoCompare({ client, coach }: { client: Client; coach?: boolea
           </figure>
         </div>
       )}
+      {two && delta && (
+        <div className="pp-delta">
+          <div>
+            <b>{delta.weeks < 1 ? 'ten sam tydzień' : `${delta.weeks} tyg.`}</b>
+            <span>odstępu</span>
+          </div>
+          <div>
+            <b>{delta.weight == null ? 'brak' : `${signedPl(delta.weight)} kg`}</b>
+            <span>masa ciała</span>
+          </div>
+          <div>
+            <b>{delta.waist == null ? 'brak' : `${signedPl(delta.waist)} cm`}</b>
+            <span>talia</span>
+          </div>
+        </div>
+      )}
+      <div className="chips pp-modes" role="group" aria-label="Widok porównania">
+        {two && (
+          <>
+            <button type="button" className={`chip ${mode === 'slider' ? 'active' : ''}`} aria-pressed={mode === 'slider'} onClick={() => setMode('slider')}>
+              suwak
+            </button>
+            <button type="button" className={`chip ${mode === 'side' ? 'active' : ''}`} aria-pressed={mode === 'side'} onClick={() => setMode('side')}>
+              obok siebie
+            </button>
+          </>
+        )}
+        {dates.length > 1 && (
+          <button type="button" className={`chip ${pickDates ? 'active' : ''}`} aria-expanded={pickDates} onClick={() => setPickDates(!pickDates)}>
+            zmień daty
+          </button>
+        )}
+      </div>
+      {pickDates && (
+        <div className="pp-pick">
+          {sel(before, setA, 'Wcześniejsza data')}
+          <span aria-hidden="true">→</span>
+          {sel(after, setB, 'Późniejsza data')}
+        </div>
+      )}
+      {two && delta && (delta.weight == null || delta.waist == null) && <p className="muted small">Liczby pojawią się, gdy przy obu datach będzie pomiar (do 10 dni od zdjęcia).</p>}
     </div>
   );
 }
