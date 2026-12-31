@@ -14,6 +14,7 @@ import { vacationAutoReply } from '../lib/trainerProfile';
 import { getTrainerProfileCache } from './trainerProfile';
 import { setMuscleLibrary } from '../lib/progressMuscles';
 import type { Lead } from '../lib/leads';
+import { withAnnSeen } from '../lib/groups';
 
 interface AskState {
   message: string;
@@ -58,6 +59,10 @@ interface StoreValue {
   /** „Nie dam rady”: podopieczny odpuszcza trening z planu (albo cofa). */
   skipPlanWorkout: (planId: string, workoutId: string, reason?: string, undo?: boolean) => Promise<boolean>;
   /** Zainteresowani (zgłoszenia ze strony, polecenia, wpisy trenera); null — lista niedostępna albo jeszcze nie wczytana. */
+  /** Zajęcia grupowe: podopieczny zapisuje (`on`) albo wypisuje siebie; false, gdy się nie udało (lib/groups.ts). */
+  classSignup: (clientId: string, ref: import('../lib/groups').ClassRef, on: boolean) => Promise<import('../domain').GroupClass | null>;
+  /** Podopieczny otworzył ogłoszenie grupy (i ewentualnie odpisał). Cicho: bez komunikatów. */
+  markAnn: (clientId: string, groupId: string, annId: string, reply?: string) => Promise<void>;
   leads: Lead[] | null;
   /** Zapis zgłoszenia (nowe albo zmiana statusu / notatki); false — nie udało się (komunikat już pokazany). */
   saveLead: (lead: Lead, okMessage?: string) => Promise<boolean>;
@@ -650,6 +655,38 @@ export function StoreProvider({
   // zainteresowani: osobna lista poza `db` (tabela leads), odświeżana przy powrocie do aplikacji (najwyżej co 60 s)
   const [leads, setLeads] = useState<Lead[] | null>(null);
   const leadsAt = useRef(0);
+  const classSignup = useCallback(
+    async (clientId: string, ref: import('../lib/groups').ClassRef, on: boolean) => {
+      if (!repo.classSignup) return null;
+      try {
+        const saved = await repo.classSignup(clientId, ref, on);
+        const fx = (cur: Db): Db => applyChanges(cur, [{ op: 'put', col: 'group_classes', item: saved }]);
+        keep(fx);
+        setDb((cur) => (cur ? fx(cur) : cur));
+        return saved;
+      } catch (e) {
+        const m = (e as Error)?.message ?? '';
+        toast(m === 'DB_OUTDATED' ? 'Zapisy na zajęcia wymagają aktualizacji bazy przez trenera (sekcja 62).' : navigator.onLine === false ? 'Brak internetu. Zapis na zajęcia wymaga połączenia.' : /zajęć|zajęcia|miejsc|Brak dostępu/.test(m) ? `${m.replace(/\.$/, '')}.` : 'Nie udało się zapisać. Spróbuj za chwilę.');
+        return null;
+      }
+    },
+    [repo, toast, keep],
+  );
+  const markAnn = useCallback(
+    async (clientId: string, groupId: string, annId: string, reply?: string) => {
+      if (!repo.markAnn) return;
+      const fx = (cur: Db): Db => ({ ...cur, groups: (cur.groups ?? []).map((g) => (g.id === groupId ? withAnnSeen(g, annId, clientId, new Date(), reply) : g)) });
+      try {
+        await repo.markAnn(clientId, groupId, annId, reply);
+        keep(fx);
+        setDb((cur) => (cur ? fx(cur) : cur));
+      } catch {
+        // znacznik „przeczytane” to dodatek: brak sieci albo starsza baza nie przeszkadza w czytaniu
+      }
+    },
+    [repo, keep],
+  );
+
   const loadLeads = useCallback(async () => {
     if (!repo.loadLeads) return;
     leadsAt.current = Date.now();
@@ -739,9 +776,9 @@ export function StoreProvider({
   const value = useMemo(
     () =>
       db
-        ? { db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, leads, saveLead, deleteLead, cloud, fresh, signOut, pending: pending + callCount, sendPending: () => void sendPending(), rejected, retryRejected, dropRejected }
+        ? { db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, classSignup, markAnn, leads, saveLead, deleteLead, cloud, fresh, signOut, pending: pending + callCount, sendPending: () => void sendPending(), rejected, retryRejected, dropRejected }
         : null,
-    [db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, leads, saveLead, deleteLead, cloud, fresh, signOut, pending, callCount, sendPending, rejected, retryRejected, dropRejected],
+    [db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, classSignup, markAnn, leads, saveLead, deleteLead, cloud, fresh, signOut, pending, callCount, sendPending, rejected, retryRejected, dropRejected],
   );
   if (loadError)
     return (
@@ -905,6 +942,8 @@ export function ReadOnlyStore({ children, message = 'To tylko podgląd. Nic się
       setAthleteLive: () => Promise.resolve(),
       movePlanWorkout: no,
       skipPlanWorkout: no,
+      classSignup: () => (v.toast(message), Promise.resolve(null)),
+      markAnn: () => Promise.resolve(),
       saveLead: no,
       deleteLead: no,
       fresh: false,

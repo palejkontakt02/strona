@@ -1,7 +1,8 @@
 import { moveWorkoutInPlan, skipWorkoutInPlan, unskipWorkoutInPlan } from '../lib/plan';
 import { apptWithReply } from '../lib/appts';
 import { applyChanges, normalizeDb, withEntry, type Db, type Repository } from './db';
-import { createSeed, createSeedLeads } from './seed';
+import { createSeed, createSeedLeads, seedGroups } from './seed';
+import { resolveClass, setSignup, canChange, withAnnSeen } from '../lib/groups';
 import { normalizeLeads, type Lead } from '../lib/leads';
 import { withDay } from '../lib/habits';
 import { vacationAutoReply } from '../lib/trainerProfile';
@@ -34,7 +35,11 @@ function writeLeads(list: Lead[]) {
 function read(): Db | null {
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? normalizeDb(JSON.parse(raw) as Partial<Db>) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<Db>;
+    const db = normalizeDb(parsed);
+    // dane demo zapisane przed dodaniem grup: przykładowe grupy dokładane raz (tylko do przykładowych podopiecznych)
+    return parsed.groups === undefined ? { ...db, ...seedGroups(db.clients, db.locations) } : db;
   } catch {
     return null;
   }
@@ -147,6 +152,21 @@ export function createLocalRepository(): Repository {
         ...db,
         clients: db.clients.map((c) => (c.id === clientId ? { ...c, athleteLive: mark ? { ...mark, at: new Date().toISOString() } : undefined } : c)),
       };
+      persist();
+    },
+
+    // zajęcia grupowe: zapis / wypisanie podopiecznego (te same reguły, co funkcja client_class_signup w bazie)
+    async classSignup(clientId, ref, on) {
+      const occ = resolveClass(db.groups ?? [], db.group_classes ?? [], ref);
+      if (!occ) throw new Error('Nie ma takich zajęć');
+      if (!canChange(occ.cls)) throw new Error('Te zajęcia już się zaczęły albo są odwołane');
+      const next = setSignup(occ.cls, occ.group, clientId, on);
+      db = applyChanges(db, [{ op: 'put', col: 'group_classes', item: next }]);
+      persist();
+      return next;
+    },
+    async markAnn(clientId, groupId, annId, reply) {
+      db = { ...db, groups: (db.groups ?? []).map((g) => (g.id === groupId ? withAnnSeen(g, annId, clientId, new Date(), reply) : g)) };
       persist();
     },
 

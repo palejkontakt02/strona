@@ -1,3 +1,4 @@
+import { AnnQuick, AnnTag, useAnnouncements } from './ChatAnnouncements';
 import { MoveApptBar } from './MoveAppt';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Client, CoachReply, MsgMedia, MsgRef, TrainingSession } from '../domain';
@@ -332,6 +333,8 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
   const thread = chatThread(client);
   const unreadCoach = trainerUnread(client);
   const send = useSendMessage(client, writeAsCoach);
+  // ogłoszenia grupy: znacznik „przeczytane” i szybkie odpowiedzi (tylko aplikacja podopiecznego)
+  const ann = useAnnouncements(client, thread, !coachView && !asTrainer && !readOnly);
   // znacznik „Nowe” liczony przy otwarciu (nie znika, gdy rozmowa oznaczy się jako przeczytana)
   const [since] = useState(() => readSeen(client.id));
   const firstNew = coachView
@@ -420,6 +423,7 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
       urgent: !writeAsCoach && urgent,
     });
     if (ok) {
+      ann.onSent(text);
       setText('');
       setUrgent(false);
       setDraftSafe(null);
@@ -512,6 +516,7 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
                       <div className={`chat-bubble${m.media?.length ? ' has-media' : ''}`}>
                         <span className="sr-only">{who(m.from)}: </span>
                         {m.urgent && <span className="chat-urgent">Pilne</span>}
+                        {m.group && <AnnTag group={m.group} />}
                         {m.ref && <RefTag r={m.ref} onOpen={refSession ? () => openSession(refSession.id, m.ref?.exIndex) : undefined} />}
                         {target && !m.ref && <span className="chat-ref">Odpowiedź na: {target.textAuto ? mediaLabel(target.media?.[0]?.kind ?? 'image').toLowerCase() : `„${target.text.slice(0, 40)}${target.text.length > 40 ? '…' : ''}”`}</span>}
                         {m.media?.map((x, i) => (
@@ -563,6 +568,16 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
           ))
         )}
       </div>
+      {ann.open && !busy && !text.trim() && !draft && (
+        <AnnQuick
+          busy={busy}
+          onSend={(q) => {
+            setBusy(true);
+            void send(q).then((ok) => (ok && ann.onSent(q, true), setBusy(false)));
+          }}
+          onAsk={() => (setText('Mam pytanie: '), areaRef.current?.focus())}
+        />
+      )}
       {readOnly ? (
         <p className="muted small chat-readonly">Podgląd rozmowy. Odpowiada trener.</p>
       ) : (

@@ -29,6 +29,7 @@ import { ClientPayments } from './client/Payments';
 import { ClientProfile } from './client/Profile';
 import { OverviewTable } from './OverviewTable';
 import { AddLeadSheet, LeadList, clearOpenLeads, peekOpenLeads } from './Leads';
+import { GroupsView } from './Groups';
 import { countNew } from '../lib/leads';
 import { LighterWeekModal } from '../components/LighterWeek';
 
@@ -50,6 +51,8 @@ export function StatusTag({ status }: { status: ClientStatus }) {
   return <Tag tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</Tag>;
 }
 
+const WHO = ['Osoby', 'Grupy'] as const;
+const WHO_KEY = 'fitowa-clients-who';
 const FILTERS = ['Aktywni', 'Z alertem', 'Dziś', 'Wszyscy', 'Zainteresowani'] as const;
 
 export function ClientsView() {
@@ -57,6 +60,11 @@ export function ClientsView() {
   const accounts = useAccounts(cloud);
   const { clientId, openClient, closeClient, clientTab, setClientTab, openModal, startAthlete, startLive, previewAthlete } = useNav();
   const [query, setQuery] = useState('');
+  const [who, setWhoState] = useState<(typeof WHO)[number]>(() => (sessionStorage.getItem(WHO_KEY) === 'Grupy' ? 'Grupy' : 'Osoby'));
+  const setWho = (w: (typeof WHO)[number]) => {
+    setWhoState(w);
+    sessionStorage.setItem(WHO_KEY, w);
+  };
   const [filterState, setFilter] = useState<(typeof FILTERS)[number]>(() => (peekOpenLeads() ? 'Zainteresowani' : 'Aktywni'));
   useEffect(clearOpenLeads, []);
   // wybrany filtr widoczny w przewijanym pasku (telefon: „Zainteresowani” jest na końcu)
@@ -113,9 +121,17 @@ export function ClientsView() {
   const tabs = selected ? can.clientTabs(selected.id) : [];
   const tabNow: ClientTab = can.staff && !tabs.includes(clientTab) ? 'Przegląd' : clientTab;
 
+  // Osoby / Grupy: stałe grupy i zajęcia grupowe (views/Groups.tsx); współpracownik widzi tylko osoby
+  if (who === 'Grupy' && !can.staff && !selected) return <GroupsView onPeople={() => setWho('Osoby')} />;
+
   return (
     <div className={`master-detail ${selected ? 'show-detail' : ''}`}>
       <aside className={`sidebar${mode === 'Tabela' ? ' sidebar-table' : ''}`}>
+        {!can.staff && (
+          <div className="cl-mode grp-who">
+            <Seg options={WHO} value={selected ? 'Osoby' : who} onChange={(w) => (setWho(w), w === 'Grupy' && closeClient())} label="Podopieczni: osoby albo grupy" />
+          </div>
+        )}
         <div className="cl-mode">
           <Seg options={MODES} value={mode} onChange={setMode} label="Widok podopiecznych" />
         </div>

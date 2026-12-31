@@ -84,6 +84,8 @@ const COL_LABEL: Record<string, string> = {
   library: 'Ćwiczenie w bibliotece',
   locations: 'Miejsce',
   trainer_notes: 'Notatka',
+  groups: 'Grupa',
+  group_classes: 'Zajęcia grupowe',
 };
 
 /** Czytelny opis zmiany do listy „Niewysłane”. */
