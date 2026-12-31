@@ -135,3 +135,36 @@ export function mergePlan(old: Plan, imp: Plan): { plan: Plan; diff: PlanDiff } 
   }
   return { plan: { ...old, weeks, updatedAt: new Date().toISOString() }, diff };
 }
+
+/** Pola jednostki, które zmienia też podopieczny (odpuszczenie, przeniesienie) — edytor trenera ich nie nadpisuje. */
+const CLIENT_FIELDS = ['skipped', 'unskipped', 'moved', 'date', 'redoFrom'] as const;
+
+/**
+ * Zapis z edytora planu otwartego na starszej wersji: zmiany podopiecznego zrobione w trakcie edycji zostają.
+ * Pole przechodzi z aktualnego planu tylko wtedy, gdy trener go w edytorze nie zmienił (jak przy otwarciu).
+ * Zwraca plan do zapisu i liczbę jednostek, w których zostały zmiany podopiecznego.
+ */
+export function keepClientChanges(opened: Plan, current: Plan | undefined, edited: Plan): { plan: Plan; kept: number } {
+  if (!current || current === opened) return { plan: edited, kept: 0 };
+  const byId = (p: Plan) => new Map(p.weeks.flatMap((w) => w.workouts).map((k) => [k.id, k] as const));
+  const was = byId(opened);
+  const now = byId(current);
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  let kept = 0;
+  const plan = structuredClone(edited);
+  for (const w of plan.weeks)
+    for (const k of w.workouts) {
+      const o = was.get(k.id);
+      const c = now.get(k.id);
+      if (!o || !c) continue;
+      let changed = false;
+      for (const f of CLIENT_FIELDS) {
+        if (same(k[f], o[f]) && !same(c[f], o[f])) {
+          (k as unknown as Record<string, unknown>)[f] = c[f] === undefined ? undefined : structuredClone(c[f]);
+          changed = true;
+        }
+      }
+      if (changed) kept++;
+    }
+  return { plan, kept };
+}

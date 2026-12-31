@@ -7,6 +7,7 @@ import { normalizeDb, type Change, type Collection, type Db, type Repository } f
 import { supabase } from './supabase';
 import { SUPABASE_URL } from './config';
 import { loadProfileCloud, saveProfileCloud } from './trainerProfile';
+import { leadToRow, normalizeLeads } from '../lib/leads';
 
 const TABLES: Collection[] = ['clients', 'plans', 'sessions', 'appointments', 'library', 'locations', 'trainer_notes'];
 /** Tabele dodane później (SQL może nie być jeszcze uruchomiony) — brak tabeli nie blokuje aplikacji. */
@@ -27,12 +28,24 @@ async function selectAll(table: Collection): Promise<unknown[]> {
   for (let from = 0; ; from += PAGE) {
     // stała kolejność — bez niej strony po 1000 wierszy mogą pominąć albo zdublować wiersze
     const { data, error } = await supabase.from(table).select('data').order('id').range(from, from + PAGE - 1);
-    if (error && OPTIONAL.includes(table)) return out;
+    // tylko BRAK tabeli (SQL jeszcze nie uruchomiony) — chwilowy błąd sieci nie może udawać pustej listy notatek
+    if (error && OPTIONAL.includes(table) && /does not exist|schema cache|relation|PGRST205|42P01/i.test(`${error.code ?? ''} ${error.message ?? ''}`)) return out;
     if (error) throw error;
     out.push(...(data ?? []).map((r) => (r as { data: unknown }).data));
     if (!data || data.length < PAGE) break;
   }
   return out;
+}
+
+/** Miejsca dla podopiecznego: nazwa, adres, kolor — bez stawki klubu i wypłat trenera. */
+async function selectClientLocations(): Promise<unknown[]> {
+  const { data, error } = await supabase.rpc('client_locations');
+  if (error) {
+    // funkcji jeszcze nie ma (SQL nie uruchomiony) — odczyt jak dotąd
+    if (/does not exist|schema cache|PGRST202|42883/i.test(`${error.code ?? ''} ${error.message ?? ''}`)) return selectAll('locations');
+    throw error;
+  }
+  return Array.isArray(data) ? data : [];
 }
 
 /**
@@ -55,34 +68,54 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
       return `${role}:${id ?? 'anon'}`;
     },
 
+    async loadCached() {
+      const snap = await readSnapshot(`snap:${await repo.outboxScope!()}`).catch(() => null);
+      return snap?.db ? normalizeDb(snap.db) : null;
+    },
+
+    async saveCached(db: Db) {
+      await saveSnapshot(`snap:${await repo.outboxScope!()}`, db);
+    },
+
     async load() {
       const scope = `snap:${await repo.outboxScope!()}`;
       try {
-        const lists = await Promise.all(TABLES.map(selectAll));
+        // podopieczny: miejsca bez stawek klubu i wypłat (funkcja client_locations, sekcja 56); starsza baza — zwykły odczyt
+        const lists = await Promise.all(TABLES.map((t) => (role === 'client' && t === 'locations' ? selectClientLocations() : selectAll(t))));
         const db = normalizeDb(Object.fromEntries(TABLES.map((t, i) => [t, lists[i]])) as Partial<Db>);
         void saveSnapshot(scope, db);
+        repo.stale = false;
         return db;
       } catch (e) {
         // bez internetu: ostatnie dane z tego urządzenia (zapisy idą do kolejki i wyślą się po powrocie sieci)
         const snap = isNetworkError(e) ? await readSnapshot(scope) : null;
-        if (snap) return snap.db;
+        if (snap) {
+          repo.stale = true;
+          return normalizeDb(snap.db);
+        }
         throw e;
       }
     },
 
-    async apply(changes: Change[]) {
+    async apply(changes: Change[], signal?: AbortSignal) {
+      const sig = <T extends { abortSignal(s: AbortSignal): T }>(q: T): T => (signal ? q.abortSignal(signal) : q);
       for (const ch of changes) {
         if (ch.op === 'del') {
-          const { data, error } = await supabase.from(ch.col).delete().eq('id', ch.id).select('id');
+          const { data, error } = await sig(supabase.from(ch.col).delete().eq('id', ch.id).select('id'));
           if (error) throw error;
-          // podopieczny: baza po cichu nie usunęła (brak uprawnień) — błąd zamiast udawanego sukcesu
-          if (role === 'client' && !data?.length) throw Object.assign(new Error('Nie udało się usunąć. Zapytaj trenera.'), { code: '42501' });
+          // podopieczny: baza po cichu nie usunęła (brak uprawnień) — błąd zamiast udawanego sukcesu;
+          // wiersza już nie ma (ponowiona wysyłka z kolejki po zgubionej odpowiedzi) — usunięcie się udało
+          if (role === 'client' && !data?.length) {
+            const still = await supabase.from(ch.col).select('id').eq('id', ch.id).maybeSingle();
+            if (still.error) throw still.error;
+            if (still.data) throw Object.assign(new Error('Nie udało się usunąć. Zapytaj trenera.'), { code: '42501' });
+          }
           continue;
         }
         const row = toRow(ch.col, ch.item as unknown as { id: string } & Record<string, unknown>);
         // Klient zapisuje tylko swoje treningi (rozliczenie pilnuje baza: hardening.sql); wizyt nie zmienia.
         if (role === 'client' && ch.col !== 'sessions') continue;
-        const { error } = await supabase.from(ch.col).upsert(row);
+        const { error } = await sig(supabase.from(ch.col).upsert(row));
         if (error && OPTIONAL.includes(ch.col) && /does not exist|schema cache|relation/i.test(error.message)) throw new Error('Brak tabeli trainer_notes. Uruchom w Supabase sekcję 15 z hardening.sql.');
         if (error) throw error;
       }
@@ -90,13 +123,30 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
 
     async replaceAll(next: Db) {
       for (const t of TABLES) {
-        const { error } = await supabase.from(t).delete().neq('id', '');
-        if (error && OPTIONAL.includes(t)) continue;
-        if (error) throw error;
+        // najpierw nowe wiersze, potem usunięcie zbędnych: przerwane połączenie nie zostawia pustej tabeli
+        const old: string[] = [];
+        let missing = false;
+        for (let from = 0; ; from += PAGE) {
+          const { data, error } = await supabase.from(t).select('id').order('id').range(from, from + PAGE - 1);
+          if (error && OPTIONAL.includes(t)) {
+            missing = true;
+            break;
+          }
+          if (error) throw error;
+          old.push(...(data ?? []).map((r) => (r as { id: string }).id));
+          if (!data || data.length < PAGE) break;
+        }
+        if (missing) continue;
         const rows = (next[t] as unknown as ({ id: string } & Record<string, unknown>)[]).map((item) => toRow(t, item));
         for (let i = 0; i < rows.length; i += 500) {
-          const { error: e2 } = await supabase.from(t).insert(rows.slice(i, i + 500));
+          const { error: e2 } = await supabase.from(t).upsert(rows.slice(i, i + 500));
           if (e2) throw e2;
+        }
+        const keepIds = new Set(rows.map((r) => r.id as string));
+        const gone = old.filter((id) => !keepIds.has(id));
+        for (let i = 0; i < gone.length; i += 100) {
+          const { error: e3 } = await supabase.from(t).delete().in('id', gone.slice(i, i + 100));
+          if (e3) throw e3;
         }
       }
     },
@@ -116,6 +166,27 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
     },
 
     loadTrainerProfile: loadProfileCloud,
+
+    // zainteresowani: tabela leads (sekcja 43), tylko trener — podopieczny nie ma tych metod
+    ...(role === 'trainer'
+      ? {
+          async loadLeads() {
+            const { data, error } = await supabase.from('leads').select('*').order('created_at', { ascending: false }).limit(1000);
+            // brak tabeli (SQL jeszcze nie uruchomiony) — zakładka się nie pokazuje
+            if (error && /does not exist|schema cache|relation|PGRST205|42P01/i.test(`${error.code ?? ''} ${error.message ?? ''}`)) return null;
+            if (error) throw error;
+            return normalizeLeads(data);
+          },
+          async saveLead(lead) {
+            const { error } = await supabase.from('leads').upsert(leadToRow(lead));
+            if (error) throw error;
+          },
+          async deleteLead(id) {
+            const { error } = await supabase.from('leads').delete().eq('id', id);
+            if (error) throw error;
+          },
+        } satisfies Pick<Repository, 'loadLeads' | 'saveLead' | 'deleteLead'>
+      : {}),
     saveTrainerProfile: saveProfileCloud,
 
     async pollLive() {
@@ -130,6 +201,11 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
 
     async movePlanWorkout(planId, workoutId, date, from) {
       const { error } = await supabase.rpc('move_plan_workout', { p_plan_id: planId, p_workout_id: workoutId, p_date: date, p_from: from ?? null });
+      if (error && /function|schema cache|does not exist/i.test(error.message)) throw new Error('DB_OUTDATED');
+      if (error) throw error;
+    },
+    async skipPlanWorkout(planId, workoutId, reason, undo) {
+      const { error } = await supabase.rpc('skip_plan_workout', { p_plan_id: planId, p_workout_id: workoutId, p_reason: reason ?? null, p_undo: undo });
       if (error && /function|schema cache|does not exist/i.test(error.message)) throw new Error('DB_OUTDATED');
       if (error) throw error;
     },

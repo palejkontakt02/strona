@@ -1,4 +1,4 @@
-import { moveWorkoutInPlan } from '../lib/plan';
+import { moveWorkoutInPlan, skipWorkoutInPlan, unskipWorkoutInPlan } from '../lib/plan';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Checkin, ClientNote, DayLog, Measurement, ProgressPhoto, WeeklyReport } from '../domain';
 import type { Intake } from '../lib/intake';
@@ -6,20 +6,23 @@ import { uid } from '../format';
 import { withDay } from '../lib/habits';
 import { emailTrainer } from './mail';
 import { useDialog } from '../components/useDialog';
-import { applyChanges, withEntry, type Change, type ClientEntryKind, type Db, type Repository } from './db';
+import { applyChanges, revertChanges, withEntry, type Change, type ClientEntryKind, type Db, type Repository } from './db';
 import { createEmpty, createSeed } from './seed';
 import { Outbox, isNetworkError } from './outbox';
 import { changeLabel, enqueueCall, errorText, readCalls, readRejected, writeCalls, writeRejected, type QueuedCall, type Rejected } from './callQueue';
 import { vacationAutoReply } from '../lib/trainerProfile';
 import { getTrainerProfileCache } from './trainerProfile';
 import { setMuscleLibrary } from '../lib/progressMuscles';
+import type { Lead } from '../lib/leads';
 
 interface AskState {
   message: string;
   confirm: string;
   danger: boolean;
   cancel?: string;
-  resolve: (ok: boolean) => void;
+  /** Druga, łagodniejsza akcja obok głównej (np. „Tylko tę wizytę”). */
+  alt?: string;
+  resolve: (ok: boolean | 'alt') => void;
 }
 
 /** Ostatnie wczytanie danych z chmury (start, powrót do aplikacji) — synchronizacja arkuszy czeka na nie, żeby nie zapisać nieaktualnej kopii. */
@@ -33,6 +36,8 @@ interface StoreValue {
   toast: (message: string, action?: { label: string; run: () => void }) => void;
   /** Własny dialog potwierdzenia (window.confirm bywa blokowany). */
   ask: (message: string, opts?: { confirm?: string; danger?: boolean; cancel?: string }) => Promise<boolean>;
+  /** Pytanie z dwiema akcjami i „Anuluj”: 'confirm', 'alt' albo null (anulowane). */
+  choose: (message: string, opts: { confirm: string; alt: string; danger?: boolean; cancel?: string }) => Promise<'confirm' | 'alt' | null>;
   reset: (mode: 'seed' | 'empty') => Promise<void>;
   importDb: (db: Db) => Promise<void>;
   saveCheckin: (clientId: string, checkin: Checkin) => Promise<void>;
@@ -43,15 +48,24 @@ interface StoreValue {
   saveHabitDay: (clientId: string, date: string, done: string[]) => Promise<void>;
   sendClientNote: (clientId: string, text: string, sessionId?: string) => Promise<boolean>;
   /** Wiadomość z kontekstem treningu / ćwiczenia i załącznikami (zdjęcie, wideo, głos). */
-  sendClientMessage: (clientId: string, text: string, extra: Pick<ClientNote, 'ref' | 'media' | 'textAuto' | 'sessionId'>) => Promise<boolean>;
+  sendClientMessage: (clientId: string, text: string, extra: Pick<ClientNote, 'ref' | 'media' | 'textAuto' | 'sessionId' | 'urgent'>) => Promise<boolean>;
   /** Podopieczny potwierdza / odwołuje wizytę (funkcja w bazie, sekcja 23). */
   respondAppointment: (id: string, kind: 'confirm' | 'cancel', reason?: string) => Promise<boolean>;
   /** Podopieczny: znacznik treningu w toku (cicho — przy starej bazie nic się nie dzieje). */
   setAthleteLive: (clientId: string, mark: { name: string; workoutId?: string } | null) => Promise<void>;
   /** Przeniesienie treningu z planu na inny dzień; false — nie udało się (komunikat już pokazany). */
   movePlanWorkout: (planId: string, workoutId: string, date: string, from?: string) => Promise<boolean>;
+  /** „Nie dam rady”: podopieczny odpuszcza trening z planu (albo cofa). */
+  skipPlanWorkout: (planId: string, workoutId: string, reason?: string, undo?: boolean) => Promise<boolean>;
+  /** Zainteresowani (zgłoszenia ze strony, polecenia, wpisy trenera); null — lista niedostępna albo jeszcze nie wczytana. */
+  leads: Lead[] | null;
+  /** Zapis zgłoszenia (nowe albo zmiana statusu / notatki); false — nie udało się (komunikat już pokazany). */
+  saveLead: (lead: Lead, okMessage?: string) => Promise<boolean>;
+  deleteLead: (id: string) => Promise<boolean>;
   /** true — dane w chmurze (Supabase), false — tylko w tej przeglądarce. */
   cloud: boolean;
+  /** Dane na ekranie pochodzą ze świeżego pobrania z chmury (nie z kopii na urządzeniu) — dopiero wtedy wolno zapisywać automatycznie. */
+  fresh: boolean;
   /** Zapisy zrobione bez internetu, które czekają na wysłanie (kolejka offline). */
   pending: number;
   /** Ponów wysyłkę czekających zapisów teraz. */
@@ -88,7 +102,24 @@ export function StoreProvider({
   const [askState, setAsk] = useState<AskState | null>(null);
   const toastId = useRef(0);
   const hasDb = useRef(false);
+  /** Kiedy ostatnio pobierano dane z chmury (ms) — powrót do aplikacji nie odświeża częściej niż co 90 s. */
+  const lastFresh = useRef(0);
+  const [fresh, setFresh] = useState(!cloud);
+  /** Zmiany zrobione przed chwilą na tym urządzeniu — pobranie, które ruszyło przed ich zapisem, nie może ich zdjąć z ekranu. */
+  const recent = useRef<{ at: number; changes?: Change[]; fx?: (db: Db) => Db }[]>([]);
+  /** Zmiana zapisana w bazie inną drogą niż apply() (funkcja bazy, kolejka offline) — też zostaje na ekranie po trwającym pobraniu. */
+  const keep = useCallback((fx: (db: Db) => Db) => {
+    // lista nie rośnie bez końca, gdy aplikacja jest długo otwarta (sprzątało ją dotąd tylko pobranie)
+    recent.current = recent.current.filter((r) => r.at > Date.now() - 600_000);
+    recent.current.push({ at: Date.now(), fx });
+  }, []);
+  /** Numer pobrania — wynik starszego pobrania, które skończyło się po nowszym, jest pomijany. */
+  const loadSeq = useRef(0);
+  const shownSeq = useRef(0);
   hasDb.current = db != null;
+  /** Dane z ostatniego rysowania — do sprawdzenia po await, co jest teraz na ekranie. */
+  const dbRef = useRef<Db | null>(null);
+  dbRef.current = db;
   // kolejka zapisów offline tego konta (tworzona przy pierwszym wczytaniu, gdy znamy konto)
   const outbox = useRef<Outbox | null>(null);
   const [pending, setPending] = useState(0);
@@ -110,18 +141,20 @@ export function StoreProvider({
     setCallCount(list.length);
   }, []);
 
-  const load = useCallback(async () => {
-    const p = loadInner();
+  const load = useCallback(async (quiet = false) => {
+    const p = loadInner(quiet);
     lastLoad = p;
     return p;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repo, onEmpty, addRejected]);
-  const loadInner = async () => {
+  const loadInner = async (quiet: boolean) => {
+    const seq = ++loadSeq.current;
     try {
       if (!outbox.current) {
         const scope = (await repo.outboxScope?.().catch(() => null)) ?? 'local';
         outbox.current = new Outbox(repo, scope, setPending);
         outbox.current.onFailed = (ch, e) => addRejected({ label: changeLabel(ch), error: errorText(e), change: ch });
+        outbox.current.onSent = (ch) => void recent.current.push({ at: Date.now(), changes: [ch] });
         setPending(outbox.current.items.length);
         scopeRef.current = scope;
         callsRef.current = readCalls(scope);
@@ -129,19 +162,41 @@ export function StoreProvider({
         rejectedRef.current = readRejected(scope);
         setRejectedState(rejectedRef.current);
       }
+      // start: od razu ostatnie dane z urządzenia, świeże z chmury dochodzą w tle (bez pustego ekranu na słabym zasięgu)
+      if (!hasDb.current && repo.loadCached) {
+        const cached = await repo.loadCached().catch(() => null);
+        if (cached && !hasDb.current) {
+          hasDb.current = true;
+          setDb(applyCalls(outbox.current.merge(cached), callsRef.current));
+        }
+      }
+      const t0 = Date.now();
+      lastFresh.current = t0;
       let next = await repo.load();
+      // nowsze pobranie już pokazało dane — to (starsze) nie może ich cofnąć
+      if (seq < shownSeq.current) return;
+      if (repo.stale) {
+        // brak sieci: load() oddał kopię z urządzenia — to, co już jest na ekranie, jest co najmniej tak samo świeże
+        lastFresh.current = 0;
+        if (hasDb.current) return;
+      }
       const seeded = onEmpty?.(next);
       if (seeded) {
         await repo.replaceAll(seeded);
         next = seeded;
       }
       // zapisy offline, które jeszcze nie doszły do serwera, zostają na ekranie
-      setDb(applyCalls(outbox.current.merge(next), callsRef.current));
+      recent.current = recent.current.filter((r) => r.at > t0 - 20_000);
+      const merged = applyCalls(outbox.current.merge(next), callsRef.current);
+      shownSeq.current = seq;
+      setDb(recent.current.reduce((d, r) => (r.fx ? r.fx(d) : applyChanges(d, r.changes ?? [])), merged));
+      if (!repo.stale) setFresh(true);
       setLoadError(null);
     } catch (e) {
+      lastFresh.current = 0;
       // gdy dane już są (np. chwilowy brak sieci) — zostają na ekranie, bez ekranu błędu
       if (hasDb.current) {
-        setToasts((t) => [...t, { id: ++toastId.current, text: 'Brak połączenia. Pokazuję ostatnie dane.' }]);
+        if (!quiet) setToasts((t) => [...t, { id: ++toastId.current, text: 'Brak połączenia. Pokazuję ostatnie dane.' }]);
         return;
       }
       setLoadError(e && typeof e === 'object' && 'message' in e ? [(e as { code?: string }).code, (e as { message: string }).message].filter(Boolean).join(' · ') : String(e));
@@ -151,6 +206,22 @@ export function StoreProvider({
   useEffect(() => {
     void load();
   }, [load]);
+
+  // pierwsze pobranie się nie udało (dane z kopii): ponawiaj co 30 s, aż dojdą świeże — bez czekania na schowanie aplikacji
+  useEffect(() => {
+    if (!cloud || fresh) return;
+    const t = setInterval(() => {
+      if (document.visibilityState === 'visible' && navigator.onLine !== false && Date.now() - lastFresh.current > 30_000) void load(true);
+    }, 30_000);
+    return () => clearInterval(t);
+  }, [cloud, fresh, load]);
+
+  // kopia na urządzeniu nadąża za zmianami (nie tylko po pobraniu) — start z kopii nie cofa tego, co przed chwilą zapisano
+  useEffect(() => {
+    if (!cloud || !db || !repo.saveCached) return;
+    const t = setTimeout(() => void repo.saveCached!(db).catch(() => {}), 1500);
+    return () => clearTimeout(t);
+  }, [cloud, db, repo]);
 
   // Tryb lokalny: zmiana zapisana w innej karcie tej przeglądarki — wczytaj ją tutaj.
   useEffect(() => {
@@ -194,12 +265,23 @@ export function StoreProvider({
   // Po powrocie do aplikacji (inne urządzenie mogło coś zmienić) — odśwież dane z chmury.
   useEffect(() => {
     if (!cloud) return;
-    const onVis = () => document.visibilityState === 'visible' && void load();
+    const onVis = () => document.visibilityState === 'visible' && Date.now() - lastFresh.current > 90_000 && void load();
+    const onOnline = () => Date.now() - lastFresh.current > 90_000 && void load();
     document.addEventListener('visibilitychange', onVis);
-    return () => document.removeEventListener('visibilitychange', onVis);
+    window.addEventListener('online', onOnline);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('online', onOnline);
+    };
   }, [cloud, load]);
 
-  const toast = useCallback((text: string, action?: { label: string; run: () => void }) => {
+  const toast = useCallback((raw: string, action?: { label: string; run: () => void }) => {
+    // podopieczny nie dostaje instrukcji technicznych (Supabase, sekcje SQL): tylko co się stało i co zrobić
+    const text = scopeRef.current.startsWith('client')
+      ? raw
+          .replace(/ ?Baza wymaga aktualizacji po stronie trenera \([^)]*\)\./, ' Napisz do trenera, że aplikacja wymaga u niego aktualizacji.')
+          .replace(/wymaga aktualizacji bazy przez trenera \([^)]*\)\./, 'wymaga aktualizacji po stronie trenera.')
+      : raw;
     const id = ++toastId.current;
     setToasts((t) => [...t.slice(-1), { id, text, action }]); // najwyżej dwa naraz
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 9000 : Math.min(8000, 2600 + text.length * 45));
@@ -218,6 +300,7 @@ export function StoreProvider({
         try {
           await runCall(c);
           sent++;
+          keep((d) => applyCalls(d, [c]));
         } catch (e) {
           if (isNetworkError(e)) break;
           failed++;
@@ -232,7 +315,7 @@ export function StoreProvider({
     return run.finally(() => {
       flushingCalls.current = null;
     });
-  }, [runCall, addRejected, setCalls]);
+  }, [runCall, addRejected, setCalls, keep]);
 
   /** Wpis podopiecznego: od razu do bazy, bez zasięgu — do kolejki ('queued'). Odmowa bazy — wyjątek. */
   const viaQueue = useCallback(
@@ -247,6 +330,7 @@ export function StoreProvider({
       }
       try {
         await runCall(c);
+        keep((d) => applyCalls(d, [c]));
         return 'sent';
       } catch (e) {
         if (!isNetworkError(e)) throw e;
@@ -254,7 +338,7 @@ export function StoreProvider({
         return 'queued';
       }
     },
-    [cloud, runCall, setCalls, flushCalls],
+    [cloud, runCall, setCalls, flushCalls, keep],
   );
 
   const sendPending = useCallback(async () => {
@@ -300,6 +384,8 @@ export function StoreProvider({
     window.addEventListener('focus', go);
     document.addEventListener('visibilitychange', onVis);
     const t = setInterval(go, 30_000);
+    // od razu przy starcie (krótkie otwarcie aplikacji też wysyła zaległe zapisy)
+    go();
     return () => {
       window.removeEventListener('online', go);
       window.removeEventListener('focus', go);
@@ -316,6 +402,8 @@ export function StoreProvider({
         before = cur;
         return cur ? applyChanges(cur, changes) : cur;
       });
+      const mark = { at: Date.now(), changes };
+      recent.current.push(mark);
       try {
         // brak sieci: zmiana zostaje na ekranie i w kolejce na tym urządzeniu, wyśle się sama
         const had = outbox.current?.items.length ?? 0;
@@ -324,10 +412,13 @@ export function StoreProvider({
         else if (had > 0 && !outbox.current?.items.length) toast('Wysłano zapisane offline treningi.');
         if (res === 'sent' && message) toast(message);
         return true;
-      } catch {
-        toast('Nie udało się zapisać. Sprawdź internet i spróbuj ponownie.');
+      } catch (e) {
+        // współpracownik bez uprawnień (data/staffRepository.ts): konkretny powód zamiast „sprawdź internet”
+        toast((e as { permission?: boolean } | null)?.permission ? (e as Error).message : 'Nie udało się zapisać. Sprawdź internet i spróbuj ponownie.');
+        recent.current = recent.current.filter((r) => r !== mark);
         // cofamy podgląd zmiany, żeby ponowny zapis nie zdublował treningu
-        if (before) setDb(before);
+        const was = before as Db | null;
+        if (was) setDb((cur) => (cur ? revertChanges(cur, was, changes) : cur));
         if (typeof navigator === 'undefined' || navigator.onLine) void load();
         return false;
       }
@@ -381,7 +472,8 @@ export function StoreProvider({
         if (r === 'queued') toast('Brak internetu. Zapisane na tym telefonie, wyślę, gdy wróci połączenie.');
         return true;
       } catch (e) {
-        setDb((cur) => (cur ? { ...cur, clients: cur.clients.map((c) => (c.id === clientId ? { ...c, intake: prev } : c)) } : cur));
+        // cofamy tylko, gdy na ekranie dalej jest ta (nieudana) wersja — nowszej nie ruszamy
+        setDb((cur) => (cur ? { ...cur, clients: cur.clients.map((c) => (c.id === clientId && c.intake === intake ? { ...c, intake: prev } : c)) } : cur));
         toast(e instanceof Error && e.message === 'DB_OUTDATED' ? 'Pliki w ankiecie się nie zapisały. Baza wymaga aktualizacji po stronie trenera (Supabase, sekcja 18 w hardening.sql).' : 'Nie udało się zapisać ankiety. Sprawdź połączenie i spróbuj ponownie.');
         return false;
       }
@@ -391,7 +483,8 @@ export function StoreProvider({
 
   const saveClientEntry = useCallback(
     async (clientId: string, kind: ClientEntryKind, entry: WeeklyReport | ProgressPhoto | DayLog | import('../domain').ConsentEntry | import('../domain').Absence | import('../domain').ExNote, okMessage?: string) => {
-      const prev = db?.clients.find((c) => c.id === clientId)?.[kind];
+      const ekey = (x: { id?: string; date?: string }) => x.id ?? x.date;
+      const prevEntry = ((db?.clients.find((c) => c.id === clientId)?.[kind] ?? []) as { id?: string; date?: string }[]).find((x) => ekey(x) === ekey(entry as { id?: string; date?: string }));
       const upd = (list: unknown) => withEntry((list ?? []) as { id?: string; date?: string }[], entry as { id?: string; date?: string });
       setDb((cur) => (cur ? { ...cur, clients: cur.clients.map((c) => (c.id === clientId ? { ...c, [kind]: upd(c[kind]) } : c)) } : cur));
       try {
@@ -401,7 +494,14 @@ export function StoreProvider({
         else if (okMessage) toast(okMessage);
         return true;
       } catch (e) {
-        setDb((cur) => (cur ? { ...cur, clients: cur.clients.map((c) => (c.id === clientId ? { ...c, [kind]: prev } : c)) } : cur));
+        // cofamy tylko ten jeden wpis (inne, zapisane w międzyczasie, zostają)
+        const undo = (list: unknown) => {
+          const l = (list ?? []) as { id?: string; date?: string }[];
+          if (!l.includes(entry as { id?: string; date?: string })) return l;
+          const rest = l.filter((x) => x !== entry);
+          return prevEntry ? withEntry(rest, prevEntry) : rest;
+        };
+        setDb((cur) => (cur ? { ...cur, clients: cur.clients.map((c) => (c.id === clientId ? { ...c, [kind]: undo(c[kind]) } : c)) } : cur));
         const m = (e as Error).message;
         toast(m === 'DB_OUTDATED' || m === 'DB_OUTDATED_22' ? `Nie zapisało się. Baza wymaga aktualizacji po stronie trenera (Supabase, sekcja ${m === 'DB_OUTDATED_22' ? '22' : kind === 'consents' ? '24' : kind === 'absences' || kind === 'exNotes' ? '26' : '19'} w hardening.sql).` : 'Nie udało się zapisać. Sprawdź połączenie i spróbuj ponownie.');
         return false;
@@ -429,7 +529,7 @@ export function StoreProvider({
 
   /** Notatka od podopiecznego: zapis w aplikacji + e-mail do trenera. */
   const sendClientMessage = useCallback(
-    async (clientId: string, text: string, extra: Pick<ClientNote, 'ref' | 'media' | 'textAuto' | 'sessionId'>): Promise<boolean> => {
+    async (clientId: string, text: string, extra: Pick<ClientNote, 'ref' | 'media' | 'textAuto' | 'sessionId' | 'urgent'>): Promise<boolean> => {
       const note: ClientNote = { id: uid(), at: new Date().toISOString(), text: text.trim().slice(0, 2000), ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v != null)) };
       const client = db?.clients.find((c) => c.id === clientId);
       // trener na urlopie: automatyczna odpowiedź (ta sama, którą dopisze baza — sekcja 29; id raz na dzień)
@@ -447,7 +547,7 @@ export function StoreProvider({
         // nie zapisało się w bazie — nie udajemy, że jest w aplikacji
         setDb((cur) => (cur ? { ...cur, clients: cur.clients.map((c) => (c.id === clientId ? { ...c, inbox: (c.inbox ?? []).filter((n) => n.id !== note.id) } : c)) } : cur));
       }
-      const mail = await emailTrainer(client?.name ?? 'Podopieczny', client?.email, note.text);
+      const mail = await emailTrainer(client?.name ?? 'Podopieczny', client?.email, note.urgent ? `PILNE: ${note.text}` : note.text);
       if (!saved && mail !== 'sent') {
         toast('Nie udało się wysłać. Sprawdź połączenie i spróbuj ponownie.');
         return false;
@@ -467,7 +567,11 @@ export function StoreProvider({
       if (!repo.respondAppointment) return false;
       try {
         const saved = await repo.respondAppointment(id, kind, reason);
-        if (saved) setDb((cur) => (cur ? { ...cur, appointments: cur.appointments.map((a) => (a.id === id ? { ...a, ...saved, id: a.id, clientId: a.clientId } : a)) } : cur));
+        if (saved) {
+          const fx = (cur: Db): Db => ({ ...cur, appointments: cur.appointments.map((a) => (a.id === id ? { ...a, ...saved, id: a.id, clientId: a.clientId } : a)) });
+          keep(fx);
+          setDb((cur) => (cur ? fx(cur) : cur));
+        }
         return true;
       } catch (e) {
         const m = (e as Error).message;
@@ -475,7 +579,7 @@ export function StoreProvider({
         return false;
       }
     },
-    [repo, toast],
+    [repo, toast, keep],
   );
 
   const movePlanWorkout = useCallback(
@@ -483,23 +587,51 @@ export function StoreProvider({
       if (!repo.movePlanWorkout) return false;
       const before = db?.plans.find((p) => p.id === planId);
       if (!before) return false;
-      setDb((cur) => (cur ? { ...cur, plans: cur.plans.map((p) => (p.id === planId ? moveWorkoutInPlan(p, workoutId, date, from, 'client') : p)) } : cur));
+      const fx = (d: Db): Db => ({ ...d, plans: d.plans.map((p) => (p.id === planId ? moveWorkoutInPlan(p, workoutId, date, from, 'client') : p)) });
+      const mine = moveWorkoutInPlan(before, workoutId, date, from, 'client');
+      setDb((cur) => (cur ? { ...cur, plans: cur.plans.map((p) => (p.id === planId ? (p === before ? mine : moveWorkoutInPlan(p, workoutId, date, from, 'client')) : p)) } : cur));
       try {
         await repo.movePlanWorkout(planId, workoutId, date, from);
+        keep(fx);
         return true;
       } catch (e) {
-        setDb((cur) => (cur ? { ...cur, plans: cur.plans.map((p) => (p.id === planId ? before : p)) } : cur));
+        // plan zmieniony w międzyczasie inną (zapisaną) zmianą — nie cofamy go do starej kopii, tylko pobieramy stan z bazy
+        if (dbRef.current?.plans.find((p) => p.id === planId) === mine) setDb((cur) => (cur ? { ...cur, plans: cur.plans.map((p) => (p === mine ? before : p)) } : cur));
+        else void load(true);
         toast(
           (e as Error)?.message === 'DB_OUTDATED'
             ? 'Przenoszenie treningów wymaga aktualizacji bazy przez trenera (sekcja 32). Napisz do trenera, kiedy zrobisz trening.'
             : navigator.onLine === false
               ? 'Brak internetu. Trening nie został przeniesiony.'
-              : `Nie udało się przenieść treningu: ${(e as Error)?.message ?? 'błąd'}`,
+              : scopeRef.current.startsWith('client')
+                ? 'Nie udało się przenieść treningu. Spróbuj za chwilę albo napisz do trenera.'
+                : `Nie udało się przenieść treningu: ${(e as Error)?.message ?? 'błąd'}`,
         );
         return false;
       }
     },
-    [repo, db, toast],
+    [repo, db, toast, keep, load],
+  );
+  const skipPlanWorkout = useCallback(
+    async (planId: string, workoutId: string, reason?: string, undo = false) => {
+      if (!repo.skipPlanWorkout) return false;
+      const before = db?.plans.find((p) => p.id === planId);
+      if (!before) return false;
+      const one = (p: Db['plans'][number]) => (undo ? unskipWorkoutInPlan(p, workoutId) : skipWorkoutInPlan(p, workoutId, reason, 'client'));
+      const mine = one(before);
+      setDb((cur) => (cur ? { ...cur, plans: cur.plans.map((p) => (p.id === planId ? (p === before ? mine : one(p)) : p)) } : cur));
+      try {
+        await repo.skipPlanWorkout(planId, workoutId, reason, undo);
+        keep((d) => ({ ...d, plans: d.plans.map((p) => (p.id === planId ? one(p) : p)) }));
+        return true;
+      } catch (e) {
+        if (dbRef.current?.plans.find((p) => p.id === planId) === mine) setDb((cur) => (cur ? { ...cur, plans: cur.plans.map((p) => (p === mine ? before : p)) } : cur));
+        else void load(true);
+        toast(navigator.onLine === false ? 'Brak internetu. Zmiana nie została zapisana.' : scopeRef.current.startsWith('client') ? 'Nie udało się zapisać. Spróbuj za chwilę albo napisz do trenera.' : `Nie udało się zapisać: ${(e as Error)?.message ?? 'błąd'}`);
+        return false;
+      }
+    },
+    [repo, db, toast, keep, load],
   );
   const setAthleteLive = useCallback(
     async (clientId: string, mark: { name: string; workoutId?: string } | null) => {
@@ -515,10 +647,70 @@ export function StoreProvider({
     [repo],
   );
 
+  // zainteresowani: osobna lista poza `db` (tabela leads), odświeżana przy powrocie do aplikacji (najwyżej co 60 s)
+  const [leads, setLeads] = useState<Lead[] | null>(null);
+  const leadsAt = useRef(0);
+  const loadLeads = useCallback(async () => {
+    if (!repo.loadLeads) return;
+    leadsAt.current = Date.now();
+    try {
+      setLeads(await repo.loadLeads());
+    } catch {
+      // brak internetu — zostaje ostatnia lista
+    }
+  }, [repo]);
+  useEffect(() => {
+    void loadLeads();
+    const onVis = () => document.visibilityState === 'visible' && Date.now() - leadsAt.current > 60_000 && void loadLeads();
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [loadLeads]);
+  const saveLead = useCallback(
+    async (lead: Lead, okMessage?: string) => {
+      if (!repo.saveLead) return false;
+      const before = leads;
+      setLeads((cur) => (cur ? (cur.some((l) => l.id === lead.id) ? cur.map((l) => (l.id === lead.id ? lead : l)) : [lead, ...cur]) : [lead]));
+      try {
+        await repo.saveLead(lead);
+        if (okMessage) toast(okMessage);
+        return true;
+      } catch (e) {
+        setLeads(before);
+        toast(isNetworkError(e) ? 'Brak internetu. Zgłoszenie nie zostało zapisane.' : 'Nie udało się zapisać zgłoszenia.');
+        return false;
+      }
+    },
+    [repo, leads, toast],
+  );
+  const deleteLead = useCallback(
+    async (id: string) => {
+      if (!repo.deleteLead) return false;
+      const before = leads;
+      setLeads((cur) => (cur ? cur.filter((l) => l.id !== id) : cur));
+      try {
+        await repo.deleteLead(id);
+        toast('Usunięto zgłoszenie.');
+        return true;
+      } catch {
+        setLeads(before);
+        toast('Nie udało się usunąć zgłoszenia.');
+        return false;
+      }
+    },
+    [repo, leads, toast],
+  );
+
   const ask = useCallback(
     (message: string, opts: { confirm?: string; danger?: boolean; cancel?: string } = {}) =>
       new Promise<boolean>((resolve) =>
-        setAsk({ message, confirm: opts.confirm ?? 'Usuń', danger: opts.danger ?? true, cancel: opts.cancel, resolve }),
+        setAsk({ message, confirm: opts.confirm ?? 'Usuń', danger: opts.danger ?? true, cancel: opts.cancel, resolve: (v) => resolve(v === true) }),
+      ),
+    [],
+  );
+  const choose = useCallback(
+    (message: string, opts: { confirm: string; alt: string; danger?: boolean; cancel?: string }) =>
+      new Promise<'confirm' | 'alt' | null>((resolve) =>
+        setAsk({ message, confirm: opts.confirm, alt: opts.alt, danger: opts.danger ?? true, cancel: opts.cancel, resolve: (v) => resolve(v === 'alt' ? 'alt' : v ? 'confirm' : null) }),
       ),
     [],
   );
@@ -547,9 +739,9 @@ export function StoreProvider({
   const value = useMemo(
     () =>
       db
-        ? { db, apply, toast, ask, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, cloud, signOut, pending: pending + callCount, sendPending: () => void sendPending(), rejected, retryRejected, dropRejected }
+        ? { db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, leads, saveLead, deleteLead, cloud, fresh, signOut, pending: pending + callCount, sendPending: () => void sendPending(), rejected, retryRejected, dropRejected }
         : null,
-    [db, apply, toast, ask, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, cloud, signOut, pending, callCount, sendPending, rejected, retryRejected, dropRejected],
+    [db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, leads, saveLead, deleteLead, cloud, fresh, signOut, pending, callCount, sendPending, rejected, retryRejected, dropRejected],
   );
   if (loadError)
     return (
@@ -582,7 +774,7 @@ export function StoreProvider({
       </div>
     );
 
-  const close = (ok: boolean) => {
+  const close = (ok: boolean | 'alt') => {
     askState?.resolve(ok);
     setAsk(null);
   };
@@ -654,7 +846,7 @@ export function useStore(): StoreValue {
 }
 
 /** Okno potwierdzenia: przy usuwaniu fokus startuje na „Anuluj”, Escape anuluje. */
-function AskDialog({ state, onClose }: { state: AskState; onClose: (ok: boolean) => void }) {
+function AskDialog({ state, onClose }: { state: AskState; onClose: (ok: boolean | 'alt') => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useDialog(ref, () => onClose(false), state.danger ? '.ask-cancel' : '.ask-ok');
   return (
@@ -667,6 +859,11 @@ function AskDialog({ state, onClose }: { state: AskState; onClose: (ok: boolean)
           <button className="btn btn-ghost ask-cancel" onClick={() => onClose(false)}>
             {state.cancel ?? 'Anuluj'}
           </button>
+          {state.alt && (
+            <button className="btn btn-secondary ask-alt" onClick={() => onClose('alt')}>
+              {state.alt}
+            </button>
+          )}
           <button className={`${state.danger ? 'btn btn-danger' : 'btn btn-primary'} ask-ok`} onClick={() => onClose(true)}>
             {state.confirm}
           </button>
@@ -674,4 +871,44 @@ function AskDialog({ state, onClose }: { state: AskState; onClose: (ok: boolean)
       </div>
     </div>
   );
+}
+
+/**
+ * Podgląd „Zobacz jako {imię}”: te same dane, ale każdy zapis jest zablokowany (komunikat zamiast zapisu).
+ * Czytanie, pytania i powiadomienia działają jak zwykle.
+ */
+export function ReadOnlyStore({ children, message = 'To tylko podgląd. Nic się nie zapisuje.' }: { children: ReactNode; message?: string }) {
+  const v = useStore();
+  const value = useMemo<StoreValue>(() => {
+    const no = () => {
+      v.toast(message);
+      return Promise.resolve(false);
+    };
+    const noVoid = () => {
+      v.toast(message);
+      return Promise.resolve();
+    };
+    return {
+      ...v,
+      apply: no,
+      reset: noVoid,
+      importDb: noVoid,
+      saveCheckin: noVoid,
+      addMeasurement: no,
+      saveIntake: no,
+      saveClientEntry: no,
+      saveHabitDay: noVoid,
+      sendClientNote: no,
+      sendClientMessage: no,
+      respondAppointment: no,
+      // znacznik treningu w toku ustawia się sam (bez komunikatu) — w podglądzie po cichu nic
+      setAthleteLive: () => Promise.resolve(),
+      movePlanWorkout: no,
+      skipPlanWorkout: no,
+      saveLead: no,
+      deleteLead: no,
+      fresh: false,
+    };
+  }, [v, message]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

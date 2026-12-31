@@ -286,7 +286,10 @@
   display: block;
   height: 100%;
   background: var(--color-accent);
-  transition: width 0.5s linear;
+  /* skalowanie zamiast szerokości: bez przeliczania układu co pół sekundy */
+  width: 100%;
+  transform-origin: left center;
+  transition: transform 0.5s linear;
 }
 .rest-full.is-hold .rf-bar > span {
   background: var(--color-ok);

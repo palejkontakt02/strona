@@ -1,6 +1,6 @@
 import { SET_TYPES, type Plan, type PlanExercise, type PlanWeek, type PlanWorkout, type SetGroup, type SetType } from '../domain';
 import { uid } from '../format';
-import { addDays, weekStart } from './dates';
+import { addDays, daysBetween, weekStart } from './dates';
 import { exerciseBlocks, exerciseLabels, mergeGroups } from './plan';
 import { cardioByName } from './run';
 import { parseDur, parseKm } from './running';
@@ -189,15 +189,25 @@ const DAYS: [RegExp, number][] = [
 ];
 
 /** Dzień z komórki: nazwa dnia / numer 1–7 → dzień tygodnia; data (dd.mm.rrrr, rrrr-mm-dd, numer seryjny Excela) → data. */
-export function parseDay(v: string, year = new Date().getFullYear()): { day?: number; date?: string } {
+/**
+ * `ref` — rok albo data odniesienia (start planu). Data bez roku („04.01”) dostaje rok, który daje termin
+ * najbliżej daty odniesienia (±pół roku): plan z grudnia ze styczniem trafia w następny rok, nie w poprzedni.
+ */
+export function parseDay(v: string, ref: number | string = new Date().getFullYear()): { day?: number; date?: string } {
   const t = v.trim();
   if (!t) return {};
   let m = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (m) return { date: `${m[1]}-${m[2]}-${m[3]}` };
   m = t.match(/(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?/);
   if (m && Number(m[2]) <= 12) {
-    const y = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : year;
-    return { date: `${y}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}` };
+    const md = `${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
+    let y = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : typeof ref === 'number' ? ref : Number(ref.slice(0, 4));
+    if (!m[3] && typeof ref === 'string' && /^\d{4}-\d{2}-\d{2}/.test(ref)) {
+      const diff = daysBetween(ref.slice(0, 10), `${y}-${md}`);
+      if (diff < -182) y++;
+      else if (diff > 182) y--;
+    }
+    return { date: `${y}-${md}` };
   }
   if (/^\d{5}(\.\d+)?$/.test(t)) {
     // numer seryjny daty z Excela (dni od 30.12.1899)
@@ -331,7 +341,8 @@ export function sheetToPlan(rows: string[][], map: SheetField[], headerRow: numb
   const warnings: string[] = [];
   const col = (f: SheetField) => map.indexOf(f);
   const get = (r: string[], f: SheetField) => (col(f) >= 0 ? (r[col(f)] ?? '').trim() : '');
-  const year = Number((opts.today ?? opts.startDate).slice(0, 4));
+  // data odniesienia dla dat bez roku: start planu (wybrany przez trenera), inaczej dziś
+  const ref = opts.startDate || opts.today || new Date().toISOString().slice(0, 10);
   const weeks: (PlanWeek & { key: string })[] = [];
   let cur = { week: '', day: '', workout: '' };
   let lastEx: PlanExercise | null = null;
@@ -411,7 +422,7 @@ export function sheetToPlan(rows: string[][], map: SheetField[], headerRow: numb
     // trening (jednostka) dla wiersza
     const week = weekFor(cur.week);
     const wname = cur.workout ? workoutName(cur.workout) : '';
-    const pd = parseDay(cur.day, year);
+    const pd = parseDay(cur.day, ref);
     const key = wname ? `n:${wname}` : `d:${cur.day ? fold(cur.day) : ''}`;
     let k = week.workouts.find((x) => wkey.get(x) === key);
     if (!k) {

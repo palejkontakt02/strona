@@ -1,3 +1,4 @@
+import { nextWorkout } from '../../lib/plan';
 /**
  * Postępy podopiecznego: seria tygodni z wykonanym planem i podsumowanie tygodnia z animowanym wykresem.
  * Logika w lib/weekStreak.ts (z testami); tu tylko widok. Wygląd: styles/features.css.
@@ -23,13 +24,16 @@ export function usePlanStreak(client: Client) {
   const today = todayISO();
   return useMemo(() => {
     const plans = db.plans.filter((p) => p.clientId === client.id);
-    const r = weekStreak(plans, sessions, today, client.absences?.length ? absentWeek(client.absences) : undefined);
+    // plan realizowany po terminie: w kalendarzu ten tydzień jest pusty, ale podopieczny ma kolejny tydzień planu do zrobienia
+    const active = plans.find((p) => p.active && !p.extra && !p.template) ?? null;
+    const liveGoal = nextWorkout(active, sessions)?.week.workouts.filter((k) => k.exercises.some((e) => e.name.trim())).length ?? 0;
+    const r = weekStreak(plans, sessions, today, client.absences?.length ? absentWeek(client.absences) : undefined, 10, liveGoal);
     const hasPlanData = r.cells.some((c) => c.state === 'ok' || c.state === 'miss' || c.state === 'live');
     return hasPlanData ? r : null;
   }, [db.plans, sessions, client.id, client.absences, today]);
 }
 
-const WEEKDAYS = ['pn', 'wt', 'śr', 'cz', 'pt', 'so', 'ni'];
+const WEEKDAYS = ['pn', 'wt', 'śr', 'cz', 'pt', 'so', 'nd'];
 
 function cellLabel(c: WeekCell) {
   const when = `tydzień od ${fmtShort(c.monday)}`;

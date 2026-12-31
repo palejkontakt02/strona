@@ -19,14 +19,8 @@ import { addDays, todayISO, weekStart } from '../lib/dates';
 import { computeLsi } from '../lib/tests';
 import { loadFor } from '../lib/strength';
 import type { Db } from './db';
-import { atlasFill, atlasToAdd, fromAtlas } from '../lib/library';
-
-/** Biblioteka na start: podstawowe ćwiczenia po polsku (z partiami z atlasu) + reszta atlasu bez duplikatów. */
-function seedLibrary(): LibraryExercise[] {
-  const own: LibraryExercise[] = LIBRARY.map(([name, cat]) => ({ id: uid(), name, cat }));
-  const filled = new Map(atlasFill(own).map((e) => [e.id, e]));
-  return [...own.map((e) => filled.get(e.id) ?? e), ...atlasToAdd(LIBRARY.map(([n]) => n)).map((a) => fromAtlas(a, uid()))];
-}
+import type { Lead } from '../lib/leads';
+import { missingFromAtlas } from './atlas';
 
 /* Deterministyczny generator — dane przykładowe zawsze takie same względem dzisiejszej daty. */
 function rng(seed: number) {
@@ -538,7 +532,7 @@ export function createEmpty(): Db {
     plans: [],
     sessions: [],
     appointments: [],
-    library: seedLibrary(),
+    library: [...LIBRARY, ...missingFromAtlas(LIBRARY.map(([n]) => n))].map(([name, cat]) => ({ id: uid(), name, cat })),
     locations: [{ id: uid(), name: 'Studio (własne)', kind: 'własne', hue: 165, payouts: [] }],
     trainer_notes: [],
   };
@@ -571,4 +565,14 @@ function demoComms(clients: Client[], sessions: TrainingSession[], today: string
     natalia.targets = { kcal: 1900, protein: 120, steps: 9000, water: 2 };
     natalia.dayLog = [1, 2, 3, 4, 5].map((d) => ({ date: addDays(today, -d), kcal: d === 2 ? 2700 : 1850 + d * 20, protein: d === 3 ? 70 : 110 + d, steps: 8000 + d * 300 }));
   }
+}
+
+/** Demo: zainteresowani (lista „Zainteresowani” w Podopiecznych) — zgłoszenie ze strony, polecenie i Instagram. */
+export function createSeedLeads(today = todayISO()): Lead[] {
+  const at = (daysAgo: number, hm: string) => new Date(`${addDays(today, -daysAgo)}T${hm}:00`).toISOString();
+  return [
+    { id: '0d5c1a3e-7b1f-4c55-9a51-1f0a5e0c0a01', createdAt: at(0, '09:12'), name: 'Marta Zielińska', email: 'marta.zielinska@example.com', phone: '+48 601 234 567', goal: 'Wracam po kontuzji', message: 'Poziom: Początkujący/a. Forma: Stacjonarnie w Krakowie', source: 'strona', status: 'nowe' },
+    { id: '0d5c1a3e-7b1f-4c55-9a51-1f0a5e0c0a02', createdAt: at(2, '18:40'), name: 'Tomasz Wrona', phone: '+48 512 345 678', goal: 'Chcę trenować mocniej', message: 'Polecił mnie Kacper. Trenuję na siłowni od 2 lat, chcę poprawić przysiad.', source: 'polecenie', status: 'kontakt', note: 'Oddzwonić w piątek po 17.' },
+    { id: '0d5c1a3e-7b1f-4c55-9a51-1f0a5e0c0a03', createdAt: at(6, '21:05'), name: 'Kinga', email: 'kinga.fit@example.com', goal: 'Coaching online', message: 'Napisała na Instagramie, pyta o cenę planu online.', source: 'instagram', status: 'konsultacja' },
+  ];
 }

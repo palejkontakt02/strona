@@ -18,6 +18,7 @@ import type { Absence } from '../../domain';
 import { milestones, monthsRange, monthSummary, shiftMonth, type MilestoneKind, type NextMilestone } from '../../lib/progress';
 import { MUSCLE_LABEL, muscleTier, weeklyMuscleSets, type Muscle, type MuscleWeekRow } from '../../lib/progressMuscles';
 import { StreakCard, WeekSummaryCard } from './WeekHub';
+import { YearRecapCard } from './YearRecap';
 import { dailyWellness, wellnessChange, wellnessWeeks, type WellnessWeek, type WellKey } from '../../lib/progressWellness';
 
 const NF0 = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 0 });
@@ -36,6 +37,7 @@ export function ProgressExtra({ client, part = 'top' }: { client: Client; part?:
     );
   return (
     <div className="pg">
+      <YearRecapCard client={client} />
       <StreakCard client={client} />
       <WeekSummaryCard client={client} />
       <MilestonesCard sessions={sessions} today={today} absences={client.absences} />

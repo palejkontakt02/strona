@@ -178,6 +178,21 @@
   /* formularz: wysyłka do skryptu Google Apps Script (Gmail + arkusz Google), patrz apps-script/README.md */
   var FORM_ENDPOINT = 'https://script.google.com/macros/s/AKfycby_h8HNtazMxGJG6s1aeZipsh9MyQ0-s3TrrgJUFI7cJvY3lwoWbsebgM8mqoV6zHQ/exec';
   var form = $('#form'), fmsg = $('#f-msg');
+  /* dodatkowo: kopia zgłoszenia do aplikacji trenera (Fitowa, lista „Zainteresowani”), funkcja submit_lead w Supabase.
+     Klucz publiczny (publishable), jak w aplikacji. Błąd tej wysyłki niczego nie psuje i nie jest pokazywany. */
+  var LEAD_URL = 'https://pmsspumbjsapjqkvjscz.supabase.co/rest/v1/rpc/submit_lead', LEAD_KEY = 'sb_publishable_WTAEHHICN_ZdqJnJTKNUpQ_sGD71FXb';
+  function saveLead(f) {
+    try {
+      var v = function (n) { var el = f.elements[n]; return el && el.value ? String(el.value).trim() : ''; };
+      if (v('_honey') || !window.fetch) return;
+      var extra = [v('poziom_zaawansowania') && 'Poziom: ' + v('poziom_zaawansowania'), v('forma_wspolpracy') && 'Forma: ' + v('forma_wspolpracy')].filter(Boolean).join('. ');
+      fetch(LEAD_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: LEAD_KEY },
+        body: JSON.stringify({ p_name: v('name'), p_email: v('email') || null, p_phone: v('telefon') || null, p_goal: v('cel_treningu') || null, p_message: extra || null, p_source: 'strona' })
+      }).catch(function () {});
+    } catch (e) { /* bez kopii w aplikacji, mail i tak idzie */ }
+  }
   if (form) form.addEventListener('submit', function (e) {
     e.preventDefault();
     var btn = $('button[type="submit"]', form), label = btn.textContent;
@@ -191,6 +206,7 @@
       'brak-danych': 'Wpisz imię oraz telefon albo e-mail.',
       'limit': 'Dziś przyszło już dużo zgłoszeń. Zadzwoń: 534 701 788 albo napisz: kontakt@sebastianpalej.pl.'
     };
+    saveLead(form);
     var ctl = window.AbortController ? new AbortController() : null, timer = ctl && setTimeout(function () { ctl.abort(); }, 20000);
     fetch(FORM_ENDPOINT, { method: 'POST', body: new URLSearchParams(new FormData(form)), signal: ctl ? ctl.signal : undefined })
       .then(function (res) { if (!res.ok) throw new Error('bad status'); return res.json(); })

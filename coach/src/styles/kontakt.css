@@ -643,3 +643,11 @@ button.chat-ref {
 .live-dot {
   background: var(--color-text);
 }
+
+/* Adres strony w wiadomości (np. link do opinii Google): do dotknięcia, łamany w długich adresach. */
+.chat-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}

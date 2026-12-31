@@ -1,3 +1,5 @@
+import { SetGroup } from '../components/SetGroup';
+import { PlanCheckSetting } from '../components/PlanCheckSheet';
 import { GoogleSheetsSettings } from '../components/GoogleSheets';
 import { AccountsPanel } from '../components/accounts';
 import { useEffect, useRef, useState } from 'react';
@@ -25,6 +27,10 @@ import { TrainerProfileSummary } from '../views/TrainerProfile';
 import { useTrainerProfile } from '../data/trainerProfile';
 import { priceDefaults, pricesLine } from '../lib/trainerProfile';
 import { renameCounts, renameIn } from '../lib/library';
+import { convertedLead } from '../lib/leads';
+import { useAccess, useCan } from '../data/access';
+import { StaffOwnSettings, StaffSettings } from '../views/Staff';
+import { SecuritySettings } from '../views/Security';
 
 function useClient(id: string): Client | undefined {
   const { db } = useStore();
@@ -33,10 +39,10 @@ function useClient(id: string): Client | undefined {
 
 /* ---------- nowy podopieczny ---------- */
 export function ClientModal({ m }: { m: Extract<ModalState, { kind: 'client' }> }) {
-  const { apply, toast, db } = useStore();
+  const { apply, toast, db, leads, saveLead } = useStore();
   const { closeModal, openClient } = useNav();
   const { profile } = useTrainerProfile();
-  const [d, setD] = useState(() => (m.client ? toDraft(m.client) : priceDefaults(profile, toDraft({ status: 'aktywny' }))));
+  const [d, setD] = useState(() => (m.client ? toDraft(m.client) : priceDefaults(profile, toDraft({ status: 'aktywny', ...m.prefill }))));
   const set = (k: string, v: string) => setD((x) => ({ ...x, [k]: v }));
   // cennik z profilu dochodzi po chwili (chmura) — uzupełnia tylko puste stawki
   const prices = JSON.stringify(profile.prices ?? null);
@@ -57,7 +63,10 @@ export function ClientModal({ m }: { m: Extract<ModalState, { kind: 'client' }> 
         const base: Client = m.client ?? { id: uid(), name: '', status: 'aktywny', startDate: todayISO(), createdAt: new Date().toISOString(), payments: [], measurements: [], tests: [], injuryLog: [], checkins: [] };
         const c = fromDraft(base, d);
         if (!m.client && !c.startDate) c.startDate = todayISO();
-        await apply([put('clients', c)], m.client ? 'Zapisano.' : 'Dodano podopiecznego.');
+        if (!(await apply([put('clients', c)], m.client ? 'Zapisano.' : 'Dodano podopiecznego.'))) return; // błąd zapisu: okno zostaje
+        // ze zgłoszenia: zgłoszenie dostaje status „podopieczny” i odnośnik do karty
+        const lead = !m.client && m.leadId ? leads?.find((l) => l.id === m.leadId) : undefined;
+        if (lead) void saveLead(convertedLead(lead, c.id));
         closeModal();
         // nowy podopieczny: Przegląd z „Pierwszymi krokami” i od razu okno zaproszenia
         if (!m.client) requestInvite(c.id);
@@ -161,7 +170,7 @@ export function TestModal({ m }: { m: Extract<ModalState, { kind: 'test' }> }) {
         if (P != null) t.right = P;
         if (lsi != null) t.lsi = lsi;
         if (involved) t.involved = involved;
-        await apply([put('clients', { ...client, tests: [...client.tests, t] })], 'Wynik dodany.');
+        if (!(await apply([put('clients', { ...client, tests: [...client.tests, t] })], 'Wynik dodany.'))) return; // błąd zapisu: okno zostaje
         closeModal();
       }}
     >
@@ -269,7 +278,7 @@ export function PaymentModal({ m }: { m: Extract<ModalState, { kind: 'payment' }
         if (m.type === 'pakiet') pay.sessions = parseInt(sessions, 10) || 0;
         if (m.type === 'abonament') pay.month = month;
         const payments = p ? client.payments.map((x) => (x.id === p.id ? pay : x)) : [...client.payments, pay];
-        await apply([put('clients', { ...client, payments })], p ? 'Płatność zapisana.' : 'Płatność dodana.');
+        if (!(await apply([put('clients', { ...client, payments })], p ? 'Płatność zapisana.' : 'Płatność dodana.'))) return; // błąd zapisu: okno zostaje
         closeModal();
       }}
     >
@@ -366,7 +375,7 @@ export function InjuryModal({ m }: { m: Extract<ModalState, { kind: 'injury' }> 
             className="btn btn-ghost btn-danger-text"
             onClick={async () => {
               if (!(await ask('Usunąć ten uraz z historii?'))) return;
-              await apply([put('clients', { ...client, injuryLog: client.injuryLog.filter((x) => x.id !== i.id) })], 'Uraz usunięty.');
+              if (!(await apply([put('clients', { ...client, injuryLog: client.injuryLog.filter((x) => x.id !== i.id) })], 'Uraz usunięty.'))) return; // błąd zapisu: okno zostaje
               closeModal();
             }}
           >
@@ -378,7 +387,7 @@ export function InjuryModal({ m }: { m: Extract<ModalState, { kind: 'injury' }> 
         if (!f.name.trim()) return;
         const inj: Injury = { id: i?.id ?? uid(), name: f.name.trim(), date: f.date, side: f.side || undefined, status: f.status as Injury['status'], returnDate: f.returnDate || undefined, note: f.note.trim() || undefined };
         const injuryLog = i ? client.injuryLog.map((x) => (x.id === i.id ? inj : x)) : [...client.injuryLog, inj];
-        await apply([put('clients', { ...client, injuryLog })], 'Zapisano uraz.');
+        if (!(await apply([put('clients', { ...client, injuryLog })], 'Zapisano uraz.'))) return; // błąd zapisu: okno zostaje
         closeModal();
       }}
     >
@@ -418,8 +427,10 @@ export function InjuryModal({ m }: { m: Extract<ModalState, { kind: 'injury' }> 
 
 /* ---------- ćwiczenie w bibliotece ---------- */
 export function ExerciseModal({ m }: { m: Extract<ModalState, { kind: 'exercise' }> }) {
-  const { apply, ask, db } = useStore();
+  const { apply, ask, db, toast } = useStore();
   const { closeModal } = useNav();
+  // współpracownik: dodaje i poprawia ćwiczenie; usuwanie i zmiana nazwy w historii treningów to sprawy trenera
+  const staff = useCan().staff;
   const e = m.exercise;
   const [name, setName] = useState(e?.name ?? m.name ?? '');
   const [cat, setCat] = useState<ExerciseCategory>(e?.cat ?? 'Dół ciała');
@@ -434,13 +445,13 @@ export function ExerciseModal({ m }: { m: Extract<ModalState, { kind: 'exercise'
       title={e ? 'Ćwiczenie' : 'Nowe ćwiczenie'}
       onClose={closeModal}
       extraActions={
-        e && (
+        e && !staff && (
           <button
             type="button"
             className="btn btn-ghost btn-danger-text"
             onClick={async () => {
               if (!(await ask(`Usunąć „${e.name}” z biblioteki? Plany i treningi zostaną bez zmian.`))) return;
-              await apply([del('library', e.id)], 'Usunięto z biblioteki.');
+              if (!(await apply([del('library', e.id)], 'Usunięto z biblioteki.'))) return; // błąd zapisu: okno zostaje
               closeModal();
             }}
           >
@@ -450,8 +461,10 @@ export function ExerciseModal({ m }: { m: Extract<ModalState, { kind: 'exercise'
       }
       onSubmit={async () => {
         if (!name.trim()) return;
+        const clash = db.library.find((x) => x.id !== e?.id && x.name.trim().toLowerCase() === name.trim().toLowerCase());
+        if (clash) return toast(`W bibliotece jest już ćwiczenie „${clash.name}”. Zmień nazwę albo edytuj tamto ćwiczenie.`);
         const altList = [...new Set(alts.split(/[,;\n]/).map((x) => x.trim()).filter((x) => x && x.toLowerCase() !== name.trim().toLowerCase()))].slice(0, 6);
-        const item = put('library', {
+        const row = {
           id: e?.id ?? uid(),
           name: name.trim(),
           cat,
@@ -461,16 +474,26 @@ export function ExerciseModal({ m }: { m: Extract<ModalState, { kind: 'exercise'
           perSide: perSide || undefined,
           timed: timed || undefined,
           alts: altList.length ? altList : undefined,
-        });
+          aka: e?.aka,
+        };
+        const item = put('library', row);
         // zmiana nazwy: ta sama nazwa w planach i historii — inaczej rozetnie historię i rekordy ćwiczenia
-        const n = e && e.name.trim() !== name.trim() ? renameCounts(db.plans, db.sessions, e.name) : null;
+        const n = e && !staff && e.name.trim() !== name.trim() ? renameCounts(db.plans, db.sessions, e.name) : null;
         if (e && n && (n.plans || n.sessions)) {
           const all = await ask(`Zmienić nazwę „${e.name}” → „${name.trim()}” też w planach (${n.plans}) i historii treningów (${n.sessions})? Dzięki temu historia i rekordy ćwiczenia zostaną razem.`, { confirm: 'Zmień wszędzie', cancel: 'Tylko w bibliotece', danger: false });
           const r = all ? renameIn(db.plans, db.sessions, e.name, name.trim()) : { plans: [], sessions: [] };
-          await apply([item, ...r.plans.map((p) => put('plans', p)), ...r.sessions.map((s) => put('sessions', s))], all ? `Zmieniono nazwę w bibliotece, ${n.plans} ${plural(n.plans, 'planie', 'planach', 'planach')} i ${n.sessions} ${plural(n.sessions, 'treningu', 'treningach', 'treningach')}.` : 'Zapisano ćwiczenie (plany i historia bez zmian).');
+          // zamienniki w innych ćwiczeniach wskazują nową nazwę
+          const altFix = all
+            ? db.library
+                .filter((x) => x.id !== e.id && x.alts?.some((a) => a.trim().toLowerCase() === e.name.trim().toLowerCase()))
+                .map((x) => put('library', { ...x, alts: x.alts!.map((a) => (a.trim().toLowerCase() === e.name.trim().toLowerCase() ? name.trim() : a)) }))
+            : [];
+          // dawna nazwa zostaje w bibliotece jako „aka”: notatki podopiecznych do ćwiczenia dalej się pokazują
+          const akaItem = all ? put('library', { ...row, aka: [...new Set([...(e.aka ?? []), e.name.trim()])].filter((x) => x.toLowerCase() !== name.trim().toLowerCase()).slice(-5) }) : item;
+          await apply([akaItem, ...altFix, ...r.plans.map((p) => put('plans', p)), ...r.sessions.map((s) => put('sessions', s))], all ? `Zmieniono nazwę w bibliotece, ${n.plans} ${plural(n.plans, 'planie', 'planach', 'planach')} i ${n.sessions} ${plural(n.sessions, 'treningu', 'treningach', 'treningach')}.` : 'Zapisano ćwiczenie (plany i historia bez zmian).');
           return closeModal();
         }
-        await apply([item], 'Zapisano ćwiczenie.');
+        if (!(await apply([item], 'Zapisano ćwiczenie.'))) return; // błąd zapisu: okno zostaje
         closeModal();
       }}
     >
@@ -523,6 +546,7 @@ export function DataModal() {
   const { db, reset, importDb, ask, toast, cloud, signOut } = useStore();
   const { closeModal, go, openModal } = useNav();
   const file = useRef<HTMLInputElement>(null);
+  const access = useAccess();
 
   const exportAll = () => {
     const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
@@ -546,31 +570,54 @@ export function DataModal() {
     }
   };
 
+  // współpracownik: tylko wygląd, bezpieczeństwo i wylogowanie (dane, konta i automaty zostają u trenera)
+  if (access.kind === 'staff') return <StaffOwnSettings onClose={closeModal} signOut={signOut} />;
+
   return (
     <Modal title="Ustawienia" onClose={closeModal}>
-      <h4>Mój profil</h4>
-      <TrainerProfileSummary />
-      <h4 className="form-section">Kolory</h4>
-      <PalettePicker />
-      <PushSettings role="trainer" />
-      <h4 className="form-section">Arkusze Google</h4>
-      <GoogleSheetsSettings />
-      <h4 className="form-section">Konta w aplikacji</h4>
-      <AccountsPanel />
-      <h4 className="form-section">Miejsca treningów</h4>
-      <p className="muted small">{db.locations.map((l) => l.name).join(' · ') || 'Brak zapisanych miejsc.'}</p>
-      <button type="button" className="btn btn-secondary" onClick={() => openModal({ kind: 'locations' })}>
-        Miejsca i kluby…
-      </button>
-      <h4 className="form-section">Automatyczne wiadomości</h4>
-      <p className="muted small">Rekord, przerwa w treningach, koniec pakietu, urodziny. Wysyłane same, raz.</p>
-      <button type="button" className="btn btn-secondary" onClick={() => openModal({ kind: 'autoMessages' })}>
-        Automatyczne wiadomości…
-      </button>
-      <h4 className="form-section">Dane</h4>
+      <div className="set-groups">
+      <SetGroup icon="user" title="Konto" hint="Twój profil, konta podopiecznych, wylogowanie" open>
+        <TrainerProfileSummary />
+        <h4 className="form-section">Konta w aplikacji</h4>
+        <AccountsPanel />
+        {signOut && (
+          <button type="button" className="btn btn-ghost" onClick={signOut}>
+            Wyloguj
+          </button>
+        )}
+      </SetGroup>
+      <SetGroup icon="eye" title="Wygląd i powiadomienia" hint="Kolory, styl, powiadomienia na telefonie">
+        <PalettePicker />
+        <PushSettings role="trainer" />
+      </SetGroup>
+      <SetGroup icon="users" title="Współpracownicy" hint="Asystent, fizjoterapeuta, dietetyk: zaproszenia i uprawnienia">
+        <StaffSettings />
+      </SetGroup>
+      <SetGroup icon="lock" title="Bezpieczeństwo" hint="Logowanie dwuetapowe kodem z aplikacji">
+        <SecuritySettings />
+      </SetGroup>
+      <SetGroup icon="dumbbell" title="Miejsca i kluby" hint={db.locations.map((l) => l.name).join(' · ') || 'Brak zapisanych miejsc'}>
+        <p className="muted small">Miejsce oznacza wizyty i treningi. Przy klubie ustawisz stawkę, którą klub Ci wypłaca.</p>
+        <button type="button" className="btn btn-secondary" onClick={() => openModal({ kind: 'locations' })}>
+          Miejsca i kluby…
+        </button>
+      </SetGroup>
+      <SetGroup icon="clipboard" title="Plany" hint="Sprawdzanie planu przed zapisem">
+        <PlanCheckSetting />
+        <p className="muted small">Przed zapisem planu pokazuje serie na partię i uwagi. Niczego nie blokuje.</p>
+      </SetGroup>
+      <SetGroup icon="repeat" title="Automaty i integracje" hint="Automatyczne wiadomości, Arkusze Google">
+        <p className="muted small">Rekord, przerwa w treningach, koniec pakietu, urodziny. Wysyłane same, raz.</p>
+        <button type="button" className="btn btn-secondary" onClick={() => openModal({ kind: 'autoMessages' })}>
+          Automatyczne wiadomości…
+        </button>
+        <h4 className="form-section">Arkusze Google</h4>
+        <GoogleSheetsSettings />
+      </SetGroup>
+      <SetGroup icon="download" title="Dane" hint="Kopia zapasowa, import, czyszczenie">
       {cloud ? (
         <p className="small">
-          Dane są <strong>w chmurze</strong>. Klienci widzą tylko swoje treningi i plany.
+          Dane są <strong>w chmurze</strong>. Podopieczni widzą tylko swoje treningi i plany.
         </p>
       ) : (
         <p className="small">
@@ -588,12 +635,6 @@ export function DataModal() {
           Wczytaj kopię z pliku…
         </button>
         <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onImport(e.target.files[0])} />
-
-        {signOut && (
-          <button type="button" className="btn btn-ghost" onClick={signOut}>
-            Wyloguj
-          </button>
-        )}
       </div>
       {/* osobno i zwinięte — z dala od kopii zapasowej, żeby nie kliknąć przez pomyłkę */}
       <details className="danger-zone">
@@ -628,6 +669,8 @@ export function DataModal() {
         </button>
         </div>
       </details>
+      </SetGroup>
+      </div>
     </Modal>
   );
 }

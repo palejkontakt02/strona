@@ -1,0 +1,470 @@
+/* Biblioteka rozgrzewek (wub-, wul-, wuf-, pe-warmup) i plan powrotu po kontuzji (rtp-). Kolory z motywu. */
+
+/* ---------- rozgrzewka w odtwarzaczu ---------- */
+.wub {
+  margin: var(--space-3) 0;
+  padding: var(--space-4);
+  border: 1px dashed var(--color-divider);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-surface) 60%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.wub-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.wub-head h3 {
+  margin: 2px 0 0;
+  font-size: var(--fs-md, 1rem);
+}
+.wub-min {
+  font-weight: 400;
+  font-size: 0.9em;
+}
+.wub-count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--color-neutral-400);
+}
+.wub-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wub-item {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.wub-item:hover {
+  background: color-mix(in srgb, var(--color-text) 5%, transparent);
+}
+.wub-item:focus-visible {
+  outline: 2px solid var(--focus, var(--color-text));
+  outline-offset: 1px;
+}
+.wub-check {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--color-neutral-500);
+  display: grid;
+  place-items: center;
+}
+.wub-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wub-dose {
+  flex: none;
+  color: var(--color-neutral-400);
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+}
+.wub-item.on .wub-check {
+  background: var(--color-ok);
+  border-color: var(--color-ok);
+  color: var(--on-ok, var(--color-surface));
+}
+.wub-item.on .wub-name {
+  color: var(--color-neutral-400);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--color-neutral-400) 60%, transparent);
+}
+.wub-foot {
+  padding-top: var(--space-1, 4px);
+}
+.wub-done {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-style: solid;
+}
+.wub-tick {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--color-ok);
+  color: var(--on-ok, var(--color-surface));
+}
+.wub-preview {
+  margin: 0;
+}
+
+/* ---------- biblioteka rozgrzewek (arkusz) ---------- */
+.wul-top h3,
+.wuf h3 {
+  margin: 2px 0 0;
+}
+.wul-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.wul-item {
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.wul-item.open {
+  border-color: color-mix(in srgb, var(--color-text) 22%, var(--color-divider));
+}
+.wul-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-height: 56px;
+}
+.wul-row b {
+  display: block;
+}
+.wul-meta {
+  display: block;
+  margin-top: 2px;
+}
+.wul-body {
+  padding: 0 var(--space-4) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.wul-steps {
+  margin: 0;
+  padding-left: 1.4em;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wul-steps li::marker {
+  color: var(--color-neutral-400);
+  font-variant-numeric: tabular-nums;
+}
+.wul-steps li {
+  padding-left: 2px;
+}
+.wul-steps li span + span {
+  margin-left: var(--space-2);
+  font-size: 0.9em;
+}
+.wul-actions {
+  flex-wrap: wrap;
+}
+.wuf {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.wuf-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.wuf-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+.wuf-row-head {
+  padding: 0 2px;
+}
+.wuf-min {
+  max-width: 220px;
+}
+
+/* ---------- rozgrzewka w edytorze planu ---------- */
+.pe-warmup {
+  margin: var(--space-2) 0 var(--space-1, 4px);
+  padding: var(--space-3);
+  border: 1px dashed var(--color-divider);
+  border-radius: var(--radius-md);
+}
+.pe-warmup-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.pe-warmup-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+}
+.pe-warmup-steps {
+  margin-top: var(--space-3);
+}
+
+/* ---------- plan powrotu ---------- */
+.rtp-injury {
+  margin: 0 0 var(--space-3);
+}
+.rtp-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.rtp-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  font-size: 0.78rem;
+  line-height: 1.25;
+  color: var(--color-neutral-400);
+}
+/* linia między kropkami */
+.rtp-step + .rtp-step::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  right: calc(50% + 14px);
+  width: calc(100% - 28px + var(--space-2));
+  height: 2px;
+  background: var(--color-divider);
+}
+.rtp-step.is-done + .rtp-step::before {
+  background: var(--color-ok);
+}
+.rtp-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border: 2px solid var(--color-divider);
+  background: var(--color-surface);
+  font-variant-numeric: tabular-nums;
+}
+.rtp-step.is-done .rtp-dot {
+  background: var(--color-ok);
+  border-color: var(--color-ok);
+  color: var(--on-ok, var(--color-surface));
+}
+.rtp-step.is-cur .rtp-dot {
+  border-color: var(--color-text);
+  color: var(--color-text);
+}
+.rtp-step.is-cur {
+  color: var(--color-text);
+  font-weight: 600;
+}
+.rtp-step-date {
+  font-weight: 400;
+  font-size: 0.7rem;
+  color: var(--color-neutral-400);
+}
+.rtp-stage {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-divider);
+}
+.rtp-stage h5 {
+  margin: 0;
+  font-size: 1rem;
+}
+.rtp-stage > p {
+  margin: var(--space-1, 4px) 0 0;
+}
+.rtp-crit {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.rtp-crit-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.rtp-crit-btn {
+  flex: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: -6px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  color: inherit;
+}
+.rtp-check {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 2px solid var(--color-neutral-500);
+  display: grid;
+  place-items: center;
+}
+.rtp-check.on {
+  background: var(--color-ok);
+  border-color: var(--color-ok);
+  color: var(--on-ok, var(--color-surface));
+}
+.rtp-crit-text {
+  display: block;
+  line-height: 1.35;
+  padding-top: 2px;
+}
+.rtp-auto {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.8rem;
+  color: var(--color-neutral-400);
+}
+.rtp-auto.is-ok {
+  color: var(--color-ok);
+}
+.rtp-auto.is-no {
+  color: var(--color-warn);
+}
+.rtp-actions {
+  margin-top: var(--space-4);
+}
+.rtp-done {
+  margin-top: var(--space-4);
+}
+.rtp-done p {
+  margin: 0 0 var(--space-2);
+}
+.rtp-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.rtp-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.rtp-form-row .field {
+  min-width: 120px;
+}
+.rtp-edit-stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-md);
+}
+.rtp-edit-stage.is-cur {
+  border-color: color-mix(in srgb, var(--color-text) 30%, var(--color-divider));
+}
+.rtp-edit-head,
+.rtp-edit-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.rtp-edit-crit {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: var(--space-2);
+  border-left: 2px solid var(--color-divider);
+}
+.rtp-edit-auto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.rtp-edit-auto .input {
+  width: 3em;
+  min-height: 34px;
+  height: 34px;
+  padding: 0 4px;
+  font-size: 0.9rem;
+  text-align: center;
+}
+.rtp-edit-auto .input.rtp-ex {
+  width: 11em;
+  padding-inline: 8px;
+  text-align: left;
+}
+/* podopieczny: karta na Dziś */
+.rtp-ath {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.rtp-ath h3 {
+  margin: 0;
+}
+.rtp-ath > p {
+  margin: 0;
+}
+.rtp-goal {
+  margin: 4px 0 0;
+  font-size: 0.95rem;
+}
+.rtp-sub {
+  margin: var(--space-2) 0 0;
+  font-size: 0.95rem;
+}
+.rtp-ath .rtp-crit {
+  margin-top: 0;
+}
+.wub-done .link {
+  align-self: center;
+}

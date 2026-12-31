@@ -167,7 +167,7 @@ export function LineChart({
           const pts = [...s.pts].sort((a, b) => a.x.localeCompare(b.x));
           return (
             <g key={s.label} className={`line line-${s.tone ?? 'accent'}`}>
-              <polyline points={pts.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')} />
+              <polyline pathLength={1} points={pts.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')} />
               {pts.map((p) => (
                 <circle key={p.x} cx={X(p.x)} cy={Y(p.y)} r={3}>
                   <title>{`${fmtShort(p.x)}: ${format(p.y)}`}</title>

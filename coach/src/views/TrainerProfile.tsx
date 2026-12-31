@@ -1,8 +1,12 @@
+import { igHandle } from '../lib/recordShare';
+import { DEFAULT_VISIT_TYPES } from '../lib/appts';
 import { useEffect, useRef, useState } from 'react';
 import { Field, Icon, Modal } from '../components/ui';
 import type { Appointment } from '../domain';
 import { put } from '../data/db';
 import { deleteClientFile, fileUrl, isImage, saveClientFile } from '../data/files';
+import { videoLinkProblem } from '../lib/welcomeVideo';
+import { WelcomePlayer } from '../athlete/WelcomeVideo';
 import { PROFILE_PHOTO_FOLDER, saveTrainerProfile, useTrainerProfile, type TrainerProfile } from '../data/trainerProfile';
 import { useStore } from '../data/store';
 import { fmtDay, fmtWeekday, initials, plural } from '../format';
@@ -10,6 +14,9 @@ import { todayISO } from '../lib/dates';
 import { num } from '../lib/parse';
 import { cancelByTrainer, fmtAccount, normalizeProfile, onVacation, pricesLine, profileProblems, vacationAppointments, vacationReplyText, WEEKDAYS, workHoursLine } from '../lib/trainerProfile';
 import { useNav } from '../nav';
+import { ReviewAskStat } from './ReviewAsk';
+import { reviewLinkProblem } from '../lib/reviewAsk';
+import { reminderSendAt, reminderText, VISIT_REMINDER_OPTIONS, visitReminderMode, type VisitReminderMode } from '../lib/visitReminder';
 
 /* Profil trenera (Ustawienia → „Mój profil”): dane widoczne dla podopiecznych, cennik, godziny, urlop. */
 
@@ -89,6 +96,11 @@ function toDraft(p: TrainerProfile): Draft {
     vacFrom: p.vacation?.from ?? '',
     vacTo: p.vacation?.to ?? '',
     vacMsg: p.vacation?.message ?? '',
+    visitReminder: visitReminderMode(p),
+    googleReviewLink: p.googleReviewLink ?? '',
+    instagram: p.instagram ? `@${p.instagram}` : '',
+    welcomeUrl: p.welcomeVideo?.url ?? '',
+    welcomeNote: p.welcomeVideo?.note ?? '',
   };
 }
 
@@ -111,6 +123,10 @@ function fromDraft(base: TrainerProfile, d: Draft): TrainerProfile {
     workHours: d.whFrom && d.whTo && days.length ? { from: d.whFrom, to: d.whTo, days } : undefined,
     weeklyNote: d.weeklyNote,
     vacation: d.vacFrom && d.vacTo ? { from: d.vacFrom, to: d.vacTo, message: d.vacMsg } : undefined,
+    visitReminder: d.visitReminder as VisitReminderMode,
+    googleReviewLink: d.googleReviewLink,
+    instagram: d.instagram,
+    welcomeVideo: d.welcomeUrl?.trim() ? { url: d.welcomeUrl, note: d.welcomeNote } : undefined,
   });
 }
 
@@ -121,6 +137,12 @@ export function TrainerProfileModal() {
   const [d, setD] = useState<Draft>(() => toDraft(profile));
   const [photo, setPhoto] = useState<string | undefined>(profile.photo);
   const [busy, setBusy] = useState(false);
+  const toTypes = (p: TrainerProfile) => (p.visitTypes ?? DEFAULT_VISIT_TYPES).map((t) => ({ name: t.name, min: t.duration ? String(t.duration) : '' }));
+  const [types, setTypesRaw] = useState(() => toTypes(profile));
+  const setTypes = (next: { name: string; min: string }[]) => {
+    touched.current = true;
+    setTypesRaw(next);
+  };
   const [toCancel, setToCancel] = useState<Appointment[] | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const fileRef = useRef<HTMLInputElement>(null);
@@ -130,6 +152,7 @@ export function TrainerProfileModal() {
     if (loaded && !touched.current) {
       setD(toDraft(profile));
       setPhoto(profile.photo);
+      setTypesRaw(toTypes(profile));
     }
   }, [loaded, profile]);
   const set = (k: string, v: string) => {
@@ -137,9 +160,22 @@ export function TrainerProfileModal() {
     setD((x) => ({ ...x, [k]: v }));
   };
   const inp = (k: string, extra: Record<string, unknown> = {}) => <input className="input" value={d[k]} onChange={(e) => set(k, e.target.value)} {...extra} />;
-  const draft = fromDraft({ ...profile, photo }, d);
+  const draft = fromDraft({ ...profile, photo, visitTypes: types.map((t) => ({ name: t.name, duration: num(t.min) ?? undefined })) }, d);
   const problems = profileProblems(draft);
+  const wvProblem = videoLinkProblem(d.welcomeUrl);
+  if (wvProblem) problems.push(`Wideo powitalne: ${wvProblem}`);
   if (d.vacFrom && d.vacTo && d.vacTo < d.vacFrom) problems.push('Urlop: data końca przed datą początku.');
+  if (d.whFrom && d.whTo && !d.whDays.split(',').filter(Boolean).length) problems.push('Godziny pracy: zaznacz dni pracy.');
+  if (!!d.whFrom !== !!d.whTo && d.whDays.split(',').filter(Boolean).length) problems.push('Godziny pracy: wpisz godzinę od i do.');
+  for (const t of types) {
+    const raw = String(t.min ?? '').trim();
+    if (!raw || !t.name.trim()) continue;
+    const v = num(raw);
+    if (v == null || !Number.isInteger(v) || v < 5 || v > 600) {
+      problems.push(`„${t.name.trim()}”: czas wizyty w pełnych minutach, od 5 do 600.`);
+      break;
+    }
+  }
   const days = d.whDays.split(',').filter(Boolean).map(Number);
   const nameOf = (id: string) => db.clients.find((c) => c.id === id)?.name ?? '—';
 
@@ -281,6 +317,22 @@ export function TrainerProfileModal() {
         <Field label="Od">{inp('whFrom', { type: 'time' })}</Field>
         <Field label="Do">{inp('whTo', { type: 'time' })}</Field>
       </div>
+      <div className="field field-wide visit-types">
+        <span>Rodzaje wizyt (poza treningiem)</span>
+        {types.map((t, i) => (
+          <div key={i} className="visit-type-row">
+            <input className="input" maxLength={40} placeholder="np. Masaż" aria-label="Nazwa rodzaju wizyty" value={t.name} onChange={(e) => setTypes(types.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+            <input className="input visit-type-min" inputMode="numeric" placeholder="min" aria-label={`Czas w minutach: ${t.name || 'rodzaj wizyty'}`} value={t.min} onChange={(e) => setTypes(types.map((x, j) => (j === i ? { ...x, min: e.target.value } : x)))} />
+            <button type="button" className="icon-btn" aria-label={`Usuń rodzaj: ${t.name || 'pusty'}`} onClick={() => setTypes(types.filter((_, j) => j !== i))}>
+              ×
+            </button>
+          </div>
+        ))}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTypes([...types, { name: '', min: '' }])}>
+          + dodaj rodzaj wizyty
+        </button>
+        <span className="muted small">Wybierasz je przy dodawaniu wizyty. To sam termin w kalendarzu: bez treningu i bez zdejmowania z pakietu. Usunięcie rodzaju nie zmienia wizyt już zapisanych.</span>
+      </div>
       <div className="tp-days" role="group" aria-label="Dni pracy">
         {WEEKDAYS.map(([n, l]) => {
           const on = days.includes(n);
@@ -292,6 +344,47 @@ export function TrainerProfileModal() {
         })}
         {draft.workHours && <span className="muted small">{workHoursLine(draft.workHours)}</span>}
       </div>
+
+      <div className="field field-wide">
+        <span>Przypomnienie o wizycie dla podopiecznego</span>
+        <div className="tp-days" role="radiogroup" aria-label="Kiedy przypominać o wizycie">
+          {VISIT_REMINDER_OPTIONS.map((o) => {
+            const on = (d.visitReminder || 'morning') === o.mode;
+            return (
+              <button key={o.mode} type="button" role="radio" className={`chip${on ? ' active' : ''}`} aria-checked={on} onClick={() => set('visitReminder', o.mode)}>
+                {o.label}
+              </button>
+            );
+          })}
+        </div>
+        <span className="muted small">{reminderPreview(visitReminderMode(draft), db.appointments, db.locations)}</span>
+      </div>
+
+      <h4 className="form-section">Opinie w Google</h4>
+      <div className="form-grid">
+        <Field label="Link do opinii Google" wide hint={reviewLinkProblem(d.googleReviewLink) ?? 'W Profilu firmy w Google: „Poproś o opinie”, skopiuj link (np. g.page/r/…/review).'}>
+          {inp('googleReviewLink', { type: 'url', inputMode: 'url', autoCapitalize: 'none', placeholder: 'https://g.page/r/…/review' })}
+        </Field>
+      </div>
+      <ReviewAskStat />
+
+      <h4 className="form-section">Instagram</h4>
+      <div className="form-grid">
+        <Field label="Instagram" wide hint={d.instagram && !igHandle(d.instagram) ? 'Wpisz nazwę konta, np. @trener.sebastian (litery, cyfry, kropka, podkreślenie).' : 'Podpis na grafikach z rekordem podopiecznego, np. @trener.sebastian.'}>
+          {inp('instagram', { inputMode: 'text', autoCapitalize: 'none', placeholder: '@konto' })}
+        </Field>
+      </div>
+      <h4 className="form-section">Wideo powitalne</h4>
+      <p className="muted small">Nowy podopieczny zobaczy je na ekranie Dziś przy pierwszym wejściu (po obejrzeniu karta znika), a później zawsze w zakładce Trener.</p>
+      <div className="form-grid">
+        <Field label="Link do filmu (YouTube albo Vimeo)" wide hint={wvProblem ?? 'Film może być „niepubliczny” na YouTube: zobaczą go tylko osoby z linkiem.'}>
+          {inp('welcomeUrl', { type: 'text', inputMode: 'url', autoCorrect: 'off', spellCheck: false, autoCapitalize: 'none', placeholder: 'https://youtu.be/…' })}
+        </Field>
+        <Field label="Dopisek pod filmem (opcjonalnie)" wide>
+          {inp('welcomeNote', { maxLength: 200, placeholder: 'np. Kilka słów o tym, jak będziemy pracować' })}
+        </Field>
+      </div>
+      {d.welcomeUrl.trim() && !wvProblem && <WelcomePlayer url={d.welcomeUrl} title="Podgląd wideo powitalnego" />}
 
       <h4 className="form-section">Zdanie na tydzień</h4>
       <Field label="Dopisuje się do zapowiedzi tygodnia" wide>
@@ -319,4 +412,17 @@ export function TrainerProfileModal() {
       )}
     </Modal>
   );
+}
+
+/** Podgląd przypomnienia: najbliższa zaplanowana wizyta (albo przykładowa o 17:00) w wybranym trybie. */
+function reminderPreview(mode: VisitReminderMode, appts: Appointment[], locations: { id: string; name: string }[]): string {
+  const now = todayISO();
+  const next = appts.filter((a) => a.status === 'planned' && !a.sessionId && a.date >= now && a.time).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
+  const sample: Appointment = next ?? { id: 'sample', clientId: '', date: now, time: '17:00', status: 'planned', locationId: locations[0]?.id };
+  const { body } = reminderText(sample, mode, locations);
+  const at = reminderSendAt(sample, mode);
+  const hint = VISIT_REMINDER_OPTIONS.find((o) => o.mode === mode)?.hint ?? '';
+  const when = mode === 'evening' ? `dzień wcześniej o ${at.time}` : `o ${at.time.replace(/^0/, '')}`;
+  const time = sample.time.replace(/^0(\d)/, '$1');
+  return `${hint} Przy wizycie o ${time} podopieczny dostanie ${when}: „${body}”`;
 }

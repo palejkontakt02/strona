@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Client, SessionExercise, TrainingSession } from '../domain';
 import { addDays } from './dates';
-import { DEFAULT_RULES, clientEvents, dueMessages, fillTemplate, isBirthday, normalizeRules, absentRecently, parseCounts, sampleVars, treningi, type AutoRules } from './autoMessages';
+import { DEFAULT_RULES, addMonths, anniversaryDue, clientEvents, cooperationStart, dueMessages, fillTemplate, isBirthday, monthsText, normalizeRules, absentRecently, parseCounts, parseMonths, sampleVars, treningi, type AutoRules } from './autoMessages';
 
 const TODAY = '2026-10-26';
 const NOW = new Date('2026-10-26T09:00:00+01:00');
@@ -132,6 +132,57 @@ describe('reguły', () => {
     expect(ev[0]).toMatchObject({ kind: 'milestone', key: '10', text: expect.stringContaining('Twój 10. trening') });
     const old = Array.from({ length: 11 }, (_, i) => S(addDays('2026-10-01', i)));
     expect(clientEvents(C(), old, only('milestone'), TODAY)).toEqual([]);
+  });
+});
+
+describe('(g) rocznica współpracy', () => {
+  it('pomocnicze: miesiące, tekst, początek', () => {
+    expect(addMonths('2026-01-31', 1)).toBe('2026-02-28');
+    expect(addMonths('2027-11-30', 3)).toBe('2028-02-29');
+    expect(addMonths('2026-07-26', 3)).toBe('2026-10-26');
+    expect([1, 3, 5, 6, 12, 18, 24, 36, 60].map(monthsText)).toEqual(['1 miesiąc', '3 miesiące', '5 miesięcy', 'pół roku', 'rok', 'półtora roku', '2 lata', '3 lata', '5 lat']);
+    expect(cooperationStart({ startDate: '2026-01-10' }, [{ date: '2026-02-01' }])).toBe('2026-01-10');
+    expect(cooperationStart({}, [{ date: '2026-02-01' }])).toBe('2026-02-01');
+    expect(cooperationStart({}, [])).toBeNull();
+    expect(cooperationStart({ startDate: '2026-13-01' }, [{ date: '2026-02-01' }])).toBe('2026-02-01');
+    expect(parseMonths('12, 3, 3, 0, 15')).toEqual([3, 12]);
+  });
+  it('progi 3/6/12, potem co rok; okno 2 dni', () => {
+    expect(anniversaryDue('2026-07-26', [3, 6, 12], TODAY)).toBe(3);
+    expect(anniversaryDue('2026-07-24', [3, 6, 12], TODAY)).toBe(3); // dzień przerwy w harmonogramie
+    expect(anniversaryDue('2026-07-23', [3, 6, 12], TODAY)).toBeNull();
+    expect(anniversaryDue('2026-04-26', [3, 6, 12], TODAY)).toBe(6);
+    expect(anniversaryDue('2026-04-26', [3, 12], TODAY)).toBeNull();
+    expect(anniversaryDue('2025-10-26', [3, 6, 12], TODAY)).toBe(12);
+    expect(anniversaryDue('2024-10-26', [3, 6, 12], TODAY)).toBe(24);
+    expect(anniversaryDue('2023-10-25', [3], TODAY)).toBe(36); // co rok nawet bez progu 12
+    expect(anniversaryDue('2024-04-26', [3, 6, 12], TODAY)).toBeNull(); // 30 miesięcy — bez wiadomości
+    expect(anniversaryDue(TODAY, [3, 6, 12], TODAY)).toBeNull();
+  });
+  it('wiadomość: klucz = liczba miesięcy, pola {miesiące} i {treningi}; pauza i zakończony — nic', () => {
+    const ses = [S('2026-04-26'), S('2026-06-01'), S('2026-10-20')];
+    const ev = clientEvents(C(), ses, only('anniversary'), TODAY);
+    expect(ev).toHaveLength(1);
+    expect(ev[0]).toMatchObject({ kind: 'anniversary', key: '6', text: 'Anna, to już pół roku razem! W tym czasie: 3 treningi. Dzięki za zaufanie.' });
+    // data rozpoczęcia z profilu ma pierwszeństwo; treningi liczone od niej
+    const ev2 = clientEvents(C({ startDate: '2026-07-26' }), ses, only('anniversary'), TODAY);
+    expect(ev2[0]).toMatchObject({ key: '3', text: expect.stringContaining('3 miesiące razem! W tym czasie: 1 trening.') });
+    expect(clientEvents(C({ status: 'pauza' }), ses, only('anniversary'), TODAY)).toEqual([]);
+    expect(clientEvents(C({ status: 'zakończony' }), ses, only('anniversary'), TODAY)).toEqual([]);
+    expect(clientEvents(C(), ses, only('anniversary', { months: [3, 12] }), TODAY)).toEqual([]);
+    expect(clientEvents(C({ startDate: '2026-04-26' }), [], only('anniversary'), TODAY)).toEqual([]);
+  });
+  it('normalizeRules i podgląd', () => {
+    expect(normalizeRules({}).anniversary).toMatchObject({ on: false, months: [3, 6, 12] });
+    expect(normalizeRules({ anniversary: { on: true, months: [12, 1, 99] } }).anniversary.months).toEqual([1, 12]);
+    expect(normalizeRules({ anniversary: { months: [] } }).anniversary.months).toEqual([3, 6, 12]);
+    expect(fillTemplate(DEFAULT_RULES.anniversary.text, sampleVars('anniversary', DEFAULT_RULES))).toBe('Ania, to już pół roku razem! W tym czasie: 24 treningi. Dzięki za zaufanie.');
+    expect(fillTemplate('{miesiace}', { miesiące: 'rok' })).toBe('rok');
+  });
+  it('priorytet: po N-tym treningu, przed rekordem', () => {
+    const ten = Array.from({ length: 10 }, (_, i) => S(addDays('2026-10-17', i)));
+    const ev = clientEvents(C({ startDate: '2026-07-26' }), ten, allOn(), TODAY).map((e) => e.kind);
+    expect(ev.indexOf('milestone')).toBeLessThan(ev.indexOf('anniversary'));
   });
 });
 

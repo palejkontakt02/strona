@@ -1412,7 +1412,9 @@ declare r record; n int := 0; today date := (now() at time zone 'Europe/Warsaw')
 begin
   for r in
     select c.id,
-      (select min(a.data ->> 'time') from appointments a where a.client_id = c.id and a.data ->> 'date' = today::text and a.data ->> 'status' = 'planned') appt_time,
+      (select min(a.data ->> 'time') from appointments a where a.client_id = c.id and a.data ->> 'date' = today::text and a.data ->> 'status' = 'planned' and coalesce(a.data ->> 'kind', '') = '') appt_time,
+      -- wizyta inna niż trening (konsultacja, masaż, własne): osobny tekst przypomnienia
+      (select (a.data ->> 'kind') || ' o ' || coalesce(a.data ->> 'time', '') from appointments a where a.client_id = c.id and a.data ->> 'date' = today::text and a.data ->> 'status' = 'planned' and coalesce(a.data ->> 'kind', '') <> '' order by a.data ->> 'time' limit 1) other_visit,
       (select k ->> 'name' from plans p,
               jsonb_array_elements(case when jsonb_typeof(p.data -> 'weeks') = 'array' then p.data -> 'weeks' else '[]'::jsonb end) with ordinality wk(w, wi),
               jsonb_array_elements(case when jsonb_typeof(w -> 'workouts') = 'array' then w -> 'workouts' else '[]'::jsonb end) k
@@ -1428,9 +1430,14 @@ begin
       and not exists (select 1 from sessions s where s.client_id = c.id and s.data ->> 'date' = today::text)
       and not client_absent(c.data, today)
   loop
-    continue when r.appt_time is null and r.wo_name is null;
-    perform push_send('client', r.id, 'Masz dziś trening',
-      case when r.appt_time is not null then 'Wizyta o ' || r.appt_time else r.wo_name end, '/app/', 'daily', 'daily-' || today);
+    continue when r.appt_time is null and r.wo_name is null and r.other_visit is null;
+    if r.appt_time is null and r.wo_name is null then
+      perform push_send('client', r.id, 'Masz dziś wizytę', r.other_visit, '/app/', 'daily', 'daily-' || today);
+    else
+      perform push_send('client', r.id, 'Masz dziś trening',
+        case when r.appt_time is not null then 'Wizyta o ' || r.appt_time else r.wo_name end
+          || case when r.other_visit is not null then '. Także: ' || r.other_visit else '' end, '/app/', 'daily', 'daily-' || today);
+    end if;
     n := n + 1;
   end loop;
   return n;
@@ -2072,7 +2079,7 @@ begin
       and (pd ->> 'startDate') ~ '^\d{4}-\d{2}-\d{2}$' and (k ->> 'day') ~ '^[1-7]$'
     union all
     -- wizyty z trenerem
-    select (a.data ->> 'date')::date, 0, 'wizyta ' || coalesce(a.data ->> 'time', '')
+    select (a.data ->> 'date')::date, 0, coalesce(nullif(lower(trim(a.data ->> 'kind')), ''), 'wizyta') || ' ' || coalesce(a.data ->> 'time', '')
     from appointments a
     where a.client_id = p_client_id and a.data ->> 'status' = 'planned' and (a.data ->> 'date') ~ '^\d{4}-\d{2}-\d{2}$'
   )
@@ -2408,6 +2415,93 @@ create trigger guard_plan_moves before update on public.plans
   for each row execute function public.guard_plan_moves();
 notify pgrst, 'reload schema';
 
+-- 40. „Nie dam rady”: podopieczny odpuszcza jeden trening z planu (albo cofa odpuszczenie). Jednostka dostaje
+--     skipped: { at, by, reason } — nie jest zaległa, plan idzie dalej, ale nie liczy się jako wykonana.
+--     Trener dostaje powiadomienie i może ją przywrócić (wtedy zapisuje unskipped = skipped.at).
+--     Wyzwalacz guard_plan_moves pilnuje też odpuszczeń: zapis planu ze starej kopii ich nie kasuje.
+--     Można uruchomić ponownie.
+create or replace function public.skip_plan_workout(p_plan_id text, p_workout_id text, p_reason text default null, p_undo boolean default false)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  pl record;
+  trainer boolean := is_trainer();
+  wname text;
+  was jsonb;
+  nd jsonb;
+  why text := nullif(left(trim(coalesce(p_reason, '')), 80), '');
+begin
+  if auth.uid() is null then raise exception 'Brak dostępu'; end if;
+  select id, client_id, data into pl from plans where id = p_plan_id for update;
+  if pl.id is null then raise exception 'Nie ma takiego planu'; end if;
+  if not (trainer or pl.client_id in (select my_client_ids())) then raise exception 'Brak dostępu'; end if;
+  if (pl.data ->> 'template') = 'true' then raise exception 'To szablon, nie plan'; end if;
+  select k ->> 'name', k -> 'skipped' into wname, was
+  from jsonb_array_elements(case when jsonb_typeof(pl.data -> 'weeks') = 'array' then pl.data -> 'weeks' else '[]'::jsonb end) wk,
+       jsonb_array_elements(case when jsonb_typeof(wk -> 'workouts') = 'array' then wk -> 'workouts' else '[]'::jsonb end) k
+  where k ->> 'id' = p_workout_id limit 1;
+  if wname is null then raise exception 'Nie ma takiego treningu w planie'; end if;
+  if p_undo and was is null then return jsonb_build_object('skipped', false); end if;
+  nd := jsonb_set(pl.data, '{weeks}', coalesce((
+    select jsonb_agg(case when jsonb_typeof(wk -> 'workouts') = 'array' then jsonb_set(wk, '{workouts}', coalesce((
+             select jsonb_agg(case when k ->> 'id' = p_workout_id
+                                   then case when p_undo
+                                             then (k - 'skipped') || jsonb_build_object('unskipped', was -> 'at')
+                                             else (k - 'skipped' - 'unskipped') || jsonb_build_object('skipped',
+                                                    jsonb_strip_nulls(jsonb_build_object('at', to_jsonb(now()), 'by', case when trainer then 'trainer' else 'client' end, 'reason', why)))
+                                        end
+                                   else k end order by o2)
+             from jsonb_array_elements(wk -> 'workouts') with ordinality t2(k, o2)), '[]'::jsonb))
+           else wk end order by o1)
+    from jsonb_array_elements(pl.data -> 'weeks') with ordinality t1(wk, o1)), '[]'::jsonb))
+    || jsonb_build_object('updatedAt', to_jsonb(now()));
+  update plans set data = nd, updated_at = now() where id = p_plan_id;
+  if not trainer then
+    begin
+      perform push_send('trainer', pl.client_id,
+        case when p_undo then 'Jednak zrobi trening: ' else 'Odpuszczony trening: ' end || push_first_name(pl.client_id),
+        wname || coalesce(' · ' || why, ''), '/app/?c=' || pl.client_id || '&t=Plan', 'skip-' || pl.client_id);
+    exception when others then null; -- bez powiadomień — zapis i tak zostaje
+    end;
+  end if;
+  return jsonb_build_object('skipped', not p_undo);
+end $$;
+revoke all on function public.skip_plan_workout from public, anon;
+grant execute on function public.skip_plan_workout to authenticated;
+
+create or replace function public.guard_plan_moves() returns trigger
+language plpgsql set search_path = public as $$
+declare
+  moves jsonb;
+  skips jsonb;
+begin
+  if jsonb_typeof(new.data -> 'weeks') <> 'array' then return new; end if;
+  select coalesce(jsonb_object_agg(k ->> 'id', jsonb_build_object('date', k -> 'date', 'moved', k -> 'moved')) filter (where (k -> 'moved' ->> 'by') = 'client'), '{}'::jsonb),
+         coalesce(jsonb_object_agg(k ->> 'id', k -> 'skipped') filter (where (k -> 'skipped' ->> 'by') = 'client'), '{}'::jsonb)
+    into moves, skips
+  from jsonb_array_elements(case when jsonb_typeof(old.data -> 'weeks') = 'array' then old.data -> 'weeks' else '[]'::jsonb end) wk,
+       jsonb_array_elements(case when jsonb_typeof(wk -> 'workouts') = 'array' then wk -> 'workouts' else '[]'::jsonb end) k;
+  if moves = '{}'::jsonb and skips = '{}'::jsonb then return new; end if;
+  new.data := jsonb_set(new.data, '{weeks}', coalesce((
+    select jsonb_agg(case when jsonb_typeof(wk -> 'workouts') = 'array' then jsonb_set(wk, '{workouts}', coalesce((
+             select jsonb_agg(
+               (case when moves ? (k ->> 'id')
+                          and coalesce(k -> 'moved' ->> 'at', '') < (moves -> (k ->> 'id') -> 'moved' ->> 'at')
+                     then (k - 'date' - 'moved') || jsonb_strip_nulls(jsonb_build_object('date', moves -> (k ->> 'id') -> 'date', 'moved', moves -> (k ->> 'id') -> 'moved'))
+                     else k end)
+               -- odpuszczenie podopiecznego zostaje, chyba że zapis świadomie je cofa (unskipped = skipped.at)
+               || (case when skips ? (k ->> 'id') and not (k ? 'skipped')
+                             and coalesce(k ->> 'unskipped', '') <> (skips -> (k ->> 'id') ->> 'at')
+                        then jsonb_build_object('skipped', skips -> (k ->> 'id'))
+                        else '{}'::jsonb end)
+               order by o2)
+             from jsonb_array_elements(wk -> 'workouts') with ordinality t2(k, o2)), '[]'::jsonb))
+           else wk end order by o1)
+    from jsonb_array_elements(new.data -> 'weeks') with ordinality t1(wk, o1)), '[]'::jsonb));
+  return new;
+end $$;
+notify pgrst, 'reload schema';
+
 -- 39. Naprawa bazy na żywo (przegląd 12.2026): brakował wyzwalacz guard_client_owned (sekcja 11)
 --     i tabela trainer_notes (sekcja 15). Blokada zapisu dla połączonych aplikacji (sekcja 33) obejmuje
 --     też tabele dodane później — ta pętla musi zostać NA KOŃCU pliku.
@@ -2423,6 +2517,1620 @@ begin
   loop
     execute format('drop trigger if exists zz_block_oauth_writes on public.%I', t);
     execute format('create trigger zz_block_oauth_writes before insert or update or delete on public.%I for each row execute function public.block_oauth_writes()', t);
+  end loop;
+end $$;
+notify pgrst, 'reload schema';
+
+-- 2026-12-13: stała ścieżka schematu dla funkcji pomocniczych i strażników; RPC i funkcje wyzwalaczy niedostępne bez logowania
+alter function public.auto_e1(jsonb,jsonb,jsonb) set search_path = public, extensions;
+alter function public.auto_ex(jsonb) set search_path = public, extensions;
+alter function public.auto_fill(text,jsonb) set search_path = public, extensions;
+alter function public.auto_fmt(numeric) set search_path = public, extensions;
+alter function public.auto_num(jsonb) set search_path = public, extensions;
+alter function public.auto_reps(jsonb) set search_path = public, extensions;
+alter function public.auto_treningi(integer) set search_path = public, extensions;
+alter function public.client_absent(jsonb,date) set search_path = public, extensions;
+alter function public.guard_client_athlete_live() set search_path = public, extensions;
+alter function public.guard_client_auto_replies() set search_path = public, extensions;
+alter function public.guard_client_consents() set search_path = public, extensions;
+alter function public.guard_client_entries26() set search_path = public, extensions;
+alter function public.guard_client_intake() set search_path = public, extensions;
+alter function public.guard_client_owned() set search_path = public, extensions;
+alter function public.push_dm(text) set search_path = public, extensions;
+revoke execute on function public.save_habit_day(text,text,jsonb) from public, anon;
+grant execute on function public.save_habit_day(text,text,jsonb) to authenticated;
+revoke execute on function public.push_on_appointments() from public, anon, authenticated;
+revoke execute on function public.push_on_clients() from public, anon, authenticated;
+revoke execute on function public.push_on_plans() from public, anon, authenticated;
+revoke execute on function public.push_on_sessions() from public, anon, authenticated;
+
+-- 30. (grudzień 2026) Własne pytania w raporcie tygodniowym i reakcje trenera.
+--     Wdrożone w bazie migracjami „report_answers_and_inbox_react” i „session_coach_react_guard_push”:
+--     a) save_client_entry (weeklyReports): pole answers = [{q, a}] (najwyżej 10, q ≤ 200, a ≤ 1000 znaków);
+--     b) guard_client_owned: pole react w inbox ustawia tylko zapis trenera (podopieczny nie zmienia reakcji);
+--     c) guard_client_session: coachReact jak coachNote — tylko trener;
+--     d) push_on_sessions: powiadomienie „Trener zareagował 💪” po ustawieniu coachReact przez trenera.
+
+-- 31. Wydajność RLS: auth.uid() liczone raz na zapytanie, indeks pod klucz obcy subskrypcji push
+alter policy own_row on public.trainers using (user_id = (select auth.uid()));
+alter policy own_read on public.push_subscriptions using (user_id = (select auth.uid()));
+alter policy own_delete on public.push_subscriptions using (user_id = (select auth.uid()));
+create index if not exists push_subscriptions_user_idx on public.push_subscriptions (user_id);
+
+-- ============================================================================================================
+-- 41. Automatyczne wiadomości: nowa reguła „Rocznica współpracy” (Ustawienia → „Automatyczne wiadomości”).
+--     W dniu, gdy od początku współpracy mija 3, 6 lub 12 miesięcy (progi do wyboru, rules.anniversary.months,
+--     liczby 1–12; brak = 3, 6, 12), potem co 12 miesięcy (24, 36…). Początek: clients.data.startDate, a bez niej
+--     data pierwszego treningu. Okno 2 dni jak inne zdarzenia (jeden dzień przerwy w harmonogramie jej nie gubi).
+--     Klucz deduplikacji: liczba miesięcy. Nie idzie przy pauzie ani zakończonej współpracy, ani w czasie urlopu
+--     trenera (warunek w auto_message_deliver, sekcja 29). Pola treści: {imię}, {miesiące} („pół roku”, „rok”,
+--     „2 lata”), {treningi} (treningi od początku współpracy). Kolejność: urodziny, pierwszy trening, N-ty trening,
+--     rocznica, rekord, pakiet, przerwa. Logika jak w aplikacji: src/lib/autoMessages.ts. Można uruchomić ponownie.
+-- =====================================================================================================
+create or replace function public.auto_months_text(m int) returns text
+language sql immutable set search_path = public, extensions as $$
+  select case
+    when m = 6 then 'pół roku'
+    when m = 18 then 'półtora roku'
+    when m = 12 then 'rok'
+    when m > 12 and m % 12 = 0 then (m / 12) || ' ' || case
+      when (m / 12) % 10 between 2 and 4 and ((m / 12) % 100 < 12 or (m / 12) % 100 > 14) then 'lata' else 'lat' end
+    else m || ' ' || case when m = 1 then 'miesiąc'
+                          when m % 10 between 2 and 4 and (m % 100 < 12 or m % 100 > 14) then 'miesiące'
+                          else 'miesięcy' end
+  end;
+$$;
+revoke all on function public.auto_months_text from public, anon, authenticated;
+
+-- auto_fill — pola z sekcji 25 + {miesiące}, {treningi}.
+create or replace function public.auto_fill(tpl text, vars jsonb) returns text
+language plpgsql immutable set search_path = public, extensions as $$
+declare t text := coalesce(tpl, ''); f record;
+begin
+  for f in select * from (values ('imię', 'imi[eę]'), ('dni', 'dni'), ('ćwiczenie', '[cć]wiczenie'), ('wynik', 'wynik'),
+                                 ('zostało', 'zosta[lł]o'), ('liczba', 'liczba'), ('miesiące', 'miesi[aą]ce'), ('treningi', 'treningi')) x(k, re) loop
+    if vars ? f.k then
+      t := regexp_replace(t, '\{\s*' || f.re || '\s*\}', replace(vars ->> f.k, '\', '\\'), 'gi');
+    end if;
+  end loop;
+  return trim(t);
+end $$;
+
+-- auto_messages_run — treść z sekcji 25 bez zmian + reguła (g) rocznica współpracy (między N-tym treningiem a rekordem).
+create or replace function public.auto_messages_run() returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  today date := (now() at time zone 'Europe/Warsaw')::date;
+  win date := today - 2;
+  rules jsonb;
+  c record; s record; e jsonb; ex jsonb;
+  cand jsonb; x jsonb;
+  nm text; paused boolean; n int; first_date date; last_date date; d int; xd int; m int; mdate date;
+  best jsonb; v numeric; b numeric; rec_day date; rec_sid text; rec_name text; rec_gain numeric; rec_load numeric; rec_reps numeric; rec_e1 numeric;
+  pk_total numeric; pk_used int; pk_left int; pk_id text;
+  an_start date; an_m int; an_n int; an_months int[];
+  sent int := 0;
+  on_ text[];
+begin
+  select r.data -> 'rules' into rules from auto_message_rules r where r.id = 'rules';
+  if rules is null then return 0; end if;
+  select coalesce(array_agg(k), '{}') into on_ from jsonb_object_keys(rules) k
+  where (rules -> k ->> 'on') = 'true' and length(trim(coalesce(rules -> k ->> 'text', ''))) > 0;
+  if cardinality(on_) = 0 then return 0; end if;
+
+  for c in
+    select cl.id, cl.data from clients cl
+    where coalesce(cl.data ->> 'status', 'aktywny') <> 'zakończony'
+      and length(trim(coalesce(cl.email, cl.data ->> 'email', ''))) > 0
+      -- najwyżej jedna automatyczna wiadomość dziennie
+      and not exists (select 1 from auto_message_log l where l.client_id = cl.id and (l.at at time zone 'Europe/Warsaw')::date = today)
+  loop
+   begin -- błąd u jednego podopiecznego nie zatrzymuje pozostałych
+    nm := coalesce(nullif(split_part(trim(c.data ->> 'name'), ' ', 1), ''), 'Cześć');
+    paused := (c.data ->> 'status') = 'pauza';
+    cand := '[]'::jsonb; -- w kolejności: urodziny, pierwszy, N-ty, rocznica, rekord, pakiet, przerwa
+
+    -- (e) urodziny
+    if 'birthday' = any (on_) and (c.data ->> 'dob') ~ '^\d{4}-\d{2}-\d{2}'
+       and (substr(c.data ->> 'dob', 6, 5) = to_char(today, 'MM-DD')
+            or (substr(c.data ->> 'dob', 6, 5) = '02-29' and to_char(today, 'MM-DD') = '02-28'
+                and extract(day from (date_trunc('year', today) + interval '1 month 28 days')::date) <> 29)) then
+      cand := cand || jsonb_build_array(jsonb_build_object('kind', 'birthday', 'key', extract(year from today)::text, 'vars', '{}'::jsonb));
+    end if;
+
+    if not paused then
+      select count(*), min((data ->> 'date')::date), max((data ->> 'date')::date) into n, first_date, last_date
+      from sessions where client_id = c.id and (data ->> 'date') ~ '^\d{4}-\d{2}-\d{2}$' and (data ->> 'date')::date <= today;
+
+      -- (a) pierwszy trening
+      if 'first' = any (on_) and n >= 1 and first_date >= win then
+        cand := cand || jsonb_build_array(jsonb_build_object('kind', 'first', 'key', 'first', 'vars', '{}'::jsonb));
+      end if;
+
+      -- (f) N-ty trening (największy próg, którego trening wypadł w ostatnich 2 dniach)
+      if 'milestone' = any (on_) and n >= 2 then
+        for m in select y::int from jsonb_array_elements_text(case when jsonb_typeof(rules #> '{milestone,counts}') = 'array' then rules #> '{milestone,counts}' else '[10,25,50,100]'::jsonb end) y
+                 where y ~ '^\d{1,4}$' and y::int between 2 and 1000 order by y::int desc loop
+          continue when n < m;
+          select (data ->> 'date')::date into mdate from sessions
+          where client_id = c.id and (data ->> 'date') ~ '^\d{4}-\d{2}-\d{2}$' and (data ->> 'date')::date <= today
+          order by data ->> 'date', coalesce(data ->> 'createdAt', ''), id offset m - 1 limit 1;
+          if mdate >= win then
+            cand := cand || jsonb_build_array(jsonb_build_object('kind', 'milestone', 'key', m::text, 'vars', jsonb_build_object('liczba', m)));
+            exit;
+          end if;
+        end loop;
+      end if;
+
+      -- (g) rocznica współpracy: progi z reguły (domyślnie 3, 6, 12 miesięcy), potem co 12 miesięcy (24, 36…);
+      --     dzień rocznicy w ostatnich 2 dniach; początek: startDate z profilu, a bez niej pierwszy trening; klucz = miesiące
+      if 'anniversary' = any (on_) and n >= 1 then
+        begin
+          an_start := case when coalesce(c.data ->> 'startDate', '') ~ '^\d{4}-\d{2}-\d{2}' then substr(c.data ->> 'startDate', 1, 10)::date else first_date end;
+        exception when others then an_start := first_date; -- zła data w profilu
+        end;
+        an_m := null;
+        if an_start < today then
+          an_months := array(select distinct y::int from jsonb_array_elements_text(case when jsonb_typeof(rules #> '{anniversary,months}') = 'array' then rules #> '{anniversary,months}' else '[]'::jsonb end) y
+                             where y ~ '^\d{1,2}$' and y::int between 1 and 12);
+          if cardinality(an_months) = 0 then an_months := array[3, 6, 12]; end if;
+          for m in
+            select t.y from (
+              select unnest(an_months) y
+              union
+              select g from generate_series(24, extract(year from age(today, an_start))::int * 12 + extract(month from age(today, an_start))::int + 1, 12) g
+            ) t order by t.y desc
+          loop
+            if (an_start + make_interval(months => m))::date between win and today then an_m := m; exit; end if;
+          end loop;
+          if an_m is not null then
+            select count(*) into an_n from sessions
+            where client_id = c.id and (data ->> 'date') ~ '^\d{4}-\d{2}-\d{2}$' and (data ->> 'date')::date between an_start and today;
+            cand := cand || jsonb_build_array(jsonb_build_object('kind', 'anniversary', 'key', an_m::text,
+              'vars', jsonb_build_object('miesiące', auto_months_text(an_m), 'treningi', auto_treningi(an_n))));
+          end if;
+        end if;
+      end if;
+
+      -- (c) rekord: e1RM wyższy o > 0,05 kg niż najlepszy wcześniejszy; najnowszy trening z ostatnich 2 dni
+      if 'record' = any (on_) and n >= 2
+         and not exists (select 1 from auto_message_log l where l.client_id = c.id and l.kind = 'record' and l.at > now() - interval '2 days') then
+        best := '{}'::jsonb; rec_day := null; rec_gain := null;
+        for s in select id, data from sessions
+                 where client_id = c.id and (data ->> 'date') ~ '^\d{4}-\d{2}-\d{2}$' and (data ->> 'date')::date <= today
+                 order by data ->> 'date', coalesce(data ->> 'createdAt', ''), id loop
+          for e in select y from jsonb_array_elements(case when jsonb_typeof(s.data -> 'exercises') = 'array' then s.data -> 'exercises' else '[]'::jsonb end) y loop
+            continue when jsonb_typeof(e -> 'name') is distinct from 'string';
+            ex := auto_ex(e);
+            continue when ex is null;
+            v := (ex ->> 'e1')::numeric;
+            b := (best ->> (e ->> 'name'))::numeric;
+            if b is not null and v > b + 0.05 and (s.data ->> 'date')::date >= win
+               and (rec_day is null or (s.data ->> 'date')::date > rec_day or ((s.data ->> 'date')::date = rec_day and v - b > rec_gain)) then
+              rec_day := (s.data ->> 'date')::date; rec_sid := s.id; rec_name := e ->> 'name'; rec_gain := v - b;
+              rec_load := (ex ->> 'load')::numeric; rec_reps := (ex ->> 'reps')::numeric; rec_e1 := v;
+            end if;
+            if b is null or v > b then best := best || jsonb_build_object(e ->> 'name', v); end if;
+          end loop;
+        end loop;
+        if rec_day is not null then
+          cand := cand || jsonb_build_array(jsonb_build_object('kind', 'record', 'key', rec_sid, 'vars', jsonb_build_object(
+            'ćwiczenie', rec_name,
+            'wynik', case when coalesce(rec_load, 0) > 0
+                          then auto_fmt(rec_load) || ' kg' || case when coalesce(rec_reps, 0) > 0 then ' × ' || floor(rec_reps)::int else '' end
+                          else 'szac. 1RM ' || auto_fmt(round(rec_e1, 1)) || ' kg' end)));
+        end if;
+      end if;
+
+      -- (d) pakiet: zostało od 1 do N treningów (raz na pakiet = ostatnią płatność „pakiet”)
+      if 'package' = any (on_) and jsonb_typeof(c.data -> 'payments') = 'array' then
+        select sum(coalesce(auto_num(p -> 'sessions'), 0)) into pk_total from jsonb_array_elements(c.data -> 'payments') p where p ->> 'type' = 'pakiet';
+        if pk_total is not null then
+          select coalesce(nullif(p ->> 'id', ''), p ->> 'date') into pk_id from jsonb_array_elements(c.data -> 'payments') with ordinality t(p, ord)
+          where p ->> 'type' = 'pakiet' order by coalesce(p ->> 'date', '') desc, ord limit 1;
+          select count(*) into pk_used from sessions where client_id = c.id and data ->> 'charge' = 'pakiet';
+          pk_used := pk_used + case when jsonb_typeof(c.data -> 'noShowCharges') = 'array' then jsonb_array_length(c.data -> 'noShowCharges') else 0 end;
+          pk_left := (pk_total - pk_used)::int;
+          xd := coalesce(case when (rules #>> '{package,left}') ~ '^\d{1,2}$' then (rules #>> '{package,left}')::int end, 2);
+          if pk_left between 1 and least(greatest(xd, 1), 10) and pk_id is not null then
+            cand := cand || jsonb_build_array(jsonb_build_object('kind', 'package', 'key', pk_id, 'vars', jsonb_build_object('zostało', auto_treningi(pk_left))));
+          end if;
+        end if;
+      end if;
+
+      -- (b) X dni bez treningu (od X do X + 30 dni), bez zgłoszonej nieobecności w ostatnich X dniach
+      --     (clients.data.absences z sekcji 26: od–do włącznie; to < from = odwołana)
+      xd := coalesce(case when (rules #>> '{inactive,days}') ~ '^\d{1,3}$' then (rules #>> '{inactive,days}')::int end, 7);
+      xd := least(greatest(xd, 3), 90);
+      if 'inactive' = any (on_) and n >= 1
+         and not exists (
+           select 1 from jsonb_array_elements(case when jsonb_typeof(c.data -> 'absences') = 'array' then c.data -> 'absences' else '[]'::jsonb end) a
+           where (a ->> 'from') ~ '^\d{4}-\d{2}-\d{2}$' and (a ->> 'to') ~ '^\d{4}-\d{2}-\d{2}$'
+             and (a ->> 'to') >= (a ->> 'from') and (a ->> 'from')::date <= today and (a ->> 'to')::date >= today - xd + 1) then
+        d := today - last_date;
+        if d >= xd and d <= xd + 30 then
+          cand := cand || jsonb_build_array(jsonb_build_object('kind', 'inactive', 'key', last_date::text, 'vars', jsonb_build_object('dni', d)));
+        end if;
+      end if;
+    end if;
+
+    -- pierwsza niewysłana (wg kolejności) — jedna na podopiecznego
+    for x in select y from jsonb_array_elements(cand) y loop
+      if not exists (select 1 from auto_message_log l where l.client_id = c.id and l.kind = x ->> 'kind' and l.key = x ->> 'key') then
+        if auto_message_deliver(c.id, x ->> 'kind', x ->> 'key',
+             auto_fill(rules -> (x ->> 'kind') ->> 'text', jsonb_build_object('imię', nm) || (x -> 'vars'))) then
+          sent := sent + 1;
+        end if;
+        exit;
+      end if;
+    end loop;
+   exception when others then
+    raise warning 'auto_messages_run (%): %', c.id, sqlerrm;
+   end;
+  end loop;
+  return sent;
+end $$;
+revoke all on function public.auto_messages_run from public, anon, authenticated;
+notify pgrst, 'reload schema';
+
+-- ============================================================================================================
+-- 42. Przypomnienie o wizycie: kiedy (Ustawienia → Mój profil → „Wizyty i godziny pracy”, trainer_profile.data.visitReminder):
+--     'morning' (brak pola, domyślnie) — jak dotąd poranne „Masz dziś trening” o 7:00 (push_daily_reminders);
+--     'before2h' — push, gdy do wizyty zostało od 1 do 3 godzin (pierwsze sprawdzenie o pełnej godzinie, zwykle
+--                  dokładnie 2 godziny przed): „Trening o 17:00 w Studio. Za 2 godziny.” Raz na wizytę (push_log);
+--     'evening'  — o 20:00 push o jutrzejszych wizytach: „Jutro trening o 17:00 w Studio.” Raz na dzień (push_log).
+--     Przy 'before2h' / 'evening' poranne przypomnienie dotyczy tylko treningów z planu (bez wizyt) — bez dubli.
+--     Tylko status „aktywny”, z włączonymi powiadomieniami, bez zgłoszonej nieobecności w dniu wizyty; wizyta
+--     zaplanowana (planned) i bez zapisanego treningu. Harmonogram „fitowa-push-daily” chodzi odtąd co godzinę
+--     (7:00 i 8:00 bez zmian — funkcje sprawdzają godzinę polską). Logika jak w aplikacji: src/lib/visitReminder.ts.
+--     Wymaga sekcji 20, 26 i 29 (pg_net, pg_cron, trainer_profile). Można uruchomić ponownie.
+-- ============================================================================================================
+create or replace function public.visit_reminder_mode() returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce((select case when data ->> 'visitReminder' in ('before2h', 'evening') then data ->> 'visitReminder' end
+                   from trainer_profile where id = 'me'), 'morning');
+$$;
+revoke all on function public.visit_reminder_mode from public, anon, authenticated;
+
+-- „godzinę”, „2 godziny”, „2,5 godziny”, „1 godz. 45 min” (jak inHours w lib/visitReminder.ts).
+create or replace function public.visit_in_hours(m int) returns text
+language sql immutable set search_path = public, extensions as $$
+  select case when m = 60 then 'godzinę'
+              when m % 60 = 0 then (m / 60) || ' godziny'
+              when m % 60 = 30 then (m / 60) || ',5 godziny'
+              when m < 60 then m || ' min'
+              else (m / 60) || ' godz. ' || (m % 60) || ' min' end;
+$$;
+revoke all on function public.visit_in_hours from public, anon, authenticated;
+
+-- „Trening o 17:00 w Studio” (rodzaj wizyty zamiast „Trening”; miejsce z listy miejsc, a bez niej opis miejsca).
+create or replace function public.visit_line(ad jsonb, loc_name text) returns text
+language sql immutable set search_path = public, extensions as $$
+  select coalesce(nullif(trim(ad ->> 'kind'), ''), 'Trening') || ' o ' || regexp_replace(ad ->> 'time', '^0(\d)', '\1')
+         || coalesce(' w ' || coalesce(nullif(trim(loc_name), ''), nullif(trim(ad ->> 'location'), '')), '');
+$$;
+revoke all on function public.visit_line from public, anon, authenticated;
+
+create or replace function public.push_visit_reminders() returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  tick timestamp := date_trunc('hour', now() at time zone 'Europe/Warsaw'); -- pełna godzina sprawdzenia
+  today date := (date_trunc('hour', now() at time zone 'Europe/Warsaw'))::date;
+  vmode text := visit_reminder_mode();
+  r record; n int := 0; mins int; once text; ln text;
+begin
+  if vmode = 'before2h' then
+    for r in
+      select a.id, a.client_id, a.data ad, l.data ->> 'name' loc_name
+      from appointments a
+      join clients c on c.id = a.client_id
+      left join locations l on l.id = a.data ->> 'locationId'
+      where a.data ->> 'status' = 'planned' and coalesce(a.data ->> 'sessionId', '') = ''
+        and a.data ->> 'date' in (today::text, (today + 1)::text)
+        and coalesce(a.data ->> 'time', '') ~ '^([01]?\d|2[0-3]):[0-5]\d$'
+        and coalesce(c.data ->> 'status', 'aktywny') = 'aktywny'
+        and exists (select 1 from push_subscriptions s where s.role = 'client' and s.client_id = a.client_id)
+        and not client_absent(c.data, case when a.data ->> 'date' ~ '^\d{4}-\d{2}-\d{2}$' then (a.data ->> 'date')::date end)
+    loop
+     begin
+      mins := (extract(epoch from (((r.ad ->> 'date')::date + (r.ad ->> 'time')::time) - tick)) / 60)::int;
+      continue when mins < 60 or mins >= 180;
+      once := 'visit-' || r.id || '-' || (r.ad ->> 'date') || '-' || (r.ad ->> 'time');
+      continue when exists (select 1 from push_log where key = 'client:' || r.client_id || ':' || once);
+      perform push_send('client', r.client_id, 'Niedługo wizyta', visit_line(r.ad, r.loc_name) || '. Za ' || visit_in_hours(mins) || '.', '/app/', 'visit', once);
+      update push_log set at = now() + interval '3 days' where key = 'client:' || r.client_id || ':' || once;
+      n := n + 1;
+     exception when others then
+      raise warning 'push_visit_reminders (%): %', r.id, sqlerrm;
+     end;
+    end loop;
+  elsif vmode = 'evening' and extract(hour from tick) = 20 then
+    for r in
+      select a.client_id, count(*) cnt,
+             string_agg(lower(left(visit_line(a.data, l.data ->> 'name'), 1)) || substr(visit_line(a.data, l.data ->> 'name'), 2), ', '
+                        order by (a.data ->> 'time')::time) lines
+      from appointments a
+      join clients c on c.id = a.client_id
+      left join locations l on l.id = a.data ->> 'locationId'
+      where a.data ->> 'status' = 'planned' and coalesce(a.data ->> 'sessionId', '') = ''
+        and a.data ->> 'date' = (today + 1)::text
+        and coalesce(a.data ->> 'time', '') ~ '^([01]?\d|2[0-3]):[0-5]\d$'
+        and coalesce(c.data ->> 'status', 'aktywny') = 'aktywny'
+        and exists (select 1 from push_subscriptions s where s.role = 'client' and s.client_id = a.client_id)
+        and not client_absent(c.data, today + 1)
+      group by a.client_id
+    loop
+     begin
+      once := 'visit-eve-' || (today + 1)::text;
+      continue when exists (select 1 from push_log where key = 'client:' || r.client_id || ':' || once);
+      ln := case when r.cnt = 1 then 'Jutro ' || r.lines || '.' else 'Jutro: ' || r.lines || '.' end;
+      perform push_send('client', r.client_id, case when r.cnt = 1 then 'Jutro wizyta' else 'Jutro wizyty' end, ln, '/app/', 'visit', once);
+      update push_log set at = now() + interval '3 days' where key = 'client:' || r.client_id || ':' || once;
+      n := n + 1;
+     exception when others then
+      raise warning 'push_visit_reminders (%): %', r.client_id, sqlerrm;
+     end;
+    end loop;
+  end if;
+  return n;
+end $$;
+revoke all on function public.push_visit_reminders from public, anon, authenticated;
+
+-- push_daily_reminders — treść z sekcji 26; wizyty tylko w trybie „rano” (inaczej sam trening z planu).
+create or replace function public.push_daily_reminders() returns int
+language plpgsql security definer set search_path = public as $$
+declare r record; n int := 0; today date := (now() at time zone 'Europe/Warsaw')::date; vmode text := visit_reminder_mode();
+begin
+  for r in
+    select c.id,
+      (select min(a.data ->> 'time') from appointments a where vmode = 'morning' and a.client_id = c.id and a.data ->> 'date' = today::text and a.data ->> 'status' = 'planned' and coalesce(a.data ->> 'kind', '') = '') appt_time,
+      -- wizyta inna niż trening (konsultacja, masaż, własne): osobny tekst przypomnienia
+      (select (a.data ->> 'kind') || ' o ' || coalesce(a.data ->> 'time', '') from appointments a where vmode = 'morning' and a.client_id = c.id and a.data ->> 'date' = today::text and a.data ->> 'status' = 'planned' and coalesce(a.data ->> 'kind', '') <> '' order by a.data ->> 'time' limit 1) other_visit,
+      (select k ->> 'name' from plans p,
+              jsonb_array_elements(case when jsonb_typeof(p.data -> 'weeks') = 'array' then p.data -> 'weeks' else '[]'::jsonb end) with ordinality wk(w, wi),
+              jsonb_array_elements(case when jsonb_typeof(w -> 'workouts') = 'array' then w -> 'workouts' else '[]'::jsonb end) k
+        where p.client_id = c.id
+          and (k ->> 'date' = today::text
+               or ((p.data ->> 'active') = 'true' and coalesce(p.data ->> 'extra', '') <> 'true' and (p.data ->> 'startDate') ~ '^\d{4}-\d{2}-\d{2}$'
+                   and (k ->> 'day') ~ '^[1-7]$'
+                   and date_trunc('week', (p.data ->> 'startDate')::date)::date + ((wi - 1) * 7 + (k ->> 'day')::int - 1)::int = today))
+        limit 1) wo_name
+    from clients c
+    where coalesce(c.data ->> 'status', 'aktywny') = 'aktywny'
+      and exists (select 1 from push_subscriptions s where s.role = 'client' and s.client_id = c.id)
+      and not exists (select 1 from sessions s where s.client_id = c.id and s.data ->> 'date' = today::text)
+      and not client_absent(c.data, today)
+  loop
+    continue when r.appt_time is null and r.wo_name is null and r.other_visit is null;
+    if r.appt_time is null and r.wo_name is null then
+      perform push_send('client', r.id, 'Masz dziś wizytę', r.other_visit, '/app/', 'daily', 'daily-' || today);
+    else
+      perform push_send('client', r.id, 'Masz dziś trening',
+        case when r.appt_time is not null then 'Wizyta o ' || r.appt_time else r.wo_name end
+          || case when r.other_visit is not null then '. Także: ' || r.other_visit else '' end, '/app/', 'daily', 'daily-' || today);
+    end if;
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke all on function public.push_daily_reminders from public, anon, authenticated;
+
+-- Harmonogram co godzinę: przypomnienia o wizytach (2 h przed / 20:00); 7:00 i 8:00 jak w sekcji 21.
+create or replace function public.push_daily_tick() returns void
+language plpgsql security definer set search_path = public as $$
+declare h int := extract(hour from now() at time zone 'Europe/Warsaw');
+begin
+  begin
+    perform push_visit_reminders();
+  exception when others then
+    raise warning 'push_visit_reminders: %', sqlerrm;
+  end;
+  if h = 7 then perform push_daily_reminders(); end if;
+  if h = 8 then perform push_checkin_reminders(); end if;
+end $$;
+revoke all on function public.push_daily_tick from public, anon, authenticated;
+do $$
+begin
+  if exists (select 1 from pg_namespace where nspname = 'cron') then
+    perform cron.schedule('fitowa-push-daily', '0 * * * *', 'select public.push_daily_tick()');
+  else
+    raise notice 'pg_cron nie jest włączone — przypomnienia wyłączone (Database → Extensions → pg_cron, potem uruchom sekcję 42 ponownie).';
+  end if;
+end $$;
+-- ============================================================================================================
+-- 43. Zgłoszenia ze strony (formularz kontaktowy sebastianpalej.pl) → lista „Zainteresowani” w Podopiecznych.
+--     Tabela leads widzi i zmienia tylko trener (RLS); anon nie ma do niej dostępu. Strona bez logowania
+--     dodaje zgłoszenie wyłącznie przez submit_lead (SECURITY DEFINER), która zwraca tylko true / false.
+--     Limity: najwyżej 5 zgłoszeń z tego samego e-maila albo telefonu na dobę i 200 zgłoszeń ze strony na dobę.
+--     client_id = id podopiecznego utworzonego ze zgłoszenia (bez klucza obcego: import / przywracanie danych
+--     podmienia wiersze clients). Można uruchomić ponownie.
+-- ============================================================================================================
+create table if not exists public.leads (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  name text not null,
+  email text,
+  phone text,
+  goal text,
+  message text,
+  source text not null default 'strona',
+  status text not null default 'nowe',
+  note text,
+  client_id text
+);
+alter table public.leads drop constraint if exists leads_name_len;
+alter table public.leads add constraint leads_name_len check (char_length(btrim(name)) between 1 and 120);
+alter table public.leads drop constraint if exists leads_fields_len;
+alter table public.leads add constraint leads_fields_len check (
+  coalesce(char_length(email), 0) <= 200 and coalesce(char_length(phone), 0) <= 40
+  and coalesce(char_length(goal), 0) <= 200 and coalesce(char_length(message), 0) <= 2000
+  and coalesce(char_length(note), 0) <= 2000 and coalesce(char_length(client_id), 0) <= 100);
+alter table public.leads drop constraint if exists leads_source_ok;
+alter table public.leads add constraint leads_source_ok check (source in ('strona', 'polecenie', 'instagram', 'reczne'));
+alter table public.leads drop constraint if exists leads_status_ok;
+alter table public.leads add constraint leads_status_ok check (status in ('nowe', 'kontakt', 'konsultacja', 'podopieczny', 'bez odpowiedzi', 'odrzucone'));
+create index if not exists leads_created_idx on public.leads (created_at desc);
+
+alter table public.leads enable row level security;
+revoke all on table public.leads from public, anon;
+grant select, insert, update, delete on table public.leads to authenticated;
+drop policy if exists leads_trainer on public.leads;
+create policy leads_trainer on public.leads for all to authenticated
+  using ((select public.is_trainer())) with check ((select public.is_trainer()));
+-- połączone aplikacje (sekcja 33) tylko czytają — także tę tabelę
+drop trigger if exists zz_block_oauth_writes on public.leads;
+create trigger zz_block_oauth_writes before insert or update or delete on public.leads
+  for each row execute function public.block_oauth_writes();
+
+create or replace function public.submit_lead(
+  p_name text,
+  p_email text default null,
+  p_phone text default null,
+  p_goal text default null,
+  p_message text default null,
+  p_source text default 'strona'
+) returns boolean
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_name text := btrim(coalesce(p_name, ''));
+  v_email text := nullif(lower(btrim(coalesce(p_email, ''))), '');
+  v_phone text := nullif(btrim(coalesce(p_phone, '')), '');
+  v_digits text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  v_goal text := nullif(btrim(coalesce(p_goal, '')), '');
+  v_msg text := nullif(btrim(coalesce(p_message, '')), '');
+  v_src text := case when p_source in ('strona', 'polecenie', 'instagram') then p_source else 'strona' end;
+begin
+  -- walidacja: imię + (e-mail albo telefon), długości pól
+  if char_length(v_name) < 1 or char_length(v_name) > 120 then return false; end if;
+  if v_email is not null and (char_length(v_email) > 200 or v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$') then v_email := null; end if;
+  if v_phone is not null and (char_length(v_phone) > 40 or char_length(v_digits) not between 7 and 15) then v_phone := null; v_digits := ''; end if;
+  if v_email is null and v_phone is null then return false; end if;
+  if coalesce(char_length(v_goal), 0) > 200 or coalesce(char_length(v_msg), 0) > 2000 then return false; end if;
+
+  -- limity (jedna wysyłka naraz, żeby równoległe zgłoszenia nie ominęły licznika)
+  perform pg_advisory_xact_lock(hashtext('public.submit_lead'));
+  if (select count(*) from leads where created_at > now() - interval '1 day' and source <> 'reczne') >= 200 then
+    return false;
+  end if;
+  if (select count(*) from leads
+      where created_at > now() - interval '1 day'
+        and ((v_email is not null and lower(email) = v_email)
+             or (v_digits <> '' and regexp_replace(coalesce(phone, ''), '\D', '', 'g') = v_digits))) >= 5 then
+    return false;
+  end if;
+
+  insert into leads (name, email, phone, goal, message, source, status)
+  values (v_name, v_email, v_phone, v_goal, v_msg, v_src, 'nowe');
+  return true;
+exception when others then
+  return false; -- bez szczegółów błędu dla strony
+end $$;
+revoke all on function public.submit_lead(text, text, text, text, text, text) from public;
+grant execute on function public.submit_lead(text, text, text, text, text, text) to anon, authenticated;
+notify pgrst, 'reload schema';
+
+-- 44. Powód zakończenia współpracy tylko dla trenera. Pole endReason było zapisywane w danych klienta
+--     (clients.data), które czyta też podopieczny. Teraz trzymamy je w trainer_notes.data.endReason (sekcja 15,
+--     dostęp tylko trener). a) przeniesienie starych zapisów, b) strażnik: endReason wpisane do danych klienta
+--     (np. starsza wersja aplikacji) trafia do notatek trenera i znika z clients.data. Można uruchomić ponownie.
+-- ============================================================================================================
+do $$
+begin
+  if to_regclass('public.trainer_notes') is null then
+    raise exception 'Brak tabeli trainer_notes. Najpierw uruchom sekcję 15.';
+  end if;
+  insert into public.trainer_notes (id, client_id, data, updated_at)
+  select c.id, c.id, jsonb_build_object('id', c.id, 'clientId', c.id, 'endReason', left(c.data ->> 'endReason', 200)), now()
+  from public.clients c
+  where nullif(btrim(c.data ->> 'endReason'), '') is not null
+  on conflict (id) do update
+    set data = public.trainer_notes.data || jsonb_build_object('endReason', excluded.data -> 'endReason'),
+        updated_at = now()
+    where public.trainer_notes.data ->> 'endReason' is null;
+  perform set_config('fitowa.rpc', '1', true); -- strażnicy z sekcji 11–27 przepuszczają tę jedną zmianę
+  update public.clients set data = data - 'endReason', updated_at = now() where data ? 'endReason';
+end $$;
+
+create or replace function public.guard_client_end_reason() returns trigger
+language plpgsql set search_path = public as $$
+declare r text := nullif(btrim(coalesce(new.data ->> 'endReason', '')), '');
+begin
+  if not (new.data ? 'endReason') then return new; end if;
+  if r is not null and (select public.is_trainer()) then
+    insert into trainer_notes (id, client_id, data, updated_at)
+    values (new.id, new.id, jsonb_build_object('id', new.id, 'clientId', new.id, 'endReason', left(r, 200)), now())
+    on conflict (id) do update
+      set data = trainer_notes.data || jsonb_build_object('endReason', left(r, 200)), updated_at = now();
+  end if;
+  new.data := new.data - 'endReason';
+  return new;
+end $$;
+revoke all on function public.guard_client_end_reason() from public, anon;
+drop trigger if exists guard_client_end_reason on public.clients;
+create trigger guard_client_end_reason before insert or update on public.clients
+  for each row execute function public.guard_client_end_reason();
+notify pgrst, 'reload schema';
+
+-- ============================================================================================================
+-- 47. Pilna wiadomość od podopiecznego (ból, odwołanie dziś). W wiadomości (clients.data.inbox[]) pole
+--     "urgent": true. a) add_client_note przepuszcza flagę, ale najwyżej 3 pilne w ciągu 7 dni od jednej osoby
+--     (po limicie wiadomość zapisuje się jako zwykła z dopiskiem, tak jak liczy aplikacja: lib/urgent.ts);
+--     b) powiadomienie push do trenera z dopiskiem „Pilne” w tytule. Treść funkcji jak w sekcji 29 (ostatnia
+--     wersja add_client_note) i sekcji 20 (push_on_clients) + zmiany oznaczone „sekcja 47”. Można uruchomić ponownie.
+-- ============================================================================================================
+create or replace function public.add_client_note(p_client_id text, p_note jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  txt text := left(coalesce(p_note ->> 'text', ''), 2000);
+  r jsonb := p_note -> 'ref';
+  ref jsonb;
+  med jsonb := '[]'::jsonb;
+  m jsonb;
+  auto boolean := false;
+  urg boolean := false;
+begin
+  perform set_config('fitowa.rpc', '1', true); -- zapis przez funkcję podopiecznego (patrz guard_client_owned)
+  if not (is_trainer() or p_client_id in (select my_client_ids())) then raise exception 'Brak dostępu'; end if;
+  -- załączniki: zdjęcie / wideo / głos, tylko pliki z folderu tego podopiecznego (albo z pamięci przeglądarki)
+  if jsonb_typeof(p_note -> 'media') = 'array' then
+    if jsonb_array_length(p_note -> 'media') > 4 then raise exception 'Najwyżej 4 załączniki'; end if;
+    for m in select x from jsonb_array_elements(p_note -> 'media') x loop
+      if jsonb_typeof(m) <> 'object' or coalesce(m ->> 'kind', '') not in ('image', 'video', 'audio') then raise exception 'Zły załącznik'; end if;
+      if length(coalesce(m ->> 'ref', '')) > 300 or (m ->> 'ref') like '%..%'
+         or not ((m ->> 'ref') like 'sb:' || p_client_id || '/%' or (m ->> 'ref') like 'idb:%') then raise exception 'Zły plik załącznika'; end if;
+      med := med || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object(
+        'kind', m ->> 'kind', 'ref', m ->> 'ref', 'mime', left(m ->> 'mime', 80),
+        'dur', case when jsonb_typeof(m -> 'dur') = 'number' and (m ->> 'dur')::numeric between 0 and 3600 then round((m ->> 'dur')::numeric, 1) end)));
+    end loop;
+  end if;
+  if length(trim(txt)) = 0 then
+    if jsonb_array_length(med) = 0 then raise exception 'Pusta notatka'; end if;
+    txt := case med -> 0 ->> 'kind' when 'audio' then 'Wiadomość głosowa' when 'video' then 'Nagranie wideo' else 'Zdjęcie' end;
+    auto := true;
+  end if;
+  -- kontekst: trening / ćwiczenie
+  if jsonb_typeof(r) = 'object' then
+    ref := jsonb_strip_nulls(jsonb_build_object(
+      'sessionId', left(r ->> 'sessionId', 40),
+      'exIndex', case when jsonb_typeof(r -> 'exIndex') = 'number' and (r ->> 'exIndex')::numeric between 0 and 200 then (r ->> 'exIndex')::numeric::int end,
+      'exName', left(r ->> 'exName', 120),
+      'workout', left(r ->> 'workout', 120),
+      'date', case when (r ->> 'date') ~ '^\d{4}-\d{2}-\d{2}$' then r ->> 'date' end));
+    if ref = '{}'::jsonb then ref := null; end if;
+  end if;
+  -- sekcja 47: pilna — tylko od podopiecznego, najwyżej 3 w ciągu 7 dni
+  if (p_note -> 'urgent') = 'true'::jsonb and not is_trainer() then
+    if (select count(*) from clients c, jsonb_array_elements(case when jsonb_typeof(c.data -> 'inbox') = 'array' then c.data -> 'inbox' else '[]'::jsonb end) n
+        where c.id = p_client_id and (n -> 'urgent') = 'true'::jsonb
+          and (n ->> 'at') ~ '^\d{4}-\d{2}-\d{2}' and (n ->> 'at')::timestamptz > now() - interval '7 days') < 3 then
+      urg := true;
+    elsif position('limit 3 pilnych' in txt) = 0 then
+      txt := left(txt || E'\n\n(Oznaczone jako pilne, ale limit 3 pilnych na tydzień już wykorzystany.)', 2000);
+      auto := false;
+    end if;
+  end if;
+  -- fitowa-dedupe: ta sama wiadomość wysłana ponownie
+  if coalesce(p_note ->> 'id', '') <> '' and exists (select 1 from clients c, jsonb_array_elements(coalesce(c.data -> 'inbox', '[]'::jsonb)) n where c.id = p_client_id and n ->> 'id' = left(p_note ->> 'id', 40)) then return; end if;
+  update clients
+  set data = jsonb_set(data, '{inbox}',
+        coalesce((select jsonb_agg(n) from (select n from jsonb_array_elements(coalesce(data -> 'inbox', '[]'::jsonb)) n offset greatest(0, jsonb_array_length(coalesce(data -> 'inbox', '[]'::jsonb)) - 199)) t), '[]'::jsonb)
+        || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object(
+             'id', left(coalesce(p_note ->> 'id', md5(random()::text)), 40), 'at', now(), 'text', txt,
+             'sessionId', left(coalesce(p_note ->> 'sessionId', ref ->> 'sessionId'), 40),
+             'ref', ref,
+             'media', case when jsonb_array_length(med) > 0 then med end,
+             'textAuto', case when auto then true end,
+             'urgent', case when urg then true end)))),
+      updated_at = now()
+  where id = p_client_id;
+  -- sekcja 29: trener na urlopie — automatyczna odpowiedź (raz dziennie)
+  if not is_trainer() then perform trainer_vacation_autoreply(p_client_id); end if;
+end $$;
+revoke all on function public.add_client_note from public, anon;
+grant execute on function public.add_client_note to authenticated;
+
+-- push do trenera: pilna wiadomość z „Pilne” w tytule i osobnym znacznikiem (nie zlewa się ze zwykłymi)
+create or replace function public.push_on_clients() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare r record; x jsonb; trainer boolean := is_trainer();
+begin
+  if (select count(*) from new_rows) > 20 then return null; end if; -- import / przywracanie kopii — bez powiadomień
+  for r in select n.id, n.data nd, o.data od from new_rows n join old_rows o on o.id = n.id loop
+    if not trainer then
+      for x in select e from jsonb_array_elements(case when jsonb_typeof(r.nd -> 'inbox') = 'array' then r.nd -> 'inbox' else '[]'::jsonb end) e
+               where not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(r.od -> 'inbox') = 'array' then r.od -> 'inbox' else '[]'::jsonb end) f where f ->> 'id' = e ->> 'id')
+      loop
+        if (x -> 'urgent') = 'true'::jsonb then -- sekcja 47
+          perform push_send('trainer', r.id, 'Pilne: ' || push_first_name(r.id), x ->> 'text', '/app/?c=' || r.id || '&t=Przegląd', 'urgent-' || r.id);
+        else
+          perform push_send('trainer', r.id, 'Wiadomość: ' || push_first_name(r.id), x ->> 'text', '/app/?c=' || r.id || '&t=Przegląd', 'inbox-' || r.id);
+        end if;
+      end loop;
+      if r.nd #>> '{intake,updatedAt}' is distinct from r.od #>> '{intake,updatedAt}' and r.nd ? 'intake' then
+        perform push_send('trainer', r.id, 'Ankieta: ' || push_first_name(r.id),
+          case when r.od ? 'intake' then 'Zaktualizowana ankieta' else 'Nowa ankieta do przejrzenia' end,
+          '/app/?c=' || r.id || '&t=Profil', 'intake-' || r.id, 'intake');
+      end if;
+      for x in select e from jsonb_array_elements(case when jsonb_typeof(r.nd -> 'weeklyReports') = 'array' then r.nd -> 'weeklyReports' else '[]'::jsonb end) e
+               where not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(r.od -> 'weeklyReports') = 'array' then r.od -> 'weeklyReports' else '[]'::jsonb end) f where f ->> 'id' = e ->> 'id')
+      loop
+        perform push_send('trainer', r.id, 'Raport tygodniowy: ' || push_first_name(r.id), coalesce(left(x ->> 'comment', 140), 'Tydzień od ' || push_dm(x ->> 'week')),
+          '/app/?c=' || r.id || '&t=Przegląd', 'report-' || r.id);
+      end loop;
+    else
+      for x in select e from jsonb_array_elements(case when jsonb_typeof(r.nd -> 'replies') = 'array' then r.nd -> 'replies' else '[]'::jsonb end) e
+               where not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(r.od -> 'replies') = 'array' then r.od -> 'replies' else '[]'::jsonb end) f where f ->> 'id' = e ->> 'id')
+      loop
+        perform push_send('client', r.id, 'Odpowiedź od trenera', x ->> 'text', '/app/', 'reply');
+      end loop;
+    end if;
+  end loop;
+  return null;
+exception when others then
+  raise warning 'push_on_clients: %', sqlerrm;
+  return null;
+end $$;
+revoke execute on function public.push_on_clients() from public, anon, authenticated;
+-- ============================================================================================================
+
+-- 48. Zgoda „Publikacja moich wyników przez trenera” (grafika z rekordem na Instagram): nowy rodzaj zgody
+--     'publish' w clients.data.consents. Zapis jak pozostałe zgody: tylko przez save_consent i tylko przez
+--     SAMEGO podopiecznego (sekcja 24), daty ustawia baza. Ta sekcja tylko dopuszcza nowy rodzaj zgody.
+--     Profil trenera (trainer_profile.data) dostaje nowe pola: instagram, monthGoals (cele miesiąca),
+--     travel (czasy dojazdu między miejscami) — bez zmian w bazie (data jsonb). Można uruchomić ponownie.
+create or replace function public.save_consent(p_client_id text, p_kind text, p_entry jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  cid text := p_entry ->> 'id';
+  turn_on boolean;
+  old_e jsonb;
+  ts text := to_jsonb(now()) #>> '{}';
+begin
+  if p_client_id is null or p_client_id not in (select my_client_ids()) then raise exception 'Brak dostępu'; end if;
+  if p_kind is distinct from 'consents' then raise exception 'Nieznany rodzaj wpisu: %', p_kind; end if;
+  if jsonb_typeof(p_entry) is distinct from 'object' or coalesce(cid, '') not in ('health', 'media', 'publish', 'erasure')
+     or jsonb_typeof(p_entry -> 'on') is distinct from 'boolean' then raise exception 'Nieprawidłowa zgoda'; end if;
+  turn_on := (p_entry ->> 'on')::boolean;
+  perform set_config('fitowa.rpc', '1', true); -- zapis przez funkcję podopiecznego (patrz guard_client_owned / guard_client_consents)
+  select x into old_e from clients c,
+    jsonb_array_elements(case when jsonb_typeof(c.data -> 'consents') = 'array' then c.data -> 'consents' else '[]'::jsonb end) x
+  where c.id = p_client_id and x ->> 'id' = cid limit 1;
+  if old_e is not null and (old_e ->> 'on') = turn_on::text then return; end if; -- bez zmiany — data zostaje
+  update clients
+  set data = jsonb_set(data, '{consents}',
+        coalesce((select jsonb_agg(x) from jsonb_array_elements(case when jsonb_typeof(data -> 'consents') = 'array' then data -> 'consents' else '[]'::jsonb end) x
+                  where x ->> 'id' is distinct from cid), '[]'::jsonb)
+        || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object(
+             'id', cid, 'on', turn_on, 'at', ts,
+             'givenAt', case when turn_on then ts else old_e ->> 'givenAt' end,
+             'withdrawnAt', case when turn_on then old_e ->> 'withdrawnAt' else ts end,
+             'v', case when jsonb_typeof(p_entry -> 'v') = 'number' then least(greatest((p_entry ->> 'v')::numeric, 0), 1000)::int end,
+             -- historia zmian (dowód zgody, art. 7 ust. 1) — 20 ostatnich
+             'log', coalesce((select jsonb_agg(l order by ord) from (
+                      select l, ord from jsonb_array_elements(case when jsonb_typeof(old_e -> 'log') = 'array' then old_e -> 'log' else '[]'::jsonb end)
+                        with ordinality h(l, ord) order by ord desc limit 19) s), '[]'::jsonb)
+                    || jsonb_build_array(jsonb_build_object('on', turn_on, 'at', ts)))))),
+      updated_at = now()
+  where id = p_client_id;
+end $$;
+revoke all on function public.save_consent from public, anon;
+grant execute on function public.save_consent to authenticated;
+-- ============================================================================================================
+-- 50. Cykl menstruacyjny (dobrowolnie, aplikacja podopiecznej → Ustawienia → „Cykl miesiączkowy”). Dane o zdrowiu
+--     (art. 9 RODO), dlatego OSOBNA tabela, nie clients.data (które czyta trener):
+--     a) client_cycle: jeden wiersz na podopieczną (data = {starts, periodDays, symptoms}, share = zgoda
+--        „Pokaż trenerowi”). Czyta, zapisuje i usuwa wyłącznie sama podopieczna (my_client_ids). Trener NIE ma
+--        dostępu do tabeli (brak reguły trainer_all).
+--     b) cycle_for_trainer(id): trener dostaje tylko daty początku i długość miesiączki (z nich aplikacja liczy
+--        fazę i dzień cyklu), i tylko gdy share = true. Objawy nie wychodzą do trenera.
+--     c) Wyłączenie śledzenia usuwa wiersz; usunięcie klienta usuwa go kaskadowo.
+--     Reguła trenera „w fazie lutealnej −10%” to zwykłe pole clients.data.cycleRule (bez zmian w bazie).
+--     Można uruchomić ponownie.
+-- ============================================================================================================
+create table if not exists public.client_cycle (
+  client_id text primary key references public.clients(id) on delete cascade,
+  data jsonb not null default '{}'::jsonb check (jsonb_typeof(data) = 'object' and pg_column_size(data) < 32768),
+  share boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+alter table public.client_cycle enable row level security;
+drop policy if exists trainer_all on public.client_cycle;
+drop policy if exists own_cycle on public.client_cycle;
+create policy own_cycle on public.client_cycle for all to authenticated
+  using (client_id in (select public.my_client_ids()))
+  with check (client_id in (select public.my_client_ids()));
+revoke all on public.client_cycle from anon, authenticated;
+grant select, insert, update, delete on public.client_cycle to authenticated;
+
+create or replace function public.cycle_for_trainer(p_client_id text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_strip_nulls(jsonb_build_object(
+           'starts', case when jsonb_typeof(c.data -> 'starts') = 'array' then c.data -> 'starts' else '[]'::jsonb end,
+           'periodDays', c.data -> 'periodDays',
+           'share', true))
+  from client_cycle c
+  where c.client_id = p_client_id and c.share and (select public.is_trainer());
+$$;
+revoke all on function public.cycle_for_trainer(text) from public, anon;
+grant execute on function public.cycle_for_trainer(text) to authenticated;
+notify pgrst, 'reload schema';
+
+-- ============================================================================================================
+-- 49. Współpracownicy (asystent, specjalista), tydzień próbny (gość z kodem) i logowanie dwuetapowe trenera (MFA).
+--     Można uruchomić ponownie. Wymaga sekcji 3, 6, 15, 33 i 43 (my_client_ids, trainers, trainer_notes, block_oauth_writes).
+--
+--     a) MFA (TOTP): is_trainer() = wiersz w trainers ORAZ (sesja aal2 ALBO konto bez potwierdzonego czynnika).
+--        Trener bez MFA działa jak dotąd. Trener z włączonym MFA, ale zalogowany tylko hasłem (aal1), nie dostaje
+--        żadnych danych, także przez API. Sekcja 6 (jeden trener) bez zmian: claim_trainer i trainers nietknięte.
+--        UWAGA: tokeny połączonych aplikacji (sekcja 33, Claude) muszą mieć aal2, gdy trener ma MFA.
+--        Utrata telefonu: Supabase → Authentication → Users → konto → usuń czynnik MFA.
+--     b) Współpracownik (public.staff) NIE jest trenerem: rola asystent | specjalista, uprawnienia perms jsonb
+--        {obszar: none | view | edit} przycinane w bazie do roli (staff_norm_perms), status aktywny | wstrzymany.
+--        Konto łączy się po POTWIERDZONYM e-mailu (jak podopieczny, sekcja 3). Asystent: wszyscy podopieczni.
+--        Specjalista: tylko podgląd i tylko podopieczni, którzy sami się zgodzili (staff_client_access, zgodę
+--        zapisuje wyłącznie podopieczny przez client_staff_decide; zakres = obszary z chwili prośby).
+--     c) Odczyt: współpracownik NIE czyta bezpośrednio tabel z danymi mieszanymi (clients, sessions, locations,
+--        trainer_notes) — dostaje okrojoną kopię z staff_snapshot() (pola według obszarów, jak lib/staffPerms.ts).
+--        Bezpośrednio (RLS): wizyty (kalendarz), plany (plany), biblioteka ćwiczeń (plany; bez usuwania).
+--        Płatności: tylko lista payments przez staff_save_payments. Pliki w Storage: tylko te, do których odnośnik
+--        jest w danych widocznych dla współpracownika (staff_can_read_object).
+--     d) „Ostatnie zmiany”: staff_log zapisują wyzwalacze bazy (współpracownik nie dopisze ani nie usunie wpisu).
+--     e) Notatki specjalisty dla trenera: staff_notes (dodaje współpracownik z dostępem do podopiecznego, czyta trener i autor).
+--     f) Tydzień próbny: trial_passes (tylko trener, RLS). Gość bez konta używa wyłącznie funkcji z kodem
+--        (trial_open / trial_send / trial_join): baza trzyma tylko skrót SHA-256 kodu (80 bitów losowości),
+--        po terminie (domyślnie 7 dni) albo po zamknięciu przez trenera nie oddaje treningu ani rozmowy.
+-- ============================================================================================================
+
+-- a) MFA -------------------------------------------------------------------------------------------------------
+create or replace function public.mfa_ok() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2'
+      or not exists (select 1 from auth.mfa_factors f where f.user_id = auth.uid() and f.status::text = 'verified');
+$$;
+revoke all on function public.mfa_ok() from public, anon;
+grant execute on function public.mfa_ok() to authenticated;
+
+create or replace function public.is_trainer() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from trainers where user_id = auth.uid()) and public.mfa_ok();
+$$;
+revoke all on function public.is_trainer() from public, anon;
+grant execute on function public.is_trainer() to authenticated;
+
+-- b) Współpracownicy --------------------------------------------------------------------------------------------
+create table if not exists public.staff (
+  id uuid primary key default gen_random_uuid(),
+  email text not null,
+  name text not null default '',
+  role text not null,
+  specialty text,
+  perms jsonb not null default '{}'::jsonb,
+  status text not null default 'aktywny',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create unique index if not exists staff_email_key on public.staff (lower(email));
+alter table public.staff drop constraint if exists staff_shape;
+alter table public.staff add constraint staff_shape check (
+  role in ('asystent', 'specjalista') and status in ('aktywny', 'wstrzymany')
+  and char_length(email) between 3 and 200 and email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+  and char_length(name) <= 80 and coalesce(char_length(specialty), 0) <= 60 and jsonb_typeof(perms) = 'object');
+
+create table if not exists public.staff_client_access (
+  staff_id uuid not null references public.staff (id) on delete cascade,
+  client_id text not null,
+  areas text[] not null default '{}',
+  status text not null default 'oczekuje',
+  requested_at timestamptz not null default now(),
+  decided_at timestamptz,
+  primary key (staff_id, client_id)
+);
+alter table public.staff_client_access drop constraint if exists staff_client_access_shape;
+alter table public.staff_client_access add constraint staff_client_access_shape check (
+  status in ('oczekuje', 'zgoda', 'odrzucona', 'cofnieta')
+  and areas <@ array['plans', 'health', 'body', 'nutrition']::text[] and char_length(client_id) <= 100);
+create index if not exists staff_client_access_client_idx on public.staff_client_access (client_id);
+
+create table if not exists public.staff_notes (
+  id uuid primary key default gen_random_uuid(),
+  staff_id uuid references public.staff (id) on delete set null,
+  author text not null default '',
+  client_id text not null,
+  text text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.staff_notes drop constraint if exists staff_notes_shape;
+alter table public.staff_notes add constraint staff_notes_shape check (
+  char_length(btrim(text)) between 1 and 4000 and char_length(author) <= 200 and char_length(client_id) <= 100);
+create index if not exists staff_notes_client_idx on public.staff_notes (client_id, created_at desc);
+
+create table if not exists public.staff_log (
+  id bigint generated always as identity primary key,
+  staff_id uuid not null references public.staff (id) on delete cascade,
+  at timestamptz not null default now(),
+  action text not null check (action in ('dodanie', 'zmiana', 'usunięcie')),
+  kind text not null check (kind in ('wizyta', 'plan', 'płatności', 'ćwiczenie', 'notatka')),
+  client_id text,
+  label text check (char_length(label) <= 200)
+);
+create index if not exists staff_log_staff_idx on public.staff_log (staff_id, at desc);
+
+-- Uprawnienia przycięte do roli (to samo co normalizePerms w lib/staffPerms.ts).
+create or replace function public.staff_norm_perms(p_role text, p_perms jsonb) returns jsonb
+language plpgsql immutable set search_path = public as $$
+declare
+  out jsonb := '{}'::jsonb;
+  a text;
+  v text;
+  mx text;
+begin
+  foreach a in array array['calendar', 'payments', 'messages', 'plans', 'health', 'body', 'nutrition'] loop
+    v := case when jsonb_typeof(p_perms) = 'object' then p_perms ->> a end;
+    if v is null or v not in ('none', 'view', 'edit') then v := 'none'; end if;
+    mx := case
+      when p_role = 'asystent' then case when a in ('calendar', 'payments', 'plans') then 'edit' else 'view' end
+      when p_role = 'specjalista' then case when a in ('plans', 'health', 'body', 'nutrition') then 'view' else 'none' end
+      else 'none' end;
+    if (case v when 'edit' then 2 when 'view' then 1 else 0 end) > (case mx when 'edit' then 2 when 'view' then 1 else 0 end) then v := mx; end if;
+    out := out || jsonb_build_object(a, v);
+  end loop;
+  if p_role = 'asystent' then
+    out := out || jsonb_build_object('body', case when out ->> 'plans' = 'none' then 'none' else 'view' end,
+                                     'nutrition', case when out ->> 'plans' = 'none' then 'none' else 'view' end);
+  end if;
+  return out;
+end $$;
+
+-- Zapis współpracownika (tylko trener, przez RLS): e-mail małymi literami, uprawnienia przycięte, e-mail bez zmian
+-- po utworzeniu (zgody podopiecznych są przypięte do osoby), nie adres trenera ani podopiecznego.
+create or replace function public.staff_norm() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'UPDATE' then
+    new.id := old.id;
+    new.email := old.email;
+    new.created_at := old.created_at;
+    -- zmiana roli: dotychczasowe prośby i zgody przestają obowiązywać
+    if new.role is distinct from old.role then delete from staff_client_access where staff_id = old.id; end if;
+  else
+    new.email := lower(btrim(new.email));
+    if exists (select 1 from trainers t join auth.users u on u.id = t.user_id where lower(u.email) = new.email) then
+      raise exception 'To adres trenera. Współpracownik musi mieć własne konto.' using errcode = '22023';
+    end if;
+    if exists (select 1 from clients c where lower(c.email) = new.email) then
+      raise exception 'Ten adres ma podopieczny. Współpracownik potrzebuje innego adresu.' using errcode = '22023';
+    end if;
+  end if;
+  new.name := left(btrim(coalesce(new.name, '')), 80);
+  new.specialty := nullif(left(btrim(coalesce(new.specialty, '')), 60), '');
+  new.perms := staff_norm_perms(new.role, new.perms);
+  new.updated_at := now();
+  return new;
+end $$;
+revoke all on function public.staff_norm() from public, anon, authenticated;
+drop trigger if exists staff_norm on public.staff;
+create trigger staff_norm before insert or update on public.staff for each row execute function public.staff_norm();
+
+-- Zalogowany współpracownik (aktywny, potwierdzony e-mail, nie trener, MFA jak u trenera). Brak = wiersz z nullami.
+create or replace function public.staff_me() returns public.staff
+language sql stable security definer set search_path = public as $$
+  select s.* from staff s
+  join auth.users u on u.id = auth.uid()
+  where u.email_confirmed_at is not null
+    and lower(s.email) = lower(u.email)
+    and s.status = 'aktywny'
+    and not exists (select 1 from trainers t where t.user_id = auth.uid())
+    and public.mfa_ok()
+  limit 1;
+$$;
+
+-- Szybki filtr w regułach: (select public.is_staff()) liczy się raz na zapytanie, więc zapytania trenera
+-- i podopiecznych nie wywołują has_staff_perm dla każdego wiersza.
+create or replace function public.is_staff() returns boolean
+language sql stable security definer set search_path = public as $$
+  select (public.staff_me()).id is not null;
+$$;
+
+-- Czy zalogowany współpracownik ma poziom p_level ('view' | 'edit') w obszarze u podopiecznego.
+-- Asystent: wszyscy podopieczni. Specjalista: tylko 'view' i tylko ze zgodą podopiecznego na ten obszar;
+-- bez p_client_id (np. biblioteka ćwiczeń): gdy choć jeden podopieczny zgodził się na ten obszar.
+create or replace function public.has_staff_perm(p_area text, p_level text, p_client_id text) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare
+  me staff := staff_me();
+  need int := case p_level when 'view' then 1 when 'edit' then 2 end;
+  have int;
+begin
+  if me.id is null or need is null then return false; end if;
+  have := case me.perms ->> p_area when 'edit' then 2 when 'view' then 1 else 0 end;
+  if have < need then return false; end if;
+  if me.role = 'asystent' then return true; end if;
+  if need > 1 then return false; end if;
+  return exists (select 1 from staff_client_access a
+                 where a.staff_id = me.id and a.status = 'zgoda' and p_area = any (a.areas)
+                   and (p_client_id is null or a.client_id = p_client_id));
+end $$;
+
+-- Czy współpracownik w ogóle widzi tego podopiecznego (notatki dla trenera).
+create or replace function public.has_staff_client(p_client_id text) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare me staff := staff_me();
+begin
+  if me.id is null or p_client_id is null or not exists (select 1 from clients where id = p_client_id) then return false; end if;
+  if me.role = 'asystent' then return true; end if;
+  return exists (select 1 from staff_client_access a where a.staff_id = me.id and a.client_id = p_client_id
+                   and a.status = 'zgoda' and cardinality(a.areas) > 0);
+end $$;
+
+-- Rola zalogowanego konta (ekran startowy aplikacji): trainer | trainer_mfa | staff | staff_mfa | staff_paused | client | none.
+create or replace function public.account_role() returns text
+language plpgsql stable security definer set search_path = public as $$
+declare st text;
+begin
+  if auth.uid() is null then return 'none'; end if;
+  if exists (select 1 from trainers where user_id = auth.uid()) then
+    return case when mfa_ok() then 'trainer' else 'trainer_mfa' end;
+  end if;
+  select s.status into st from staff s join auth.users u on u.id = auth.uid()
+  where u.email_confirmed_at is not null and lower(s.email) = lower(u.email) limit 1;
+  if st is not null then
+    if st <> 'aktywny' then return 'staff_paused'; end if;
+    return case when mfa_ok() then 'staff' else 'staff_mfa' end;
+  end if;
+  if exists (select 1 from my_client_ids()) then return 'client'; end if;
+  return 'none';
+end $$;
+
+-- Pola profilu podopiecznego według obszaru (te same listy co STAFF_FIELDS w lib/staffPerms.ts — pilnuje test).
+create or replace function public.staff_fields(p_area text) returns text[]
+language sql immutable set search_path = public as $$
+  select case p_area
+    when 'base' then array['id', 'name', 'status', 'goal', 'level', 'sport', 'position', 'height', 'dominant', 'experience', 'daysPerWeek', 'targetDate', 'startDate', 'createdAt', 'locationId']
+    when 'calendar' then array['phone', 'email', 'absences']
+    when 'payments' then array['billing', 'singleRate', 'pairRate', 'subRate', 'pkgSize', 'pkgPrice', 'payments', 'noShowCharges', 'source', 'endedAt']
+    when 'messages' then array['inbox', 'replies']
+    when 'plans' then array['habits', 'habitLog', 'exNotes', 'comeback', 'run', 'monitoring', 'materials', 'weeklyReport', 'reportQuestions', 'checkinDaily', 'absences']
+    when 'health' then array['injuries', 'injuryLog', 'checkins', 'intake']
+    when 'body' then array['measurements', 'selfMeasurements', 'tests', 'progressPhotos', 'weeklyReports']
+    when 'nutrition' then array['dayLog', 'targets']
+    -- notatki trenera (trainer_notes) w obszarze „Zdrowie i notatki”
+    when 'notes_asystent' then array['id', 'clientId', 'health', 'notes', 'visits']
+    when 'notes_specjalista' then array['id', 'clientId', 'health']
+    else array[]::text[] end;
+$$;
+
+create or replace function public.jsonb_pick(p jsonb, keys text[]) returns jsonb
+language sql immutable set search_path = public as $$
+  select coalesce(jsonb_object_agg(k, p -> k), '{}'::jsonb) from unnest(keys) k where p ? k;
+$$;
+
+-- Profil podopiecznego okrojony do obszarów zalogowanego współpracownika.
+create or replace function public.staff_client_view(p_data jsonb, p_client_id text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  out jsonb := '{"payments": [], "measurements": [], "tests": [], "injuryLog": [], "checkins": []}'::jsonb || jsonb_pick(p_data, staff_fields('base'));
+  a text;
+begin
+  foreach a in array array['calendar', 'payments', 'messages', 'plans', 'health', 'body', 'nutrition'] loop
+    if has_staff_perm(a, 'view', p_client_id) then out := out || jsonb_pick(p_data, staff_fields(a)); end if;
+  end loop;
+  return out || jsonb_build_object('id', p_client_id);
+end $$;
+
+-- Wszystko, co widzi zalogowany współpracownik (jedno zapytanie przy starcie i odświeżeniu panelu).
+create or replace function public.staff_snapshot() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  me staff := staff_me();
+  vis text[];
+  money boolean;
+begin
+  if me.id is null then raise exception 'Brak dostępu' using errcode = '42501'; end if;
+  select coalesce(array_agg(c.id), '{}') into vis from clients c
+  where me.role = 'asystent'
+     or exists (select 1 from staff_client_access a where a.staff_id = me.id and a.client_id = c.id and a.status = 'zgoda' and cardinality(a.areas) > 0);
+  money := has_staff_perm('payments', 'view', null);
+  return jsonb_build_object(
+    'me', jsonb_build_object('id', me.id, 'email', me.email, 'name', me.name, 'role', me.role, 'specialty', me.specialty,
+                             'perms', me.perms, 'status', me.status, 'createdAt', me.created_at),
+    'clients', coalesce((select jsonb_agg(staff_client_view(c.data, c.id) order by c.id) from clients c where c.id = any (vis)), '[]'::jsonb),
+    'plans', coalesce((select jsonb_agg(p.data order by p.id) from plans p
+                       where case when me.role = 'asystent' then has_staff_perm('plans', 'view', null)
+                                  else p.client_id = any (vis) and has_staff_perm('plans', 'view', p.client_id) end), '[]'::jsonb),
+    'sessions', coalesce((select jsonb_agg(case when has_staff_perm('payments', 'view', s.client_id) then s.data
+                                                else s.data - 'clubRate' - 'paymentId' end order by s.id)
+                          from sessions s where s.client_id = any (vis)
+                            and (has_staff_perm('plans', 'view', s.client_id) or has_staff_perm('calendar', 'view', s.client_id))), '[]'::jsonb),
+    'appointments', coalesce((select jsonb_agg(x.data order by x.id) from appointments x
+                              where x.client_id = any (vis) and has_staff_perm('calendar', 'view', x.client_id)), '[]'::jsonb),
+    'library', case when has_staff_perm('plans', 'view', null) then coalesce((select jsonb_agg(l.data order by l.id) from library l), '[]'::jsonb) else '[]'::jsonb end,
+    'locations', coalesce((select jsonb_agg(case when money then l.data else (l.data - 'clubRate') || '{"payouts": []}'::jsonb end order by l.id) from locations l), '[]'::jsonb),
+    'trainer_notes', coalesce((select jsonb_agg(jsonb_pick(n.data, staff_fields('notes_' || me.role)) order by n.id) from trainer_notes n
+                               where n.client_id = any (vis) and has_staff_perm('health', 'view', n.client_id)), '[]'::jsonb),
+    'access', coalesce((select jsonb_agg(jsonb_build_object('staffId', a.staff_id, 'clientId', a.client_id, 'areas', to_jsonb(a.areas),
+                                                            'status', a.status, 'requestedAt', a.requested_at, 'decidedAt', a.decided_at))
+                        from staff_client_access a where a.staff_id = me.id), '[]'::jsonb),
+    'notes', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'staffId', n.staff_id, 'author', n.author, 'clientId', n.client_id,
+                                                           'text', n.text, 'at', n.created_at) order by n.created_at desc)
+                       from (select * from staff_notes where staff_id = me.id order by created_at desc limit 300) n), '[]'::jsonb));
+end $$;
+
+-- Płatności podopiecznego (asystent z edycją płatności): zmienia się tylko lista payments, nic innego w profilu.
+create or replace function public.staff_save_payments(p_client_id text, p_payments jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not has_staff_perm('payments', 'edit', p_client_id) then raise exception 'Brak dostępu' using errcode = '42501'; end if;
+  if jsonb_typeof(p_payments) is distinct from 'array' or jsonb_array_length(p_payments) > 1000 then raise exception 'Nieprawidłowe płatności'; end if;
+  if exists (select 1 from jsonb_array_elements(p_payments) p
+             where jsonb_typeof(p) <> 'object' or coalesce(p ->> 'id', '') = '' or char_length(p ->> 'id') > 64
+                or coalesce(p ->> 'date', '') !~ '^\d{4}-\d{2}-\d{2}$' or jsonb_typeof(p -> 'amount') is distinct from 'number'
+                or abs((p ->> 'amount')::numeric) > 100000 or coalesce(p ->> 'status', '') not in ('due', 'paid')
+                or coalesce(p ->> 'type', '') not in ('pakiet', 'abonament', 'pojedyncza', 'inna') or char_length(p::text) > 2000) then
+    raise exception 'Nieprawidłowe płatności';
+  end if;
+  update clients set data = jsonb_set(data, '{payments}', p_payments), updated_at = now() where id = p_client_id;
+  if not found then raise exception 'Brak podopiecznego'; end if;
+  insert into staff_log (staff_id, action, kind, client_id) values ((staff_me()).id, 'zmiana', 'płatności', p_client_id);
+end $$;
+
+-- Pliki w Storage: współpracownik czyta plik tylko wtedy, gdy odnośnik do niego jest w danych, które widzi
+-- (zdjęcia sylwetki: pomiary; zrzuty posiłków: żywienie; pliki ankiety: zdrowie; załączniki: wiadomości; nagrania serii: plany).
+create or replace function public.staff_can_read_object(p_bucket text, p_name text) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare
+  cid text := split_part(coalesce(p_name, ''), '/', 1);
+  ref text := '"sb:' || coalesce(p_name, '') || '"';
+  d jsonb;
+begin
+  if (staff_me()).id is null or coalesce(p_name, '') = '' or p_name like '%..%' or strpos(p_name, '"') > 0 then return false; end if;
+  select data into d from clients where id = cid;
+  if d is null then return false; end if;
+  if (has_staff_perm('messages', 'view', cid)
+      and strpos(coalesce(d -> 'inbox', '[]'::jsonb)::text || coalesce(d -> 'replies', '[]'::jsonb)::text, ref) > 0) then return true; end if;
+  if p_bucket = 'client-files' then
+    return (has_staff_perm('body', 'view', cid) and strpos(coalesce(d -> 'progressPhotos', '[]'::jsonb)::text, ref) > 0)
+        or (has_staff_perm('nutrition', 'view', cid) and strpos(coalesce(d -> 'dayLog', '[]'::jsonb)::text, ref) > 0)
+        or (has_staff_perm('health', 'view', cid) and strpos(coalesce(d -> 'intake', '{}'::jsonb)::text, ref) > 0);
+  elsif p_bucket = 'set-videos' then
+    return has_staff_perm('plans', 'view', cid) and exists (select 1 from sessions s where s.client_id = cid and strpos(s.data::text, ref) > 0);
+  end if;
+  return false;
+end $$;
+
+-- Prośba trenera o zgodę podopiecznego na dostęp specjalisty (zakres = obecne uprawnienia specjalisty).
+-- Ponowna prośba (np. po poszerzeniu zakresu) wraca do „oczekuje” — wcześniejsza zgoda przestaje obowiązywać.
+create or replace function public.staff_request_access(p_staff_id uuid, p_client_id text) returns void
+language plpgsql security definer set search_path = public as $$
+declare s staff; ar text[];
+begin
+  if not is_trainer() then raise exception 'Brak dostępu' using errcode = '42501'; end if;
+  select * into s from staff where id = p_staff_id;
+  if s.id is null or s.role <> 'specjalista' then raise exception 'To nie jest specjalista'; end if;
+  if not exists (select 1 from clients where id = p_client_id) then raise exception 'Brak podopiecznego'; end if;
+  select coalesce(array_agg(a), '{}') into ar from unnest(array['body', 'nutrition', 'plans', 'health']) a where s.perms ->> a in ('view', 'edit');
+  if cardinality(ar) = 0 then raise exception 'Specjalista nie ma żadnego obszaru do podglądu'; end if;
+  insert into staff_client_access (staff_id, client_id, areas, status, requested_at, decided_at)
+  values (p_staff_id, p_client_id, ar, 'oczekuje', now(), null)
+  on conflict (staff_id, client_id) do update set areas = excluded.areas, status = 'oczekuje', requested_at = now(), decided_at = null;
+end $$;
+
+-- Podopieczny: prośby specjalistów o dostęp do jego danych (imię, specjalizacja, obszary, stan).
+create or replace function public.client_staff_requests() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('staffId', a.staff_id, 'clientId', a.client_id, 'name', s.name, 'specialty', s.specialty,
+                                               'areas', to_jsonb(a.areas), 'status', a.status, 'requestedAt', a.requested_at,
+                                               'decidedAt', a.decided_at, 'paused', s.status <> 'aktywny') order by a.requested_at desc), '[]'::jsonb)
+  from staff_client_access a join staff s on s.id = a.staff_id
+  where a.client_id in (select my_client_ids());
+$$;
+
+-- Podopieczny zgadza się (tylko na oczekującą prośbę) albo odmawia / cofa zgodę (w każdej chwili). Tylko on sam.
+create or replace function public.client_staff_decide(p_staff_id uuid, p_accept boolean) returns text
+language plpgsql security definer set search_path = public as $$
+declare st text;
+begin
+  with u as (
+    update staff_client_access a
+    set status = case when p_accept then 'zgoda' when a.status = 'zgoda' then 'cofnieta' else 'odrzucona' end,
+        decided_at = now()
+    where a.staff_id = p_staff_id and a.client_id in (select my_client_ids())
+      and ((p_accept and a.status = 'oczekuje') or (not p_accept and a.status in ('oczekuje', 'zgoda')))
+    returning a.status)
+  select max(u.status) into st from u;
+  if st is null then raise exception 'Brak takiej prośby' using errcode = '42501'; end if;
+  return st;
+end $$;
+
+-- Notatka współpracownika: autor i czas ustawia baza.
+create or replace function public.staff_note_fill() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare me staff := staff_me();
+begin
+  if me.id is null then raise exception 'Brak dostępu' using errcode = '42501'; end if;
+  new.id := gen_random_uuid();
+  new.staff_id := me.id;
+  new.author := left(coalesce(nullif(btrim(me.name), ''), me.email) || coalesce(' · ' || me.specialty, ''), 200);
+  new.text := left(btrim(new.text), 4000);
+  new.created_at := now();
+  return new;
+end $$;
+revoke all on function public.staff_note_fill() from public, anon, authenticated;
+drop trigger if exists staff_note_fill on public.staff_notes;
+create trigger staff_note_fill before insert on public.staff_notes for each row execute function public.staff_note_fill();
+
+-- d) Dziennik zmian współpracownika (wizyty, plany, ćwiczenia, notatki).
+create or replace function public.staff_log_change() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  me staff;
+  d jsonb;
+  k text := case tg_table_name when 'appointments' then 'wizyta' when 'plans' then 'plan' when 'library' then 'ćwiczenie' when 'staff_notes' then 'notatka' end;
+begin
+  if k is null or is_trainer() then return null; end if;
+  me := staff_me();
+  if me.id is null then return null; end if;
+  if tg_op = 'DELETE' then d := to_jsonb(old); else d := to_jsonb(new); end if;
+  if tg_table_name = 'staff_notes' then d := jsonb_build_object('clientId', d ->> 'client_id', 'name', left(d ->> 'text', 60));
+  else d := d -> 'data'; end if;
+  insert into staff_log (staff_id, action, kind, client_id, label)
+  values (me.id, case tg_op when 'INSERT' then 'dodanie' when 'UPDATE' then 'zmiana' else 'usunięcie' end, k,
+          left(d ->> 'clientId', 100),
+          left(case when k = 'wizyta' then concat_ws(' ', d ->> 'date', d ->> 'time') else d ->> 'name' end, 200));
+  delete from staff_log where staff_id = me.id and at < now() - interval '180 days';
+  return null;
+end $$;
+revoke all on function public.staff_log_change() from public, anon, authenticated;
+do $$
+declare t text;
+begin
+  foreach t in array array['appointments', 'plans', 'library', 'staff_notes'] loop
+    execute format('drop trigger if exists staff_log_change on public.%I', t);
+    execute format('create trigger staff_log_change after insert or update or delete on public.%I for each row execute function public.staff_log_change()', t);
+  end loop;
+end $$;
+
+-- Reguły dostępu: tabele współpracowników
+alter table public.staff enable row level security;
+alter table public.staff_client_access enable row level security;
+alter table public.staff_notes enable row level security;
+alter table public.staff_log enable row level security;
+revoke all on public.staff, public.staff_client_access, public.staff_notes, public.staff_log from public, anon, authenticated;
+grant select, insert, update, delete on public.staff to authenticated;
+grant select, delete on public.staff_client_access to authenticated;
+grant select, insert, delete on public.staff_notes to authenticated;
+grant select on public.staff_log to authenticated;
+
+drop policy if exists trainer_all on public.staff;
+create policy trainer_all on public.staff for all to authenticated using ((select public.is_trainer())) with check ((select public.is_trainer()));
+
+-- zgody: trener czyta i usuwa (cofnięcie dostępu), nie zapisuje — prośba tylko przez staff_request_access, zgoda tylko przez podopiecznego
+drop policy if exists trainer_read on public.staff_client_access;
+create policy trainer_read on public.staff_client_access for select to authenticated using ((select public.is_trainer()));
+drop policy if exists trainer_delete on public.staff_client_access;
+create policy trainer_delete on public.staff_client_access for delete to authenticated using ((select public.is_trainer()));
+drop policy if exists staff_read on public.staff_client_access;
+create policy staff_read on public.staff_client_access for select to authenticated using (staff_id = (select (public.staff_me()).id));
+drop policy if exists client_read on public.staff_client_access;
+create policy client_read on public.staff_client_access for select to authenticated using (client_id in (select public.my_client_ids()));
+
+drop policy if exists trainer_read on public.staff_notes;
+create policy trainer_read on public.staff_notes for select to authenticated using ((select public.is_trainer()));
+drop policy if exists trainer_delete on public.staff_notes;
+create policy trainer_delete on public.staff_notes for delete to authenticated using ((select public.is_trainer()));
+drop policy if exists staff_own on public.staff_notes;
+create policy staff_own on public.staff_notes for select to authenticated using (staff_id = (select (public.staff_me()).id));
+drop policy if exists staff_insert on public.staff_notes;
+create policy staff_insert on public.staff_notes for insert to authenticated
+  with check ((select public.is_staff()) and public.has_staff_client(client_id));
+drop policy if exists staff_delete on public.staff_notes;
+create policy staff_delete on public.staff_notes for delete to authenticated using (staff_id = (select (public.staff_me()).id));
+
+drop policy if exists trainer_read on public.staff_log;
+create policy trainer_read on public.staff_log for select to authenticated using ((select public.is_trainer()));
+drop policy if exists staff_own on public.staff_log;
+create policy staff_own on public.staff_log for select to authenticated using (staff_id = (select (public.staff_me()).id));
+
+-- Reguły dostępu: dane trenera rozszerzone o współpracownika (trainer_all i reguły podopiecznego bez zmian)
+drop policy if exists staff_read on public.appointments;
+create policy staff_read on public.appointments for select to authenticated using ((select public.is_staff()) and public.has_staff_perm('calendar', 'view', client_id));
+drop policy if exists staff_insert on public.appointments;
+create policy staff_insert on public.appointments for insert to authenticated with check ((select public.is_staff()) and public.has_staff_perm('calendar', 'edit', client_id));
+drop policy if exists staff_update on public.appointments;
+create policy staff_update on public.appointments for update to authenticated
+  using ((select public.is_staff()) and public.has_staff_perm('calendar', 'edit', client_id)) with check ((select public.is_staff()) and public.has_staff_perm('calendar', 'edit', client_id));
+drop policy if exists staff_delete on public.appointments;
+create policy staff_delete on public.appointments for delete to authenticated using ((select public.is_staff()) and public.has_staff_perm('calendar', 'edit', client_id));
+
+drop policy if exists staff_read on public.plans;
+create policy staff_read on public.plans for select to authenticated using ((select public.is_staff()) and public.has_staff_perm('plans', 'view', client_id));
+drop policy if exists staff_insert on public.plans;
+create policy staff_insert on public.plans for insert to authenticated with check ((select public.is_staff()) and public.has_staff_perm('plans', 'edit', client_id));
+drop policy if exists staff_update on public.plans;
+create policy staff_update on public.plans for update to authenticated
+  using ((select public.is_staff()) and public.has_staff_perm('plans', 'edit', client_id)) with check ((select public.is_staff()) and public.has_staff_perm('plans', 'edit', client_id));
+drop policy if exists staff_delete on public.plans;
+create policy staff_delete on public.plans for delete to authenticated using ((select public.is_staff()) and public.has_staff_perm('plans', 'edit', client_id));
+
+drop policy if exists staff_read on public.library;
+create policy staff_read on public.library for select to authenticated using ((select public.has_staff_perm('plans', 'view', null)));
+drop policy if exists staff_insert on public.library;
+create policy staff_insert on public.library for insert to authenticated with check ((select public.has_staff_perm('plans', 'edit', null)));
+drop policy if exists staff_update on public.library;
+create policy staff_update on public.library for update to authenticated
+  using ((select public.has_staff_perm('plans', 'edit', null))) with check ((select public.has_staff_perm('plans', 'edit', null)));
+
+drop policy if exists staff_read_files on storage.objects;
+create policy staff_read_files on storage.objects for select to authenticated
+  using (bucket_id in ('client-files', 'set-videos') and (select public.is_staff()) and public.staff_can_read_object(bucket_id, name));
+
+-- f) Tydzień próbny ----------------------------------------------------------------------------------------------
+create table if not exists public.trial_passes (
+  id uuid primary key default gen_random_uuid(),
+  code_hash text not null unique,
+  lead_id uuid,
+  name text not null,
+  email text,
+  workout jsonb not null,
+  messages jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  opened_at timestamptz,
+  joined_at timestamptz,
+  closed_at timestamptz
+);
+alter table public.trial_passes drop constraint if exists trial_passes_shape;
+alter table public.trial_passes add constraint trial_passes_shape check (
+  char_length(btrim(name)) between 1 and 120 and coalesce(char_length(email), 0) <= 200
+  and jsonb_typeof(workout) = 'object' and jsonb_typeof(messages) = 'array' and jsonb_array_length(messages) <= 100
+  and expires_at <= created_at + interval '15 days');
+create index if not exists trial_passes_created_idx on public.trial_passes (created_at desc);
+alter table public.trial_passes enable row level security;
+revoke all on public.trial_passes from public, anon, authenticated;
+grant select, update, delete on public.trial_passes to authenticated;
+drop policy if exists trainer_all on public.trial_passes;
+create policy trainer_all on public.trial_passes for all to authenticated using ((select public.is_trainer())) with check ((select public.is_trainer()));
+
+-- Kod z linku: wielkie litery, bez spacji i myślników, O→0, I/L→1 (jak normalizeTrialCode w lib/trial.ts); skrót SHA-256.
+create or replace function public.trial_code_hash(p_code text) returns text
+language sql immutable set search_path = public as $$
+  select case when t ~ '^[0-9A-HJKMNP-TV-Z]{16}$' then encode(sha256(convert_to(t, 'UTF8')), 'hex') end
+  from (select translate(regexp_replace(upper(coalesce(p_code, '')), '[\s-]', '', 'g'), 'OIL', '011') t) x;
+$$;
+
+create or replace function public.trial_clean_workout(p jsonb) returns jsonb
+language plpgsql immutable set search_path = public as $$
+declare ex jsonb;
+begin
+  if jsonb_typeof(p) is distinct from 'object' or jsonb_typeof(p -> 'exercises') is distinct from 'array'
+     or jsonb_array_length(p -> 'exercises') not between 1 and 12 then raise exception 'Nieprawidłowy trening próbny'; end if;
+  select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+           'name', left(btrim(e ->> 'name'), 120),
+           'dose', left(btrim(coalesce(e ->> 'dose', '')), 40),
+           'video', case when (e ->> 'video') ~ '^https://[^\s"''<>]+$' and char_length(e ->> 'video') <= 500 then e ->> 'video' end,
+           'cues', nullif(left(btrim(coalesce(e ->> 'cues', '')), 400), ''))) order by o)
+    into ex
+  from jsonb_array_elements(p -> 'exercises') with ordinality t(e, o)
+  where jsonb_typeof(e) = 'object' and char_length(btrim(coalesce(e ->> 'name', ''))) > 0;
+  if ex is null then raise exception 'Nieprawidłowy trening próbny'; end if;
+  return jsonb_strip_nulls(jsonb_build_object('name', coalesce(nullif(left(btrim(coalesce(p ->> 'name', '')), 120), ''), 'Trening próbny'),
+                                              'note', nullif(left(btrim(coalesce(p ->> 'note', '')), 500), ''), 'exercises', ex));
+end $$;
+
+-- Trener tworzy dostęp próbny. Zwraca kod RAZ (w bazie zostaje tylko skrót).
+create or replace function public.trial_create(p_name text, p_email text, p_lead_id uuid, p_workout jsonb, p_days int default 7) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  alphabet text := '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  b bytea := decode(replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', ''), 'hex');
+  idx int[] := array[0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17]; -- bez bajtów wersji i wariantu UUID
+  code text := '';
+  i int;
+  v_email text := nullif(lower(btrim(coalesce(p_email, ''))), '');
+  r trial_passes;
+begin
+  if not is_trainer() then raise exception 'Brak dostępu' using errcode = '42501'; end if;
+  if char_length(btrim(coalesce(p_name, ''))) not between 1 and 120 then raise exception 'Podaj imię gościa'; end if;
+  if v_email is not null and (char_length(v_email) > 200 or v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$') then raise exception 'Sprawdź e-mail'; end if;
+  foreach i in array idx loop code := code || substr(alphabet, (get_byte(b, i) & 31) + 1, 1); end loop;
+  delete from trial_passes where expires_at < now() - interval '60 days';
+  insert into trial_passes (code_hash, lead_id, name, email, workout, expires_at)
+  values (trial_code_hash(code), p_lead_id, btrim(p_name), v_email, trial_clean_workout(p_workout),
+          now() + make_interval(days => least(greatest(coalesce(p_days, 7), 1), 14)))
+  returning * into r;
+  return jsonb_build_object('id', r.id, 'code', code, 'createdAt', r.created_at, 'expiresAt', r.expires_at, 'workout', r.workout);
+end $$;
+
+-- Gość (bez logowania): trening, rozmowa i termin — tylko z ważnym kodem. Po terminie / zamknięciu: sam stan.
+create or replace function public.trial_open(p_code text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare r trial_passes; h text := trial_code_hash(p_code);
+begin
+  if h is null then return null; end if;
+  select * into r from trial_passes where code_hash = h;
+  if r.id is null then return null; end if;
+  if r.closed_at is not null or r.expires_at <= now() then
+    return jsonb_build_object('status', 'expired', 'name', r.name, 'expiresAt', r.expires_at);
+  end if;
+  if r.opened_at is null then update trial_passes set opened_at = now() where id = r.id; end if;
+  return jsonb_build_object('status', 'active', 'name', r.name, 'workout', r.workout, 'messages', r.messages,
+                            'createdAt', r.created_at, 'expiresAt', r.expires_at, 'joinedAt', r.joined_at,
+                            'trainer', (select nullif(left(data ->> 'name', 80), '') from trainer_profile where id = 'me'));
+end $$;
+
+create or replace function public.trial_post(p_code text, p_text text, p_join boolean) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  r trial_passes;
+  h text := trial_code_hash(p_code);
+  txt text := left(btrim(coalesce(p_text, '')), 1000);
+  m jsonb;
+begin
+  if h is null then raise exception 'Brak dostępu' using errcode = '42501'; end if;
+  select * into r from trial_passes where code_hash = h for update;
+  if r.id is null or r.closed_at is not null or r.expires_at <= now() then raise exception 'Tydzień próbny minął' using errcode = '42501'; end if;
+  if char_length(txt) = 0 then raise exception 'Pusta wiadomość'; end if;
+  if (select count(*) from jsonb_array_elements(r.messages) x where x ->> 'from' = 'guest' and (x ->> 'at')::timestamptz > now() - interval '1 hour') >= 20 then
+    raise exception 'Za dużo wiadomości. Odczekaj chwilę.';
+  end if;
+  m := jsonb_build_object('id', replace(gen_random_uuid()::text, '-', ''), 'at', now(), 'from', 'guest', 'text', txt);
+  update trial_passes
+  set messages = (select coalesce(jsonb_agg(x order by o), '[]'::jsonb) from (
+                    select x, o from jsonb_array_elements(r.messages || jsonb_build_array(m)) with ordinality t(x, o) order by o desc limit 100) s),
+      joined_at = case when p_join then coalesce(joined_at, now()) else joined_at end
+  where id = r.id
+  returning * into r;
+  begin
+    perform push_send('trainer', null, case when p_join then 'Chce dołączyć: ' else 'Tydzień próbny: ' end || r.name, left(txt, 120), '/app/', 'trial-' || r.id, null);
+  exception when others then null; -- bez powiadomień (np. sekcja 20 nie uruchomiona) wiadomość i tak zostaje
+  end;
+  return jsonb_build_object('messages', r.messages, 'joinedAt', r.joined_at);
+end $$;
+
+create or replace function public.trial_send(p_code text, p_text text) returns jsonb
+language sql security definer set search_path = public as $$ select public.trial_post(p_code, p_text, false); $$;
+create or replace function public.trial_join(p_code text, p_text text) returns jsonb
+language sql security definer set search_path = public as $$ select public.trial_post(p_code, p_text, true); $$;
+
+-- Odpowiedź trenera w rozmowie z gościem.
+create or replace function public.trial_reply(p_id uuid, p_text text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare txt text := left(btrim(coalesce(p_text, '')), 1000); out jsonb;
+begin
+  if not is_trainer() then raise exception 'Brak dostępu' using errcode = '42501'; end if;
+  if char_length(txt) = 0 then raise exception 'Pusta wiadomość'; end if;
+  update trial_passes
+  set messages = (select coalesce(jsonb_agg(x order by o), '[]'::jsonb) from (
+                    select x, o from jsonb_array_elements(messages || jsonb_build_array(jsonb_build_object(
+                      'id', replace(gen_random_uuid()::text, '-', ''), 'at', now(), 'from', 'trainer', 'text', txt))) with ordinality t(x, o)
+                    order by o desc limit 100) s)
+  where id = p_id
+  returning messages into out;
+  if out is null then raise exception 'Brak takiego dostępu próbnego'; end if;
+  return out;
+end $$;
+
+-- Uprawnienia do funkcji
+revoke all on function public.staff_norm_perms(text, jsonb), public.staff_me(), public.is_staff(), public.has_staff_perm(text, text, text), public.has_staff_client(text),
+  public.account_role(), public.staff_fields(text), public.jsonb_pick(jsonb, text[]), public.staff_client_view(jsonb, text), public.staff_snapshot(),
+  public.staff_save_payments(text, jsonb), public.staff_can_read_object(text, text), public.staff_request_access(uuid, text),
+  public.client_staff_requests(), public.client_staff_decide(uuid, boolean), public.trial_code_hash(text), public.trial_clean_workout(jsonb),
+  public.trial_create(text, text, uuid, jsonb, int), public.trial_open(text), public.trial_post(text, text, boolean),
+  public.trial_send(text, text), public.trial_join(text, text), public.trial_reply(uuid, text) from public, anon;
+grant execute on function public.staff_me(), public.is_staff(), public.has_staff_perm(text, text, text), public.has_staff_client(text), public.account_role(),
+  public.staff_snapshot(), public.staff_save_payments(text, jsonb), public.staff_can_read_object(text, text), public.staff_request_access(uuid, text),
+  public.client_staff_requests(), public.client_staff_decide(uuid, boolean), public.trial_create(text, text, uuid, jsonb, int),
+  public.trial_reply(uuid, text), public.staff_norm_perms(text, jsonb), public.staff_fields(text), public.jsonb_pick(jsonb, text[]),
+  public.staff_client_view(jsonb, text) to authenticated;
+-- gość bez konta: tylko te trzy funkcje (każda sprawdza kod i termin)
+grant execute on function public.trial_open(text), public.trial_send(text, text), public.trial_join(text, text) to anon, authenticated;
+revoke all on function public.trial_post(text, text, boolean) from authenticated;
+
+-- połączone aplikacje (sekcja 33) tylko czytają — także nowe tabele
+do $$
+declare t text;
+begin
+  foreach t in array array['staff', 'staff_client_access', 'staff_notes', 'staff_log', 'trial_passes'] loop
+    execute format('drop trigger if exists zz_block_oauth_writes on public.%I', t);
+    execute format('create trigger zz_block_oauth_writes before insert or update or delete on public.%I for each row execute function public.block_oauth_writes()', t);
+  end loop;
+end $$;
+notify pgrst, 'reload schema';
+
+-- ============================================================================================================
+-- 53. Prywatne dane trenera: cele miesiąca (w tym cel przychodu) i czasy dojazdu. Były zapisywane w profilu
+--     trenera (trainer_profile.data.monthGoals / .travel, sekcja 48), a profil czyta każdy zalogowany
+--     podopieczny (sekcja 29, reguła read_all). Teraz leżą w osobnej tabeli trainer_private (tylko trener).
+--     a) tabela trainer_private (id, data jsonb, updated_at) + RLS tylko is_trainer(),
+--     b) przeniesienie istniejących wartości z trainer_profile.data i usunięcie ich stamtąd,
+--     c) strażnik: gdy starsza wersja aplikacji wpisze monthGoals / travel do profilu, baza przenosi je
+--        do trainer_private i usuwa z profilu (podopieczny nigdy ich nie zobaczy),
+--     d) połączone aplikacje (sekcja 33) tylko czytają.
+--     Aplikacja: src/data/trainerProfile.ts (odczyt i zapis), src/lib/trainerPrivate.ts.
+--     Wymaga sekcji 6, 29 i 33 (is_trainer, trainer_profile, block_oauth_writes). Można uruchomić ponownie.
+-- ============================================================================================================
+create table if not exists public.trainer_private (
+  id text primary key,
+  data jsonb not null default '{}'::jsonb check (jsonb_typeof(data) = 'object'),
+  updated_at timestamptz not null default now()
+);
+alter table public.trainer_private enable row level security;
+drop policy if exists trainer_all on public.trainer_private;
+create policy trainer_all on public.trainer_private for all to authenticated
+  using ((select public.is_trainer())) with check ((select public.is_trainer()));
+revoke all on public.trainer_private from public, anon, authenticated;
+grant select, insert, update on public.trainer_private to authenticated;
+
+-- b) przeniesienie: wartości już zapisane w trainer_private mają pierwszeństwo (ponowne uruchomienie nic nie psuje)
+do $$
+begin
+  if to_regclass('public.trainer_profile') is null then
+    raise exception 'Brak tabeli trainer_profile. Najpierw uruchom sekcję 29.';
+  end if;
+  insert into public.trainer_private (id, data, updated_at)
+  select p.id,
+         jsonb_strip_nulls(jsonb_build_object(
+           'monthGoals', case when jsonb_typeof(p.data -> 'monthGoals') = 'object' then p.data -> 'monthGoals' end,
+           'travel', case when jsonb_typeof(p.data -> 'travel') = 'object' then p.data -> 'travel' end)),
+         now()
+  from public.trainer_profile p
+  where p.data ? 'monthGoals' or p.data ? 'travel'
+  on conflict (id) do update
+    set data = excluded.data || public.trainer_private.data, updated_at = now();
+  update public.trainer_profile set data = data - 'monthGoals' - 'travel', updated_at = now()
+  where data ? 'monthGoals' or data ? 'travel';
+end $$;
+
+-- c) strażnik na profilu: prywatne pola nigdy nie zostają w trainer_profile.data
+create or replace function public.guard_trainer_profile_private() returns trigger
+language plpgsql set search_path = public as $$
+declare priv jsonb;
+begin
+  if not (new.data ? 'monthGoals' or new.data ? 'travel') then return new; end if;
+  priv := jsonb_strip_nulls(jsonb_build_object(
+    'monthGoals', case when jsonb_typeof(new.data -> 'monthGoals') = 'object' then new.data -> 'monthGoals' end,
+    'travel', case when jsonb_typeof(new.data -> 'travel') = 'object' then new.data -> 'travel' end));
+  if priv <> '{}'::jsonb and (select public.is_trainer()) then
+    insert into trainer_private (id, data, updated_at) values (new.id, priv, now())
+    on conflict (id) do update set data = trainer_private.data || excluded.data, updated_at = now();
+  end if;
+  new.data := new.data - 'monthGoals' - 'travel';
+  return new;
+end $$;
+revoke all on function public.guard_trainer_profile_private() from public, anon;
+drop trigger if exists guard_trainer_profile_private on public.trainer_profile;
+create trigger guard_trainer_profile_private before insert or update on public.trainer_profile
+  for each row execute function public.guard_trainer_profile_private();
+
+-- d) połączone aplikacje (sekcja 33) tylko czytają, także nową tabelę
+drop trigger if exists zz_block_oauth_writes on public.trainer_private;
+create trigger zz_block_oauth_writes before insert or update or delete on public.trainer_private
+  for each row execute function public.block_oauth_writes();
+notify pgrst, 'reload schema';
+
+-- ============================================================================================================
+-- 54. Poprawki po przeglądzie sekcji 49 (współpracownicy, tydzień próbny, logowanie dwuetapowe).
+--     a) mfa_ok(): drugi krok wymagany tylko wtedy, gdy konto ma potwierdzony KOD Z APLIKACJI (albo klucz /
+--        telefon). Sam zestaw kodów zapasowych (osobny czynnik w auth.mfa_factors) nie może wymuszać kodu:
+--        po wyłączeniu kodu z aplikacji trener nie miałby czym się potwierdzić i panel by się nie otwierał.
+--     b) Notatki współpracownika dla trenera: najwyżej 50 na dobę od jednej osoby (ochrona przed zalaniem).
+--     (Prywatne cele i dojazdy trenera: sekcja 53, tabela trainer_private.)
+--     Wymaga sekcji 49. Można uruchomić ponownie.
+-- ============================================================================================================
+create or replace function public.mfa_ok() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2'
+      or not exists (select 1 from auth.mfa_factors f
+                     where f.user_id = auth.uid() and f.status::text = 'verified'
+                       and f.factor_type::text in ('totp', 'webauthn', 'phone'));
+$$;
+revoke all on function public.mfa_ok() from public, anon;
+grant execute on function public.mfa_ok() to authenticated;
+
+-- b) limit notatek współpracownika
+create or replace function public.staff_note_fill() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare me staff := staff_me();
+begin
+  if me.id is null then raise exception 'Brak dostępu' using errcode = '42501'; end if;
+  if (select count(*) from staff_notes n where n.staff_id = me.id and n.created_at > now() - interval '1 day') >= 50 then
+    raise exception 'Za dużo notatek jednego dnia. Spróbuj jutro.' using errcode = '54000';
+  end if;
+  new.id := gen_random_uuid();
+  new.staff_id := me.id;
+  new.author := left(coalesce(nullif(btrim(me.name), ''), me.email) || coalesce(' · ' || me.specialty, ''), 200);
+  new.text := left(btrim(new.text), 4000);
+  new.created_at := now();
+  return new;
+end $$;
+revoke all on function public.staff_note_fill() from public, anon, authenticated;
+notify pgrst, 'reload schema';
+
+-- ============================================================================================================
+-- 55. Cykl menstruacyjny (sekcja 50): dwie poprawki bezpieczeństwa po testach. Można uruchomić ponownie.
+--     a) Tabela client_cycle powstała po sekcjach 33 i 39, więc przy uruchamianiu sekcji po kolei nie dostała
+--        blokady zapisu dla połączonych aplikacji (tokeny OAuth mają tylko czytać). Pętla jak w sekcji 33
+--        zakłada blokadę na wszystkich tabelach, także dodanych później.
+--     b) cycle_for_trainer: trener dostaje daty tylko wtedy, gdy podopieczna udostępniła cykl ORAZ ma aktualną
+--        zgodę na dane o zdrowiu (ostatni wpis zgody „health” włączony albo zgoda z dawnej ankiety,
+--        tak jak liczy aplikacja: lib/rodo.ts). Po wycofaniu zgody baza przestaje oddawać daty, a nie tylko
+--        aplikacja przestaje je pokazywać. Objawy dalej nie wychodzą do trenera.
+-- ============================================================================================================
+do $$
+declare t text;
+begin
+  for t in select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+           where n.nspname = 'public' and c.relkind = 'r'
+  loop
+    execute format('drop trigger if exists zz_block_oauth_writes on public.%I', t);
+    execute format('create trigger zz_block_oauth_writes before insert or update or delete on public.%I for each row execute function public.block_oauth_writes()', t);
+  end loop;
+end $$;
+
+create or replace function public.cycle_for_trainer(p_client_id text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_strip_nulls(jsonb_build_object(
+           'starts', case when jsonb_typeof(c.data -> 'starts') = 'array' then c.data -> 'starts' else '[]'::jsonb end,
+           'periodDays', c.data -> 'periodDays',
+           'share', true))
+  from client_cycle c
+  join clients k on k.id = c.client_id
+  where c.client_id = p_client_id and c.share and (select public.is_trainer())
+    and coalesce(
+          (select x ->> 'on' = 'true'
+             from jsonb_array_elements(case when jsonb_typeof(k.data -> 'consents') = 'array' then k.data -> 'consents' else '[]'::jsonb end)
+                  with ordinality as e(x, ord)
+            where x ->> 'id' = 'health'
+            order by ord desc limit 1),
+          coalesce(k.data #>> '{intake,consentAt}', '') <> '');
+$$;
+revoke all on function public.cycle_for_trainer(text) from public, anon;
+grant execute on function public.cycle_for_trainer(text) to authenticated;
+notify pgrst, 'reload schema';
+
+-- ============================================================================================================
+-- 56. Miejsca u podopiecznego bez finansów trenera. Tabela locations trzyma w data także stawkę klubu (clubRate)
+--     i historię wypłat (payouts), a reguła client_read pozwalała podopiecznemu czytać całe wiersze. Teraz
+--     podopieczny dostaje miejsca tylko przez client_locations() (bez clubRate, payouts puste), a bezpośredni
+--     odczyt tabeli ma wyłącznie trener (współpracownik: staff_snapshot, sekcja 49). Dodatkowo: zbędne uprawnienia
+--     anon i TRUNCATE / REFERENCES / TRIGGER zdjęte z tabel (RLS i tak blokował odczyt). Można uruchomić ponownie.
+-- ============================================================================================================
+create or replace function public.client_locations() returns setof jsonb
+language sql stable security definer set search_path = public as $$
+  select (l.data - 'clubRate') || '{"payouts": []}'::jsonb
+  from locations l
+  where exists (select 1 from my_client_ids())
+  order by l.id;
+$$;
+revoke all on function public.client_locations() from public, anon;
+grant execute on function public.client_locations() to authenticated;
+drop policy if exists client_read on public.locations;
+
+do $$
+declare t text;
+begin
+  for t in select c.relname from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' loop
+    execute format('revoke all on public.%I from anon', t);
+    execute format('revoke truncate, references, trigger on public.%I from authenticated', t);
   end loop;
 end $$;
 notify pgrst, 'reload schema';

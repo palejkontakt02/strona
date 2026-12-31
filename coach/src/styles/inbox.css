@@ -239,7 +239,7 @@ th[aria-sort] .ov-sort {
   border-bottom: 2px solid transparent;
   margin-bottom: -1px;
   background: none;
-  color: var(--color-neutral-500);
+  color: var(--color-neutral-400);
   font: inherit;
   font-weight: 600;
   cursor: pointer;

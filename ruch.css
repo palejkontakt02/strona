@@ -1,0 +1,69 @@
+/* RUCH: efekty przy wejściu, przewijaniu i najechaniu. Ładować po home.css i mobile.css.
+   Wszystko działa tylko pod html.motion (gdy system nie prosi o mniej ruchu) albo html.rm (gdy działa ruch.js).
+   Bez skryptu i przy „Zmniejsz ruch” strona wygląda dokładnie jak dotąd. */
+
+/* przejście między podstronami: to samo miejsce i światło, więc zdjęcia łagodnie przenikają */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.4s; }
+}
+
+/* 1. PIERWSZY EKRAN: w studiu zapala się światło, kadr powoli się uspokaja */
+.r-swiec .hero-ph::before { content: ""; position: absolute; inset: 0; background: var(--ink); opacity: 0; animation: r-swiatlo 2s cubic-bezier(0.3, 0, 0.2, 1) 0.15s backwards; }
+.r-swiec .hero-ph img { animation: r-kadr 3s var(--ease) 0.1s backwards; transform-origin: 74% 34%; }
+@keyframes r-swiatlo { 0% { opacity: 0.94; } 16% { opacity: 0.62; } 26% { opacity: 0.8; } 100% { opacity: 0; } }
+@keyframes r-kadr { from { scale: 1.09; } }
+/* światło na ścianie idzie za kursorem */
+.r-lampa { position: absolute !important; z-index: 0 !important; left: 0; top: 0; width: 900px; height: 900px; margin: -450px 0 0 -450px; border-radius: 50%; pointer-events: none; opacity: 0; mix-blend-mode: color-dodge; background: radial-gradient(closest-side, rgb(104,104,102), rgb(58,58,57) 38%, rgb(18,18,18) 74%, #000); transition: opacity 0.7s; }
+.r-lampa.is-on { opacity: 1; }
+
+/* 2. TYTUŁY SEKCJI wyjeżdżają zza linii jak hasło na górze */
+.r-ln { display: block; overflow: clip; padding-block: 0.16em; margin-block: -0.16em; }
+.r-ln > span { display: block; transition: translate 1s var(--ease); }
+.r-ln.czeka > span { translate: 0 118%; }
+
+/* 3. ZDJĘCIA W KAFLACH płyną wolniej niż strona (przesunięcie ustawia ruch.js) */
+.rm .t-photo.r-glebia img { scale: 1.1; will-change: translate; }
+
+/* 4. CENY I TELEFON: cyfry przewijają się jak w liczniku */
+.r-cy { position: relative; display: inline-block; clip-path: inset(-0.05em -0.02em); }
+.r-cy > i { visibility: hidden; font-style: normal; }
+.r-cy > span { position: absolute; left: 0; right: 0; top: 0; display: block; text-align: center; animation: r-licz var(--t, 1s) cubic-bezier(0.5, 0, 0.25, 1) both; }
+.r-cy > span b { display: block; font: inherit; }
+@keyframes r-licz { from { transform: translateY(0); } to { transform: translateY(var(--y)); } }
+
+/* 5. MOJA DROGA: liczby wypełniają się w miarę przewijania */
+.rm .big { --bf: var(--silver); padding-top: 0.26em; margin-top: -0.26em; background: linear-gradient(var(--bf), var(--bf)) 0 100% / 100% calc(var(--p, 0) * 100%) no-repeat; -webkit-background-clip: text; background-clip: text; }
+.rm .t-silver .big { --bf: var(--ink); }
+
+/* 6. TAŚMA z hasłem: jedzie tylko wtedy, gdy przewijasz */
+.r-tasma { overflow: clip; margin-top: clamp(56px, 8vw, 110px); padding-block: 0.1em; font: 700 clamp(84px, 15vw, 230px)/0.92 var(--display); text-transform: uppercase; white-space: nowrap; user-select: none; }
+.r-tasma > div { display: inline-flex; gap: 0.24em; will-change: transform; }
+.r-tasma b { font: inherit; color: var(--paper); }
+.r-tasma i { font: inherit; font-style: normal; color: transparent; -webkit-text-stroke: 2px var(--silver); }
+@media (max-width: 719px) { .r-tasma { margin-top: 40px; } .r-tasma i { -webkit-text-stroke-width: 1.5px; } }
+
+/* 7. TELEFON Z APLIKACJĄ prostuje się przy wejściu, napis w tle jedzie w bok */
+.rm .app-stage::before { translate: calc(-50% + var(--fx, 0px)) -54%; }
+
+/* 8. KONTAKT: palce dwa razy stukają w napis, napis odpowiada */
+.r-stuk .kontakt-photo img { animation: r-palce 1.5s 0.75s both; }
+.r-stuk .kontakt-form h2 { animation: r-napis 1.5s 0.75s both; }
+@keyframes r-palce { 0%, 44%, 88%, 100% { transform: translateY(0); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); } 20%, 64% { transform: translateY(var(--st, 16px)); animation-timing-function: cubic-bezier(0.1, 0.6, 0.3, 1); } }
+@keyframes r-napis { 0%, 19%, 44%, 63%, 88%, 100% { transform: translateY(0); } 25%, 69% { transform: translateY(7px); } }
+@media (max-width: 719px) { .r-stuk .kontakt-photo { --st: 9px; } }
+
+/* 9. NAJECHANIE: przyciski i wiersze cennika zalewa kolor, plus się obraca */
+@media (hover: hover) {
+  .rm .btn { --hv: var(--silver); background-image: linear-gradient(var(--hv), var(--hv)); background-repeat: no-repeat; background-position: 100% 0; background-size: 0 100%; transition: background-size 0.45s var(--ease), background-color 0s, color 0.2s, border-color 0.2s; }
+  .rm .btn-silver, .rm .t-silver .btn, .rm .on-ink .btn-line, .rm .top .btn-line, .rm .t-ink .btn-line, .rm .t-mid .btn-line { --hv: var(--paper); }
+  .rm .btn:hover { background-image: linear-gradient(var(--hv), var(--hv)); background-repeat: no-repeat; background-position: 0 0; background-size: 100% 100%; transition: background-size 0.45s var(--ease), background-color 0s 0.45s, color 0.2s, border-color 0.2s; }
+  .rm .pl-row { background-image: linear-gradient(var(--silver), var(--silver)); background-repeat: no-repeat; background-position: 100% 0; background-size: 0 100%; }
+  .rm .pl-row:hover { background-position: 0 0; background-size: 100% 100%; }
+  .rm .pl-row .pl-main { transition: translate 0.5s var(--ease); }
+  .rm .pl-row:hover .pl-main { translate: 12px 0; }
+  .rm .pl-row.in { transition: clip-path 0.9s var(--ease) calc(var(--i, 0) * 80ms), scale 0.9s var(--ease) calc(var(--i, 0) * 80ms), background-size 0.55s var(--ease); }
+  .rm .face .plus { transition: rotate 0.5s var(--ease); }
+  .rm .face:hover .plus { rotate: 180deg; }
+}
+@media print { .r-ln.czeka > span { translate: none; } .r-tasma, .r-lampa { display: none; } }

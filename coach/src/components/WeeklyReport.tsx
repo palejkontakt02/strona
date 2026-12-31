@@ -1,18 +1,19 @@
 import { hasConsent } from '../lib/rodo';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Client, WeeklyReport } from '../domain';
 import { put } from '../data/db';
 import { useStore } from '../data/store';
 import { parallelPlansOf, plansOf, sessionsOf } from '../data/ops';
 import { weekCount, weekCountText } from '../lib/adherence';
 import { fnum, uid } from '../format';
-import { addDays, todayISO } from '../lib/dates';
+import { addDays, todayISO, weekStart } from '../lib/dates';
 import { numIn } from '../lib/parse';
 import { reportDue, reportsDesc, reportWeek, reportWeights, weekLabel } from '../lib/comms';
 import { LineChart } from './charts';
 import { PhotoImg, PosePicker, uploadPoses, type PoseFiles } from './ProgressPhotos';
 import { Sheet } from './Sheet';
-import { Icon, Tag } from './ui';
+import { Icon, IconBtn, Tag } from './ui';
+import { useCan } from '../data/access';
 
 const SCALES: [keyof Pick<WeeklyReport, 'sleep' | 'stress' | 'energy' | 'adherence'>, string, string][] = [
   ['sleep', 'Sen w tygodniu', '1 źle · 5 świetnie'],
@@ -37,14 +38,36 @@ function ReportForm({ client, onClose }: { client: Client; onClose: () => void }
   const { saveClientEntry, toast } = useStore();
   const week = reportWeek(todayISO());
   const count = useWeekCount(client, week);
-  const [win, setWin] = useState('');
-  const [help, setHelp] = useState('');
+  // szkic raportu (telefon, kilka podejść): wraca po przeładowaniu, czyszczony po wysłaniu
+  const dKey = `fitowa-report-draft:${client.id}:${week}`;
+  const [draft] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(dKey) || 'null') as { win?: string; help?: string; r?: Partial<WeeklyReport>; weight?: string; steps?: string; ans?: Record<string, string> } | null;
+    } catch {
+      return null;
+    }
+  });
+  const [win, setWin] = useState(draft?.win ?? '');
+  const [help, setHelp] = useState(draft?.help ?? '');
   const prev = reportsDesc(client).find((r) => r.week !== week);
-  const [r, setR] = useState<Partial<WeeklyReport>>({});
-  const [weight, setWeight] = useState('');
-  const [steps, setSteps] = useState('');
+  const [r, setR] = useState<Partial<WeeklyReport>>(draft?.r ?? {});
+  const [weight, setWeight] = useState(draft?.weight ?? '');
+  const [steps, setSteps] = useState(draft?.steps ?? '');
   const [files, setFiles] = useState<PoseFiles>({});
   const [busy, setBusy] = useState(false);
+  const questions = [...new Set((client.reportQuestions ?? []).map((q) => q.trim()).filter(Boolean))].slice(0, 10);
+  // odpowiedzi po treści pytania — zmiana listy pytań w trakcie wypełniania nie przestawia odpowiedzi
+  const [ans, setAns] = useState<Record<string, string>>(draft?.ans ?? {});
+  useEffect(() => {
+    try {
+      const empty = !win.trim() && !help.trim() && !weight.trim() && !steps.trim() && !Object.keys(r).length && !Object.values(ans).some((a) => a.trim());
+      if (empty) localStorage.removeItem(dKey);
+      else localStorage.setItem(dKey, JSON.stringify({ win, help, r, weight, steps, ans }));
+    } catch {
+      /* brak miejsca / tryb prywatny — szkic tylko w pamięci */
+    }
+  }, [dKey, win, help, r, weight, steps, ans]);
+  const answers = questions.map((q) => ({ q, a: (ans[q] ?? '').trim().slice(0, 1000) })).filter((x) => x.a);
   const save = async () => {
     const w = weight.trim() ? numIn(weight, 25, 300) : undefined;
     if (w === null) return toast('Waga: wpisz liczbę od 25 do 300 kg.');
@@ -62,10 +85,18 @@ function ReportForm({ client, onClose }: { client: Client; onClose: () => void }
       ...Object.fromEntries(SCALES.filter(([k]) => r[k] != null).map(([k]) => [k, r[k]])),
       ...(joinComment(win, help, r.comment ?? '') ? { comment: joinComment(win, help, r.comment ?? '').slice(0, 2000) } : {}),
       ...(photoIds.length ? { photoIds } : {}),
+      ...(answers.length ? { answers } : {}),
     };
     const ok = await saveClientEntry(client.id, 'weeklyReports', rep, 'Raport wysłany. Trener odpisze w aplikacji.');
     setBusy(false);
-    if (ok) onClose();
+    if (ok) {
+      try {
+        localStorage.removeItem(dKey);
+      } catch {
+        /* ignoruj */
+      }
+      onClose();
+    }
   };
   const filled = SCALES.filter(([k]) => r[k] != null).length;
   return (
@@ -78,7 +109,7 @@ function ReportForm({ client, onClose }: { client: Client; onClose: () => void }
       </div>
       <div className="wr-form">
         <p className="wr-count">
-          <span className="muted small">Treningi w tym tygodniu</span>
+          <span className="muted small">{week === weekStart(todayISO()) ? "Treningi w tym tygodniu" : "Treningi w tygodniu raportu"}</span>
           <b>{weekCountText(count)}</b>
           <span className="muted small">Liczone z planu i zapisanych treningów.</span>
         </p>
@@ -107,6 +138,12 @@ function ReportForm({ client, onClose }: { client: Client; onClose: () => void }
             </div>
           </div>
         ))}
+        {questions.map((q) => (
+          <label key={q} className="field wr-q">
+            <span>{q}</span>
+            <textarea className="input" rows={2} maxLength={1000} value={ans[q] ?? ''} onChange={(e) => setAns({ ...ans, [q]: e.target.value })} />
+          </label>
+        ))}
         <label className="field">
           <span>Co poszło dobrze w tym tygodniu?</span>
           <textarea className="input" rows={2} maxLength={800} value={win} onChange={(e) => setWin(e.target.value)} placeholder="np. zrobiłam wszystkie treningi, lepiej śpię" />
@@ -124,7 +161,7 @@ function ReportForm({ client, onClose }: { client: Client; onClose: () => void }
           <PosePicker files={files} onChange={setFiles} />
         </div>
       </div>
-      <button className="btn btn-primary btn-block" disabled={busy || (!filled && !weight.trim() && !r.comment?.trim() && !win.trim() && !help.trim())} onClick={() => void save()}>
+      <button className="btn btn-primary btn-block" disabled={busy || (!filled && !weight.trim() && !r.comment?.trim() && !win.trim() && !help.trim() && !answers.length)} onClick={() => void save()}>
         {busy ? 'Wysyłam…' : 'Wyślij raport'}
       </button>
     </Sheet>
@@ -155,7 +192,7 @@ export function WeeklyReportCard({ client }: { client: Client }) {
         <section className="acard wr-card">
           <span className="eyebrow">Raport tygodnia · {weekLabel(reportWeek(today))}</span>
           <h3>Jak minął tydzień?</h3>
-          <p className="muted small">Waga, sen, stres, energia, kroki i dwa krótkie pytania. 2 minuty.</p>
+          <p className="muted small">{client.reportQuestions?.length ? `Waga, sen, stres, energia, kroki i kilka pytań od trenera. 3 minuty.` : "Waga, sen, stres, energia, kroki i dwa krótkie pytania. 2 minuty."}</p>
           <button className="btn btn-primary btn-block" onClick={() => setOpen(true)}>
             Wypełnij raport
           </button>
@@ -190,6 +227,8 @@ export function WeeklyReportCard({ client }: { client: Client }) {
 
 export function ReportRow({ client, r, prev }: { client: Client; r: WeeklyReport; prev?: WeeklyReport }) {
   const { apply } = useStore();
+  // współpracownik tylko czyta raport (odpowiada i oznacza trener)
+  const readOnly = useCan().staff;
   const [note, setNote] = useState(r.coachNote ?? '');
   const [edit, setEdit] = useState(!r.coachNote);
   const photos = (client.progressPhotos ?? []).filter((p) => r.photoIds?.includes(p.id));
@@ -226,6 +265,16 @@ export function ReportRow({ client, r, prev }: { client: Client; r: WeeklyReport
           </span>
         )}
       </div>
+      {r.answers?.length ? (
+        <dl className="wr-answers small">
+          {r.answers.map((x, i) => (
+            <div key={i}>
+              <dt className="muted">{x.q}</dt>
+              <dd className="pre">{x.a}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
       {r.comment && <p className="pre small wr-comment">„{r.comment}”</p>}
       {photos.length > 0 && hasConsent(client, 'media') && (
         <div className="wr-photos">
@@ -234,7 +283,13 @@ export function ReportRow({ client, r, prev }: { client: Client; r: WeeklyReport
           ))}
         </div>
       )}
-      {edit ? (
+      {readOnly ? (
+        r.coachNote ? (
+          <p className="small wr-coach">
+            <span className="muted">Odpowiedź trenera:</span> {r.coachNote}
+          </p>
+        ) : null
+      ) : edit ? (
         <div className="wr-note">
           <input className="input input-sm" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Krótka odpowiedź (zobaczy ją w aplikacji)" aria-label={`Odpowiedź na raport ${weekLabel(r.week)}`} />
           <button
@@ -259,18 +314,82 @@ export function ReportRow({ client, r, prev }: { client: Client; r: WeeklyReport
   );
 }
 
+/** Trener: własne pytania w raporcie (np. „Ile razy jadłeś słodycze?”); pojawiają się w formularzu nad stałymi pytaniami. */
+function ReportQuestions({ client }: { client: Client }) {
+  const { apply } = useStore();
+  const saved = client.reportQuestions ?? [];
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState<string[]>(saved);
+  const clean = list.map((q) => q.trim().slice(0, 200)).filter(Boolean);
+  const dirty = clean.join('\n') !== saved.join('\n');
+  const save = async () => {
+    if (await apply([put('clients', { ...client, reportQuestions: clean.length ? clean : undefined })], clean.length ? 'Pytania zapisane.' : 'Pytania usunięte.')) setOpen(false);
+  };
+  if (!open)
+    return (
+      <div className="wr-qs">
+        {saved.length ? (
+          <p className="small">
+            <span className="muted">Twoje pytania w raporcie:</span> {saved.map((q) => `„${q}”`).join(', ')}{' '}
+            <button className="link small" onClick={() => (setList(saved), setOpen(true))}>
+              zmień
+            </button>
+          </p>
+        ) : (
+          <button className="link small" onClick={() => (setList(['']), setOpen(true))}>
+            + Dodaj własne pytanie do raportu
+          </button>
+        )}
+      </div>
+    );
+  return (
+    <div className="wr-qs wr-qs-edit">
+      <span className="small muted">Własne pytania (podopieczny odpowiada na nie w raporcie, najwyżej 10)</span>
+      {list.map((q, i) => (
+        <div key={i} className="wr-q-row">
+          <input
+            className="input input-sm"
+            value={q}
+            maxLength={200}
+            autoFocus={i === list.length - 1 && !q}
+            onChange={(e) => setList(list.map((x, j) => (j === i ? e.target.value : x)))}
+            placeholder={i === 0 ? 'np. Ile razy jadłeś słodycze?' : 'Kolejne pytanie'}
+            aria-label={`Pytanie ${i + 1}`}
+          />
+          <IconBtn icon="x" label={`Usuń pytanie ${i + 1}`} onClick={() => setList(list.filter((_, j) => j !== i))} />
+        </div>
+      ))}
+      <div className="wr-q-actions">
+        {list.length < 10 && (
+          <button className="btn btn-ghost btn-sm" onClick={() => setList([...list, ''])}>
+            <Icon name="plus" size={14} /> Pytanie
+          </button>
+        )}
+        <button className="btn btn-primary btn-sm" disabled={!dirty} onClick={() => void save()}>
+          Zapisz
+        </button>
+        <button className="btn btn-ghost btn-sm" onClick={() => setOpen(false)}>
+          Anuluj
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function CoachReports({ client }: { client: Client }) {
   const { apply } = useStore();
   const [all, setAll] = useState(false);
   const reps = reportsDesc(client);
   const weights = reportWeights(client.weeklyReports);
   const on = !!client.weeklyReport;
+  const readOnly = useCan().staff;
   return (
     <>
-      <label className="wr-switch">
+      {!readOnly && <label className="wr-switch">
         <input type="checkbox" role="switch" checked={on} onChange={() => void apply([put('clients', { ...client, weeklyReport: !on })], on ? 'Raport tygodniowy wyłączony.' : 'Raport tygodniowy włączony (karta od piątku do poniedziałku).')} />
         <span>Raport tygodniowy: {on ? 'wymagany' : 'niewymagany'}</span>
-      </label>
+      </label>}
+      {!readOnly && <ReportQuestions client={client} />}
       {reps.length === 0 ? (
         <p className="empty">{on ? 'Brak raportów. Karta pojawia się od piątku do poniedziałku.' : 'Co tydzień: waga, sen, stres, energia, kroki i zdjęcia.'}</p>
       ) : (

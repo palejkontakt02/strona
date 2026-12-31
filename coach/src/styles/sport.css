@@ -367,7 +367,7 @@
 :root[data-style='sport'] .main > * > *,
 :root[data-style='sport'] .ath-main > *,
 :root[data-style='sport'] .ath .ath-home > * {
-  animation: sport-in 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: sport-in 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 :root[data-style='sport'] .main > * > *:nth-child(2),
 :root[data-style='sport'] .ath .ath-home > *:nth-child(2) {

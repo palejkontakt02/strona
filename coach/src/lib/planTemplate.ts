@@ -93,6 +93,31 @@ export function technicalNotes(list: (string | undefined)[]): string {
   return kept.map((x) => x[0].toUpperCase() + x.slice(1)).join('. ');
 }
 
+/**
+ * Serie kolejnych tygodni w tym samym wierszu arkusza tylko wtedy, gdy mają ten sam typ (wiersz ma jedną kolumnę „Typ”):
+ * klucz = typ + numer serii tego typu. Tydzień bez danej serii ma w tym wierszu puste komórki.
+ */
+function alignGroups(per: SetGroup[][]): (SetGroup | undefined)[][] {
+  const keyed = per.map((gs) => {
+    const n = new Map<string, number>();
+    return gs.map((g) => {
+      const i = (n.get(g.type) ?? 0) + 1;
+      n.set(g.type, i);
+      return [`${g.type}#${i}`, g] as const;
+    });
+  });
+  const order: string[] = [];
+  for (const wk of keyed) {
+    let at = -1;
+    for (const [k] of wk) {
+      const i = order.indexOf(k);
+      if (i >= 0) at = i;
+      else order.splice(++at, 0, k);
+    }
+  }
+  return keyed.map((wk) => order.map((k) => wk.find(([x]) => x === k)?.[1]));
+}
+
 interface Unit {
   name: string;
   day?: number;
@@ -295,11 +320,11 @@ function unitSheet(plan: Plan | null, unit: Unit | null, weeks: string[], client
     for (const ex of unit.ex) {
       const per = weeks.map((_w, wi) => ex.perWeek[wi]);
       // plan: w arkuszu aplikacji każda seria osobno (3 × 5 → trzy wiersze), w szablonie do pisania — grupy serii
-      const groups = per.map((e) => (e ? (withDone ? expandSets(mergeGroups(structuredClone(e.groups))) : mergeGroups(structuredClone(e.groups))) : []));
+      const groups = alignGroups(per.map((e) => (e ? (withDone ? expandSets(mergeGroups(structuredClone(e.groups))) : mergeGroups(structuredClone(e.groups))) : [])));
       const dsets = weeks.map((_w, wi) => (withDone && done[wi] && per[wi] ? doneSets(sessionEx(done[wi], unit!.wk[wi], ex.name)) : []));
       // wykonanie w wierszu zaplanowanej serii roboczej (rozgrzewka z planu zostaje bez wyniku); nadprogramowe — pod spodem
       const doneAt = groups.map((g, wi) => {
-        const work = g.map((x, i) => (x.type === 'Rozgrzewka' ? -1 : i)).filter((i) => i >= 0);
+        const work = g.map((x, i) => (!x || x.type === 'Rozgrzewka' ? -1 : i)).filter((i) => i >= 0);
         const at: (DoneSet | undefined)[] = [];
         dsets[wi].forEach((d, j) => (at[j < work.length ? work[j] : g.length + (j - work.length)] = d));
         return at;

@@ -32,6 +32,12 @@ let pendingInvite: string | null = null;
 export const requestInvite = (clientId: string) => {
   pendingInvite = clientId;
 };
+/** Jednorazowo: czy po dodaniu tej osoby czeka okno zaproszenia (lista startowa — components/StartChecklist.tsx). */
+export function takePendingInvite(clientId: string): boolean {
+  if (pendingInvite !== clientId) return false;
+  pendingInvite = null;
+  return true;
+}
 
 /** Stan zaproszenia i konta podopiecznego (karta, lista, checklista). */
 export function useInviteState(client: Client): InviteState {

@@ -89,4 +89,11 @@ describe('sessionToWorkout — kopia / powtórka', () => {
       ['Rozgrzewka', '60', ''], ['Top set', '140', '8'], ['Back-off', '-12%', '7'], ['Back-off', '-12%', '7'], ['AMRAP', '100', '9'],
     ]);
   });
+  it('superseria z zapisu (A, B1, B2, B3, C) zostaje połączona w kopii', () => {
+    const e = (name: string, label: string) => ({ name, label, setsLog: [{ load: 20, reps: 10 }] });
+    const w = sessionToWorkout({ ...s, exercises: [e('Przysiad', 'A'), e('Hip thrust', 'B1'), e('Wyciskanie żołnierskie', 'B2'), e('Dead bug', 'B3'), e('Deska', 'C')] });
+    expect(w.exercises.map((x) => !!x.linked)).toEqual([false, false, true, true, false]);
+    // bez etykiet (stary zapis) — nic nie łączymy
+    expect(sessionToWorkout(s).exercises[0].linked).toBeUndefined();
+  });
 });

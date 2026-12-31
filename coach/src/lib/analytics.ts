@@ -90,6 +90,9 @@ function cloneWeeks(weeks: Plan['weeks'], shift: number, keepLoads = true): Plan
       exercises: keepLoads ? k.exercises.map((e) => ({ ...structuredClone(e), id: uid() })) : exercisesFor(k.exercises, false),
       // stan z planu innej osoby (przeniesienia, przypisanie) nie przechodzi na kopię
       moved: undefined,
+      skipped: undefined,
+      unskipped: undefined,
+      redoFrom: undefined,
     })),
   }));
 }
@@ -114,10 +117,12 @@ export function templateFromPlan(plan: Plan, name = plan.name): Plan {
  * jednostki z datą przesunięte o tyle samo. Bez znacznika szablonu.
  */
 /** Plan z szablonu albo kopia planu innej osoby (wtedy bez jej kilogramów — zostaje zapis w %, odtwarzacz podpowie z historii). */
-export function planFromTemplate(src: Plan, clientId: string, today: ISODate, active: boolean): Plan {
+export function planFromTemplate(src: Plan, clientId: string, today: ISODate, active: boolean, startAt?: ISODate): Plan {
   const fromPerson = !isTemplate(src) && src.clientId !== clientId;
-  const start = nextMonday(today);
-  const shift = src.startDate ? daysBetween(src.startDate, start) : 0;
+  // start zawsze w poniedziałek: wskazany tydzień albo najbliższy poniedziałek
+  const start = startAt ? weekStart(startAt) : nextMonday(today);
+  // od poniedziałku tygodnia startu źródła — dzień tygodnia jednostek z datą zostaje ten sam
+  const shift = src.startDate ? daysBetween(weekStart(src.startDate), start) : 0;
   return {
     id: uid(),
     clientId,

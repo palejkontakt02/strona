@@ -1,0 +1,123 @@
+/* Współpracownicy, zgody specjalistów, logowanie dwuetapowe, tydzień próbny (sekcja 49). Tylko istniejące tokeny. */
+
+/* ---------- Ustawienia → Współpracownicy ---------- */
+.staff-list .row { align-items: center; gap: var(--space-3); }
+.staff-row-btn {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  background: none; border: 0; padding: 0; text-align: left; color: inherit; font: inherit; cursor: pointer; min-width: 0;
+}
+.staff-row-btn .staff-perms { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.staff-log .row { gap: var(--space-3); align-items: baseline; }
+.staff-log .num { white-space: nowrap; }
+.staff-perm { align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.staff-perm .seg { flex: none; }
+.staff-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.staff-clients .row { align-items: center; gap: var(--space-2); }
+.staff-delete { color: var(--color-danger); align-self: flex-start; }
+
+/* ---------- pasek u góry panelu współpracownika ---------- */
+.staff-bar {
+  display: flex; align-items: center; gap: var(--space-2);
+  margin: var(--space-2) var(--space-3) 0;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border: 1px solid var(--card-border, var(--color-divider));
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  font-size: 0.875rem; line-height: 1.3;
+}
+.staff-bar > svg { color: var(--color-accent); flex-shrink: 0; }
+
+/* ---------- karta podopiecznego: notatki i zdrowie ---------- */
+.staff-notes, .staff-health { display: grid; gap: var(--space-3); margin-bottom: var(--space-4); }
+.staff-note-text { margin: 0 0 2px; white-space: pre-wrap; }
+.staff-health-list { display: grid; gap: var(--space-2); margin: 0; }
+.staff-health-list dd { margin: 0; white-space: pre-wrap; }
+.chat-readonly { padding: var(--space-3); text-align: center; }
+
+/* ---------- aplikacja podopiecznego: prośba specjalisty ---------- */
+.staff-consent { margin-bottom: var(--space-4); }
+.staff-consent-card { display: grid; gap: var(--space-2); }
+.staff-consent-card.pending { border-color: color-mix(in srgb, var(--color-accent) 45%, var(--card-border, transparent)); }
+.staff-consent-card p { margin: 0; }
+.staff-consent-who { gap: var(--space-3); align-items: center; }
+.staff-consent-ico {
+  display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 50%;
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface)); color: var(--color-accent);
+}
+
+/* ---------- logowanie dwuetapowe ---------- */
+.mfa-enroll { display: grid; gap: var(--space-3); }
+.mfa-enroll p { margin: 0; }
+.mfa-qr-wrap { display: grid; place-items: center; }
+.mfa-qr { width: 184px; height: 184px; border-radius: var(--radius-md); }
+.mfa-secret code { letter-spacing: 0.06em; word-break: break-all; }
+.mfa-code { font-size: 1.375rem; letter-spacing: 0.3em; text-align: center; font-variant-numeric: tabular-nums; max-width: 220px; }
+.mfa-codes { display: grid; gap: var(--space-2); }
+.mfa-code-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px var(--space-3); margin: 0; padding: 0; list-style: none; font-size: 0.9375rem; }
+.mfa-help summary { cursor: pointer; }
+.mfa-steps { margin: var(--space-2) 0; padding-left: 1.25rem; display: grid; gap: 4px; }
+
+/* ---------- tydzień próbny: trener ---------- */
+.trial-link-card { display: grid; gap: var(--space-2); }
+.trial-link-card p { margin: 0; }
+.trial-link { word-break: break-all; font-weight: 600; }
+.trial-ex-edit .row { align-items: center; gap: var(--space-2); }
+.trial-ex-edit .row svg { color: var(--color-accent); margin-left: 4px; vertical-align: -1px; }
+.trial-dose { width: 96px; flex: none; }
+
+/* ---------- tydzień próbny: gość ---------- */
+.trial .ath-top { align-items: center; }
+.trial-mark {
+  display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  background: color-mix(in srgb, var(--color-accent) 16%, var(--color-surface)); color: var(--color-accent);
+}
+.trial-days {
+  font-size: 0.8125rem; font-weight: 600; padding: 4px 10px; border-radius: 999px;
+  border: 1px solid var(--card-border, var(--color-divider)); background: var(--color-surface);
+}
+.trial-days.soon { border-color: color-mix(in srgb, var(--color-warn) 55%, transparent); }
+.trial-hero { display: grid; gap: var(--space-2); }
+.trial-hero p { margin: 0; max-width: 34ch; }
+.trial-count { display: flex; align-items: baseline; gap: var(--space-2); margin-top: var(--space-1, 4px); line-height: 1; }
+.trial-count b { font-family: var(--font-display); font-size: 2.5rem; color: var(--color-accent); }
+.trial-tabs { margin: var(--space-4) 0; display: flex; }
+.trial-tabs .seg { flex: 1; }
+.trial-tabs .seg button { flex: 1; }
+.trial-workout, .trial-chat, .trial-join { display: grid; gap: var(--space-3); margin-bottom: var(--space-4); }
+.trial-workout h2 { margin: 0; font-size: 1.25rem; }
+.trial-workout > p { margin: 0; }
+.trial-ex-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.trial-ex + .trial-ex { border-top: 1px solid var(--color-divider); }
+.trial-ex-head {
+  display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 52px;
+  background: none; border: 0; padding: var(--space-2) 0; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.trial-ex-head > svg { color: var(--color-neutral-400); flex-shrink: 0; }
+.trial-ex-no {
+  display: grid; place-items: center; width: 28px; height: 28px; flex-shrink: 0; border-radius: 50%;
+  background: var(--color-surface-2, var(--color-bg)); font-size: 0.8125rem; font-weight: 700;
+}
+.trial-ex-body { display: grid; gap: var(--space-2); padding: 0 0 var(--space-3) 40px; }
+.trial-ex-body p { margin: 0; }
+.trial-video { width: 100%; border-radius: var(--radius-md); background: #000; }
+.trial-locked { list-style: none; margin: var(--space-2) 0 var(--space-4); padding: 0; display: grid; gap: var(--space-2); }
+.trial-lock { display: flex; align-items: center; gap: var(--space-3); opacity: 0.72; }
+.trial-lock > svg:first-child { color: var(--color-accent); flex-shrink: 0; }
+.trial-lock > svg:last-child { color: var(--color-neutral-400); flex-shrink: 0; }
+.trial-join p { margin: 0; }
+.trial-join.done { display: flex; gap: var(--space-3); align-items: flex-start; }
+.trial-join.done > svg { color: var(--color-ok); flex-shrink: 0; margin-top: 2px; }
+
+/* rozmowa (gość i trener) */
+.trial-msgs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); max-height: 50vh; overflow-y: auto; }
+.trial-msg {
+  max-width: 85%; justify-self: start; padding: var(--space-2) var(--space-3);
+  border-radius: 14px 14px 14px 4px; background: var(--color-surface-2, var(--color-bg)); border: 1px solid var(--color-divider);
+}
+.trial-msg.me {
+  justify-self: end; border-radius: 14px 14px 4px 14px;
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface)); border-color: transparent;
+}
+.trial-msg p { margin: 0 0 2px; white-space: pre-wrap; }
+.trial-compose { display: flex; gap: var(--space-2); align-items: flex-end; }
+.trial-compose textarea { flex: 1; resize: vertical; min-height: 44px; }

@@ -8,6 +8,7 @@ import { pln, uid } from '../format';
 import { clubMonths, clubOutstanding } from '../lib/club';
 import { num } from '../lib/parse';
 import { useNav, type ModalState } from '../nav';
+import { TravelTimes } from '../components/TravelTimes';
 
 const HUES = [165, 200, 230, 265, 300, 340, 10, 28, 45, 95];
 
@@ -17,7 +18,7 @@ export function LocationsModal() {
   return (
     <Modal title="Miejsca i kluby" onClose={closeModal}>
       <p className="muted small">
-        Miejsce oznacza wizyty w kalendarzu i treningi. Przy klubie fitness możesz ustawić stawkę, którą klub wypłaca Ci za trening klienta rozliczanego
+        Miejsce oznacza wizyty w kalendarzu i treningi. Przy klubie fitness możesz ustawić stawkę, którą klub wypłaca Ci za trening podopiecznego rozliczanego
         „przez klub”.
       </p>
       <ul className="rows">
@@ -29,7 +30,7 @@ export function LocationsModal() {
               <div className="grow">
                 <strong>{l.name}</strong>
                 <div className="muted small">
-                  {l.kind === 'klub' ? `klub · wypłaca ${pln(l.clubRate)} za trening` : 'własne'} · {clients} {clients === 1 ? 'klient' : 'klientów'}
+                  {l.kind === 'klub' ? `klub · wypłaca ${pln(l.clubRate)} za trening` : 'własne'} · {clients} {clients === 1 ? 'podopieczny' : 'podopiecznych'}
                 </div>
               </div>
               {l.kind === 'klub' && <Tag tone="accent">klub</Tag>}
@@ -41,6 +42,7 @@ export function LocationsModal() {
       <button type="button" className="btn btn-primary" onClick={() => openModal({ kind: 'location' })}>
         + Dodaj miejsce
       </button>
+      <TravelTimes />
     </Modal>
   );
 }
@@ -73,7 +75,7 @@ export function LocationModal({ m }: { m: Extract<ModalState, { kind: 'location'
               const curDue = clubMonths(l, db.sessions).find((m) => m.current)?.due ?? 0;
               const billed = db.clients.filter((c) => c.billing === 'klub' && c.locationId === l.id).length;
               const used = db.appointments.some((a) => a.locationId === l.id) || db.sessions.some((s) => s.locationId === l.id) || billed > 0;
-              if (!(await ask(`${used ? `Usunąć „${l.name}”? Wizyty i treningi zostaną, ale stracą oznaczenie miejsca${billed ? `, a ${billed} ${billed === 1 ? 'klient rozliczany' : 'klientów rozliczanych'} przez ten klub trzeba będzie przepiąć` : ''}.` : `Usunąć „${l.name}”?`}${curDue > 0 ? ` W tym miesiącu klub ma do wypłaty ${pln(curDue)}. Ta kwota przestanie być widoczna.` : ''}`))) return;
+              if (!(await ask(`${used ? `Usunąć „${l.name}”? Wizyty i treningi zostaną, ale stracą oznaczenie miejsca${billed ? `, a ${billed} ${billed === 1 ? 'podopieczny rozliczany' : 'podopiecznych rozliczanych'} przez ten klub trzeba będzie przepiąć` : ''}.` : `Usunąć „${l.name}”?`}${curDue > 0 ? ` W tym miesiącu klub ma do wypłaty ${pln(curDue)}. Ta kwota przestanie być widoczna.` : ''}`))) return;
               await apply([del('locations', l.id)], 'Miejsce usunięte.');
               back();
             }}
@@ -112,7 +114,7 @@ export function LocationModal({ m }: { m: Extract<ModalState, { kind: 'location'
           </div>
         </Field>
         {kind === 'klub' && (
-          <Field label="Klub wypłaca mi za trening (zł)" wide hint="Dotyczy klientów rozliczanych „przez klub”. Rozliczenia miesięczne są w Płatnościach, zakładka Od klubów.">
+          <Field label="Klub wypłaca mi za trening (zł)" wide hint="Dotyczy podopiecznych rozliczanych „przez klub”. Rozliczenia miesięczne są w Płatnościach, zakładka Od klubów.">
             <input className="input" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="np. 90" />
           </Field>
         )}

@@ -1,3 +1,4 @@
+import { useCan } from '../data/access';
 import { useEffect, useState } from 'react';
 import type { Client, ProgressPhoto } from '../domain';
 import { put } from '../data/db';
@@ -261,6 +262,7 @@ export function AthletePhotos({ client }: { client: Client }) {
 
 export function CoachPhotos({ client }: { client: Client }) {
   const { apply } = useStore();
+  const readOnly = useCan().staff;
   const photos = [...(client.progressPhotos ?? [])].sort((a, b) => b.date.localeCompare(a.date) || POSES.indexOf(a.pose) - POSES.indexOf(b.pose));
   const [all, setAll] = useState(false);
   if (!photos.length) return <p className="empty">Brak zdjęć sylwetki.</p>;
@@ -277,9 +279,9 @@ export function CoachPhotos({ client }: { client: Client }) {
               {fmtDay(p.date)} · {p.pose}
               {p.hidden ? ' · ukryte' : ''}
             </span>
-            <button type="button" className="link small" onClick={() => void toggle(p)}>
+            {!readOnly && <button type="button" className="link small" onClick={() => void toggle(p)}>
               {p.hidden ? 'Pokaż' : 'Ukryj'}
-            </button>
+            </button>}
           </li>
         ))}
       </ul>

@@ -27,7 +27,8 @@ export function ModalHost({ modal }: { modal: ModalState }) {
           <option key={n} value={n} />
         ))}
       </datalist>
-      {modal.kind === 'appt' && <ApptModal m={modal} />}
+      {/* key: na tablecie karta wizyty jest panelem obok kalendarza — dotknięcie innej wizyty otwiera ją od nowa */}
+      {modal.kind === 'appt' && <ApptModal key={modal.appt?.id ?? 'new'} m={modal} />}
       {modal.kind === 'session' && <SessionModal m={modal} />}
       {modal.kind === 'review' && <ReviewModal m={modal} />}
       {modal.kind === 'plan' && <PlanEditor m={modal} />}

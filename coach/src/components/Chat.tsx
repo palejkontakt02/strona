@@ -7,14 +7,16 @@ import { pushStatus } from '../data/push';
 import { useStore } from '../data/store';
 import { fmtDay, uid } from '../format';
 import { todayISO } from '../lib/dates';
-import { athleteUnread, byDay, chatThread, dayLabel, trainerUnread, type ChatMsg } from '../lib/comms';
-import { fmtClock, mediaLabel, refText, splitStamps, videoOf } from '../lib/chat';
+import { athleteUnread, byDay, chatThread, dayLabel, REACTIONS, trainerUnread, type ChatMsg } from '../lib/comms';
+import { fmtClock, mediaLabel, refText, splitLinks, splitStamps, videoOf } from '../lib/chat';
 import { SessionSheet } from '../athlete/History';
 import { Sheet } from './Sheet';
 import { fitVideoFile, ShrinkSheet } from './SetVideo';
 import { canRecordInApp, VideoRecorder } from './VideoRecorder';
 import { canRecordVoice, useVoiceRecorder, VoicePlayer, type VoiceClip } from './VoiceNote';
 import { Icon } from './ui';
+import { URGENT_PER_WEEK, urgentLeft, urgentNote } from '../lib/urgent';
+import { useCan } from '../data/access';
 
 /* ---------- „przeczytane” po stronie podopiecznego (na tym urządzeniu) ---------- */
 
@@ -119,16 +121,25 @@ export function MediaItem({ m, videoRef }: { m: MsgMedia; videoRef?: (el: HTMLVi
 
 /** Tekst wiadomości; w odpowiedzi na nagranie znaczniki „0:07” są przyciskami przewijającymi wideo. */
 export function MsgText({ text, onSeek }: { text: string; onSeek?: (t: number) => void }) {
-  if (!onSeek) return <p className="pre">{text}</p>;
   return (
     <p className="pre">
-      {splitStamps(text).map((p, i) =>
-        't' in p ? (
-          <button key={i} type="button" className="chat-stamp" onClick={() => onSeek(p.t)} aria-label={`Przewiń nagranie do ${p.text}`}>
-            {p.text}
-          </button>
+      {splitLinks(text).map((l, i) =>
+        l.href ? (
+          <a key={i} className="chat-link" href={l.href} target="_blank" rel="noopener noreferrer nofollow">
+            {l.text}
+          </a>
+        ) : !onSeek ? (
+          <span key={i}>{l.text}</span>
         ) : (
-          <span key={i}>{p.text}</span>
+          splitStamps(l.text).map((p, j) =>
+            't' in p ? (
+              <button key={`${i}-${j}`} type="button" className="chat-stamp" onClick={() => onSeek(p.t)} aria-label={`Przewiń nagranie do ${p.text}`}>
+                {p.text}
+              </button>
+            ) : (
+              <span key={`${i}-${j}`}>{p.text}</span>
+            ),
+          )
         ),
       )}
     </p>
@@ -253,7 +264,7 @@ export function DraftPreview({ d, onRemove }: { d: Draft; onRemove: () => void }
 /** Wysyła wiadomość: jako trener (odpowiedź w `replies`) albo jako podopieczny (funkcja w bazie + e-mail). */
 export function useSendMessage(client: Client, asCoach: boolean) {
   const { apply, toast, sendClientMessage } = useStore();
-  return async (text: string, opts: { draft?: Draft | null; ref?: MsgRef; replyTo?: string; okMessage?: string } = {}): Promise<boolean> => {
+  return async (text: string, opts: { draft?: Draft | null; ref?: MsgRef; replyTo?: string; okMessage?: string; /** Trener: dodatkowe pola klienta zapisane razem z wiadomością (np. reviewAskedAt). */ patch?: Partial<Client>; /** Podopieczny: oznaczona jako pilna (lib/urgent.ts). */ urgent?: boolean } = {}): Promise<boolean> => {
     let body = text.trim().slice(0, 2000);
     let media: MsgMedia[] | undefined;
     if (opts.draft) {
@@ -271,9 +282,12 @@ export function useSendMessage(client: Client, asCoach: boolean) {
     if (asCoach) {
       const r: CoachReply = { id: uid(), at: new Date().toISOString(), text: body, ...(ref ? { ref } : {}), ...(media ? { media } : {}), ...(textAuto ? { textAuto } : {}), ...(opts.replyTo ? { replyTo: opts.replyTo } : {}) };
       const inbox = (client.inbox ?? []).map((n) => ({ ...n, read: true }));
-      return apply([put('clients', { ...client, inbox, replies: [...(client.replies ?? []), r].slice(-200) })], opts.okMessage ?? 'Wysłane.');
+      return apply([put('clients', { ...client, ...(opts.patch ?? {}), inbox, replies: [...(client.replies ?? []), r].slice(-200) })], opts.okMessage ?? 'Wysłane.');
     }
-    return sendClientMessage(client.id, body, { ...(ref ? { ref, sessionId: ref.sessionId } : {}), ...(media ? { media } : {}), ...(textAuto ? { textAuto } : {}) });
+    // pilna: najwyżej 3 na tydzień; po limicie zwykła wiadomość z dopiskiem (to samo sprawdza baza)
+    const u = urgentNote(client, body, !!opts.urgent);
+    if (u.over) toast('Limit 3 pilnych wiadomości na tydzień wykorzystany. Wysyłam jako zwykłą.');
+    return sendClientMessage(client.id, u.text, { ...(ref ? { ref, sessionId: ref.sessionId } : {}), ...(media ? { media } : {}), ...(textAuto && !u.over ? { textAuto } : {}), ...(u.urgent ? { urgent: true } : {}) });
   };
 }
 
@@ -282,12 +296,14 @@ export function useSendMessage(client: Client, asCoach: boolean) {
 /**
  * Rozmowa podopieczny ↔ trener (dymki, dni, nowe wiadomości, pole na dole, zdjęcia / wideo / głos).
  * - `side="client"` — aplikacja podopiecznego (wiadomość idzie przez `sendClientMessage`, z e-mailem do trenera);
- *   `asTrainer` — podgląd trybu zawodnika: widok podopiecznego, ale piszesz jako trener.
+ *   `asTrainer` — podgląd trybu podopiecznego: widok podopiecznego, ale piszesz jako trener.
  * - `side="coach"` — panel trenera: odpowiedź zapisuje się w `replies`, wiadomości podopiecznego oznacza jako przeczytane.
  * - `full` — rozmowa na całą wysokość (zakładka „Trener”): przewija się strona, pole wpisywania przyklejone na dole.
  */
 export function Chat({ client, side, asTrainer, onOpenSession, full }: { client: Client; side: 'client' | 'coach'; asTrainer?: boolean; onOpenSession?: (sessionId: string, exIndex?: number) => void; full?: boolean }) {
   const { db, apply, ask, toast, cloud } = useStore();
+  // współpracownik: wiadomości tylko do podglądu (sekcja 49) — bez pola odpowiedzi
+  const readOnly = useCan().staff;
   const [text, setText] = useState('');
   // trener: czy podopieczny ma włączone powiadomienia na telefonie (null — nie wiadomo)
   const [push, setPush] = useState<boolean | null>(null);
@@ -302,6 +318,8 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [reply, setReply] = useState<ChatMsg | null>(null);
+  // podopieczny: „Pilne” (ból, odwołanie dziś) — trener widzi na górze skrzynki
+  const [urgent, setUrgent] = useState(false);
   const [shown, setShown] = useState<TrainingSession | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -399,14 +417,19 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
       ref: reply?.ref,
       replyTo: writeAsCoach && reply ? (replyVideo ?? reply.id) : undefined,
       okMessage: coachView ? 'Wysłane.' : undefined,
+      urgent: !writeAsCoach && urgent,
     });
     if (ok) {
       setText('');
+      setUrgent(false);
       setDraftSafe(null);
       setReply(null);
     }
     setBusy(false);
   };
+  /** Reakcja trenera na wiadomość podopiecznego: drugie dotknięcie tej samej ją zdejmuje; wiadomość liczy się jako przeczytana. */
+  const react = (m: ChatMsg, emoji: string) =>
+    void apply([put('clients', { ...client, inbox: (client.inbox ?? []).map((n) => (n.id === m.id ? { ...n, read: true, react: n.react === emoji ? undefined : emoji } : n)) })]);
   const remove = async (m: ChatMsg) => {
     if (!(await ask('Usunąć tę wiadomość z rozmowy?', { confirm: 'Usuń' }))) return;
     const fromCoach = m.from === 'coach';
@@ -445,14 +468,14 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
 
   return (
     <div className={`chat ${coachView ? 'chat-coach' : 'chat-athlete'}${full ? ' chat-full' : ''}`}>
-      {coachView && unreadCoach > 0 && (
+      {coachView && !readOnly && unreadCoach > 0 && (
         <div className="chat-bar">
           <button className="btn btn-ghost btn-sm" onClick={() => void apply([put('clients', { ...client, inbox: readAll() })])}>
             Oznacz przeczytane
           </button>
         </div>
       )}
-      {coachView && (
+      {coachView && !readOnly && (
         <MoveApptBar
           client={client}
           onReply={(t) => {
@@ -488,6 +511,7 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
                     <div className={`chat-row ${mine(m.from) ? 'me' : 'them'} ${m.from === 'client' && !m.read && coachView ? 'unread' : ''}`}>
                       <div className={`chat-bubble${m.media?.length ? ' has-media' : ''}`}>
                         <span className="sr-only">{who(m.from)}: </span>
+                        {m.urgent && <span className="chat-urgent">Pilne</span>}
                         {m.ref && <RefTag r={m.ref} onOpen={refSession ? () => openSession(refSession.id, m.ref?.exIndex) : undefined} />}
                         {target && !m.ref && <span className="chat-ref">Odpowiedź na: {target.textAuto ? mediaLabel(target.media?.[0]?.kind ?? 'image').toLowerCase() : `„${target.text.slice(0, 40)}${target.text.length > 40 ? '…' : ''}”`}</span>}
                         {m.media?.map((x, i) => (
@@ -504,17 +528,33 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
                           {time(m.at)}
                         </time>
                       </div>
-                      {canReply && (
+                      {canReply && !readOnly && (
                         <button type="button" className="chat-act" aria-label="Odpowiedz na tę wiadomość" title={videoOf(m) && writeAsCoach ? 'Odpowiedz. Możesz wstawić czas z nagrania' : 'Odpowiedz'} onClick={() => (setReply(m), areaRef.current?.focus())}>
                           <Icon name="chat" size={14} />
                         </button>
                       )}
-                      {coachView && (
+                      {coachView && !readOnly && (
                         <button type="button" className="chat-del" aria-label="Usuń wiadomość" title="Usuń wiadomość" onClick={() => void remove(m)}>
                           <Icon name="trash" size={14} />
                         </button>
                       )}
                     </div>
+                    {m.from === 'client' &&
+                      (writeAsCoach && !readOnly ? (
+                        <div className={`chat-reacts ${mine(m.from) ? 'me' : 'them'}`} role="group" aria-label="Reakcja na wiadomość">
+                          {REACTIONS.map((e) => (
+                            <button key={e} type="button" className={`chat-react${m.react === e ? ' on' : ''}`} aria-pressed={m.react === e} aria-label={`Reakcja ${e}`} onClick={() => react(m, e)}>
+                              {e}
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        m.react && (
+                          <p className="chat-reacted" aria-label={`Trener zareagował: ${m.react}`}>
+                            <span aria-hidden="true">{m.react}</span> trener
+                          </p>
+                        )
+                      ))}
                     {!coachView && !asTrainer && lastIsClient && m.id === lastClientMsg?.id && m.read && <p className="chat-read">Przeczytane</p>}
                   </div>
                 );
@@ -523,6 +563,9 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
           ))
         )}
       </div>
+      {readOnly ? (
+        <p className="muted small chat-readonly">Podgląd rozmowy. Odpowiada trener.</p>
+      ) : (
       <form
         className={`chat-compose chat-compose2${full ? ' sticky' : ''}`}
         onSubmit={(e) => {
@@ -551,6 +594,9 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
           </p>
         )}
         {draft && <DraftPreview d={draft} onRemove={() => setDraftSafe(null)} />}
+        {!writeAsCoach && !recording && (
+          <UrgentToggle on={urgent} left={urgentLeft(client)} onChange={setUrgent} />
+        )}
         {recording ? (
           <div className="chat-recbar" role="status" aria-live="polite">
             <span className="rec-dot" aria-hidden="true" />
@@ -594,9 +640,29 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
           </div>
         )}
       </form>
+      )}
       {full && <div ref={endRef} className="chat-end" aria-hidden="true" />}
       {attach.ui}
       {shown && <SessionSheet plain s={shown} onClose={() => setShown(null)} />}
+    </div>
+  );
+}
+
+/** Podopieczny: przełącznik „Pilne” nad polem wiadomości (limit z lib/urgent.ts). */
+function UrgentToggle({ on, left, onChange }: { on: boolean; left: number; onChange: (v: boolean) => void }) {
+  return (
+    <div className="chat-urgent-row">
+      <button type="button" className={`chat-urgent-btn${on ? ' on' : ''}`} aria-pressed={on} onClick={() => onChange(!on)}>
+        <span className="chat-urgent-dot" aria-hidden="true" />
+        Pilne
+      </button>
+      <span className="small muted">
+        {on
+          ? left > 0
+            ? 'Trener zobaczy ją na górze listy i dostanie powiadomienie.'
+            : `Limit ${URGENT_PER_WEEK} pilnych na tydzień wykorzystany. Pójdzie jako zwykła.`
+          : 'Ból, odwołanie wizyty dziś'}
+      </span>
     </div>
   );
 }

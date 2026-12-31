@@ -1,3 +1,4 @@
+import { useBack } from '../lib/backStack';
 import { liveMarkActive } from '../lib/liveMark';
 import type { Client as LiveClient } from '../domain';
 import { useEffect, useRef, useState } from 'react';
@@ -7,11 +8,12 @@ import { useStore } from '../data/store';
 import { dropUnsavedVideos } from '../data/videos';
 import { fmtDay, nEx, nSets } from '../format';
 import { todayISO } from '../lib/dates';
-import { currentPlan, doneInPass, nextWorkout, planSequence } from '../lib/plan';
+import { currentPlan, doneInPass, madeInPass, nextWorkout, planSequence } from '../lib/plan';
 import { buildRun, buildRunExercise, emptyRun, sessionToRun, type Run } from '../lib/run';
 import type { Db } from '../data/db';
 import { loadRun, storeRun } from './AthleteApp';
 import { Player } from './Player';
+import { TermsOff } from '../components/Term';
 import { runFromStart, type RunStart } from './start';
 
 /**
@@ -91,7 +93,7 @@ export function LiveSession({
   const [planId, setPlanId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!editing) storeRun(clientId, run, 'live');
+    if (!editing) storeRun(clientId, run?.editSessionId ? null : run, 'live');
     onChange?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId, run, editing]);
@@ -149,6 +151,18 @@ export function LiveSession({
     return () => document.body.classList.remove('athlete-mode');
   }, []);
 
+  // wyjście do panelu (przycisk i systemowy „Wstecz”): trening zostaje „w toku”, przy poprawkach pytamy
+  const leaveRef = useRef(async () => {});
+  leaveRef.current = async () => {
+    if (editing && run && !(await ask('Wyjść bez zapisywania poprawek? Zapisany trening zostanie bez zmian.', { confirm: 'Wyjdź' }))) return;
+    // trening uruchomiony sam i nieruszony — nie zostawiamy go na pasku „W toku”
+    if (run && autoRun.current && run.ex === autoRun.current.ex && !run.ex.some((e) => e.sets.some((x) => x.done))) storeRun(clientId, null, 'live');
+    onExit();
+  };
+  useBack(!pair, () => {
+    void leaveRef.current();
+    return false;
+  });
   if (!client) return null;
   const plans = plansOf(db, clientId);
   const plan = plans.find((p) => p.id === planId) ?? currentPlan(plans);
@@ -164,7 +178,7 @@ export function LiveSession({
   };
   const done: Record<string, string> = {};
   for (const s of sessions) if (plan && s.planId === plan.id && s.workoutId && !done[s.workoutId]) done[s.workoutId] = s.date; // sesje od najnowszej
-  const inPass = doneInPass(plan ?? null, sessions);
+  const inPass = madeInPass(plan ?? null, sessions);
 
   const start = async (workoutId: string | null) => {
     if (!workoutId || !plan) {
@@ -182,26 +196,23 @@ export function LiveSession({
 
   return (
     <div className="ath" style={hidden ? { display: 'none' } : undefined}>
-      {!pair && <div className="ath-preview live-bar">
+      {!pair && !run && <div className="ath-preview live-bar">
         <span className="row-inline">
           <Avatar name={client.name} size={24} /> Trening na żywo · {client.name}
         </span>
         <button
           className="btn btn-ghost btn-sm"
-          onClick={async () => {
-            if (editing && run && !(await ask('Wyjść bez zapisywania poprawek? Zapisany trening zostanie bez zmian.', { confirm: 'Wyjdź' }))) return;
-            // trening uruchomiony sam i nieruszony — nie zostawiamy go na pasku „W toku”
-            if (run && autoRun.current && run.ex === autoRun.current.ex && !run.ex.some((e) => e.sets.some((x) => x.done))) storeRun(clientId, null, 'live');
-            onExit();
-          }}
+          onClick={() => void leaveRef.current()}
         >
           <Icon name="chevL" size={16} /> Wróć do panelu <span className="muted small live-back-note">(trening trwa)</span>
         </button>
       </div>}
       {pair && <p className="pair-who">Prowadzisz: <b>{client.name}</b></p>}
       {run ? (
+        <TermsOff.Provider value>
         <Player
           mode="trainer"
+          onBack={pair ? undefined : () => void leaveRef.current()}
           onRest={onRest}
           client={client}
           run={run}
@@ -237,6 +248,7 @@ export function LiveSession({
             finish();
           }}
         />
+        </TermsOff.Provider>
       ) : (
         <div className="fade">
           <header className="ath-hello">
@@ -394,6 +406,7 @@ export function PairLive({ people: initial, onExit }: { people: { clientId: stri
   const [done, setDone] = useState<string[]>([]);
   const [, setTick] = useState(0);
   const [adding, setAdding] = useState(false);
+  useBack(true, onExit);
   // przerwy osób (koniec, ms) — odliczanie na zakładce osoby, której nie widać
   const [rests, setRests] = useState<Record<string, number | null>>({});
   const restCb = useRef<Record<string, (end: number | null) => void>>({});

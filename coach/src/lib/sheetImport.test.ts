@@ -60,6 +60,10 @@ describe('parseDay', () => {
     expect(parseDay('09.11.2026')).toEqual({ date: '2026-11-09' });
     expect(parseDay('2026-11-10')).toEqual({ date: '2026-11-10' });
     expect(parseDay('46335')).toEqual({ date: '2026-11-09' });
+    // bez roku: rok najbliższy dacie odniesienia (przełom roku)
+    expect(parseDay('04.01', '2026-12-20')).toEqual({ date: '2027-01-04' });
+    expect(parseDay('28.12', '2027-01-03')).toEqual({ date: '2026-12-28' });
+    expect(parseDay('15.08', '2026-12-20')).toEqual({ date: '2026-08-15' });
   });
 });
 

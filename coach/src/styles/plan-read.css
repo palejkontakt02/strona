@@ -1,0 +1,400 @@
+/* ==========================================================================
+   Czytelność tabeli planu (P1–P7). Warstwa nad tables.css / plan.css / features.css.
+   ========================================================================== */
+
+/* ---------- P2: ramka z cieniem „dalej są tygodnie” ---------- */
+.ptab-frame {
+  position: relative;
+}
+.ptab-frame::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  width: 28px;
+  pointer-events: none;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--color-text) 16%, transparent));
+  opacity: 0;
+  transition: opacity 0.15s;
+  z-index: 4;
+}
+.ptab-frame.more-right::after {
+  opacity: 1;
+}
+.ptab-frame > .ptab-legend {
+  margin: 6px 2px 0;
+}
+.ptab-frame.is-scrolled .ptab-table.ptab-v2:not(.ptab-stack) tbody .ptab-ex,
+.ptab-frame.is-scrolled .ptab-table.ptab-v2:not(.ptab-stack) thead .ptab-ex {
+  box-shadow: 6px 0 8px -6px color-mix(in srgb, var(--color-text) 35%, transparent);
+}
+
+/* nagłówek tygodni zostaje na górze przy przewijaniu długiego treningu (komputer i tablet) */
+@media (min-width: 641px) {
+  .ptab-wrap .ptab-scroll {
+    overflow: auto;
+    overscroll-behavior-y: auto;
+  }
+  .ptab-wrap .ptab-table.ptab-v2 thead {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+  }
+  .ptab-wrap .ptab-table.ptab-v2 thead th.ptab-ex {
+    z-index: 4;
+  }
+}
+
+/* ---------- P1: porządek teł i linii ---------- */
+/* bez zebry co serię; serie jednego ćwiczenia bez linii między sobą */
+.ptab-table.ptab-v2 tbody tr:nth-child(even) > td {
+  background-image: none;
+}
+.ptab-table.ptab-v2 tbody tr.ptab-warmline > td {
+  background-image: none;
+}
+.ptab-table.ptab-v2:not(.ptab-stack) tbody th,
+.ptab-table.ptab-v2:not(.ptab-stack) tbody td {
+  border-bottom-color: transparent;
+}
+/* wyraźna granica między ćwiczeniami */
+.ptab-table.ptab-v2:not(.ptab-stack) tbody tr.ptab-first > * {
+  border-top: 1px solid color-mix(in srgb, var(--color-text) 30%, transparent);
+}
+.ptab-table.ptab-v2:not(.ptab-stack) tbody tr:first-child > * {
+  border-top: 0;
+}
+.ptab-table.ptab-v2:not(.ptab-stack) tbody tr.ptab-first > td,
+.ptab-table.ptab-v2:not(.ptab-stack) tbody tr.ptab-first > th {
+  padding-top: 11px;
+}
+.ptab-table.ptab-v2:not(.ptab-stack) tbody tr.ptab-lastline > td {
+  padding-bottom: 11px;
+}
+/* deload: bez szarego wypełnienia — etykieta w nagłówku i cienka linia u góry kolumny */
+.ptab-table.ptab-v2 td.ptab-deload:not(.is-next) {
+  background-color: transparent;
+}
+.ptab-table.ptab-v2 thead .ptab-sub.ptab-deload:not(.is-next) {
+  background: color-mix(in srgb, var(--band) 78%, var(--color-surface));
+}
+.ptab-table.ptab-v2 thead .ptab-week.ptab-deload:not(.is-next) {
+  box-shadow: inset 0 3px 0 color-mix(in srgb, var(--band-fg) 55%, transparent);
+}
+/* liczby i ich nagłówki do prawej (jak dane) */
+.ptab-table.ptab-v2:not(.ptab-stack) td.ptab-wk,
+.ptab-table.ptab-v2:not(.ptab-stack) thead .ptab-sub.ptab-wk {
+  text-align: right;
+}
+.ptab-table.ptab-v2:not(.ptab-stack) thead .ptab-sub {
+  text-align: right;
+}
+.ptab-table.ptab-v2:not(.ptab-stack) td.ptab-rpe,
+.ptab-table.ptab-v2:not(.ptab-stack) thead .ptab-sub-rpe {
+  text-align: right;
+}
+.ptab-table.ptab-v2 td.ptab-wk.muted,
+.ptab-table.ptab-v2 td.ptab-runcell {
+  text-align: center;
+}
+
+/* ---------- P6: podświetlenie wiersza i skupienie na tygodniu ---------- */
+@media (hover: hover) {
+  .ptab-table.ptab-v2 tbody tr:hover > td {
+    background-image: linear-gradient(color-mix(in srgb, var(--color-text) 6%, transparent), color-mix(in srgb, var(--color-text) 6%, transparent));
+  }
+}
+.ptab-wkbtn {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.ptab-wkbtn:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ptab-wkbtn:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.ptab-table.ptab-v2.has-focus tbody td:not(.is-focus):not(.ptab-no):not(.ptab-rest):not(.ptab-ex) {
+  opacity: 0.45;
+}
+.ptab-table.ptab-v2.has-focus thead .ptab-week:not(.is-focus),
+.ptab-table.ptab-v2.has-focus thead .ptab-sub:not(.is-focus) {
+  opacity: 0.6;
+}
+.ptab-table.ptab-v2 thead .ptab-week.is-focus .ptab-wkbtn {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ptab-table.ptab-v2 tbody td.is-focus {
+  background-color: color-mix(in srgb, var(--color-text) 5%, var(--color-surface));
+}
+
+/* ---------- P4: powtórki wyciszone, zmiany zaznaczone ---------- */
+.ptab-table.ptab-v2 tbody td.ptab-same {
+  font-weight: 400;
+  color: color-mix(in srgb, var(--color-text) 74%, transparent);
+}
+.ptab-trend {
+  display: inline-block;
+  margin-left: 3px;
+  font-size: 9px;
+  line-height: 1;
+  vertical-align: 2px;
+  font-family: var(--font-body);
+}
+.ptab-trend[data-t='up'] {
+  color: color-mix(in srgb, var(--color-ok) 70%, var(--color-text));
+}
+.ptab-trend[data-t='down'] {
+  color: color-mix(in srgb, var(--color-warn) 70%, var(--color-text));
+}
+
+/* ---------- P7: wykonanie i plan razem ---------- */
+.ptab-table.ptab-v2 tbody td.ptab-act {
+  font-weight: 700;
+}
+.ptab-table.ptab-v2 tbody td.ptab-miss {
+  color: var(--color-neutral-400);
+  font-weight: 400;
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.ptab-plan {
+  display: block;
+  margin-top: 1px;
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--color-neutral-400);
+  white-space: nowrap;
+}
+
+/* ---------- P3: zwięźle — „5 × 100 kg @8” ---------- */
+.ptab-table.ptab-compact:not(.ptab-stack) th,
+.ptab-table.ptab-compact:not(.ptab-stack) td {
+  padding-left: 4px;
+  padding-right: 4px;
+}
+.ptab-table.ptab-compact td.ptab-wk,
+.ptab-table.ptab-compact td.ptab-load,
+.ptab-table.ptab-compact td.ptab-rpe,
+.ptab-table.ptab-compact.ptab-norest td.ptab-wk,
+.ptab-table.ptab-compact.ptab-norest td.ptab-load,
+.ptab-table.ptab-compact.ptab-norest td.ptab-rpe {
+  min-width: 0;
+}
+.ptab-table.ptab-compact:not(.ptab-stack) td.ptab-wk {
+  padding-left: 12px;
+}
+.ptab-table.ptab-compact td.ptab-load {
+  text-align: left;
+}
+.ptab-table.ptab-compact td.ptab-load:not(:empty)::before {
+  content: '×';
+  margin-right: 4px;
+  font-weight: 400;
+  color: var(--color-neutral-400);
+}
+.ptab-table.ptab-compact td.ptab-rpe {
+  color: var(--color-text);
+  font-weight: 400;
+  text-align: left;
+}
+.ptab-table.ptab-compact:not(.ptab-stack) td.ptab-rpe {
+  padding-right: 12px;
+  text-align: left;
+}
+.ptab-table.ptab-compact td.ptab-rpe:not(:empty)::before {
+  content: '@';
+  color: var(--color-neutral-400);
+}
+.ptab-table.ptab-compact .rpe-cue {
+  display: none;
+}
+.ptab-table.ptab-compact .ptab-plan::before {
+  content: none;
+}
+.ptab-view {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---------- P5: telefon, wszystkie tygodnie — nazwa ćwiczenia nad seriami ---------- */
+@media (max-width: 640px) {
+  .ptab-table.ptab-stack.ptab-multi {
+    table-layout: auto;
+    width: 100%;
+  }
+  .ptab-wrap .ptab-table.ptab-stack .ptab-no {
+    position: static;
+    box-shadow: none;
+    width: 34px;
+    min-width: 34px;
+    background: none;
+  }
+  .ptab-table.ptab-stack.ptab-multi thead .ptab-week {
+    white-space: normal;
+    font-size: 13px;
+    line-height: 1.15;
+    padding: 6px 2px;
+    border-left: 1px solid var(--ios-sep, var(--color-border));
+    vertical-align: top;
+  }
+  .ptab-table.ptab-stack.ptab-multi thead .ptab-week.is-next {
+    color: var(--color-accent);
+    box-shadow: inset 0 -2px 0 var(--color-accent);
+  }
+  .ptab-table.ptab-stack.ptab-multi thead .ptab-date,
+  .ptab-table.ptab-stack.ptab-multi thead .ptab-date-btn {
+    font-size: 10px;
+    white-space: normal;
+    padding: 0;
+    border: 0;
+    background: none;
+    min-height: 0;
+    color: var(--color-neutral-400);
+  }
+  .ptab-table.ptab-stack.ptab-multi thead .ptab-date-btn svg,
+  .ptab-table.ptab-stack.ptab-multi thead .ptab-deload-lbl,
+  .ptab-table.ptab-stack.ptab-multi thead .ptab-runsum {
+    display: none;
+  }
+  .ptab-table.ptab-stack.ptab-multi thead .ptab-sub {
+    font-size: 10px;
+    padding: 2px 1px;
+    text-align: center;
+  }
+  .ptab-table.ptab-stack.ptab-multi tbody td {
+    padding: 8px 3px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  .ptab-table.ptab-stack.ptab-multi tbody td.ptab-wk {
+    padding-left: 8px;
+  }
+  .ptab-table.ptab-stack.ptab-multi tbody td.ptab-rpe {
+    padding-right: 8px;
+  }
+  .ptab-table.ptab-stack.ptab-multi tbody td.ptab-wk {
+    border-left: 1px solid var(--ios-sep, var(--color-border));
+    text-align: right;
+  }
+  .ptab-table.ptab-stack.ptab-multi tbody td.ptab-wk.muted {
+    text-align: center;
+  }
+  .ptab-table.ptab-stack.ptab-multi.ptab-compact tbody td.ptab-load {
+    text-align: left;
+    font-size: 13px;
+    letter-spacing: -0.02em;
+  }
+  .ptab-table.ptab-stack.ptab-multi.ptab-compact tbody td.ptab-load::before {
+    margin-right: 2px;
+  }
+  .ptab-table.ptab-stack.ptab-multi.ptab-compact tbody td.ptab-rpe {
+    font-size: 12px;
+    text-align: left;
+  }
+  /* tło tygodnia „następny” także w układzie telefonu */
+  .ptab-table.ptab-stack.ptab-multi tbody td.is-next {
+    background-color: color-mix(in srgb, var(--color-accent) 11%, var(--color-surface));
+  }
+  .ptab-table.ptab-stack .ptab-exrow th {
+    border-top: 1px solid color-mix(in srgb, var(--color-text) 22%, transparent);
+  }
+  .ptab-table.ptab-stack tbody tr.ptab-exrow:first-child th {
+    border-top: 0;
+  }
+  .ptab-exname {
+    display: inline-block;
+    position: sticky;
+    left: 4px;
+    max-width: calc(100vw - 72px);
+    white-space: normal;
+  }
+  .ptab-table.ptab-stack .ptab-wkrow td {
+    padding: 2px 2px;
+    font-family: var(--font-body);
+    font-size: 10.5px;
+    font-weight: 600;
+    text-align: center;
+    color: var(--color-neutral-400);
+    border-bottom: 0;
+  }
+  .ptab-table.ptab-stack .ptab-wkrow td.is-next {
+    color: var(--color-accent);
+  }
+  .ptab-plan {
+    font-size: 10px;
+    letter-spacing: -0.02em;
+  }
+  .ptab-view .seg {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* telefon, zwięźle: ciaśniej, żeby obok siebie mieściły się prawie trzy tygodnie */
+@media (max-width: 640px) {
+  .ptab-table.ptab-stack.ptab-multi.ptab-compact tbody td {
+    font-size: 13px;
+    letter-spacing: -0.01em;
+    padding-left: 1px;
+    padding-right: 1px;
+  }
+  .ptab-table.ptab-stack.ptab-multi.ptab-compact tbody td.ptab-wk {
+    padding-left: 6px;
+  }
+  .ptab-table.ptab-stack.ptab-multi.ptab-compact tbody td.ptab-rpe {
+    padding-right: 5px;
+  }
+  .ptab-table.ptab-stack.ptab-multi.ptab-compact .ptab-trend {
+    margin-left: 1px;
+    font-size: 8px;
+  }
+  .ptab-table.ptab-stack.ptab-multi .ptab-wkrow td.ptab-wk {
+    text-align: center;
+    padding: 2px;
+  }
+  .ptab-table.ptab-stack.ptab-multi thead .ptab-week {
+    min-width: 0;
+  }
+  .ptab-table.ptab-stack.ptab-multi thead .ptab-date {
+    display: block;
+    max-width: 9em;
+    margin-inline: auto;
+  }
+}
+
+/* 4+ tygodnie na komputerze: ciaśniej, żeby znaczniki zmian nie wypchnęły ostatniego tygodnia */
+@media (min-width: 641px) {
+  .ptab-table.ptab-v2.ptab-norest th,
+  .ptab-table.ptab-v2.ptab-norest td {
+    padding-left: 5px;
+    padding-right: 5px;
+  }
+  .ptab-table.ptab-v2.ptab-norest td.ptab-wk,
+  .ptab-table.ptab-v2.ptab-norest thead .ptab-sub.ptab-wk {
+    padding-left: 9px;
+  }
+  .ptab-table.ptab-v2.ptab-norest td.ptab-wk {
+    min-width: 44px;
+  }
+  .ptab-table.ptab-v2.ptab-norest td.ptab-load {
+    min-width: 48px;
+  }
+  .ptab-table.ptab-v2.ptab-norest .ptab-trend {
+    margin-left: 2px;
+  }
+}

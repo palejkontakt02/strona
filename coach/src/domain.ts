@@ -115,6 +115,8 @@ export interface WeeklyReport {
   /** Średnio kroków dziennie. */
   steps?: number;
   comment?: string;
+  /** Odpowiedzi na własne pytania trenera (pytanie zapisane razem z odpowiedzią). */
+  answers?: { q: string; a: string }[];
   /** Zdjęcia sylwetki dołączone do raportu — id z `progressPhotos`. */
   photoIds?: string[];
   /** Trener: przeczytany / odpowiedź. */
@@ -174,9 +176,28 @@ export interface LiveMark {
   at: string;
   name: string;
   workoutId?: string;
+  /** Urządzenie trenera, które ustawiło znacznik (inne urządzenie go nie kasuje). */
+  dev?: string;
+}
+
+/** Materiał od trenera dla podopiecznego: plik (PDF, zdjęcie) albo odnośnik. */
+export interface Material {
+  id: string;
+  title: string;
+  kind: 'file' | 'link';
+  /** Plik w magazynie (`sb:…` / `idb:…`). */
+  ref?: string;
+  url?: string;
+  type?: string;
+  size?: number;
+  note?: string;
+  /** Kiedy dodany (ISO). */
+  at: string;
 }
 
 export interface Client {
+  /** Materiały od trenera (zalecenia, dieta, PDF, odnośniki) — pole trenera, podopieczny tylko czyta. */
+  materials?: Material[];
   /** Znacznik treningu na żywo prowadzonego przez trenera (pole trenera). */
   liveBy?: LiveMark;
   /** Podopieczny trenuje teraz u siebie (pole podopiecznego, zapis przez funkcję set_athlete_live). */
@@ -242,6 +263,8 @@ export interface Client {
   targets?: DayTargets;
   /** Trener wymaga raportu tygodniowego (pt–pn karta u podopiecznego). Brak — tylko gdy są już raporty. */
   weeklyReport?: boolean;
+  /** Własne pytania trenera w raporcie tygodniowym (najwyżej 10). */
+  reportQuestions?: string[];
   /** Monitoring w aplikacji podopiecznego (włącza trener): podstawowy albo podstawowy i zaawansowany. Brak — nie widzi. */
   monitoring?: 'basic' | 'all';
   /** Ankieta samopoczucia codziennie (rehabilitacja, 4+ treningi w tygodniu). Brak — tylko w dni treningowe i przed treningiem. */
@@ -260,9 +283,31 @@ export interface Client {
   exNotes?: ExNote[];
   /** Powrót po przerwie (ustawia trener): od ilu dni bez treningu i o ile % lżej pierwszy trening (lib/comeback.ts). */
   comeback?: ComebackRule;
+  /**
+   * Podpowiedź trenera dla fazy cyklu, np. „w fazie lutealnej −10% ciężaru” (lib/cycle.ts). Tylko sugestia w odtwarzaczu,
+   * gdy podopieczna sama śledzi cykl; plan się nie zmienia. Dane o cyklu są osobno (tabela client_cycle, sekcja 50).
+   */
+  cycleRule?: import('./lib/cycle').CycleRule;
+  /** Skąd przyszedł (polecenie, strona, Instagram…) — opcjonalne, statystyki „Liczby” w Płatnościach (lib/bizStats.ts). */
+  source?: ClientSource;
+  /** Kiedy trener zakończył współpracę (status „zakończony”) — lib/bizStats.ts. */
+  endedAt?: ISODate;
+  /**
+   * @deprecated Powód zakończenia trzymamy w prywatnych notatkach trenera (TrainerNotes.endReason) —
+   * dane klienta może odczytać podopieczny. Pole zostaje tylko do odczytu starszych zapisów (sekcja 44).
+   */
+  endReason?: string;
+  /** Kiedy trener wysłał prośbę o opinię w Google (ISO) — lib/reviewAsk.ts; drugi raz karta nie proponuje tej osoby. */
+  reviewAskedAt?: string;
+  /** Prędkość sztangi z kamery (VBT beta): przy jakim spadku prędkości (%) od pierwszego powtórzenia podpowiadać koniec serii. Brak — 25%. */
+  vbtDrop?: number;
   /** Arkusz Fitowa podopiecznego w Arkuszach Google (synchronizowany automatycznie): id pliku i zakładki planów. */
   sheet?: { id: string; tabs: Record<string, string>; ids?: Record<string, number> };
+  /** Plan powrotu po kontuzji etapami (ustawia trener, podopieczny widzi etapy i kryteria) — lib/returnToPlay.ts. */
+  returnPlan?: import('./lib/returnToPlay').ReturnPlan;
 }
+
+export type ClientSource = 'polecenie' | 'strona' | 'instagram' | 'google' | 'inne';
 
 export type AbsenceReason = 'urlop' | 'choroba' | 'kontuzja' | 'inne';
 /** Nieobecność podopiecznego: od–do (włącznie). `to` < `from` = odwołana („Wracam wcześniej” w dniu startu). */
@@ -293,8 +338,11 @@ export interface ComebackRule {
   off?: boolean;
 }
 
-/** Zgoda RODO: `health` — dane o zdrowiu (art. 9), `media` — zdjęcia sylwetki i nagrania techniki; `erasure` — prośba o usunięcie konta. */
-export type ConsentKind = 'health' | 'media';
+/**
+ * Zgoda RODO: `health` — dane o zdrowiu (art. 9), `media` — zdjęcia sylwetki i nagrania techniki,
+ * `publish` — publikacja wyników przez trenera (grafika z rekordem na Instagram); `erasure` — prośba o usunięcie konta.
+ */
+export type ConsentKind = 'health' | 'media' | 'publish';
 export interface ConsentEntry {
   id: ConsentKind | 'erasure';
   /** Udzielona (prośba wysłana) / wycofana. */
@@ -339,6 +387,8 @@ export interface ClientNote {
   read?: boolean;
   /** Dotyczy treningu (np. notatka z podsumowania). */
   sessionId?: string;
+  /** Reakcja trenera jednym dotknięciem (👍 💪 🔥). */
+  react?: string;
   /** Trener usunął z rozmowy (ukryte u obu stron). */
   hidden?: boolean;
   /** Przypięta do treningu / ćwiczenia (komentarz z odtwarzacza albo historii). */
@@ -347,6 +397,8 @@ export interface ClientNote {
   media?: MsgMedia[];
   /** Tekst wstawiony automatycznie (np. „Wiadomość głosowa”) — w dymku nie jest pokazywany. */
   textAuto?: boolean;
+  /** Podopieczny oznaczył jako pilne (ból, odwołanie dziś) — lib/urgent.ts, limit 3 na tydzień. */
+  urgent?: boolean;
 }
 
 /** Odpowiedź trenera na wiadomości podopiecznego (widoczna u podopiecznego). */
@@ -434,12 +486,25 @@ export interface PlanWorkout {
   day?: number;
   /** Przeniesiona na inny dzień (`date`) przez podopiecznego albo trenera: kiedy, z jakiego dnia, kto. */
   moved?: { at: string; from?: ISODate; by: 'client' | 'trainer' };
+  /**
+   * Odpuszczona („Nie dam rady”): nie jest zaległa i plan idzie dalej, ale nie liczy się jako wykonana.
+   * `seen` — trener już to widział (znika z „Wymaga uwagi”).
+   */
+  skipped?: { at: string; by: 'client' | 'trainer'; reason?: string; seen?: boolean };
+  /** Trener przywrócił odpuszczoną jednostkę: znacznik `skipped.at`, który cofnął (ochrona przed zapisem ze starej kopii). */
+  unskipped?: string;
+  /** „Powtórz tydzień”: jednostka od tego dnia jest od nowa do zrobienia — wcześniejszy termin nie liczy się jako opuszczony. */
+  redoFrom?: ISODate;
+  /** Rozgrzewka z biblioteki rozgrzewek na początku treningu (nie jest ćwiczeniem: bez tonażu i rekordów) — lib/warmupLibrary.ts. */
+  warmup?: import('./lib/warmupLibrary').WarmupBlock;
   exercises: PlanExercise[];
 }
 
 export interface PlanWeek {
   id: string;
   name: string;
+  /** „Lżejszy tydzień” (deload) ustawiony przez trenera: sposób (−40% serii / −15% ciężaru / oba) i kiedy. Widoczny też u podopiecznego. */
+  lighter?: { mode: 'sets' | 'load' | 'both'; at: string };
   workouts: PlanWorkout[];
 }
 
@@ -464,6 +529,8 @@ export interface Plan {
   autoStart?: boolean;
   /** „Ustaw daty od nowa”: nowe przejście planu od tego dnia — wcześniejsze treningi zostają w historii, ale nie odhaczają jednostek. */
   passFrom?: ISODate;
+  /** Chwila „Ustaw daty od nowa” (ISO): trening zapisany tego samego dnia, ale wcześniej, zostaje w starym przejściu. */
+  passFromAt?: string;
   /** Połączony arkusz Google (Arkusze Google ↔ plan): id pliku i czas ostatniej wysyłki / pobrania. */
   gsheet?: { id: string; at?: string };
   weeks: PlanWeek[];
@@ -489,6 +556,8 @@ export interface SetLog {
   /** Cardio: dystans (km) i średnie tętno (ud./min). */
   dist?: number;
   hr?: number;
+  /** Średnia prędkość fazy koncentrycznej z kamery (m/s, VBT beta; lib/barSpeed.ts). */
+  vel?: number;
 }
 
 export interface SessionExercise {
@@ -516,6 +585,8 @@ export interface SessionExercise {
 
 export interface TrainingSession {
   id: string;
+  /** Reakcja trenera na trening jednym dotknięciem (👍 💪 🔥). */
+  coachReact?: string;
   /** Trening zadany przez trenera (poza planem), który zaliczył też jednostkę planu — do odhaczenia na liście „poza planem”. */
   extraOf?: { planId: string; workoutId: string };
   /** Powtórka zapisanego treningu (historia: „powtórka z …”). */
@@ -559,6 +630,8 @@ export interface TrainingSession {
   withIds?: string[];
   /** Trening przerwany z powodu bólu w odtwarzaczu („Przerwij, bo boli”) — zapis częściowy, trener dostał wiadomość. */
   stoppedForPain?: { level: number; spots?: PainSpot[]; exName?: string; exIndex?: number };
+  /** Rozgrzewka z planu: ile pozycji odhaczono (lib/warmupLibrary.ts). */
+  warmup?: { name: string; done: number; total: number };
 }
 
 /* ---------- Kalendarz ---------- */
@@ -577,6 +650,8 @@ export interface Appointment {
   location?: string;
   note?: string;
   status: AppointmentStatus;
+  /** Rodzaj wizyty inny niż trening (nazwa z listy trenera: „Konsultacja”, „Masaż”, własne). Brak = trening. */
+  kind?: string;
   sessionId?: string;
   seriesId?: string;
   /** Trening w parze / małej grupie: wizyty z tym samym `groupId` i datą to jeden termin (każdy ma swój status i rozliczenie). */
@@ -628,6 +703,8 @@ export interface LibraryExercise {
   timed?: boolean;
   /** Zamienniki „gdy maszyna zajęta” — podopieczny wybiera na jeden trening. */
   alts?: string[];
+  /** Dawne nazwy (po „Zmień wszędzie”): prywatne notatki podopiecznego zapisane pod starą nazwą dalej się pokazują. */
+  aka?: string[];
 }
 
 export const MUSCLE_GROUPS = ['Klatka', 'Plecy', 'Barki', 'Biceps', 'Triceps', 'Czworogłowe', 'Dwugłowe uda', 'Pośladki', 'Łydki', 'Brzuch', 'Przedramiona'] as const;
@@ -692,4 +769,6 @@ export interface TrainerNotes {
   /** Prywatne notatki trenera. */
   notes?: string;
   visits?: ClinicalNote[];
+  /** Powód zakończenia współpracy (okno „Zakończ współpracę”, statystyki „Liczby” — lib/bizStats.ts). Tylko trener. */
+  endReason?: string;
 }

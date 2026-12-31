@@ -41,14 +41,39 @@ export function useWakeLock(active: boolean) {
   }, [active]);
 }
 
+/**
+ * Sesja audio telefonu (Safari 16.4+: navigator.audioSession). „ambient” = dźwięki aplikacji mieszają się z muzyką
+ * z innych aplikacji (Spotify, Apple Music…) i jej nie zatrzymują; „playback” (domyślne dla <audio>) muzykę przerywa.
+ * Brak API (starsze przeglądarki, Android) — nic się nie dzieje, a Android i tak nie przerywa muzyki dźwiękiem Web Audio.
+ */
+type AudioSessionNav = Navigator & { audioSession?: { type: string } };
+export function setAudioMode(mode: 'mix' | 'playback' | 'auto') {
+  try {
+    const as = (navigator as AudioSessionNav).audioSession;
+    if (as) as.type = mode === 'mix' ? 'ambient' : mode;
+  } catch {
+    // starsza przeglądarka — bez zmian
+  }
+}
+/** W odtwarzaczu treningu: dźwięki aplikacji nie przerywają muzyki; po wyjściu wraca ustawienie systemu. */
+export function useMixedAudio() {
+  useEffect(() => {
+    setAudioMode('mix');
+    return () => setAudioMode('auto');
+  }, []);
+}
+
 const SOUND_KEY = 'fitowa-rest-sound';
 
-/** Sygnał końca przerwy przy zablokowanym ekranie — domyślnie włączony. */
+/**
+ * Sygnał końca przerwy przy zablokowanym ekranie — domyślnie WYŁĄCZONY: żeby zagrał przy zablokowanym telefonie,
+ * aplikacja musi „grać” ciszę przez całą przerwę, a to zatrzymuje muzykę z innych aplikacji.
+ */
 export function restSoundOn(): boolean {
   try {
-    return localStorage.getItem(SOUND_KEY) !== '0';
+    return localStorage.getItem(SOUND_KEY) === '1';
   } catch {
-    return true;
+    return false;
   }
 }
 export function setRestSound(on: boolean) {
@@ -99,13 +124,20 @@ export function primeRestAudio() {
 }
 
 /** Gra „ciszę do końca przerwy + sygnał”; zwraca false, gdy się nie da (brak API, odmowa autoodtwarzania). */
-export function startRestAudio(end: number, info: { title: string; subtitle?: string }): boolean {
+export function startRestAudio(end: number, info: { title: string; subtitle?: string }, actions: { plus?: () => void; skip?: () => void } = {}): boolean {
   const a = audioEl();
   if (!a || !restSoundOn()) return false;
   const sec = (end - Date.now()) / 1000;
   if (sec < 2) return false;
-  if (playingEnd === end && !a.paused) return true;
+  if (playingEnd === end && !a.paused) {
+    restActions = actions;
+    return true;
+  }
   stopRestAudio();
+  // przyciski ekranu blokady należą do odtwarzacza, którego przerwa gra (w treningu grupowym — konkretnej osoby)
+  restActions = actions;
+  // świadomie włączony sygnał przy zablokowanym ekranie: sesja „playback” (inaczej system go ucisza)
+  setAudioMode('playback');
   silence = sec;
   playingEnd = end;
   url = URL.createObjectURL(new Blob([buildRestWav(sec).buffer as ArrayBuffer], { type: 'audio/wav' }));
@@ -128,6 +160,7 @@ export function restAudioPlaying(): boolean {
  * (przerwa skończyła się sama, nie została pominięta).
  */
 export function stopRestAudio(keepTail = false) {
+  setAudioMode('mix');
   if (!el) return;
   if (keepTail && !el.paused && el.currentTime >= silence - 0.4 && el.currentTime < silence + BEEP_SEC) {
     const u = url;
@@ -156,28 +189,53 @@ export function stopRestAudio(keepTail = false) {
 
 const clock = (t: number) => new Date(t).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
+/**
+ * Przyciski na ekranie blokady w trakcie przerwy: „następny” = pomiń przerwę, „poprzedni” = +15 s.
+ * (iPhone pokazuje albo parę „poprzedni / następny”, albo przewijanie — dlatego obie funkcje są na tej pierwszej parze,
+ * a przewijanie w przód dodatkowo daje +15 s tam, gdzie system je pokazuje.)
+ */
+let restActions: { plus?: () => void; skip?: () => void } = {};
+const MEDIA_ACTIONS = ['pause', 'stop', 'nexttrack', 'previoustrack', 'seekforward'] as const;
+
 /** Ekran blokady: „Przerwa do 14:32:10” + pasek postępu odtwarzania = odliczanie. */
 function setMedia(end: number, info: { title: string; subtitle?: string }) {
   const ms = typeof navigator !== 'undefined' ? navigator.mediaSession : undefined;
   if (!ms || typeof MediaMetadata === 'undefined') return;
   try {
-    ms.metadata = new MediaMetadata({ title: `${info.title} do ${clock(end)}`, artist: info.subtitle ?? '', album: 'Fitowa' });
+    ms.metadata = new MediaMetadata({ title: `${info.title} do ${clock(end)}`, artist: restActions.skip ? '⏮ +15 s · ⏭ pomiń przerwę' : (info.subtitle ?? ''), album: info.subtitle || 'Fitowa' });
     ms.playbackState = 'playing';
     // „pauza” na ekranie blokady wycisza tylko tę przerwę (odliczanie w aplikacji zostaje)
     ms.setActionHandler('pause', () => stopRestAudio());
     ms.setActionHandler('stop', () => stopRestAudio());
+    for (const [name, fn] of [
+      ['nexttrack', () => restActions.skip?.()],
+      ['previoustrack', () => restActions.plus?.()],
+      ['seekforward', () => restActions.plus?.()],
+    ] as const) {
+      try {
+        ms.setActionHandler(name, fn);
+      } catch {
+        // przeglądarka nie zna tej akcji — zostają pozostałe
+      }
+    }
   } catch {
     // starsza przeglądarka — bez opisu na ekranie blokady
   }
 }
 function clearMedia() {
+  restActions = {};
   const ms = typeof navigator !== 'undefined' ? navigator.mediaSession : undefined;
   if (!ms) return;
   try {
     ms.metadata = null;
     ms.playbackState = 'none';
-    ms.setActionHandler('pause', null);
-    ms.setActionHandler('stop', null);
+    for (const name of MEDIA_ACTIONS) {
+      try {
+        ms.setActionHandler(name, null);
+      } catch {
+        // nic
+      }
+    }
   } catch {
     // nic
   }

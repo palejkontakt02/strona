@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useCan } from '../data/access';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Client, CoachReply, WeeklyReport } from '../domain';
 import { Chat } from '../components/Chat';
 import { BarChart, LineChart } from '../components/charts';
@@ -12,6 +13,8 @@ import { todayISO } from '../lib/dates';
 import { REVIEW_LABEL, reviewContext, reviewQueue, withReviewed, type ReviewItem, type ReviewKind } from '../lib/reviewQueue';
 import { useNav } from '../nav';
 import { BroadcastModal } from './Broadcast';
+import { UrgentList } from './UrgentList';
+import { urgentUnread } from '../lib/urgent';
 
 /* Skrzynka trenera: rozmowy pogrupowane po podopiecznym + kolejka „Do przejrzenia”. */
 
@@ -30,13 +33,20 @@ export function openInbox(go: (s: 'Wiadomości') => void, opts: { clientId?: str
   }
   go('Wiadomości');
 }
-function take(key: string): string | null {
+/** Odczyt bez czyszczenia (inicjalizator stanu może być wołany dwa razy); czyści efekt po zamontowaniu. */
+function peek(key: string): string | null {
   try {
-    const v = sessionStorage.getItem(key);
-    sessionStorage.removeItem(key);
-    return v;
+    return sessionStorage.getItem(key);
   } catch {
     return null;
+  }
+}
+function clearHandoff() {
+  try {
+    sessionStorage.removeItem(OPEN_KEY);
+    sessionStorage.removeItem(TAB_KEY);
+  } catch {
+    /* bez sessionStorage */
   }
 }
 
@@ -53,6 +63,8 @@ export interface Convo {
   /** Ostatnia wiadomość podopiecznego dotyczy treningu / ma nagranie. */
   workout: boolean;
   media?: 'video' | 'audio' | 'image';
+  /** Nieprzeczytane pilne (lib/urgent.ts) — rozmowa na samej górze. */
+  urgent?: number;
 }
 
 export function conversations(clients: Client[]): Convo[] {
@@ -68,18 +80,23 @@ export function conversations(clients: Client[]): Convo[] {
         unread: trainerUnread(c),
         workout: !!(lastClient && (lastClient.ref?.sessionId || lastClient.sessionId)),
         media: lastClient?.media?.[0]?.kind,
+        urgent: urgentUnread(c),
       } as Convo;
     })
     .filter((x): x is Convo => !!x)
-    .sort((a, b) => Number(b.unread > 0) - Number(a.unread > 0) || (b.last.at || '').localeCompare(a.last.at || ''));
+    .sort((a, b) => Number((b.urgent ?? 0) > 0) - Number((a.urgent ?? 0) > 0) || Number(b.unread > 0) - Number(a.unread > 0) || (b.last.at || '').localeCompare(a.last.at || ''));
 }
 
 export function Inbox() {
   const { db, apply, ask } = useStore();
   const { openClient, openModal } = useNav();
   const today = todayISO();
-  const [tab, setTab] = useState<InboxTab>(() => (take(TAB_KEY) === 'Do przejrzenia' ? 'Do przejrzenia' : 'Rozmowy'));
-  const [openId, setOpenId] = useState<string | null>(() => take(OPEN_KEY));
+  // współpracownik: tylko czytanie rozmów (bez kolejki przeglądu, wysyłki i oznaczania)
+  const readOnly = useCan().staff;
+  const [tab0, setTab] = useState<InboxTab>(() => (peek(TAB_KEY) === 'Do przejrzenia' ? 'Do przejrzenia' : 'Rozmowy'));
+  const tab: InboxTab = readOnly ? 'Rozmowy' : tab0;
+  const [openId, setOpenId] = useState<string | null>(() => peek(OPEN_KEY));
+  useEffect(clearHandoff, []);
   const [bcast, setBcast] = useState(false);
   const convos = useMemo(() => conversations(db.clients), [db.clients]);
   const queue = useMemo(() => reviewQueue(db.clients, db.sessions, today), [db.clients, db.sessions, today]);
@@ -105,11 +122,10 @@ export function Inbox() {
           <h2>Wiadomości</h2>
           <p className="muted small">
             {unread ? `${unread} ${plural(unread, 'nieprzeczytana', 'nieprzeczytane', 'nieprzeczytanych')}` : 'Wszystko przeczytane'}
-            {' · '}
-            {queue.length} do przejrzenia
+            {!readOnly && ` · ${queue.length} do przejrzenia`}
           </p>
         </div>
-        <div className="actions inbox-head-actions">
+        {!readOnly && <div className="actions inbox-head-actions">
           {tab === 'Rozmowy' && unread > 0 && (
             <button className="btn btn-secondary btn-sm" onClick={() => void readAll()}>
               <Icon name="check" size={14} /> Oznacz wszystkie jako przeczytane
@@ -118,11 +134,11 @@ export function Inbox() {
           <button className="btn btn-primary btn-sm" onClick={() => setBcast(true)}>
             <Icon name="users" size={14} /> Nowa wiadomość do…
           </button>
-        </div>
+        </div>}
       </div>
       {bcast && <BroadcastModal onClose={() => setBcast(false)} />}
 
-      <div className="inbox-tabs" role="tablist" aria-label="Skrzynka">
+      {!readOnly && <div className="inbox-tabs" role="tablist" aria-label="Skrzynka">
         {TABS.map((t) => {
           const n = t === 'Rozmowy' ? unread : queue.length;
           return (
@@ -132,8 +148,20 @@ export function Inbox() {
             </button>
           );
         })}
-      </div>
+      </div>}
 
+      {tab === 'Rozmowy' && !readOnly && (
+        <div className={`inbox-urgent${open ? ' with-detail' : ''}`}>
+          <UrgentList
+            clients={db.clients}
+            onReply={(id) => {
+              setOpenId(id);
+              // rozmowa otwiera się pod listą pilnych: przewiń do niej, żeby było widać pole odpowiedzi
+              window.setTimeout(() => document.querySelector('.inbox-detail')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 80);
+            }}
+          />
+        </div>
+      )}
       {tab === 'Rozmowy' ? (
         <div className={`inbox-md${open ? ' show-detail' : ''}`}>
           <div className="inbox-list-wrap">
@@ -143,7 +171,7 @@ export function Inbox() {
               <ul className="inbox-list">
                 {convos.map((x) => (
                   <li key={x.c.id}>
-                    <button className={`inbox-row${x.c.id === openId ? ' selected' : ''}${x.unread ? ' is-unread' : ''}`} onClick={() => setOpenId(x.c.id)}>
+                    <button className={`inbox-row${x.c.id === openId ? ' selected' : ''}${x.unread ? ' is-unread' : ''}${x.urgent ? ' is-urgent' : ''}`} onClick={() => setOpenId(x.c.id)}>
                       <Avatar name={x.c.name} size={40} />
                       <span className="inbox-row-body">
                         <span className="inbox-row-top">
@@ -177,7 +205,7 @@ export function Inbox() {
                 ))}
               </ul>
             )}
-            {without.length > 0 && (
+            {without.length > 0 && !readOnly && (
               <label className="inbox-new">
                 <span className="muted small">Napisz do podopiecznego</span>
                 <select className="input" value="" onChange={(e) => e.target.value && setOpenId(e.target.value)}>
@@ -201,7 +229,9 @@ export function Inbox() {
                   <Avatar name={open.name} size={36} />
                   <b className="grow ellipsis">{open.name}</b>
                   <button className="btn btn-ghost btn-sm" onClick={() => openClient(open.id, 'Przegląd')}>
-                    Karta <span className="hide-xs">podopiecznego</span>
+                    <span>
+                      Karta<span className="hide-xs"> podopiecznego</span>
+                    </span>
                   </button>
                 </div>
                 <Chat key={open.id} client={open} side="coach" onOpenSession={(sessionId) => openModal({ kind: 'review', sessionId })} />
@@ -227,7 +257,9 @@ const KIND_ICON: Record<ReviewKind, string> = { pain: 'alert', wellness: 'heart'
 const BULK_KINDS: ReviewKind[] = ['record', 'food', 'wellness'];
 
 function ReviewQueue({ items }: { items: ReviewItem[] }) {
-  const { db, apply } = useStore();
+  const { db, apply , toast } = useStore();
+  const dbRef = useRef(db);
+  dbRef.current = db;
   const { openClient, openModal } = useNav();
   const today = todayISO();
   const [pos, setPos] = useState(0);
@@ -291,10 +323,24 @@ function ReviewQueue({ items }: { items: ReviewItem[] }) {
       const reviewed = of.filter((x) => x.clientId === cid).reduce((r, x) => withReviewed(r, x.key), base.reviewed);
       return [put('clients', { ...base, reviewed })];
     });
+    // do cofnięcia: poprzedni stan „przejrzane” każdej osoby
+    const before = [...new Set(of.map((x) => x.clientId))].map((id) => ({ id, reviewed: db.clients.find((x) => x.id === id)?.reviewed }));
     setBusy(true);
-    const ok = await apply(changes, `Przejrzane: ${REVIEW_LABEL[k].toLowerCase()} (${of.length}).`);
+    const ok = await apply(changes);
     setBusy(false);
-    if (ok) goTo(0);
+    if (!ok) return;
+    toast(`Przejrzane: ${REVIEW_LABEL[k].toLowerCase()} (${of.length}).`, {
+      label: 'Cofnij',
+      run: () =>
+        void apply(
+          before.flatMap((b) => {
+            const cur = dbRef.current.clients.find((x) => x.id === b.id);
+            return cur ? [put('clients', { ...cur, reviewed: b.reviewed })] : [];
+          }),
+          'Cofnięte. Elementy wróciły do przejrzenia.',
+        ),
+    });
+    goTo(0);
   };
 
   const sendReply = async () => {
@@ -381,6 +427,16 @@ function ReviewQueue({ items }: { items: ReviewItem[] }) {
               {report.adherence != null && <Stat label="Dieta i nawyki" value={`${report.adherence}/5`} warn={report.adherence <= 2} />}
               {report.steps != null && <Stat label="Kroki" value={report.steps.toLocaleString('pl-PL')} />}
             </dl>
+            {report.answers?.length ? (
+              <dl className="wr-answers small">
+                {report.answers.map((x, i) => (
+                  <div key={i}>
+                    <dt className="muted">{x.q}</dt>
+                    <dd className="pre">{x.a}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
             {report.comment && <blockquote className="review-quote">{report.comment}</blockquote>}
           </div>
         ) : (

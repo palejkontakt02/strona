@@ -1,3 +1,13 @@
+import { unseenMaterials } from './../components/Materials';
+import { SetGroup } from "../components/SetGroup";
+import { GlossaryButton } from "../components/Term";
+import { CycleSettings, CycleToday } from "./Cycle";
+import { WelcomeTodayCard } from "./WelcomeVideo";
+import { StrengthNormsCard } from "./progress/StrengthNorms";
+import { isFemale } from "../lib/gender";
+import { consumeGo, onIntent, setIntent, takeIntent } from "../lib/shortcuts";
+import { PlanWeek, type PlanDayItem } from "./PlanWeek";
+import { useBack } from "../lib/backStack";
 import { downloadXlsx } from "../lib/xlsxWrite";
 import { planWorkbook, xlsxName } from "../lib/excelExport";
 import { liveMarkActive, markNeedsUpdate, wantedMark } from "../lib/liveMark";
@@ -53,6 +63,10 @@ import { num, numIn, repsN } from "../lib/parse";
 import {
   currentPlan,
   doneInPass,
+  skippedInPass,
+  inPlanPass,
+  madeInPass,
+  skipDay,
   nextDate,
   nextWorkout,
   planCompleted,
@@ -61,11 +75,13 @@ import {
   workoutDate,
 } from "../lib/plan";
 import { fmtWeekdayDate } from "../lib/planGrid";
+import { withTransition } from "../lib/vt";
 import { cardioByName, emptyRun, sessionToRun, type Run } from "../lib/run";
 import { fmtDur, fmtKm, planRunTotals, runVolume } from "../lib/running";
 import { e1Series, exerciseE1, records } from "../lib/strength";
 import { activeAbsence, streakWithAbsences } from "../lib/absence";
 import { AbsenceLink, AbsenceSheet, AbsenceToday } from "./Absence";
+import { CantSheet } from "./CantSheet";
 import { readiness, readinessNorm, WELLNESS_ENDS, WELLNESS_ITEMS } from "../lib/wellness";
 import { hasConsent } from "../lib/rodo";
 import { painMorningDue } from "../lib/painModel";
@@ -79,10 +95,12 @@ import { Player } from "./Player";
 import { IntakeWizard } from "./Intake";
 import { WorkoutPreview } from "./WorkoutPreview";
 import { TodayHabits } from "./TodayHabits";
+import { ReturnCard } from "./ReturnCard";
 import { NutritionCard } from "./Nutrition";
 import { TrainerTab } from "./TrainerTab";
 import { MyData } from "./MyData";
 import { ProgressExtra } from "./progress/ProgressExtra";
+import { YearRecapLink } from "./progress/YearRecap";
 import { usePlanStreak } from "./progress/WeekHub";
 import { CountUp } from "../components/CountUp";
 import { ClientMonitoring } from "../views/client/Monitoring";
@@ -94,6 +112,7 @@ import { runFromStart, type RunStart } from "./start";
 import { AthleteRunCards, isRunner } from "../components/RunVolume"; // funkcje: bieg
 import { History, SessionSheet, upcomingVisits } from "./History";
 import { TrainerTop, VacationBanner } from "./TrainerInfo";
+import { StaffConsentCard } from "./StaffConsent";
 import { QuickRun } from "./QuickRun";
 import { workoutMinutes } from "./estimate";
 import { useTrainerProfile } from "../data/trainerProfile";
@@ -127,7 +146,7 @@ type Tab = "today" | "progress" | "history" | "trainer";
 const TABS: [Tab, string][] = [
   ["today", "Dziś"],
   ["progress", "Postępy"],
-  ["history", "Historia"],
+  ["history", "Plan"],
   ["trainer", "Trener"],
 ];
 const TAB_KEY = (id: string) => `fitowa-ath-tab:${id}`;
@@ -294,24 +313,29 @@ function SheetTop({ title, onClose }: { title: string; onClose: () => void }) {
   );
 }
 
+const READ_ONLY_RUN = "To tylko podgląd. Trening zaczyna podopieczny w swojej aplikacji.";
+
 export function AthleteApp({
   clientId,
   onExit,
   mode = "preview",
   start: initial,
   onTrainer,
+  readOnly,
 }: {
   clientId: string;
   onExit: () => void;
   mode?: "preview" | "client";
+  /** „Zobacz jako {imię}” (athlete/ViewAsAthlete.tsx): widok podopiecznego bez zapisu i bez rozpoczynania treningu. */
+  readOnly?: boolean;
   /** Od razu rozpocznij wybrany trening. */
   start?: RunStart;
   /** Podgląd trenera: „Prowadź jako trener” przełącza do treningu na żywo. */
   onTrainer?: (st: RunStart) => void;
 }) {
-  const { db, toast, ask, apply, saveCheckin } = useStore();
+  const { db, toast, ask, apply, saveCheckin, movePlanWorkout, skipPlanWorkout } = useStore();
   const client = clientById(db, clientId);
-  const [run, setRun] = useState<Run | null>(() => loadRun(clientId));
+  const [run, setRun] = useState<Run | null>(() => (readOnly ? null : loadRun(clientId)));
   // ankieta startowa: przy pierwszym wejściu podopiecznego; „Uzupełnię później” odkłada pełny ekran o 3 dni
   // (data na urządzeniu), w międzyczasie przypomina karta na Dziś. Bez zgody na dane o zdrowiu — nie otwieramy
   // jej sama (zgody były już pytane na ekranie zgód; drugi raz pod rząd nie pytamy).
@@ -319,6 +343,7 @@ export function AthleteApp({
     const c = db.clients.find((x) => x.id === clientId);
     if (
       mode === "client" &&
+      !readOnly &&
       c &&
       !c.intake?.completedAt &&
       hasConsent(c, "health") &&
@@ -329,15 +354,42 @@ export function AthleteApp({
   });
   const [tab, setTabState] = useState<Tab>(() => loadTab(clientId));
   const [planId, setPlanId] = useState<string | null>(null);
+  // po północy (aplikacja otwarta albo wraca z tła) ekran przelicza się na nowy dzień
+  const [, setDay] = useState(todayISO());
+  useEffect(() => {
+    const tick = () => setDay(todayISO());
+    const t = window.setInterval(tick, 60_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, []);
   const [look, setLook] = useState(false);
   const [absOpen, setAbsOpen] = useState(false);
   const [lateOpen, setLateOpen] = useState(false);
+  const [moveItem, setMoveItem] = useState<{ it: PlanDayItem; from: string } | null>(null);
+  const [cantItem, setCantItem] = useState<{ it: PlanDayItem; from: string } | null>(null);
   /** Trening czekający na krótki check-in samopoczucia (krok przed Start). */
   const [pre, setPre] = useState<Run | null>(null);
 
+  // systemowy „Wstecz”: podgląd trenera → panel; trening → pytanie; ankieta i zakładki → Dziś
+  useBack(mode !== "client" || !!readOnly, onExit);
+  useBack(screen === "home" && tab !== "today", () => {
+    setTabState("today");
+    window.scrollTo(0, 0);
+  });
+  useBack(screen === "intake", () => setScreen("home"));
+  useBack(screen === "run" && !!run, () => {
+    void ask("Wyjść z treningu? Zaliczone serie zostają, wrócisz do niego z ekranu Dziś.", { confirm: "Wyjdź", cancel: "Zostaję", danger: false }).then((ok) => {
+      if (ok) setScreen("home");
+    });
+    return false;
+  });
+
   useEffect(() => {
-    storeRun(clientId, run);
-  }, [clientId, run]);
+    if (!readOnly) storeRun(clientId, run);
+  }, [clientId, run, readOnly]);
   // pusty „Trening własny” (otwarty i zostawiony bez ćwiczeń) nie wisi na „Dziś” zamiast planu
   useEffect(() => {
     if (run && !run.editSessionId && run.ex.length === 0 && screen !== "run")
@@ -347,7 +399,7 @@ export function AthleteApp({
   const { setAthleteLive, cloud } = useStore();
   // powiadomienia: odnowienie subskrypcji przy otwarciu (zgubiona przez telefon / usunięta jako wygasła)
   useEffect(() => {
-    if (mode === "client" && cloud) void refreshPush();
+    if (mode === "client" && cloud && !readOnly) void refreshPush();
   }, [mode, cloud]);
   const runKey =
     run && !run.editSessionId ? `${run.workoutId}|${run.name}` : "";
@@ -420,13 +472,43 @@ export function AthleteApp({
     return () => navigator.serviceWorker?.removeEventListener("message", onMsg);
   }, []);
 
+  // skrót z ikony aplikacji (manifest, /app/?go=…): start treningu, waga, rozmowa, plan, wizyty
+  const goDone = useRef(false);
+  useEffect(() => {
+    if (mode !== "client" || !client || goDone.current) return;
+    goDone.current = true;
+    const a = consumeGo();
+    if (!a) return;
+    setScreen((s) => (s === "intake" ? "home" : s));
+    if (a === "start") {
+      setTabState("today");
+      if (run) setScreen("run");
+      else if (plan && nextWorkout(plan, sessions)) void start();
+    } else if (a === "waga") {
+      setIntent("weight");
+      setTab("progress");
+    } else if (a === "plan") setTab("history");
+    else {
+      setTab("trainer");
+      if (a === "wiadomosci")
+        window.setTimeout(() => {
+          const el = document.getElementById("trainer-chat");
+          el?.scrollIntoView({ block: "start" });
+          el?.querySelector<HTMLTextAreaElement>("textarea")?.focus({ preventScroll: true });
+        }, 400);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, !!client]);
+
   if (!client) return null;
   const plans = plansOf(db, clientId);
-  const plan = plans.find((p) => p.id === planId) ?? currentPlan(plans);
+  const plan = currentPlan(plans);
+  // plan oglądany w zakładce Plan (lista wyboru) — „Dziś”, Start i liczniki zostają przy planie aktywnym
+  const viewedPlan = plans.find((p) => p.id === planId) ?? plan;
   const sessions = sessionsOf(db, clientId);
 
   const setTab = (t: Tab) => {
-    setTabState(t);
+    if (t !== tab) withTransition(() => setTabState(t));
     try {
       sessionStorage.setItem(TAB_KEY(clientId), t);
     } catch {
@@ -435,12 +517,14 @@ export function AthleteApp({
     window.scrollTo(0, 0);
   };
   const go = (r: Run) => {
+    if (readOnly) return toast(READ_ONLY_RUN);
     setRun(r);
     setScreen("run");
     window.scrollTo(0, 0);
   };
   // check-in przed treningiem: tylko podopieczny (trener w podglądzie nie wpisuje cudzego samopoczucia) i tylko raz dziennie
   const begin = async (r: Run) => {
+    if (readOnly) return toast(READ_ONLY_RUN);
     if (
       mode === "client" &&
       !r.editSessionId &&
@@ -513,7 +597,7 @@ export function AthleteApp({
       id !== nx.workout.id &&
       !sameDay &&
       !(await ask(
-        doneInPass(plan, sessions).has(id)
+        madeInPass(plan, sessions).has(id)
           ? `Ten trening jest już zrobiony w tym przejściu planu (następny: ${nx.workout.name}). Zrobić go jeszcze raz? Plan się nie przesunie.`
           : `To nie jest następny trening z planu (następny: ${nx.workout.name}). Po zapisie plan pójdzie dalej od wybranego. Zacząć mimo to?`,
         { confirm: "Zacznij ten" },
@@ -603,7 +687,19 @@ export function AthleteApp({
   const home = screen === "home" || (screen === "run" && !run);
 
   return (
-    <div className={`ath ${home ? "ath-tabbed" : ""}`}>
+    <div className={`ath ${home ? "ath-tabbed" : ""}${readOnly ? " ath-readonly" : ""}`}>
+      {readOnly && (
+        <div className="ath-viewas" role="status">
+          <span className="ath-viewas-dot" aria-hidden="true" />
+          <span className="grow">
+            Tak widzi to <b>{client.name.split(" ")[0]}</b>
+            <span className="muted small hide-mobile"> · tylko podgląd, nic się nie zapisuje</span>
+          </span>
+          <button className="btn btn-secondary btn-sm" onClick={onExit}>
+            Zamknij
+          </button>
+        </div>
+      )}
       {mode === "client" ? (
         <div className="ath-top">
           <TrainerTop />
@@ -620,7 +716,7 @@ export function AthleteApp({
         </div>
       ) : (
         <div className="ath-preview">
-          <span>Podgląd trybu zawodnika · {client.name}</span>
+          <span>Podgląd trybu podopiecznego · {client.name}</span>
           <span className="row-inline">
             <button
               className="btn btn-ghost btn-sm"
@@ -638,36 +734,45 @@ export function AthleteApp({
       {look && (
         <Sheet label="Ustawienia" onClose={() => setLook(false)}>
           <SheetTop title="Ustawienia" onClose={() => setLook(false)} />
-          {mode === "client" && <PushSettings role="client" />}
-          <h3 className="form-section">Plan</h3>
-          <button
-            className="btn btn-secondary btn-block ath-set-row"
-            onClick={() => {
-              setLook(false);
-              setAbsOpen(true);
-            }}
-          >
-            <Icon name="cal" size={18} /> Wypadam z planu
-          </button>
-          <h3 className="form-section">Kolory</h3>
-          <PalettePicker />
-          <h3 className="form-section">Ankieta</h3>
-          <button
-            className="btn btn-secondary btn-block ath-set-row"
-            onClick={openIntake}
-          >
-            <Icon name="clipboard" size={18} />{" "}
-            {mode === "preview" ? "Ankieta podopiecznego" : "Moja ankieta"}
-          </button>
-          {mode === "client" && <MyData client={client} />}
-          {mode === "client" && (
-            <button
-              className="btn btn-ghost btn-block ath-logout"
-              onClick={onExit}
-            >
-              Wyloguj
-            </button>
-          )}
+          <div className="set-groups">
+            <SetGroup icon="eye" title="Wygląd i powiadomienia" hint="Kolory, powiadomienia na telefonie" open>
+              {mode === "client" && !readOnly && <PushSettings role="client" />}
+              {/* podgląd trenera: wybór kolorów zmieniłby wygląd panelu trenera, nie aplikacji podopiecznego */}
+              {readOnly ? <p className="muted small">Kolory i wygląd podopieczny wybiera u siebie. W podglądzie nic się nie zmienia.</p> : <PalettePicker />}
+            </SetGroup>
+            <SetGroup icon="cal" title="Plan" hint="Urlop, choroba, przerwa w treningach">
+              <button
+                className="btn btn-secondary btn-block ath-set-row"
+                onClick={() => {
+                  setLook(false);
+                  setAbsOpen(true);
+                }}
+              >
+                <Icon name="cal" size={18} /> Wypadam z planu
+              </button>
+            </SetGroup>
+            {isFemale(client) && (
+              <SetGroup icon="heart" title="Cykl miesiączkowy" hint="Dobrowolnie: dzień cyklu i orientacyjna faza">
+                <CycleSettings client={client} preview={mode === "preview" || readOnly} />
+              </SetGroup>
+            )}
+            <SetGroup icon="lib" title="Słowniczek" hint="RPE, tempo, superseria i inne pojęcia">
+              <GlossaryButton />
+            </SetGroup>
+            <SetGroup icon="user" title="Dane i konto" hint="Ankieta, zgody, pobranie danych, wylogowanie">
+              <button className="btn btn-secondary btn-block ath-set-row" onClick={openIntake}>
+                <Icon name="clipboard" size={18} /> {mode === "preview" ? "Ankieta podopiecznego" : "Moja ankieta"}
+              </button>
+              <h4 className="form-section">Specjaliści</h4>
+              <StaffConsentCard clientId={clientId} />
+              {mode === "client" && <MyData client={client} readOnly={readOnly} />}
+              {mode === "client" && (
+                <button className="btn btn-ghost btn-block ath-logout" onClick={onExit}>
+                  Wyloguj
+                </button>
+              )}
+            </SetGroup>
+          </div>
         </Sheet>
       )}
       {lateOpen && (
@@ -762,11 +867,22 @@ export function AthleteApp({
               onOwn={startOwn}
               onRepeat={(s) => startFrom({ repeatSessionId: s.id })}
               onStartFrom={startFrom}
-              onResume={() => setScreen("run")}
+              onResume={async () => {
+                if (mode === "client" && !run?.editSessionId && liveMarkActive(client.liveBy)) {
+                  const ok = await ask(
+                    `Trener prowadzi teraz Twój trening „${client.liveBy.name}” i zapisze go u siebie. Jeśli dokończysz tutaj, powstaną dwa zapisy tego samego treningu.`,
+                    { confirm: "Kontynuuj mimo to" },
+                  );
+                  if (!ok) return;
+                }
+                if (readOnly) return toast(READ_ONLY_RUN);
+                setScreen("run");
+              }}
               onIntake={openIntake}
               onAbsence={() => setAbsOpen(true)}
               onLate={() => setLateOpen(true)}
               notify={mode === "client"}
+              viewOnly={readOnly}
               onDiscard={() => {
                 if (run)
                   dropUnsavedVideos(
@@ -782,7 +898,52 @@ export function AthleteApp({
           )}
           {tab === "history" && (
             <div className="ath-page fade">
-              <h1 className="ath-page-title">Historia</h1>
+              <h1 className="ath-page-title">Plan</h1>
+              <PlanWeek
+                today={todayISO()}
+                canStart={!run}
+                done={sessions.reduce((m, s) => m.set(s.date, [...(m.get(s.date) ?? []), s.workoutName || "Trening"]), new Map<string, string[]>())}
+                planned={plannedByDay(db, clientId, plan, extraPlanOf(db, clientId), sessions, todayISO(), true)}
+                onStart={(it) => (it.planId === plan?.id ? void start(it.workoutId) : void startFrom({ planId: it.planId!, workoutId: it.workoutId! }))}
+                onCant={(it, from) => setCantItem({ it, from })}
+                onUnskip={async (it) => {
+                  if (await skipPlanWorkout(it.planId!, it.workoutId!, undefined, true)) toast("Trening wraca do planu. Trener to zobaczy.");
+                }}
+                onAbsence={() => setAbsOpen(true)}
+              />
+              {cantItem && (
+                <CantSheet
+                  name={cantItem.it.text}
+                  onClose={() => setCantItem(null)}
+                  onMove={() => {
+                    setMoveItem(cantItem);
+                    setCantItem(null);
+                  }}
+                  onSkip={async (reason) => {
+                    const c = cantItem;
+                    setCantItem(null);
+                    if (await skipPlanWorkout(c.it.planId!, c.it.workoutId!, reason)) toast("Trening odpuszczony. Plan idzie dalej, trener dostał informację.");
+                  }}
+                  onAbsence={() => {
+                    setCantItem(null);
+                    setAbsOpen(true);
+                  }}
+                />
+              )}
+              {moveItem && plan && (
+                <MoveWorkoutSheet
+                  name={moveItem.it.text}
+                  current={moveItem.from}
+                  today={todayISO()}
+                  onClose={() => setMoveItem(null)}
+                  onPick={async (date) => {
+                    const m = moveItem;
+                    setMoveItem(null);
+                    if (await movePlanWorkout(plan.id, m.it.workoutId!, date, m.from)) toast(`Trening przeniesiony na ${dayWord(date, todayISO())}. Trener to zobaczy.`);
+                  }}
+                />
+              )}
+              <h2 className="pw-section">Zrobione treningi</h2>
               {!run && (
                 <button type="button" className="link small ath-late-link" onClick={() => setLateOpen(true)}>
                   + Dodaj zaległy trening
@@ -819,12 +980,12 @@ export function AthleteApp({
                 canUndo={canUndo}
               />
               <Workouts
-                plan={plan}
+                plan={viewedPlan}
                 extra={extraPlanOf(db, clientId)}
                 plans={plans}
                 onPlan={setPlanId}
                 sessions={sessions}
-                nextId={nextWorkout(plan, sessions)?.workout.id}
+                nextId={nextWorkout(viewedPlan, sessions)?.workout.id}
                 onStart={(id, pid) =>
                   pid === plan?.id
                     ? void start(id)
@@ -871,7 +1032,7 @@ function TabBar({
   onTab: (t: Tab) => void;
   badge: boolean;
 }) {
-  const unread = useAthleteUnread(client);
+  const unread = useAthleteUnread(client) + unseenMaterials(client);
   return (
     <nav className="ath-tabbar" aria-label="Zakładki">
       {TABS.map(([k, label]) => (
@@ -942,10 +1103,13 @@ function TodayTab({
   onAbsence,
   onLate,
   notify,
+  viewOnly,
 }: {
   onAbsence: () => void;
   onLate: () => void;
   notify: boolean;
+  /** „Zobacz jako…” u trenera: dane o cyklu jak dla trenera (tylko po zgodzie podopiecznej, bez objawów i bez zapisu). */
+  viewOnly?: boolean;
   clientId: string;
   plan: ReturnType<typeof currentPlan>;
   run: Run | null;
@@ -962,9 +1126,11 @@ function TodayTab({
     ask,
     saveCheckin,
     movePlanWorkout,
+    skipPlanWorkout,
     toast: notifyToast,
   } = useStore();
   const [moving, setMoving] = useState(false);
+  const [cant, setCant] = useState(false);
   const { profile } = useTrainerProfile();
   const client = clientById(db, clientId)!;
   const today = todayISO();
@@ -975,7 +1141,10 @@ function TodayTab({
   const nx = nextWorkout(plan, sessions);
   const extra = extraPlanOf(db, clientId);
 
-  const visit = upcomingVisits(db.appointments, clientId)[0];
+  const upcoming = upcomingVisits(db.appointments, clientId);
+  // trening z trenerem (wizyta treningowa) osobno od innych terminów: konsultacja, masaż…
+  const visit = upcoming.find((a) => !a.kind);
+  const otherVisit = upcoming.find((a) => !!a.kind);
   const visitText =
     visit &&
     `${visit.date === today ? "dziś" : fmtLong(visit.date)}, ${visit.time}`;
@@ -1008,7 +1177,7 @@ function TodayTab({
   const strip = weekStrip(
     today,
     sessions.map((s) => s.date),
-    [...planned.keys()],
+    [...planned].filter(([, its]) => its.some((it) => !it.other)).map(([d]) => d),
   );
   const thisWeek = sessions.filter((s) => s.date >= weekStart(today)).length;
   // cel tygodnia: tyle treningów, ile ma tydzień planu (następnej jednostki), inaczej z profilu
@@ -1034,9 +1203,12 @@ function TodayTab({
         <p className="muted first-cap">{fmtLong(today)}</p>
       </header>
       <VacationBanner profile={profile} />
+      {!run && <WelcomeTodayCard clientId={clientId} />}
+      {!run && <StaffConsentCard clientId={client.id} pendingOnly />}
       {!run && <PainMorningCard sessions={sessions} />}
       {/* raport tygodnia (pt–pn) i odpowiedź trenera — na Dziś, nie na dole Postępów */}
       {!run && <WeeklyReportCard client={client} />}
+      {!run && <CycleToday client={client} preview={!notify || viewOnly} />}
 
       {liveMarkActive(client.liveBy) && (
         <div className="live-by-trainer" role="status">
@@ -1228,10 +1400,10 @@ function TodayTab({
           })()}
           <p className="muted small">
             {run.ex.reduce(
-              (a, e) => a + e.sets.filter((s) => s.done).length,
+              (a, e) => a + e.sets.filter((s) => s.done && !s.warmup).length,
               0,
             )}{" "}
-            z {run.ex.reduce((a, e) => a + e.sets.length, 0)} serii · rozpoczęty{" "}
+            z {run.ex.reduce((a, e) => a + e.sets.filter((s) => !s.warmup).length, 0)} serii · rozpoczęty{" "}
             {run.date !== todayISO() ? `${fmtDay(run.date)}, ` : ""}
             {new Date(run.startedAt).toLocaleTimeString("pl-PL", {
               hour: "2-digit",
@@ -1365,10 +1537,29 @@ function TodayTab({
                   <button
                     type="button"
                     className="link small ath-move-btn"
-                    onClick={() => setMoving(true)}
+                    onClick={() => setCant(true)}
                   >
-                    Przenieś na inny dzień
+                    Nie dam rady
                   </button>
+                )}
+                {cant && plan && (
+                  <CantSheet
+                    name={nx.workout.name}
+                    onClose={() => setCant(false)}
+                    onMove={() => {
+                      setCant(false);
+                      setMoving(true);
+                    }}
+                    onSkip={async (reason) => {
+                      setCant(false);
+                      if (await skipPlanWorkout(plan.id, nx.workout.id, reason))
+                        notifyToast(`„${nx.workout.name}” odpuszczony. Plan idzie dalej, trener dostał informację.`);
+                    }}
+                    onAbsence={() => {
+                      setCant(false);
+                      onAbsence();
+                    }}
+                  />
                 )}
                 {moving && plan && (
                   <MoveWorkoutSheet
@@ -1418,7 +1609,7 @@ function TodayTab({
             className="btn btn-primary btn-lg"
             onClick={() => onStart(nx.workout.id)}
           >
-            <Icon name="play" /> {withTrainer ? "Start samodzielnie" : "Start"}
+            <Icon name="play" /> {visitInHero ? "Start samodzielnie" : "Start"}
           </button>
           {peek &&
             (() => {
@@ -1516,7 +1707,7 @@ function TodayTab({
             <span className="muted small">Zdrowie i cele. 5 minut.</span>
             {intakeLater && (
               <span className="muted small">
-                Odłożona {fmtDay(intakeLater.slice(0, 10))}. Zapisane odpowiedzi
+                Odłożona {fmtDay(todayISO(new Date(intakeLater)))}. Zapisane odpowiedzi
                 czekają.
               </span>
             )}
@@ -1524,6 +1715,21 @@ function TodayTab({
           <button className="btn btn-secondary" onClick={onIntake}>
             Wypełnij ankietę
           </button>
+        </section>
+      )}
+
+      {otherVisit && (
+        <section className="acard next-visit" aria-label={`Następna wizyta: ${otherVisit.kind}`}>
+          <Icon name="cal" size={20} />
+          <span>
+            <span className="eyebrow">{otherVisit.kind}</span>
+            <strong className="next-visit-when first-cap">
+              {otherVisit.date === today ? "dziś" : fmtLong(otherVisit.date)}, {otherVisit.time}
+            </strong>
+            {db.locations.find((l) => l.id === otherVisit.locationId)?.name && (
+              <span className="muted small"> · {db.locations.find((l) => l.id === otherVisit.locationId)?.name}</span>
+            )}
+          </span>
         </section>
       )}
 
@@ -1569,8 +1775,7 @@ function TodayTab({
           </div>
           <div>
             <dt>
-              {plural(streakWeeks, "Tydzień", "Tygodnie", "Tygodni")}{" "}
-              {planStreak ? "z planem " : ""}z rzędu
+              {planStreak ? "Seria z planem (tyg.)" : `${plural(streakWeeks, "Tydzień", "Tygodnie", "Tygodni")} z rzędu`}
             </dt>
             <dd>
               <CountUp
@@ -1591,6 +1796,7 @@ function TodayTab({
         </dl>
       </section>
 
+      <ReturnCard client={client} />
       {/* jedna ankieta samopoczucia dziennie: codziennie (gdy trener włączył) albo w dni treningowe; przed treningiem pyta i tak */}
       {(client.checkinDaily ||
         planned.has(today) ||
@@ -1804,6 +2010,7 @@ function ProgressTab({
           </section>
         </>
       )}
+      <StrengthNormsCard client={client} sessions={sessions} />
       <h2 className="ath-sec">Ciało</h2>
       <BodyProgress client={client} />
       {/* zdjęcia sylwetki tylko za zgodą na wizerunek (RODO) */}
@@ -1816,16 +2023,12 @@ function ProgressTab({
         <ProgressExtra client={client} part="advanced" />
         <Progress clientId={client.id} />
       </details>
+      <YearRecapLink client={client} />
     </div>
   );
 }
 
-interface DayItem {
-  kind: "plan" | "extra" | "visit";
-  text: string;
-  /** Bieg / cardio — ikona biegu zamiast sztangi. */
-  run?: boolean;
-}
+type DayItem = PlanDayItem;
 const isRunWorkout = (k: PlanWorkout) =>
   k.exercises.some((e) => e.name) &&
   k.exercises
@@ -1840,6 +2043,7 @@ function plannedByDay(
   extra: Plan | undefined,
   sessions: TrainingSession[],
   today: string,
+  withSkipped = false,
 ): Map<string, DayItem[]> {
   const out = new Map<string, DayItem[]>();
   const add = (d: string, it: DayItem) =>
@@ -1852,6 +2056,7 @@ function plannedByDay(
     // jak u trenera (zakładka Plan, kalendarz): bieżące przejście planu, następny trening na najbliższej dacie,
     // jednostki przed następnym i inne minione daty pominięte; dni nieobecności („Wypadam z planu”) bez treningów
     const done = doneInPass(plan, sessions);
+    const skippedIds = skippedInPass(plan, sessions);
     const nx = nextWorkout(plan, sessions);
     const seq = planSequence(plan).map((x) => x.workout.id);
     const ni = nx ? seq.indexOf(nx.workout.id) : 0;
@@ -1862,6 +2067,21 @@ function plannedByDay(
     plan.weeks.forEach((w, wi) =>
       w.workouts.forEach((k) => {
         const isNext = nx?.workout.id === k.id;
+        // odpuszczony („Nie dam rady”): widać go w dniu, na który przypadał (nie wcześniej niż dzień odpuszczenia)
+        if (skippedIds.has(k.id) && k.skipped) {
+          if (!withSkipped) return;
+          const at = skipDay(k);
+          const od = workoutDate(plan, wi, k);
+          add(od && od >= at ? od : at, {
+            kind: "plan",
+            text: `${k.name} (${w.name})`,
+            run: isRunWorkout(k),
+            planId: plan.id,
+            workoutId: k.id,
+            skipped: { reason: k.skipped.reason },
+          });
+          return;
+        }
         const d = isNext ? nextDate(plan, nx, today) : workoutDate(plan, wi, k);
         // następny liczy się zawsze (po przerobieniu planu jest „zrobiony” z poprzedniego przejścia)
         if (
@@ -1871,19 +2091,55 @@ function plannedByDay(
           away(d)
         )
           return;
-        // dalsze jednostki dopiero po terminie następnej (zaległa przeniesiona na najbliższy dzień nie dubluje się z kolejną)
+        // dalsze jednostki dopiero po terminie następnej (zaległa przeniesiona na najbliższy dzień nie dubluje się z kolejną);
+        // następny przeniesiony ręcznie na późniejszy dzień: kolejne zostają na swoich dniach
         if (
           !isNext &&
-          (seq.indexOf(k.id) < ni || d < today || (nxD && d <= nxD))
+          (seq.indexOf(k.id) < ni || d < today || (nxD && d <= nxD && !nx?.workout.moved))
         )
           return;
         add(d, {
           kind: "plan",
           text: `${k.name} (${w.name})`,
           run: isRunWorkout(k),
+          planId: plan.id,
+          workoutId: k.id,
+          exercises: k.exercises.filter((e) => e.name).map((e) => e.name),
+          movable: plan.id === plan0?.id,
+          lighter: !!w.lighter || undefined,
         });
       }),
     );
+    // kolejne przejście planu: jednostki po następnym nie mają już dat w przyszłości —
+    // kładziemy je w kolejności planu na najbliższe ich dni tygodnia (do ~5 tygodni naprzód)
+    if (nx && nxD) {
+      const steps = planSequence(plan);
+      let cur = nxD;
+      for (let j = 1; j < steps.length && cur < addDays(today, 35); j++) {
+        const k = steps[(ni + j) % steps.length].workout;
+        const wi = plan.weeks.findIndex((w) => w.workouts.includes(k));
+        const own = workoutDate(plan, wi, k);
+        if (own && own > cur) {
+          cur = own;
+          continue;
+        }
+        if (own && own >= today && nx.workout.moved) continue;
+        if (!k.day || k.date || skippedIds.has(k.id) || done.has(k.id) || !k.exercises.some((e) => e.name)) continue;
+        let d = addDays(weekStart(cur), k.day - 1);
+        if (d <= cur) d = addDays(d, 7);
+        cur = d;
+        if (away(d)) continue;
+        add(d, {
+          kind: "plan",
+          text: `${k.name} (${plan.weeks[wi]?.name ?? ""})`,
+          run: isRunWorkout(k),
+          planId: plan.id,
+          workoutId: k.id,
+          exercises: k.exercises.filter((e) => e.name).map((e) => e.name),
+          movable: plan.id === plan0?.id,
+        });
+      }
+    }
   }
   for (const k of extra?.weeks.flatMap((w) => w.workouts) ?? [])
     if (
@@ -1895,11 +2151,14 @@ function plannedByDay(
         kind: "extra",
         text: `${k.name} (od trenera)`,
         run: isRunWorkout(k),
+        planId: extra!.id,
+        workoutId: k.id,
+        exercises: k.exercises.filter((e) => e.name).map((e) => e.name),
       });
   for (const a of db.appointments.filter(
     (x) => x.clientId === clientId && x.status === "planned",
   ))
-    add(a.date, { kind: "visit", text: `Wizyta z trenerem ${a.time}` });
+    add(a.date, { kind: "visit", text: `${a.kind || "Wizyta z trenerem"} ${a.time}`, other: !!a.kind });
   return out;
 }
 
@@ -1924,7 +2183,7 @@ function MonthCalendar({
     days[days.length - 7].slice(0, 7) !== first.slice(0, 7)
   )
     days.splice(-7);
-  const n = [...dates].filter((d) => d.startsWith(month)).length;
+  const n = [...done].reduce((a, [d, l]) => a + (d.startsWith(month) ? l.length : 0), 0);
   const shift = (dir: number) => {
     const d = new Date(`${first}T12:00:00`);
     d.setMonth(d.getMonth() + dir);
@@ -2019,7 +2278,10 @@ function MonthCalendar({
 
 /** Pomiary ciała dla podopiecznego: waga i obwody — zmiana od pierwszego pomiaru, przebieg i własny wpis. */
 function BodyProgress({ client }: { client: Client }) {
-  const [adding, setAdding] = useState(false);
+  // skrót „Zapisz wagę” z ikony aplikacji otwiera od razu arkusz pomiaru
+  const [adding, setAdding] = useState(() => takeIntent("weight"));
+  // zakładka Postępy była już otwarta (zapamiętana), gdy przyszedł skrót: arkusz otwiera się mimo to
+  useEffect(() => onIntent("weight", () => setAdding(true)), []);
   const ms = allMeasurements(client).sort((a, b) =>
     a.date.localeCompare(b.date),
   );
@@ -2410,11 +2672,11 @@ function Workouts({
       (s) =>
         s.planId === planId &&
         s.workoutId === id &&
-        (planId !== plan?.id || !plan?.passFrom || s.date >= plan.passFrom),
+        (planId !== plan?.id || !plan || inPlanPass(plan, s)),
     )?.date;
   // Plan idzie po kolei: ✓ tylko dla jednostek przed „następną” (bieżące przejście planu); dalsze to poprzednie przejście.
   // plan przerobiony do końca — wszystkie ✓ zostają (nowe przejście ruszy od pierwszego treningu)
-  const passDone = plan ? doneInPass(plan, sessions) : new Set<string>();
+  const passDone = madeInPass(plan ?? null, sessions);
   // minione tygodnie (przed tygodniem następnej jednostki) — zwinięte
   const openWk = plan ? firstOpenWeek(plan.weeks, nextId) : 0;
   const item = (k: PlanWorkout, planId: string, isNext: boolean) => {
@@ -2534,7 +2796,7 @@ function Workouts({
       {open && plan && cmp && (
         <PlanTable
           plan={plan}
-          done={doneInPass(plan, sessions)}
+          done={madeInPass(plan, sessions)}
           sessions={sessions}
           nextId={nextId}
           nextDate={

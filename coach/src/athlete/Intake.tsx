@@ -16,7 +16,7 @@ const DRAFT_FILES = (id: string) => `fitowa-intake-files:${id}`;
  * Szkic zapisuje się na urządzeniu, żeby nic nie zginęło przy przerwaniu.
  */
 export function IntakeWizard({ client, onClose, first, asTrainer }: { client: Client; onClose: () => void; first?: boolean; asTrainer?: boolean }) {
-  const { saveIntake, sendClientNote, toast } = useStore();
+  const { saveIntake, sendClientNote, toast, choose } = useStore();
   const [answers, setAnswers] = useState<Record<string, string>>(() => {
     try {
       const d = JSON.parse(localStorage.getItem(DRAFT(client.id)) || 'null') as Record<string, string> | null;
@@ -68,6 +68,16 @@ export function IntakeWizard({ client, onClose, first, asTrainer }: { client: Cl
   const set = (k: string, v: string) => setAnswers((a) => ({ ...a, [k]: v }));
   const prog = intakeProgress({ answers });
 
+  const parqMissing = INTAKE_PARQ.filter((k) => !(answers[k] ?? '').trim()).length;
+  /** Pytań o zdrowie nie da się przejść przypadkiem: odpowiedź albo świadome pominięcie (trener to zobaczy). */
+  const next = async () => {
+    if (step === 0 && parqMissing && !asTrainer) {
+      const what = await choose(`Bez odpowiedzi: ${parqMissing} z ${INTAKE_PARQ.length} pytań o zdrowie. Od nich zależy, czy trening jest dla Ciebie bezpieczny.`, { confirm: 'Wracam do pytań', alt: 'Pomijam, trener to zobaczy', danger: false });
+      if (what !== 'alt') return;
+    }
+    setStep(step + 1);
+  };
+
   const finish = async () => {
     if (!consent && !asTrainer) return toast('Bez zgody na przetwarzanie danych o zdrowiu nie zapiszesz ankiety. Zaznacz ją w Ustawieniach (Moje dane).');
     setBusy(true);
@@ -89,7 +99,7 @@ export function IntakeWizard({ client, onClose, first, asTrainer }: { client: Cl
     // pierwsze wypełnienie: każde „tak” w PAR-Q wprost w wiadomości do trenera
     const firstWarn = !client.intake?.completedAt && newYes.length ? ` UWAGA, PAR-Q: tak przy: ${newYes.join(' · ')}` : '';
     const added = files.filter((f) => !(client.intake?.files ?? []).some((x) => x.id === f.id)).length;
-    const filesMsg = added ? ` Dołączone pliki: ${added}.` : '';
+    const filesMsg = (added ? ` Dołączone pliki: ${added}.` : '') + (parqMissing ? ` UWAGA: pominięte pytania o zdrowie (${parqMissing} z ${INTAKE_PARQ.length}). Dopytaj przed treningiem.` : '');
     if (!asTrainer) void sendClientNote(client.id, client.intake?.completedAt ? `Ankieta zaktualizowana (zdrowie / styl życia / cele).${warn}${filesMsg}` : `Ankieta startowa wypełniona (zdrowie, styl życia, odżywianie, sport i cele).${firstWarn}${filesMsg}`);
     else toast('Ankieta zapisana.');
     if (!asTrainer && newYes.length) {
@@ -178,12 +188,13 @@ export function IntakeWizard({ client, onClose, first, asTrainer }: { client: Cl
       ) : (
         <section className="acard">
           <p>
-            {prog.done >= Math.min(8, prog.total) ? 'Najważniejsze odpowiedzi są' : `Odpowiedzi: ${prog.done}`}{files.length ? `, dołączone pliki: ${files.length}` : ''}. Resztę możesz uzupełnić później w „Moja ankieta”.
+            {prog.done === 0 ? 'Ankieta jeszcze nie zaczęta' : prog.done >= Math.min(8, prog.total) ? 'Najważniejsze odpowiedzi są' : `Odpowiedzi: ${prog.done} z ${prog.total}`}{files.length ? `, dołączone pliki: ${files.length}` : ''}. Resztę możesz uzupełnić później w „Moja ankieta”.
           </p>
           {!asTrainer && consent && (
             <p className="muted small intake-consent">Zgoda na przetwarzanie danych o zdrowiu: udzielona. Wycofasz ją w Ustawieniach (Moje dane).</p>
           )}
           {asTrainer && !consent && <p className="small warn-text">Podopieczny nie udzielił w aplikacji zgody na przetwarzanie danych o zdrowiu.</p>}
+          {parqMissing > 0 && <p className="small warn-text">Pominięte pytania o zdrowie: {parqMissing} z {INTAKE_PARQ.length}. Trener dostanie o tym informację.</p>}
           {answers.parq_heart === 'tak' || answers.parq_chest === 'tak' || answers.parq_dizzy === 'tak' || answers.parq_supervised === 'tak' ? (
             <p className="small warn-text">W ankiecie jest „tak” przy pytaniu o serce, ból w klatce, omdlenia albo nadzór lekarza. Przed intensywnym treningiem skonsultuj się z lekarzem. Trener o tym wie.</p>
           ) : null}
@@ -201,7 +212,7 @@ export function IntakeWizard({ client, onClose, first, asTrainer }: { client: Cl
           </button>
         )}
         {step < steps - 1 ? (
-          <button className="btn btn-primary btn-lg" onClick={() => setStep(step + 1)}>
+          <button className="btn btn-primary btn-lg" onClick={() => void next()}>
             Dalej
           </button>
         ) : (

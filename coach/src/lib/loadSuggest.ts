@@ -149,7 +149,7 @@ const maxRpe = (groups: SetGroup[]) => Math.max(-1, ...groups.filter((g) => g.ty
 export function isDeloadFor(plan: Plan, weekIndex: number, name: string): boolean {
   const w = plan.weeks[weekIndex];
   if (!w) return false;
-  if (/deload|rozładow/i.test(w.name) || w.workouts.some((k) => /deload/i.test(k.name))) return true;
+  if (w.lighter || /deload|rozładow/i.test(w.name) || w.workouts.some((k) => /deload/i.test(k.name))) return true;
   const find = (wi: number) => plan.weeks[wi]?.workouts.flatMap((k) => k.exercises).find((e) => e.name === name);
   const cur = find(weekIndex);
   const prev = weekIndex > 0 ? find(weekIndex - 1) : undefined;

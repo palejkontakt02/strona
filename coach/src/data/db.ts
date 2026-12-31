@@ -109,13 +109,34 @@ export function applyChanges(db: Db, changes: Change[]): Db {
   return next as unknown as Db;
 }
 
+/** Cofa na ekranie TYLKO rekordy z nieudanego zapisu (do stanu `before`); reszta zmian zrobionych w międzyczasie zostaje. */
+export function revertChanges(cur: Db, before: Db, changes: Change[]): Db {
+  const next = { ...cur } as Record<Collection, { id: string }[]>;
+  for (const ch of changes) {
+    const id = ch.op === 'del' ? ch.id : ch.item.id;
+    const old = (before[ch.col] as { id: string }[]).find((x) => x.id === id);
+    const now = next[ch.col].find((x) => x.id === id);
+    // rekord zmieniony już przez nowszy zapis — nie ruszamy
+    if (ch.op === 'put' ? now !== ch.item : now !== undefined) continue;
+    next[ch.col] = old ? (now ? next[ch.col].map((x) => (x.id === id ? old : x)) : [...next[ch.col], old]) : next[ch.col].filter((x) => x.id !== id);
+  }
+  return next as unknown as Db;
+}
+
 /**
  * Warstwa danych. Implementacja localStorage teraz; Supabase później
  * (każda kolekcja = tabela, `Change` = upsert/delete wiersza).
  */
 export interface Repository {
   load(): Promise<Db>;
-  apply(changes: Change[]): Promise<void>;
+  /** Ostatnie dane zapisane na urządzeniu (start aplikacji bez czekania na sieć); null, gdy ich nie ma. */
+  loadCached?(): Promise<Db | null>;
+  /** Zapis bieżącego stanu jako kopii na urządzeniu (start offline pokazuje też zmiany zrobione po ostatnim pobraniu). */
+  saveCached?(db: Db): Promise<void>;
+  /** Ostatnie `load()` oddało kopię z urządzenia (brak sieci), a nie świeże dane z chmury. */
+  stale?: boolean;
+  /** `signal` — przerwanie zapytania, na które aplikacja już nie czeka (kolejka offline po przekroczeniu czasu). */
+  apply(changes: Change[], signal?: AbortSignal): Promise<void>;
   replaceAll(db: Db): Promise<void>;
   /** Check-in samopoczucia (klient zapisuje tylko to w swoim profilu). */
   saveCheckin(clientId: string, checkin: Checkin): Promise<void>;
@@ -138,6 +159,8 @@ export interface Repository {
   respondAppointment?(id: string, kind: 'confirm' | 'cancel', reason?: string): Promise<Appointment | null>;
   /** Przeniesienie treningu z planu na inny dzień (funkcja move_plan_workout, sekcja 32 — także dla podopiecznego). */
   movePlanWorkout?(planId: string, workoutId: string, date: string, from?: string): Promise<void>;
+  /** „Nie dam rady”: odpuszczenie jednostki planu albo cofnięcie (funkcja skip_plan_workout, sekcja 40). */
+  skipPlanWorkout?(planId: string, workoutId: string, reason: string | undefined, undo: boolean): Promise<void>;
   /** Podopieczny: znacznik „trenuje teraz u siebie” (null = koniec). Sekcja 27 w hardening.sql. */
   setAthleteLive?(clientId: string, mark: { name: string; workoutId?: string } | null): Promise<void>;
   /** Lekki odczyt znaczników treningu w toku (trener / podopieczny) — bez pobierania całej bazy. */
@@ -145,6 +168,13 @@ export interface Repository {
   /** Profil trenera (jeden rekord, odczyt także dla podopiecznych) — data/trainerProfile.ts, sekcja 29 w hardening.sql. */
   loadTrainerProfile?(): Promise<import('./trainerProfile').TrainerProfile>;
   saveTrainerProfile?(p: import('./trainerProfile').TrainerProfile): Promise<void>;
+  /**
+   * Zainteresowani (zgłoszenia ze strony i wpisy trenera) — osobna tabela leads (sekcja 43 w hardening.sql),
+   * poza `Db`. Tylko trener; null = lista niedostępna (np. tabela jeszcze nie założona).
+   */
+  loadLeads?(): Promise<import('../lib/leads').Lead[] | null>;
+  saveLead?(lead: import('../lib/leads').Lead): Promise<void>;
+  deleteLead?(id: string): Promise<void>;
 }
 
 export type ClientEntryKind = 'weeklyReports' | 'progressPhotos' | 'dayLog' | 'consents' | 'absences' | 'exNotes';

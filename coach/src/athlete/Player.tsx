@@ -1,9 +1,10 @@
 import { safeUrl } from '../format';
+import { useTrainerProfile } from '../data/trainerProfile';
 import { MenuButton } from '../components/MenuButton';
 import { todayISO } from '../lib/dates';
 import { currentPlan, nextWorkout } from '../lib/plan';
 import { runTotals } from '../lib/running';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Sheet } from '../components/Sheet';
 import { useDialog } from '../components/useDialog';
 import { Icon, IconBtn } from '../components/ui';
@@ -11,10 +12,14 @@ import { SetVideoButton } from '../components/SetVideo';
 import { ChargeSelect, LocationSelect } from '../components/location';
 import type { Billing, Client, PainSpot, PlanExercise, RunProfile, SetGroup, TrainingSession } from '../domain';
 import { PlateCalc } from '../components/PlateCalc';
+import { WarmupSheet } from '../components/WarmupSheet';
+import { WarmupBlockCard } from './WarmupBlockCard';
+import { warmSummary } from '../lib/warmupLibrary';
+import { warmupTarget } from '../lib/warmup';
 import { PainMap } from '../components/PainMap';
 import { cleanPainMap, painSummary } from '../lib/painMap';
 import { RunBuilder, RunTargetList } from '../components/RunBuilder';
-import { chargeProblem, isSolo, plansOf, savePlan, savedSameDay, saveSession, sessionsOf } from '../data/ops';
+import { chargeProblem, isSolo, plansOf, savePlan, savedSameDay, saveSession, sessionsOf, dupText } from '../data/ops';
 import { useStore } from '../data/store';
 import { doneOn, dueOn } from '../lib/habits';
 import { fmtDay, fmtRest, fnum, plural, uid } from '../format';
@@ -48,16 +53,25 @@ import { LoadPerToggle } from '../components/LoadPerToggle';
 import { RefComment } from '../components/RefComment';
 import { compareWorkouts, fillFromLast, fmtLast, isNoLoad, lastExerciseLog, previousWorkout, resultDelta, srpeFromSets, workIndex, workoutStats } from '../lib/lastResult';
 import type { SetLog } from '../domain';
-import { canSpeak, primeRestAudio, restAudioPlaying, restFlashOn, restSoundOn, doneHaptic, setRestFlash, setRestSound, setVoice, speak, startRestAudio, stopRestAudio, useWakeLock, voiceOn } from './playerDevice';
+import { canSpeak, primeRestAudio, setAudioMode, restAudioPlaying, restFlashOn, restSoundOn, doneHaptic, setRestFlash, setRestSound, setVoice, speak, startRestAudio, stopRestAudio, useMixedAudio, useWakeLock, voiceOn } from './playerDevice';
 import { applyComeback, comebackFor, comebackText, restoreFull, type Comeback, type ComebackOrig } from '../lib/comeback';
 import { flashText, nextSetInfo, speechText } from '../lib/announce';
 import { exNoteEntry, exNoteFor } from '../lib/exNotes';
 import { WorkoutDone, type DoneInfo } from './WorkoutDone';
+import { TrainerDone, type CoachDone } from './TrainerDone';
 import { commaNum, showRunHelp, soloByDefault } from '../lib/playerView';
+import { Term } from '../components/Term';
+import { CycleHint } from './Cycle';
+import { fmtVel } from '../lib/barSpeed';
+import '../styles/kamera.css';
+
+/** Kamera przy ćwiczeniu (licznik powtórzeń, prędkość sztangi) — osobna paczka, ładowana po „Licz kamerą”. */
+const CameraCoach = lazy(() => import('./CameraCoach').then((m) => ({ default: m.CameraCoach })));
 
 let audio: AudioContext | null = null;
 function beep(freq: number, dur: number) {
   try {
+    setAudioMode('mix'); // sygnał miesza się z muzyką z innych aplikacji, nie zatrzymuje jej
     audio ??= new AudioContext();
     const o = audio.createOscillator();
     const g = audio.createGain();
@@ -91,6 +105,8 @@ interface Props {
   /** `trainer` — trener prowadzi trening 1:1 (rozliczenie przy zapisie, wizyta → odbyta). */
   mode?: 'athlete' | 'trainer';
   homeLabel?: string;
+  /** Trening na żywo: wyjście do panelu z górnego paska (trening zostaje „w toku”); „Zmień trening” przechodzi wtedy do „Więcej”. */
+  onBack?: () => void;
   /** Anulowanie rozpoczętego treningu (nic się nie zapisuje). */
   onCancel?: () => void;
   appointmentId?: string;
@@ -144,20 +160,68 @@ function elapsedMinutes(startedAt: number): string {
   return m >= 10 && m <= 240 ? String(m) : '';
 }
 
-export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 'athlete', homeLabel = 'Wróć', appointmentId, onRest }: Props) {
+export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 'athlete', homeLabel = 'Wróć', appointmentId, onRest, onBack }: Props) {
   const { db, apply, toast, ask, sendClientNote, sendClientMessage, saveHabitDay, saveClientEntry } = useStore();
-  const [rest, setRest] = useState<{ end: number; total: number; note?: string } | null>(null);
+  // przerwa przeżywa odświeżenie / zamknięcie aplikacji (tylko ten sam trening i tylko, gdy jeszcze trwa)
+  const restKey = `fitowa-rest:${client.id}`;
+  const [rest, setRest] = useState<{ end: number; total: number; note?: string } | null>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(restKey) || 'null') as { tag?: number; r?: { end: number; total: number; note?: string } } | null;
+      return v?.tag === run.startedAt && v.r && v.r.end > Date.now() ? v.r : null;
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    try {
+      if (rest) localStorage.setItem(restKey, JSON.stringify({ tag: run.startedAt, r: rest }));
+      else localStorage.removeItem(restKey);
+    } catch {
+      /* bez zapamiętania */
+    }
+  }, [rest, restKey, run.startedAt]);
   useEffect(() => {
     onRest?.(rest?.end ?? null);
   }, [rest, onRest]);
   const [hold, setHold] = useState<Hold | null>(null);
   const [plates, setPlates] = useState<{ kg: number; title: string } | null>(null);
+  // kamera przy ćwiczeniu: które ćwiczenie i do której serii trafią powtórzenia
+  const [camFor, setCamFor] = useState<{ k: number; i: number } | null>(null);
+  // kalkulator rozgrzewki: arkusz z seriami do pierwszej serii roboczej (tylko widok, bez zapisu)
+  const [warmOpen, setWarmOpen] = useState<{ kg: number; title: string } | null>(null);
   // obwód / superseria: dokładnie ta seria jest następna (A1 → A2 → przerwa → A1)
   const [nextSet, setNextSet] = useState<{ k: number; i: number } | null>(null);
   /** Historia bez poprawianego treningu (do rekordów). */
   const history = () => sessionsOf(db, client.id).filter((x) => x.id !== run.editSessionId);
   const [tempoOpen, setTempoOpen] = useState(false);
-  const [finish, setFinish] = useState<Finish | null>(null);
+  // podsumowanie (wysiłek, ból, notatka) przeżywa odświeżenie strony / zamknięcie aplikacji — szkic na tym urządzeniu
+  const finishKey = `fitowa-finish:${client.id}`;
+  const finishTag = `${run.startedAt}|${run.editSessionId ?? ''}|${mode}`;
+  const [finish, setFinish] = useState<Finish | null>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(finishKey) || 'null') as { tag?: string; f?: Finish } | null;
+      return v?.tag === finishTag && v.f ? v.f : null;
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    try {
+      if (finish) localStorage.setItem(finishKey, JSON.stringify({ tag: finishTag, f: finish }));
+      else localStorage.removeItem(finishKey);
+    } catch {
+      // bez szkicu
+    }
+  }, [finish, finishKey, finishTag]);
+  /** Koniec treningu: szkice na tym urządzeniu nie są już potrzebne (komponent zaraz znika, efekty nie zdążą). */
+  const dropDrafts = () => {
+    try {
+      localStorage.removeItem(finishKey);
+      localStorage.removeItem(restKey);
+    } catch {
+      /* ignoruj */
+    }
+  };
   const [adding, setAdding] = useState(run.ex.length === 0);
   const [layoutOpen, setLayoutOpen] = useState(false);
   // ćwiczenia z rozwiniętym wyborem typu (cardio / na czas / na stronę)
@@ -188,7 +252,11 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   const [hintNext, setHintNext] = useState<number | null>(null);
   // ekran „Trening zakończony” (podopieczny, nowy trening) — po zapisie, przed powrotem do Dziś
   const [doneInfo, setDoneInfo] = useState<DoneInfo | null>(null);
+  // trener (trening na żywo): podsumowanie plan a wykonanie po zapisie
+  const [coachDone, setCoachDone] = useState<CoachDone | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
+  // trener: notatka do ćwiczenia zapisywana z treningiem (indeks ćwiczenia)
+  const [coachNoteFor, setCoachNoteFor] = useState<number | null>(null);
   // wysiłek podpowiedziany z RPE serii (żeby opisać, skąd domyślna wartość)
   const [srpeHint, setSrpeHint] = useState<string | null>(null);
   /** Brakujące pole przy zapisie (obrys i przewinięcie do niego). */
@@ -202,14 +270,35 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   const [flashOn, setFlashOn] = useState(restFlashOn);
   const [voice, setVoiceOn] = useState(voiceOn);
   const [flash, setFlash] = useState<string | null>(null);
+  /** Duży baner po pobiciu rekordu (znika sam po chwili albo po dotknięciu). */
+  const [prBanner, setPrBanner] = useState<{ name: string; main: string; sub: string } | null>(null);
+  useEffect(() => {
+    if (!prBanner) return;
+    const t = window.setTimeout(() => setPrBanner(null), 3200);
+    return () => window.clearTimeout(t);
+  }, [prBanner]);
   // „Przerwij, bo boli”: arkusz (indeks ćwiczenia), zgłoszony ból (do podsumowania i zapisu)
   const [painFor, setPainFor] = useState<number | null>(null);
+  // po zgłoszeniu bólu bez przerywania: krótka informacja, co dalej
+  const [painAck, setPainAck] = useState<{ level: number; skipped: boolean } | null>(null);
   const [painStop, setPainStop] = useState<{ level: number; spots: PainSpot[]; exName: string; exIndex: number; stop: boolean } | null>(null);
   // notatka podopiecznego do ćwiczenia (indeks ćwiczenia w edycji)
   const [noteFor, setNoteFor] = useState<number | null>(null);
 
   // powrót po przerwie: pierwszy trening po ≥ N dniach — podpowiedzi ciężaru niższe o X% (raz na trening, zapamiętane)
   const cbKey = `fitowa-comeback-${client.id}-${run.startedAt}`;
+  // klucze z wcześniejszych treningów tego podopiecznego są już niepotrzebne
+  useEffect(() => {
+    try {
+      const pre = `fitowa-comeback-${client.id}-`;
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(pre) && k !== cbKey) localStorage.removeItem(k);
+      }
+    } catch {
+      /* ignoruj */
+    }
+  }, [client.id, cbKey]);
   const [cb, setCb] = useState<{ c: Comeback; orig: ComebackOrig; full?: boolean } | null>(() => {
     try {
       const v = JSON.parse(localStorage.getItem(cbKey) || 'null');
@@ -256,9 +345,15 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
 
   // ekran nie gaśnie w trakcie treningu (zwolnienie po zakończeniu / wyjściu)
   useWakeLock(!doneInfo);
+  useMixedAudio();
   // przerwa: plik „cisza + sygnał” gra przy zablokowanym ekranie; pominięcie / zmiana — nowy plik albo stop
   useEffect(() => {
-    if (rest && sound && !doneInfo) startRestAudio(rest.end, { title: rest.note ? `Przerwa (${rest.note})` : 'Przerwa', subtitle: run.name });
+    if (rest && sound && !doneInfo) startRestAudio(
+        rest.end,
+        { title: rest.note ? `Przerwa (${rest.note})` : 'Przerwa', subtitle: run.name },
+        // ekran blokady: „następny” pomija przerwę, „poprzedni” dodaje 15 s (to samo co przyciski w aplikacji)
+        { skip: () => setRest(null), plus: () => setRest((r) => (r ? { ...r, end: r.end + 15000, total: r.total + 15 } : r)) },
+      );
     else stopRestAudio(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rest?.end, sound, doneInfo]);
@@ -276,6 +371,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     },
     [db, client.id, run.date, run.editSessionId],
   );
+  /** Pierwsze ćwiczenie ze sztangą ≥ 40 kg, przed pierwszą serią roboczą: link „Rozgrzewka”. */
+  const warm = warmupTarget(run.ex);
   /** Bez kolumny kg i bez kamery w każdym wierszu (masa ciała, skoki, deska…). */
   const noLoad = (k: number) => {
     const e = run.ex[k];
@@ -283,6 +380,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     return isNoLoad(e, { cat: db.library.find((l) => l.name.toLowerCase() === e.name.toLowerCase())?.cat, last: lastOf(e.name) });
   };
 
+  /** Dawne nazwy ćwiczenia z biblioteki (notatki podopiecznego zapisane przed zmianą nazwy). */
+  const akaOf = (name: string) => db.library.find((x) => x.name.trim().toLowerCase() === name.trim().toLowerCase())?.aka ?? [];
   const update = (fn: (r: Run) => void) => {
     const next = structuredClone(run);
     fn(next);
@@ -364,10 +463,19 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         ? checkRecord(history(), ex.name, res.sets.slice(0, i).filter((x) => x.done && !x.warmup && !x.unit && !x.reps.includes('+')), ds)
         : null;
     res.sets[i] = { ...ds, pr: hit?.text };
+    // puste pole kg przy ćwiczeniu z ciężarem: wpisujemy ciężar z poprzedniego razu (zamiast zapisu bez kilogramów)
+    if (!ds.warmup && !ds.unit && !res.sets[i].load.trim() && !noLoad(k)) {
+      const wi0 = workIndex(ex.sets, i);
+      const prevKg = (wi0 != null ? lastOf(ex.name)[wi0]?.load : undefined) ?? lastOf(ex.name).find((x) => x.load != null)?.load;
+      if (prevKg != null && prevKg > 0) {
+        res.sets[i] = { ...res.sets[i], load: String(prevKg).replace('.', ',') };
+        toast(`Wpisano ciężar jak ostatnio: ${fnum(prevKg)} kg. Popraw, jeśli było inaczej.`);
+      }
+    }
     const next = update((r) => void (r.ex[k].sets = res.sets));
     if (hit) {
       vibrate([80, 60, 80, 60, 160]);
-      toast(hit.text);
+      setPrBanner({ name: ex.name, main: `${hit.reps} × ${fnum(hit.load)} kg`, sub: `szacowane maks. ${fnum(hit.e1, 0)} kg` });
     } else doneHaptic();
     const br = blockRest(next, k, i);
     setHintNext(br.next ?? null);
@@ -391,7 +499,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     }
     const roundClosed = ns && br.next == null;
     // po ostatniej serii całego treningu nie ma już przerwy — tylko „Zakończ”
-    if (br.rest && !allDone) setRest({ end: Date.now() + br.rest * 1000, total: br.rest, note: roundClosed ? `dalej runda ${ns.round + 1} z ${ns.rounds}` : undefined });
+    if (allDone) setRest(null);
+    else if (br.rest) setRest({ end: Date.now() + br.rest * 1000, total: br.rest, note: roundClosed ? `dalej runda ${ns.round + 1} z ${ns.rounds}` : undefined });
   };
 
   /** Koniec odliczania serii na czas; na stronę: lewa → „Zmiana strony” → prawa. */
@@ -477,6 +586,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         void ask(`Ból ${updated.pain}/10. Trener wie. Do jego odpowiedzi nie zwiększaj ciężarów. Jeśli ból narasta albo nie mija do jutra, odpuść trening, który go wywołuje.`, { confirm: 'Rozumiem', danger: false, cancel: 'Zamknij' });
       }
       setFinish(null);
+      dropDrafts();
       onSaved();
       return;
     }
@@ -500,6 +610,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       workoutId: run.workoutId,
       ...(run.extraOf ? { extraOf: run.extraOf } : {}),
       ...(run.repeatOf ? { repeatOf: run.repeatOf } : {}),
+      ...(warmSummary(run.warm) ? { warmup: warmSummary(run.warm) } : {}),
       exercises: runToExercises(run),
       solo: finish.solo,
       withIds: run.pairWith?.filter((id) => id !== client.id).length ? run.pairWith.filter((id) => id !== client.id) : undefined,
@@ -508,6 +619,9 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     };
     // przerwany z bólu: zapis także bez zaliczonej serii (trener widzi, że trening się zaczął i dlaczego się skończył)
     if (session.exercises.length === 0 && !session.stoppedForPain) return toast('Zalicz przynajmniej jedną serię (✓), zanim zapiszesz trening.');
+    // ten sam trening z planu zapisany już tego dnia (np. przez trenera w trakcie) — drugi zapis tylko po potwierdzeniu
+    const dupS = session.planId && session.workoutId ? db.sessions.find((x) => x.id !== session.id && x.clientId === client.id && x.planId === session.planId && x.workoutId === session.workoutId && x.date === session.date) : undefined;
+    if (dupS && !(await ask(dupText(dupS), { confirm: 'Zapisz drugi raz', danger: false }))) return;
     // trening bez planu (własny, pusty, powtórka), a ćwiczenia w większości jak następny z planu — zaliczyć go w planie?
     if (!session.planId && !session.stoppedForPain) {
       const cur = currentPlan(plansOf(db, client.id));
@@ -545,10 +659,12 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             duration: session.duration,
             km: runTotals(session)?.km || undefined,
             stats,
-            records: recordsOf(before).map((p) => ({ name: p.name, text: `${p.hit.reps} × ${fnum(p.hit.load)} kg` })),
+            records: recordsOf(before).map((p) => ({ name: p.name, text: `${p.hit.reps} × ${fnum(p.hit.load)} kg`, load: p.hit.load })),
+            session,
             diff: cmp && prev ? { ...cmp, date: prev.date } : null,
             brand: 'Fitowa',
             stoppedForPain: !!session.stoppedForPain,
+            number: before.length + 1,
           };
         })();
     if (!(await apply(changes, trainer ? message : 'Trening zapisany.'))) return; // trening zostaje — można ponowić zapis
@@ -572,6 +688,30 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       );
     if (hurt) void ask(`Ból ${session.pain}/10. Trener wie. Do jego odpowiedzi nie zwiększaj ciężarów. Jeśli ból narasta albo nie mija do jutra, odpuść trening, który go wywołuje.`, { confirm: 'Rozumiem', danger: false, cancel: 'Zamknij' });
     setFinish(null);
+    if (trainer && onBack) {
+      const rows: CoachDone['rows'] = run.ex
+        .filter((e) => e.name)
+        .map((e) => {
+          const work = e.sets.filter((x) => !x.warmup);
+          const did = work.filter((x) => x.done);
+          const spec = work.find((x) => x.spec)?.spec ?? '';
+          const tRpe = work.find((x) => x.tRpe)?.tRpe ?? '';
+          const unit = e.timed ? ' s' : '';
+          const best = [...did].sort((a, b) => (parseFloat(b.load.replace(',', '.')) || 0) - (parseFloat(a.load.replace(',', '.')) || 0))[0];
+          return {
+            label: e.label,
+            name: e.name,
+            plan: [work[0]?.reps ? `${work.length} × ${work[0].reps}${unit}` : `${work.length} ${work.length === 1 ? 'seria' : work.length < 5 ? 'serie' : 'serii'}`, spec, tRpe && `RPE ${tRpe}`].filter(Boolean).join(' · '),
+            done: did.length ? `${did.length}/${work.length}${best ? ` · ${best.reps}${unit}${best.load ? ` × ${best.load} kg` : ''}` : ''}` : /Pominięte/.test(e.notes ?? '') ? 'pominięte' : 'nie zrobione',
+            state: did.length === 0 ? 'skip' : did.length < work.length ? 'part' : 'ok',
+          };
+        });
+      setRest(null);
+      setHold(null);
+      setRun({ ...run, editSessionId: session.id });
+      setCoachDone({ clientId: client.id, name: session.workoutName || 'Trening', date: session.date, duration: session.duration, rows });
+      return;
+    }
     if (summary) {
       // ekran „Trening zakończony”; trening w toku przechodzi w poprawki zapisanego — zamknięcie aplikacji
       // na tym ekranie i powrót nie zapisze go drugi raz
@@ -581,6 +721,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       setDoneInfo(summary);
       return;
     }
+    dropDrafts();
     onSaved();
   };
   /** Rekordy w tym treningu względem historii `hist`. */
@@ -703,7 +844,9 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     const timed = s.unit === 's';
     const rStep = timed ? 5 : 1;
     const reps = Number(s.reps.trim() || 0);
-    const kg = num(s.load) ?? 0;
+    // puste pole: ± startuje od ciężaru z poprzedniego razu, nie od zera
+    const wiS = workIndex(e.sets, i);
+    const kg = num(s.load) ?? (wiS != null ? lastOf(e.name)[wiS]?.load : undefined) ?? lastOf(e.name).find((x) => x.load != null)?.load ?? 0;
     const per = loadPerOf(e);
     const showKg = !bare && !sidesWide(e);
     if (!showReps && !showKg) return null;
@@ -713,7 +856,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       setSet(k, i, { reps: v > 0 ? String(v) : '', entered: true });
     };
     const setKg = (d: number) => {
-      const v = stepLoad(kg, e.name, per, d);
+      const v = num(s.load) == null && kg > 0 ? kg : stepLoad(kg, e.name, per, d);
       setSet(k, i, { load: v > 0 ? String(v) : '', edited: true });
     };
     return (
@@ -771,6 +914,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
               tempo {e.tempoStr}
             </span>
           )}
+          {showTempo && <Term id="tempo" />}
           {showPlates && (
             <button type="button" className="plate-btn" aria-label={`Talerze, ${e.name}, seria ${num}`} onClick={() => setPlates({ kg: kg!, title: e.name })}>
               talerze
@@ -913,6 +1057,11 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             </div>
           );
         })()}
+        {s.vel && numIn(s.vel, 0.01, 5) != null && (
+          <div className="prevhint vel-line">
+            prędkość z kamery <b>{fmtVel(numIn(s.vel, 0.01, 5))}</b> <span className="camc-beta">beta</span>
+          </div>
+        )}
         {active && steppers(k, i, num, bare)}
         {/* cardio i „na stronę” — odliczanie pod wierszem (seria na czas ma stoper w polu) */}
         {s.unit && !s.done && (run.ex[k].cardio ? (parseDur(s.reps) ?? 0) > 0 : run.ex[k].perSide && holdSec(s) > 0) && (
@@ -1021,12 +1170,15 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       return i >= 0 ? i : e.sets.length - 1;
     })();
     const kind = [e.cardio && 'cardio', e.timed && 'na czas', e.perSide && 'na każdą stronę'].filter(Boolean).join(' · ');
-    const note = exNoteFor(client.exNotes, e.name);
+    const note = exNoteFor(client.exNotes, e.name, akaOf(e.name));
     // jedna linia meta: rodzaj, przerwa, tempo, wskazówka z planu
     const meta = [!trainer && kind, rest && `przerwa ${fmtRest(rest)}`, e.tempo && `tempo ${e.tempoStr}`].filter(Boolean).join(' · ');
     const cam = bare && camAt >= 0 && !e.cardio;
     const lib = libOf(e.name);
-    const alts = !e.sets.some((x) => x.done) ? (lib?.alts ?? []) : [];
+    // zamienniki z biblioteki; trener bez zapisanych zamienników dostaje ćwiczenia z tej samej kategorii
+    const ownAlts = lib?.alts ?? [];
+    const sameCat = trainer && !ownAlts.length && lib ? db.library.filter((l) => l.cat === lib.cat && l.name !== e.name).map((l) => l.name).slice(0, 12) : [];
+    const alts = !e.sets.some((x) => x.done) ? (ownAlts.length ? ownAlts : sameCat) : [];
     return (
       <div key={`h${k}`} className="run-ex-head">
         <h2>
@@ -1046,15 +1198,40 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             {note.text}
           </p>
         )}
+        {warm && warm.index === k && (
+          <button type="button" className="link small warm-calc-link" onClick={() => setWarmOpen({ kg: warm.kg, title: e.name })}>
+            Rozgrzewka do {fnum(warm.kg)} kg
+          </button>
+        )}
         {/* rząd narzędzi ćwiczenia — jeden wzór: przycisk z ikoną i etykietą */}
-        {(!trainer || e.video || cam || (bare && !e.cardio) || lib?.cues || alts.length > 0) && (
-          <div className="ex-tools">
+        {(
+          <div className={`ex-tools ${trainer ? 'ex-tools-row' : ''}`}>
+            {trainer && (
+              <button type="button" className={`btn btn-ghost btn-sm ex-tool ${e.notes ? 'has-note' : ''}`} aria-label={`Notatka do ćwiczenia: ${e.name}`} onClick={() => setCoachNoteFor(k)}>
+                <Icon name="edit" size={16} /> Notatka
+              </button>
+            )}
+            {trainer && e.sets.some((x) => !x.done) && (
+              <MenuButton
+                label={`Pomiń: ${e.name}`}
+                title="Dlaczego pomijacie to ćwiczenie?"
+                className="btn btn-ghost btn-sm ex-tool"
+                items={['Ból lub dyskomfort', 'Zmęczenie', 'Brak czasu', 'Zajęty sprzęt', 'Inny powód'].map((why) => ({ text: why, run: () => skipEx(k, why) }))}
+              >
+                <Icon name="chevR" size={16} /> Pomiń
+              </MenuButton>
+            )}
             {!trainer && (
               <button type="button" className={`btn btn-ghost btn-sm ex-tool exnote-btn ${note ? 'has-note' : ''}`} aria-label={`${note ? 'Twoja notatka' : 'Dodaj notatkę'}: ${e.name}`} title="Twoja notatka do ćwiczenia (np. ustawienie maszyny)" onClick={() => setNoteFor(k)}>
                 <Icon name="edit" size={16} /> Notatka
               </button>
             )}
             {!trainer && <RefComment clientId={client.id} sessionId={run.editSessionId} exIndex={k} />}
+            {!e.cardio && !e.timed && e.sets.some((x) => !x.done) && (
+              <button type="button" className="btn btn-ghost btn-sm ex-tool" aria-label={`Licz kamerą: ${e.name}`} title="Kamera liczy powtórzenia albo mierzy prędkość sztangi" onClick={() => setCamFor({ k, i: [e.sets.findIndex((x) => !x.done && !x.warmup), e.sets.findIndex((x) => !x.done)].find((x) => x >= 0) ?? 0 })}>
+                <Icon name="eye" size={16} /> Licz kamerą
+              </button>
+            )}
             {cam && (
               <span className={`ex-cam ex-tool ${e.sets.some((x) => x.video) ? 'has-video' : ''}`}>
                 <SetVideoButton clientId={client.id} video={e.sets[camAt]?.video} title={`${e.name} · nagranie techniki`} onChange={(video) => setSet(k, camAt, { video })} />
@@ -1067,7 +1244,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             )}
             {alts.length > 0 && (
               <MenuButton label={`Zamiennik: ${e.name}`} title="Zamiennik na ten trening" className="btn btn-ghost btn-sm ex-tool" items={alts.map((a) => ({ text: a, hint: 'tylko na ten trening', run: () => swapEx(k, a) }))}>
-                <Icon name="repeat" size={16} /> Zamiennik
+                <Icon name="repeat" size={16} /> {trainer ? 'Zamień' : 'Zamiennik'}
               </MenuButton>
             )}
             {lib?.cues ? (
@@ -1189,7 +1366,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             <span>czas</span>
             <span>km</span>
             <span>tętno</span>
-            <span title="RPE: jak ciężki był odcinek, 1–10">RPE</span>
+            <span title="RPE: jak ciężki był odcinek, 1–10">RPE<Term id="rpe" /></span>
             <span />
           </div>
         ) : (
@@ -1197,7 +1374,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             <span />
             <span className={sidesWide(e) ? 'wide' : undefined}>{repsHead(e)}</span>
             {!sidesWide(e) && !noLoad(k) && <span>{kgHead(e)}</span>}
-            <span title="RPE: jak ciężka była seria, 1–10 (10 = nie dało się zrobić ani jednego powtórzenia więcej)">RPE</span>
+            <span title="RPE: jak ciężka była seria, 1–10 (10 = nie dało się zrobić ani jednego powtórzenia więcej)">RPE<Term id="rpe" /></span>
             {!noLoad(k) && <span />}
             <span />
           </div>
@@ -1235,7 +1412,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     return (
       <>
         <div className="block-head">
-          <span className="eyebrow">{ks.length === 2 ? 'Superseria' : 'Obwód'} · {ks.length} ćwiczenia na zmianę</span>
+          <span className="eyebrow">{ks.length === 2 ? 'Superseria' : 'Obwód'} · {ks.length} ćwiczenia na zmianę<Term id="superseria" /></span>
           <span className="muted small">przerwa po rundzie {lastRest || '2:00'}</span>
         </div>
         {ks.map((k) => header(k, bare))}
@@ -1243,7 +1420,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
           <span />
           <span>{ks.some((k) => run.ex[k].timed || run.ex[k].cardio) ? 'powt./czas' : 'powt.'}</span>
           {!bare && <span>kg</span>}
-          <span title="RPE: jak ciężka była seria, 1–10 (10 = nie dało się zrobić ani jednego powtórzenia więcej)">RPE</span>
+          <span title="RPE: jak ciężka była seria, 1–10 (10 = nie dało się zrobić ani jednego powtórzenia więcej)">RPE<Term id="rpe" /></span>
           {!bare && <span />}
           <span />
         </div>
@@ -1268,7 +1445,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   };
 
   /** „Przerwij, bo boli”: wiadomość do trenera od razu; potem zakończenie (zapis częściowy) albo pominięcie ćwiczenia. */
-  const reportPain = (k: number, level: number, spots: PainSpot[], stop: boolean) => {
+  const reportPain = (k: number, level: number, spots: PainSpot[], mode: 'stop' | 'skip' | 'go') => {
+    const stop = mode === 'stop';
     const e = run.ex[k];
     if (!e) return;
     const clean = cleanPainMap(spots);
@@ -1278,7 +1456,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     if (!run.editSessionId) painSidRef.current ??= uid();
     const sid = run.editSessionId ?? painSidRef.current ?? undefined;
     const where = painSummary(clean);
-    void sendClientMessage(client.id, `Ból ${level}/10${where ? ` (${where})` : ''} przy „${e.name}”. ${stop ? 'Przerywam trening' : 'Pomijam to ćwiczenie i ćwiczę dalej'}.`, {
+    void sendClientMessage(client.id, `Ból ${level}/10${where ? ` (${where})` : ''} przy „${e.name}”. ${stop ? 'Przerywam trening' : mode === 'go' ? 'Ćwiczę dalej' : 'Pomijam to ćwiczenie i ćwiczę dalej'}.`, {
       sessionId: sid,
       ref: { sessionId: sid, exIndex: k, exName: e.name, workout: run.name, date: run.date },
     });
@@ -1288,11 +1466,31 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       showFinish(ps);
       return;
     }
+    setPainAck({ level, skipped: mode === 'skip' });
+    if (mode === 'go') return;
     // pomiń: dalej od następnego bloku z niezaliczonymi seriami
     const kb = blocks.findIndex((b) => b.includes(k));
     const nb = blocks.findIndex((b, j) => j > kb && b.some((x) => run.ex[x].sets.some((st) => !st.done)));
     if (nb >= 0) go(nb);
     else toast('To było ostatnie ćwiczenie. Zakończ trening, kiedy chcesz.');
+  };
+  /** Trener pomija ćwiczenie: powód trafia do notatki ćwiczenia (zapis treningu), dalej następny blok. */
+  const skipEx = (k: number, why: string) => {
+    const name = run.ex[k].name;
+    const kb = blocks.findIndex((b) => b.includes(k));
+    const nb = blocks.findIndex((b, j) => j > kb && b.some((x) => run.ex[x].sets.some((st) => !st.done)));
+    // jedna zmiana: notatka i przejście dalej (osobne go() nadpisałoby notatkę starą wersją)
+    update((r) => {
+      const x = r.ex[k];
+      x.notes = [x.notes, `Pominięte: ${why.toLowerCase()}`].filter(Boolean).join('. ');
+      if (nb >= 0) r.idx = blocks[nb][0];
+    });
+    toast(`„${name}” pominięte (${why.toLowerCase()}).`);
+    if (nb >= 0) {
+      setHintNext(null);
+      setNextSet(null);
+      window.scrollTo(0, 0);
+    }
   };
   /** Powrót z podsumowania do ćwiczeń: przerwanie z bólu staje się zwykłym zgłoszeniem (trening trwa dalej). */
   const closeFinish = () => {
@@ -1384,7 +1582,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         {cur.map((e) => {
           const s = past.find((x) => x.exercises.some((y) => y.name.trim().toLowerCase() === e.name.trim().toLowerCase() && !y.cardio));
           const logs = lastOf(e.name);
-          const note = exNoteFor(client.exNotes, e.name);
+          const note = exNoteFor(client.exNotes, e.name, akaOf(e.name));
           return (
             <section key={e.name} className="live-ctx-sec">
               <h3>
@@ -1441,6 +1639,12 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     );
   };
 
+  if (coachDone)
+    return (
+      <div className="player">
+        <TrainerDone info={coachDone} onDone={onSaved} />
+      </div>
+    );
   if (doneInfo)
     return (
       <div className="player">
@@ -1455,14 +1659,17 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     const msg = editing
       ? 'Anulować poprawki? Zapisany trening zostanie bez zmian.'
       : `Anulować ten trening? ${n ? `Zaliczone serie (${n}) i nagrania nie zostaną zapisane.` : 'Nic nie zostanie zapisane.'}`;
-    if (await ask(msg, { confirm: editing ? 'Anuluj poprawki' : 'Anuluj trening', danger: true, cancel: editing ? 'Wróć do poprawek' : 'Wróć do treningu' })) onCancel?.();
+    if (await ask(msg, { confirm: editing ? 'Anuluj poprawki' : 'Anuluj trening', danger: true, cancel: editing ? 'Wróć do poprawek' : 'Wróć do treningu' })) {
+      dropDrafts();
+      onCancel?.();
+    }
   };
 
   return (
     <div className={`player fade ${trainer ? 'player-live' : ''}`} onPointerDownCapture={primeRestAudio}>
       {trainer && liveRail()}
       <div className="live-center">
-      {trainer &&
+      {trainer && !onBack &&
         (() => {
           // telefon / tablet: kontekst (urazy, ostatni ból, ostatnie wyniki) pod przyciskiem — na komputerze w prawej kolumnie
           const n = (client.injuryLog ?? []).filter((x) => x.status !== 'wyleczony').length + (client.injuries ? 1 : 0);
@@ -1486,14 +1693,29 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             </div>
           ) : null;
         })()}
-      <div className="between">
-        <button className="btn btn-ghost btn-sm" onClick={onHome}>
-          <Icon name="chevL" size={16} /> {homeLabel}
-        </button>
+      <div className={`between ${onBack ? 'live-top' : ''}`}>
+        {onBack ? (
+          <button className="btn btn-ghost btn-sm live-top-back" onClick={onBack} aria-label="Wróć do panelu (trening trwa)" title="Wróć do panelu (trening trwa)">
+            <Icon name="chevL" size={16} /> <span className="live-top-who">{client.name.split(' ')[0]}</span>
+          </button>
+        ) : (
+          <button className="btn btn-ghost btn-sm" onClick={onHome}>
+            <Icon name="chevL" size={16} /> {homeLabel}
+          </button>
+        )}
         <span className="actions">
+          {onBack &&
+            (() => {
+              const n = (client.injuryLog ?? []).filter((x) => x.status !== 'wyleczony').length + (client.injuries ? 1 : 0);
+              return (
+                <button type="button" className={`btn btn-sm live-ctx-chip live-ctx-mini ${n ? 'warn' : ''}`} onClick={() => setCtxOpen(true)} aria-label={n ? `Kontekst podopiecznego, urazy: ${n}` : 'Kontekst podopiecznego'}>
+                  {n ? `⚠ ${n}` : 'Kontekst'}
+                </button>
+              );
+            })()}
           {trainer && run.ex.length > 0 && (
-            <button className="btn btn-secondary btn-sm" onClick={() => setLayoutOpen(true)}>
-              <Icon name="edit" size={14} /> Układ
+            <button className="btn btn-secondary btn-sm live-layout-btn" onClick={() => setLayoutOpen(true)} aria-label="Układ treningu">
+              <Icon name="edit" size={14} /> <span className="btn-txt">Układ</span>
             </button>
           )}
           {tempoEx && (
@@ -1502,7 +1724,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             </button>
           )}
           <button className="btn btn-ghost btn-sm more-btn" aria-haspopup="dialog" aria-label="Więcej" onClick={() => setMoreOpen(true)}>
-            <Icon name="more" size={20} /> Więcej
+            <Icon name="more" size={20} /> <span className="btn-txt">Więcej</span>
           </button>
         </span>
       </div>
@@ -1528,9 +1750,11 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             </button>
           </div>
         )}
+        {!editing && <CycleHint client={client} trainer={trainer} />}
         {/* instrukcja tylko przy pierwszych treningach — potem pod „?” w menu Więcej */}
         {!trainer && doneSets === 0 && showRunHelp(sessionsOf(db, client.id).filter((x) => x.id !== run.editSessionId).length) && <p className="muted small rpe-legend">{helpText}</p>}
       </header>
+      {run.warm && <WarmupBlockCard warm={run.warm} onChange={(warm) => setRun({ ...run, warm })} />}
       {/* postęp: segmenty i „Ćwiczenie 1 z 5” w jednym rzędzie */}
       <div className="r7-progress">
       <div className="segs">
@@ -1567,7 +1791,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
           </div>
           {!trainer && (
             <button type="button" className="link small pain-stop-link" onClick={() => setPainFor(painDefault())}>
-              Przerwij, bo boli
+              Coś boli? Daj znać
             </button>
           )}
         </section>
@@ -1642,6 +1866,18 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         <Sheet label="Więcej" onClose={() => setMoreOpen(false)}>
           <h2>Więcej</h2>
           <div className="more-list">
+            {onBack && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-block"
+                onClick={() => {
+                  setMoreOpen(false);
+                  onHome();
+                }}
+              >
+                {homeLabel}
+              </button>
+            )}
             {!addInline && !adding && (
               <button
                 type="button"
@@ -1666,8 +1902,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
               }}
             >
               <span>
-                <b>Sygnał końca przerwy</b>
-                <span className="muted small">Słychać go także przy zablokowanym ekranie. Może ściszyć muzykę na czas przerwy.</span>
+                <b>Sygnał przy zablokowanym ekranie</b>
+                <span className="muted small">Gdy włączony, sygnał końca przerwy słychać nawet przy zablokowanym telefonie, ale aplikacja zatrzymuje wtedy muzykę z innych aplikacji. Wyłączony: muzyka gra dalej, a przy otwartym ekranie sygnał i tak zabrzmi.</span>
               </span>
               <span className="more-switch-state">{sound ? 'wł.' : 'wył.'}</span>
             </button>
@@ -1701,7 +1937,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             >
               <span>
                 <b>Zapowiedzi głosowe</b>
-                <span className="muted small">{canSpeak() ? 'Po przerwie i przy zmianie ćwiczenia: „Następna seria: przysiad, 60 kilogramów, 8 powtórzeń”.' : 'Ta przeglądarka nie ma syntezy mowy.'}</span>
+                <span className="muted small">{canSpeak() ? 'Po przerwie i przy zmianie ćwiczenia: „Następna seria: przysiad, 60 kilogramów, 8 powtórzeń”. Może na chwilę ściszyć muzykę.' : 'Ta przeglądarka nie ma syntezy mowy.'}</span>
               </span>
               <span className="more-switch-state">{voice ? 'wł.' : 'wył.'}</span>
             </button>
@@ -1714,7 +1950,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
                   setPainFor(painDefault());
                 }}
               >
-                Przerwij, bo boli
+                Coś boli
               </button>
             )}
             {!trainer && <RefComment clientId={client.id} sessionId={run.editSessionId} label="Komentarz do treningu" />}
@@ -1745,19 +1981,55 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         />
       )}
       {flash && <RestFlash text={flash} onClose={() => setFlash(null)} />}
+      {/* stały region „aria-live” — czytnik ekranu ogłasza rekord (sam nowo wstawiony baner bywa pomijany) */}
+      <div className="sr-only" aria-live="polite">
+        {prBanner ? `Nowy rekord: ${prBanner.name}, ${prBanner.main}` : ''}
+      </div>
+      {prBanner && (
+        <div className="pr-banner" aria-hidden="true" onPointerDown={() => setPrBanner(null)}>
+          <span className="pr-banner-icon" aria-hidden="true">
+            <Icon name="trophy" size={28} />
+          </span>
+          <span className="pr-banner-body">
+            <span className="pr-banner-eyebrow">Nowy rekord</span>
+            <strong className="pr-banner-main">{prBanner.main}</strong>
+            <span className="pr-banner-sub">
+              {prBanner.name} · {prBanner.sub}
+            </span>
+          </span>
+        </div>
+      )}
       {painFor != null && run.ex[painFor] && (
         <PainStopSheet
           run={run}
           initial={painFor}
           onClose={() => setPainFor(null)}
-          onStop={(k, level, spots) => reportPain(k, level, spots, true)}
-          onSkip={(k, level, spots) => reportPain(k, level, spots, false)}
+          onStop={(k, level, spots) => reportPain(k, level, spots, 'stop')}
+          onSkip={(k, level, spots) => reportPain(k, level, spots, 'skip')}
+          onGo={(k, level, spots) => reportPain(k, level, spots, 'go')}
+        />
+      )}
+      {painAck && <PainAckSheet level={painAck.level} skipped={painAck.skipped} onClose={() => setPainAck(null)} />}
+      {coachNoteFor != null && run.ex[coachNoteFor] && (
+        <ExNoteSheet
+          title="Notatka do ćwiczenia"
+          hint={`${run.ex[coachNoteFor].name}: zapisze się razem z treningiem, podopieczny zobaczy ją w zapisie.`}
+          name={run.ex[coachNoteFor].name}
+          text={run.ex[coachNoteFor].notes ?? ''}
+          onClose={() => setCoachNoteFor(null)}
+          onSave={async (text) => {
+            const k = coachNoteFor;
+            update((r) => {
+              r.ex[k].notes = text.trim();
+            });
+            setCoachNoteFor(null);
+          }}
         />
       )}
       {noteFor != null && run.ex[noteFor] && (
         <ExNoteSheet
           name={run.ex[noteFor].name}
-          text={exNoteFor(client.exNotes, run.ex[noteFor].name)?.text ?? ''}
+          text={exNoteFor(client.exNotes, run.ex[noteFor].name, akaOf(run.ex[noteFor].name))?.text ?? ''}
           onClose={() => setNoteFor(null)}
           onSave={async (text) => {
             if (await saveClientEntry(client.id, 'exNotes', exNoteEntry(run.ex[noteFor].name, text), text.trim() ? 'Notatka zapisana.' : 'Notatka usunięta.')) setNoteFor(null);
@@ -1778,6 +2050,24 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         />
       )}
       {plates && <PlateCalc kg={plates.kg} title={plates.title} onClose={() => setPlates(null)} />}
+      {camFor && run.ex[camFor.k] && (
+        <Suspense fallback={null}>
+          <CameraCoach
+            exName={run.ex[camFor.k].name}
+            hasLoad={!noLoad(camFor.k)}
+            vbtDrop={client.vbtDrop}
+            setLabel={`serii ${camFor.i + 1}`}
+            onClose={() => setCamFor(null)}
+            onFinish={({ reps, vel }) => {
+              const { k, i } = camFor;
+              setSet(k, i, { reps: String(reps), entered: true, ...(vel != null ? { vel: String(vel) } : {}) });
+              setCamFor(null);
+              toast(`Wpisano ${reps} ${plural(reps, 'powtórzenie', 'powtórzenia', 'powtórzeń')} do serii ${i + 1}${vel != null ? `, ${fmtVel(vel)}` : ''}. Sprawdź i zalicz serię.`);
+            }}
+          />
+        </Suspense>
+      )}
+      {warmOpen && <WarmupSheet kg={warmOpen.kg} title={warmOpen.title} onClose={() => setWarmOpen(null)} />}
       {layoutOpen && (
         <LayoutSheet
           canSavePlan={trainer}
@@ -1824,7 +2114,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
               ) : null;
             })()}
             <div className="scale-h">
-              <span>Jak ciężki był cały trening? (wymagane)</span>
+              <span>Jak ciężki był cały trening? (wymagane)<Term id="srpe" label="ocena całego treningu (sRPE)" /></span>
               <span className="muted small">0 = odpoczynek · 10 = maksimum{!trainer && !editing && finish.srpe !== '' && srpeHint === finish.srpe ? ' · podpowiedź ze średniego RPE serii' : ''}</span>
             </div>
             <div className={`scale scale-11 scale-fit ${missing === 'srpe' && finish.srpe === '' ? 'scale-missing' : ''}`}>
@@ -1852,7 +2142,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
                 <PainMap spots={finish.painMap} onChange={(painMap) => setFinish({ ...finish, painMap })} />
               </div>
             )}
-            {(trainer || editing || db.appointments.some((a) => a.clientId === client.id && a.date === run.date && a.status !== 'cancel')) && (
+            {(trainer || editing || db.appointments.some((a) => a.clientId === client.id && a.date === run.date && a.status !== 'cancel' && !a.kind)) && (
             <div className="field">
               <span>Z kim był trening?</span>
               <div className="seg" role="radiogroup" aria-label="Z kim był trening">
@@ -2017,7 +2307,10 @@ function RestBar({
   useEffect(() => {
     if (last) vibrate(18);
   }, [last, left]);
-  const minus = () => setRest({ ...rest, note, end: Math.max(Date.now() + 1000, rest.end - 15000) });
+  const minus = () => {
+    const end = Math.max(Date.now() + 1000, rest.end - 15000);
+    setRest({ ...rest, note, end, total: Math.max(Math.ceil((end - Date.now()) / 1000), rest.total - Math.round((rest.end - end) / 1000)) });
+  };
   const plus = () => setRest({ ...rest, note, end: rest.end + 15000, total: rest.total + 15 });
   const skip = () => setRest(null);
   return (
@@ -2060,7 +2353,7 @@ function RestFull({ label, note, left, pct, last, next, onMinus, onPlus, onSkip,
   return (
     <div ref={ref} className={`rest-full ${label !== 'Przerwa' ? 'is-hold' : ''} ${last ? 'is-last' : ''}`} role="dialog" aria-modal="true" aria-label={`${label} na cały ekran`} tabIndex={-1}>
       <div className="rf-bar" aria-hidden="true">
-        <span style={{ width: `${pct}%` }} />
+        <span style={{ transform: `scaleX(${pct / 100})` }} />
       </div>
       <div className="rf-top">
         <span className="rf-label">
@@ -2506,12 +2799,14 @@ function PainStopSheet({
   onClose,
   onStop,
   onSkip,
+  onGo,
 }: {
   run: Run;
   initial: number;
   onClose: () => void;
   onStop: (k: number, level: number, spots: PainSpot[]) => void;
   onSkip: (k: number, level: number, spots: PainSpot[]) => void;
+  onGo: (k: number, level: number, spots: PainSpot[]) => void;
 }) {
   const [k, setK] = useState(initial);
   const [level, setLevel] = useState<number | null>(null);
@@ -2520,10 +2815,18 @@ function PainStopSheet({
   const spotMax = Math.max(0, ...spots.map((x) => x.level ?? 0));
   const lvl = Math.max(level ?? 0, spotMax);
   const ready = lvl > 0;
+  // nowe miejsce dostaje wartość wybraną na skali (wcześniej zawsze 5, więc „3” zapisywało się jako 5)
+  const key = (x: PainSpot) => `${x.area}|${x.side ?? ''}`;
+  const changeSpots = (next: PainSpot[]) => setSpots(next.map((x) => (level != null && level > 0 && !spots.some((o) => key(o) === key(x)) ? { ...x, level } : x)));
+  const pickLevel = (v: number) => {
+    // miejsca, które miały wartość ze skali, idą za skalą
+    setSpots((cur) => cur.map((x) => (level != null && x.level === level ? { ...x, level: v } : x)));
+    setLevel(v);
+  };
   return (
-    <Sheet label="Przerwij, bo boli" onClose={onClose}>
+    <Sheet label="Coś boli" onClose={onClose}>
       <div className="between sheet-top">
-        <h2>Co boli?</h2>
+        <h2>Coś boli</h2>
         <button className="icon-btn" aria-label="Zamknij" onClick={onClose}>
           <Icon name="x" />
         </button>
@@ -2548,46 +2851,86 @@ function PainStopSheet({
       </div>
       <div className="scale scale-11 scale-fit" role="radiogroup" aria-label="Natężenie bólu">
         {Array.from({ length: 11 }, (_, v) => (
-          <button key={v} type="button" role="radio" aria-checked={level === v} className={level === v ? 'active' : ''} onClick={() => setLevel(v)}>
+          <button key={v} type="button" role="radio" aria-checked={level === v} className={level === v ? 'active' : ''} onClick={() => pickLevel(v)}>
             {v}
           </button>
         ))}
       </div>
+      <p className="muted small pain-thresholds">Do 2: w porządku. 3–5: można ćwiczyć, jeśli nie narasta. 6 i więcej: lepiej skończyć.</p>
       <div className="field pain-where">
         <span>Gdzie boli?</span>
-        <PainMap spots={spots} onChange={setSpots} />
+        <PainMap spots={spots} onChange={changeSpots} />
       </div>
       {!ready && <p className="muted small">Zaznacz, jak mocno boli (od 1 do 10), na skali albo na sylwetce.</p>}
-      <div className="pain-stop-actions">
-        <button type="button" className="btn btn-primary btn-lg btn-block pain-stop-end" disabled={!ready} onClick={() => ready && onStop(k, lvl, spots)}>
-          Zakończ trening
-          <small>zrobione serie zostaną zapisane</small>
+      <div className="pain-stop-actions pain-three">
+        <button type="button" className="pain-opt" disabled={!ready || lvl >= 6} onClick={() => ready && onGo(k, lvl, spots)}>
+          <Icon name="play" size={18} />
+          <span>
+            Ćwiczę dalej
+            <small>{lvl >= 6 ? 'przy bólu 6 i więcej lepiej nie' : 'zapisz i wróć do serii'}</small>
+          </span>
         </button>
-        <button type="button" className="btn btn-secondary btn-block pain-stop-skip" disabled={!ready} onClick={() => ready && onSkip(k, lvl, spots)}>
-          Pomiń to ćwiczenie i kontynuuj
+        <button type="button" className="pain-opt" disabled={!ready} onClick={() => ready && onSkip(k, lvl, spots)}>
+          <Icon name="chevR" size={18} />
+          <span>
+            Pomijam to ćwiczenie
+            <small>przejdź do następnego</small>
+          </span>
         </button>
-        <button type="button" className="btn btn-ghost btn-block" onClick={onClose}>
-          Wróć do treningu
+        <button type="button" className="pain-opt" disabled={!ready} onClick={() => ready && onStop(k, lvl, spots)}>
+          <Icon name="x" size={18} />
+          <span>
+            Kończę trening
+            <small>zrobione serie zostaną zapisane</small>
+          </span>
         </button>
       </div>
     </Sheet>
   );
 }
 
+/** Po zgłoszeniu bólu: uspokojenie, próg i kontakt z trenerem. */
+function PainAckSheet({ level, skipped, onClose }: { level: number; skipped: boolean; onClose: () => void }) {
+  const { profile } = useTrainerProfile();
+  const tel = profile.phone?.replace(/[^\d+]/g, '');
+  return (
+    <Sheet label="Wysłano do trenera" onClose={onClose}>
+      <div className="pain-ack">
+        <h2>Dobrze, że dajesz znać</h2>
+        <p>
+          Trener dostał wiadomość: ból {level}/10. {skipped ? 'To ćwiczenie jest pominięte, reszta treningu zostaje.' : 'Ćwicz dalej spokojnie.'}
+        </p>
+        <p className="muted small">{level <= 2 ? 'Do 2 to zwykle nic groźnego.' : 'Przy 3–5 można ćwiczyć, jeśli ból nie narasta i rano wraca do normy. Jeśli rośnie, pomiń ćwiczenie albo zakończ trening.'}</p>
+        {profile.replyHours && <p className="muted small">Trener: {profile.replyHours}</p>}
+        <div className="pain-ack-actions">
+          <button type="button" className="btn btn-primary btn-lg btn-block" onClick={onClose}>
+            Wracam do treningu
+          </button>
+          {tel && (
+            <a className="btn btn-secondary btn-block" href={`tel:${tel}`}>
+              Zadzwoń do trenera
+            </a>
+          )}
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
 /** Prywatna notatka do ćwiczenia (wraca przy każdym treningu z tym ćwiczeniem; trener też ją widzi). */
-function ExNoteSheet({ name, text: initial, onClose, onSave }: { name: string; text: string; onClose: () => void; onSave: (text: string) => Promise<void> }) {
+function ExNoteSheet({ name, text: initial, onClose, onSave, title, hint }: { name: string; text: string; onClose: () => void; onSave: (text: string) => Promise<void>; title?: string; hint?: string }) {
   const [text, setText] = useState(initial);
   const [busy, setBusy] = useState(false);
   return (
     <Sheet label="Notatka do ćwiczenia" onClose={onClose}>
       <div className="between sheet-top">
-        <h2>Twoja notatka</h2>
+        <h2>{title ?? 'Twoja notatka'}</h2>
         <button className="icon-btn" aria-label="Zamknij" onClick={onClose}>
           <Icon name="x" />
         </button>
       </div>
       <p className="muted small">
-        {name}: np. „siedzisko na 4”, „lewy kabel”. Pokaże się przy każdym treningu z tym ćwiczeniem. Trener też ją widzi.
+        {hint ?? `${name}: np. „siedzisko na 4”, „lewy kabel”. Pokaże się przy każdym treningu z tym ćwiczeniem. Trener też ją widzi.`}
       </p>
       <label className="field">
         <span>Notatka</span>

@@ -279,7 +279,7 @@ export function BulkSubsModal({ onClose, latest }: { onClose: () => void; latest
         </Field>
       </div>
       {list.length === 0 ? (
-        <p className="muted">Nikt nie ma rozliczenia „abonament”. Ustaw je w Profilu klienta (Rozliczenie).</p>
+        <p className="muted">Nikt nie ma rozliczenia „abonament”. Ustaw je w Profilu podopiecznego (Rozliczenie).</p>
       ) : (
         <ul className="pay-bulk-list">
           {list.map((c) => {

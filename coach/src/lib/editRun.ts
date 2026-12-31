@@ -1,5 +1,5 @@
 import type { TrainingSession } from '../domain';
-import { runToExercises, type Run } from './run';
+import { runToExercises, sessionToRun, type Run } from './run';
 
 /** JSON z posortowanymi kluczami i bez pól `undefined` — porównanie niezależne od kolejności kluczy (jsonb w bazie). */
 export function stableJson(v: unknown): string {
@@ -21,5 +21,9 @@ export function stableJson(v: unknown): string {
 export function isUnchangedEdit(run: Run | null | undefined, saved: TrainingSession | undefined): boolean {
   if (!run?.editSessionId || !saved || saved.id !== run.editSessionId) return false;
   if ((run.name || 'Trening') !== (saved.workoutName || 'Trening') || run.date !== saved.date) return false;
-  return stableJson(runToExercises(run)) === stableJson(saved.exercises);
+  const now = stableJson(runToExercises(run));
+  if (now === stableJson(saved.exercises)) return true;
+  // zapis sprzed obecnego formatu (bez dziennika serii, szybki wpis biegu, import): porównanie z tym samym zapisem
+  // przepuszczonym przez ten sam tor (zapis → poprawki → ćwiczenia), inaczej drobne różnice formatu wyglądają jak zmiana
+  return now === stableJson(runToExercises(sessionToRun(saved)));
 }

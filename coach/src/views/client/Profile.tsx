@@ -1,8 +1,13 @@
 import { ComebackSettings } from './ComebackSettings';
-import { ClientHealth, ClientIntakeCard } from './Health';
+import { ReturnPlanCard } from './ReturnPlanCard';
+import { CycleRuleSettings } from './CycleRule';
+import { isFemale } from '../../lib/gender';
+import { VbtSettings } from './VbtSettings';
+import { ClientHealth, ClientIntakeCard, trainerNotesOf } from './Health';
 import { useEffect, useRef, useState } from 'react';
 import { Card, Empty, Field, Icon, IconBtn, Modal, Tag } from '../../components/ui';
-import type { Billing, Client, ClientStatus } from '../../domain';
+import type { Billing, Client, ClientSource, ClientStatus, TrainerNotes } from '../../domain';
+import { END_REASONS, SOURCES, SOURCE_LABEL } from '../../lib/bizStats';
 import { del, put } from '../../data/db';
 import { sessionsOf } from '../../data/ops';
 import { useStore } from '../../data/store';
@@ -32,7 +37,16 @@ export function toDraft(c: Partial<Client>): Draft {
   d.runHrMax = c.run?.hrMax != null ? String(c.run.hrMax) : '';
   d.runT5k = c.run?.t5k ?? '';
   d.runLthr = c.run?.lthr != null ? String(c.run.lthr) : '';
+  d.source = c.source ?? '';
   return d;
+}
+
+/** Notatki trenera z ustawionym (albo usuniętym, gdy pusty) powodem zakończenia współpracy. */
+export function withEndReason(tn: TrainerNotes, reason: string): TrainerNotes {
+  const next: TrainerNotes = { ...tn };
+  if (reason.trim()) next.endReason = reason.trim();
+  else delete next.endReason;
+  return next;
 }
 
 export function fromDraft(base: Client, d: Draft): Client {
@@ -44,6 +58,13 @@ export function fromDraft(base: Client, d: Draft): Client {
   if (c.email) c.email = c.email.toLowerCase();
   for (const k of DATE_FIELDS) (c as unknown as Record<string, unknown>)[k] = d[k] || undefined;
   for (const k of NUM_FIELDS) (c as unknown as Record<string, unknown>)[k] = num(d[k]) ?? undefined;
+  // skąd przyszedł: pole może nie istnieć w starszych szkicach — wtedy zostaje zapisane
+  if (d.source !== undefined) c.source = (SOURCES as readonly string[]).includes(d.source) ? (d.source as ClientSource) : undefined;
+  // powrót do współpracy: data i powód zakończenia przestają obowiązywać
+  if (c.status !== 'zakończony' && (base.endedAt || base.endReason)) {
+    delete c.endedAt;
+    delete c.endReason;
+  }
   // bieganie: strefy tętna / tempa (pola z formularza; brak — bez zmian w zapisie)
   if (d.runHrMax !== undefined || d.runT5k !== undefined || d.runLthr !== undefined) {
     const hrMax = num(d.runHrMax ?? '') ?? undefined;
@@ -115,6 +136,16 @@ export function ClientFields({ d, set, compact }: { d: Draft; set: (k: string, v
           </Field>
           <Field label="Najbliższy start / cel">{inp('targetDate', 'date')}</Field>
           <Field label="Początek współpracy">{inp('startDate', 'date')}</Field>
+          <Field label="Skąd przyszedł">
+            <select className="input" value={d.source ?? ''} onChange={(e) => set('source', e.target.value)}>
+              <option value="">—</option>
+              {SOURCES.map((k) => (
+                <option key={k} value={k}>
+                  {SOURCE_LABEL[k]}
+                </option>
+              ))}
+            </select>
+          </Field>
           <Field label="Status">
             <select className="input" value={d.status} onChange={(e) => set('status', e.target.value)}>
               <option value="aktywny">aktywny</option>
@@ -170,6 +201,19 @@ export function ClientProfile({ client }: { client: Client }) {
   const { db, apply, ask } = useStore();
   const { openModal, closeClient } = useNav();
   const [d, setD] = useState<Draft>(() => toDraft(client));
+  // zmiany spoza formularza (e-mail z „Zaproś do aplikacji”, inne urządzenie, aplikacja podopiecznego) trafiają do szkicu;
+  // pola, które trener właśnie zmienia, zostają jego — autozapis nie nadpisze nowszych danych starymi
+  const synced = useRef<Draft>(d);
+  useEffect(() => {
+    const fresh = toDraft(client);
+    const before = synced.current;
+    synced.current = fresh;
+    setD((cur) => {
+      const next: Draft = { ...fresh };
+      for (const k of Object.keys(cur)) if (cur[k] !== before[k]) next[k] = cur[k];
+      return next;
+    });
+  }, [client]);
   const [dirty, setDirty] = useState(false);
   const [ending, setEnding] = useState<EndSummary | null>(null);
   const set = (k: string, v: string) => {
@@ -178,13 +222,15 @@ export function ClientProfile({ client }: { client: Client }) {
     setD((x) => ({ ...x, [k]: v }));
     setDirty(true);
   };
-  const finishEnd = async (cancelIds: string[], refund: boolean) => {
+  const finishEnd = async (cancelIds: string[], refund: boolean, reason = '') => {
     if (!ending || !d.name.trim()) return;
     const today = todayISO();
     const rp = refund ? refundPayment(ending, today, uid()) : null;
     const base = fromDraft(client, { ...d, status: 'zakończony' });
-    const next = { ...base, ...(rp ? { payments: [...base.payments, rp] } : {}) };
-    const changes: Change[] = [put('clients', next), ...ending.future.filter((a) => cancelIds.includes(a.id)).map((a) => put('appointments', cancelByTrainer(a)))];
+    const next: Client = { ...base, endedAt: today, ...(rp ? { payments: [...base.payments, rp] } : {}) };
+    // powód zakończenia: tylko w prywatnych notatkach trenera (dane klienta czyta też podopieczny)
+    delete next.endReason;
+    const changes: Change[] = [put('clients', next), put('trainer_notes', withEndReason(trainerNotesOf(db.trainer_notes, client.id), reason)), ...ending.future.filter((a) => cancelIds.includes(a.id)).map((a) => put('appointments', cancelByTrainer(a)))];
     const parts = [cancelIds.length && `odwołano ${cancelIds.length} ${plural(cancelIds.length, 'wizytę', 'wizyty', 'wizyt')}`, rp && `zwrot ${pln(-rp.amount)}`].filter(Boolean);
     if (await apply(changes, `Współpraca zakończona${parts.length ? `: ${parts.join(', ')}` : ''}.`)) {
       setD((x) => ({ ...x, status: 'zakończony' }));
@@ -193,9 +239,15 @@ export function ClientProfile({ client }: { client: Client }) {
     }
   };
 
+  /** Powrót do współpracy: powód zakończenia znika też z prywatnych notatek. */
+  const reasonCleanup = (next: Client): Change[] => {
+    const tn = db.trainer_notes.find((n) => n.clientId === client.id);
+    return next.status !== 'zakończony' && tn?.endReason ? [put('trainer_notes', withEndReason(tn, ''))] : [];
+  };
   const save = async (quiet = false) => {
     if (!d.name.trim()) return;
-    await apply([put('clients', fromDraft(client, d))], quiet ? undefined : 'Zapisano zmiany.');
+    const next = fromDraft(client, d);
+    await apply([put('clients', next), ...reasonCleanup(next)], quiet ? undefined : 'Zapisano zmiany.');
     setDirty(false);
   };
   // autozapis: chwilę po ostatniej zmianie i przy wyjściu z zakładki (zmiany nie giną po przejściu do „Przegląd”)
@@ -251,16 +303,19 @@ export function ClientProfile({ client }: { client: Client }) {
     <div className="stack profile-stack">
       <AccountStatusCard client={client} />
       <ClientIntakeCard client={client} />
-      <ClientHealth client={client} />
+      <div id="client-health" className="scroll-anchor">
+        <ClientHealth client={client} />
+      </div>
       <form
-        className="card"
+        id="client-data"
+        className="card scroll-anchor"
         onSubmit={(e) => {
           e.preventDefault();
           void save();
         }}
       >
         <div className="card-head">
-          <h4>Dane zawodnika</h4>
+          <h4>Dane podopiecznego</h4>
           {dirty ? (
             <button type="submit" className="btn btn-primary btn-sm">
               Zapisz
@@ -304,7 +359,10 @@ export function ClientProfile({ client }: { client: Client }) {
         )}
       </Card>
 
+      <ReturnPlanCard client={client} />
       <ComebackSettings client={client} />
+      {(isFemale(client) || client.cycleRule) && <CycleRuleSettings client={client} />}
+      <VbtSettings client={client} />
       {ending && <EndClientModal client={client} s={ending} onClose={() => setEnding(null)} onConfirm={finishEnd} />}
 
       <Card className="section-gap" title="Dane osobowe (RODO)">
@@ -323,13 +381,14 @@ export function ClientProfile({ client }: { client: Client }) {
 }
 
 /** Okno przy zmianie statusu na „zakończony”: przyszłe wizyty, niewykorzystany pakiet, tryb tylko do odczytu. */
-function EndClientModal({ client, s, onClose, onConfirm }: { client: Client; s: EndSummary; onClose: () => void; onConfirm: (cancelIds: string[], refund: boolean) => void }) {
+function EndClientModal({ client, s, onClose, onConfirm }: { client: Client; s: EndSummary; onClose: () => void; onConfirm: (cancelIds: string[], refund: boolean, reason: string) => void }) {
   const [cancel, setCancel] = useState(true);
+  const [reason, setReason] = useState('');
   const [refund, setRefund] = useState<'refund' | 'keep'>('keep');
   const first = client.name.split(' ')[0];
   const n = s.future.length;
   return (
-    <Modal title="Zakończyć współpracę?" onClose={onClose} onSubmit={() => onConfirm(cancel ? s.future.map((a) => a.id) : [], refund === 'refund')} submitLabel="Zakończ współpracę">
+    <Modal title="Zakończyć współpracę?" onClose={onClose} onSubmit={() => onConfirm(cancel ? s.future.map((a) => a.id) : [], refund === 'refund', reason)} submitLabel="Zakończ współpracę">
       {n > 0 ? (
         <div className="end-block">
           <label className="tp-check">
@@ -375,6 +434,18 @@ function EndClientModal({ client, s, onClose, onConfirm }: { client: Client; s: 
           {refund === 'refund' && <p className="small muted">W płatnościach pojawi się zwrot −{pln(s.value)} (pakiet wyzeruje się).</p>}
         </div>
       )}
+      <div className="end-block">
+        <Field label="Powód zakończenia (opcjonalnie)" hint="Do statystyk w Płatnościach, zakładka Liczby.">
+          <select className="input" value={reason} onChange={(e) => setReason(e.target.value)}>
+            <option value="">—</option>
+            {END_REASONS.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
       <p className="small coach-note-lite">
         Konto podopiecznego ({first}) w aplikacji będzie tylko do odczytu. Historia zostaje, status zmienisz w każdej chwili.
       </p>

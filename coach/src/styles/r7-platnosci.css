@@ -225,3 +225,19 @@
     justify-content: center;
   }
 }
+
+/* Płatności → Liczby (lib/bizStats.ts) */
+.biz-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.biz-sources {
+  margin-top: var(--space-4);
+}
+.biz-note {
+  margin-top: var(--space-3);
+}

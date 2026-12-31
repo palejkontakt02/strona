@@ -3,9 +3,7 @@ import type { Client, ConsentKind } from '../domain';
 import { useStore } from '../data/store';
 import { Sheet } from './Sheet';
 import { Icon } from './ui';
-import { ADMIN, CONSENT_TEXT, consentDate, consentEntry, consentOf, consentState } from '../lib/rodo';
-
-const KINDS: ConsentKind[] = ['health', 'media'];
+import { ADMIN, ALL_CONSENTS, CONSENT_TEXT, PROMPT_CONSENTS, consentDate, consentEntry, consentOf, consentState } from '../lib/rodo';
 
 const fmtWhen = (iso?: string) =>
   iso ? new Date(iso).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
@@ -14,6 +12,7 @@ const fmtWhen = (iso?: string) =>
 const WITHDRAW_NOTE: Record<ConsentKind, string> = {
   health: 'Wycofuję zgodę na przetwarzanie danych o moim zdrowiu (dane szczególnie chronione). Proszę o usunięcie tych danych z mojego profilu.',
   media: 'Wycofuję zgodę na zdjęcia sylwetki i nagrania techniki. Proszę o usunięcie moich zdjęć i nagrań.',
+  publish: 'Wycofuję zgodę na publikację moich wyników. Proszę nie publikować grafik z moimi wynikami i usunąć już opublikowane.',
 };
 
 /** Zapis zgody (i — przy wycofaniu — wiadomość do trenera). */
@@ -36,7 +35,7 @@ function useConsentSave(client: Client) {
 export function Consents({
   client,
   variant,
-  only = KINDS,
+  only,
   readOnly,
   onDone,
   onLater,
@@ -56,9 +55,9 @@ export function Consents({
   return (
     <div className={`consents consents-${variant}`}>
       {variant === 'prompt' ? (
-        <ConsentPrompt client={client} only={only} readOnly={readOnly} onDone={onDone} onLater={onLater} onMore={() => setMore(true)} saveLabel={saveLabel} />
+        <ConsentPrompt client={client} only={only ?? PROMPT_CONSENTS} readOnly={readOnly} onDone={onDone} onLater={onLater} onMore={() => setMore(true)} saveLabel={saveLabel} />
       ) : (
-        <ConsentSettings client={client} only={only} readOnly={readOnly} onMore={() => setMore(true)} />
+        <ConsentSettings client={client} only={only ?? ALL_CONSENTS} readOnly={readOnly} onMore={() => setMore(true)} />
       )}
       {more && <ClauseSheet onClose={() => setMore(false)} />}
     </div>
@@ -157,7 +156,9 @@ function ConsentSettings({ client, only, readOnly, onMore }: { client: Client; o
       const sure = await ask(
         k === 'health'
           ? 'Wycofać zgodę na dane o zdrowiu? Ankieta zdrowotna, ból i samopoczucie przestaną być zbierane, a trener dostanie prośbę o usunięcie tych danych. Bez nich trener nie dopasuje bezpiecznie obciążeń.'
-          : 'Wycofać zgodę na zdjęcia i nagrania? Zdjęcia sylwetki i nagrania techniki zostaną wyłączone, a trener dostanie prośbę o usunięcie dotychczasowych.',
+          : k === 'media'
+            ? 'Wycofać zgodę na zdjęcia i nagrania? Zdjęcia sylwetki i nagrania techniki zostaną wyłączone, a trener dostanie prośbę o usunięcie dotychczasowych.'
+            : 'Wycofać zgodę na publikację wyników? Trener nie będzie mógł przygotować grafiki z Twoim rekordem i dostanie prośbę o usunięcie opublikowanych.',
         { confirm: 'Wycofaj zgodę' },
       );
       if (!sure) return;
@@ -235,6 +236,7 @@ export function ClauseSheet({ onClose }: { onClose: () => void }) {
           <li>Prowadzenie treningów personalnych, plan, historia treningów, kontakt z trenerem i wizyty: wykonanie umowy (art. 6 ust. 1 lit. b RODO).</li>
           <li>Dane o zdrowiu (urazy, choroby, ból, ankieta PAR-Q, samopoczucie): Twoja wyraźna zgoda, żeby bezpiecznie dobrać ćwiczenia i obciążenia.</li>
           <li>Zdjęcia sylwetki i nagrania techniki: Twoja zgoda (art. 6 ust. 1 lit. a RODO).</li>
+          <li>Publikacja Twoich wyników przez trenera (grafika z rekordem, np. na Instagramie): tylko za Twoją zgodą (art. 6 ust. 1 lit. a RODO), którą wycofasz w każdej chwili.</li>
           <li>Rozliczenia (płatności): obowiązki podatkowe i rachunkowe (art. 6 ust. 1 lit. c RODO).</li>
         </ul>
         <h4>Odbiorcy</h4>

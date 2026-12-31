@@ -134,3 +134,23 @@
 :root[data-style="lookbook"] .icon-btn.round {
   border-radius: 50%;
 }
+
+/* ---------- ruch w wyglądzie „Kanciasty”: krótka, ostra odpowiedź na dotyk (bez skalowania i odbić) ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-style="lookbook"] :is(.btn, .chip, .start-tile, .ath-tab, .pmap-tile, .seg button):not(:disabled) {
+    transition: transform 90ms linear, background-color 120ms linear, border-color 120ms linear;
+  }
+  :root[data-style="lookbook"] :is(.btn, .chip, .start-tile, .ath-tab, .pmap-tile, .seg button):not(:disabled):active {
+    transform: translateY(1px);
+  }
+}
+
+/* „Trening własny” / „Powtórz ostatni” na telefonie: wielkie litery nie mieszczą się w połowie ekranu — zawijamy zamiast ucinać */
+:root[data-style='lookbook'] .ath .ath-quick .btn {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  letter-spacing: 0.02em;
+  line-height: 1.15;
+  padding-inline: 8px;
+}

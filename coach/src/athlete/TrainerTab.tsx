@@ -12,7 +12,10 @@ import { apptIcs, icsName } from '../lib/ics';
 import { upcomingVisits } from './History';
 import { AthletePayments } from './AthletePayments';
 import { TrainerCard, VacationBanner } from './TrainerInfo';
+import { MaterialsShelf } from '../components/Materials';
 import { useTrainerProfile } from '../data/trainerProfile';
+import { WelcomeTrainerCard } from './WelcomeVideo';
+import { GlossaryButton } from '../components/Term';
 
 const OPEN_KEY = 'fitowa-visits-open';
 
@@ -23,7 +26,7 @@ async function addToCalendar(a: Appointment, location?: string) {
   const file = new File([ics], name, { type: 'text/calendar' });
   try {
     if (navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], title: 'Trening z trenerem' });
+      await navigator.share({ files: [file], title: a.kind ? `${a.kind} u trenera` : 'Trening z trenerem' });
       return;
     }
   } catch (e) {
@@ -99,6 +102,7 @@ export function Visits({ client, preview }: { client: Client; preview?: boolean 
                   <span className="visit-time">{a.time}</span>
                   <div className="grow">
                     <span className="first-cap">{a.date === today ? 'Dziś' : fmtLong(a.date)}</span>
+                    {a.kind && <span className="visit-kind-tag">{a.kind}</span>}
                     <div className="small muted">
                       <LocationTag id={a.locationId} />
                       {!a.locationId && a.location}
@@ -207,7 +211,7 @@ function CancelSheet({ a, preview, onClose }: { a: Appointment; preview?: boolea
 /**
  * Zakładka „Trener”: zwijany blok najbliższych wizyt, pod nim rozmowa na całą wysokość
  * (pole wpisywania przyklejone na dole nad dolnym paskiem, przewinięta do najnowszej wiadomości).
- * `mode="preview"` — trener w trybie zawodnika: pisze jako trener.
+ * `mode="preview"` — trener w trybie podopiecznego: pisze jako trener.
  */
 export function TrainerTab({ client, mode }: { client: Client; mode: 'client' | 'preview' }) {
   const preview = mode === 'preview';
@@ -228,8 +232,11 @@ export function TrainerTab({ client, mode }: { client: Client; mode: 'client' | 
       >
         <Icon name="chat" size={16} /> {preview ? 'Rozmowa' : 'Napisz do trenera'}
       </button>
+      <WelcomeTrainerCard />
+      <MaterialsShelf client={client} />
       <AthletePayments client={client} preview={preview} />
       <Visits client={client} preview={preview} />
+      <GlossaryButton className="btn btn-ghost btn-block trainer-glossary" />
       <section id="trainer-chat" className="trainer-chat" aria-label={preview ? `Rozmowa: ${client.name}` : 'Rozmowa z trenerem'}>
         <h2 className="trainer-chat-title">{preview ? `Rozmowa: ${client.name}` : 'Rozmowa z trenerem'}</h2>
         <Chat client={client} side="client" asTrainer={preview} full />

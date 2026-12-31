@@ -56,6 +56,8 @@ export function setCells(e: PlanExercise, perRep = false): (GridCell & { no: str
 }
 
 export interface GridRow {
+  /** Unikalny klucz wiersza: nazwa, a przy powtórzeniu w tej samej jednostce „nazwa␀2”. */
+  key: string;
   name: string;
   /** Oznaczenie w tygodniu odniesienia; gdy w innych tygodniach ćwiczenie ma inną literę — wszystkie po kolei („A/B”). */
   label: string;
@@ -96,30 +98,54 @@ export interface GridOpts {
  */
 export function planGrid(plan: Plan, warm: (slot: string) => boolean, perRep = false, opts: GridOpts = {}): GridSlot[] {
   const names: string[] = [];
-  for (const w of plan.weeks) for (const k of w.workouts) if (!names.includes(k.name)) names.push(k.name);
+  // dwie jednostki o tej samej nazwie w jednym tygodniu: druga dostaje własny wiersz „Nazwa (2)” (żadna nie znika z tabeli)
+  const slotsOf = (w: Plan['weeks'][number]) => {
+    const n = new Map<string, number>();
+    return w.workouts.map((k) => {
+      const i = n.get(k.name) ?? 0;
+      n.set(k.name, i + 1);
+      return { k, slot: i ? `${k.name} (${i + 1})` : k.name };
+    });
+  };
+  for (const w of plan.weeks) for (const x of slotsOf(w)) if (!names.includes(x.slot)) names.push(x.slot);
   const refWeekId = plan.weeks[Math.min(Math.max(0, opts.refWeek ?? 0), Math.max(0, plan.weeks.length - 1))]?.id;
   return names.map((slot) => {
     const cols = plan.weeks.flatMap((w, wi) => {
-      const k = w.workouts.find((x) => x.name === slot);
+      const k = slotsOf(w).find((x) => x.slot === slot)?.k;
       return k ? [{ week: w, k, date: workoutDate(plan, wi, k) }] : [];
     });
     // Kolejność wierszy: najpierw tydzień odniesienia, potem ćwiczenia, których w nim nie ma (z dalszych tygodni).
     const ordered = [...cols.filter((c) => c.week.id === refWeekId), ...cols.filter((c) => c.week.id !== refWeekId)];
-    const base: { name: string; first: PlanExercise }[] = [];
+    // to samo ćwiczenie dwa razy w jednostce (np. deska na początku i na końcu obwodu) — osobne wiersze
+    const keysOf = (ex: PlanExercise[]) => {
+      const n = new Map<string, number>();
+      return ex.map((e) => {
+        const i = (n.get(e.name) ?? 0) + 1;
+        n.set(e.name, i);
+        return i > 1 ? `${e.name}\u0000${i}` : e.name;
+      });
+    };
+    const exOf = (ex: PlanExercise[], key: string) => ex[keysOf(ex).indexOf(key)];
+    const base: { key: string; name: string; first: PlanExercise }[] = [];
     for (const c of ordered) {
-      c.k.exercises.forEach((e) => {
-        if (e.name.trim() && !base.some((r) => r.name === e.name)) base.push({ name: e.name, first: e });
+      const ks = keysOf(c.k.exercises);
+      c.k.exercises.forEach((e, i) => {
+        if (e.name.trim() && !base.some((r) => r.key === ks[i])) base.push({ key: ks[i], name: e.name, first: e });
       });
     }
     const colLabels = cols.map(({ k }) => {
       const labels = exerciseLabels(k.exercises);
+      const ks = keysOf(k.exercises);
       const m = new Map<string, string>();
-      k.exercises.forEach((e, i) => { if (e.name.trim() && !m.has(e.name)) m.set(e.name, labels[i]); });
+      k.exercises.forEach((e, i) => { if (e.name.trim() && !m.has(ks[i])) m.set(ks[i], labels[i]); });
       return m;
     });
-    const seqOf = (c: (typeof cols)[number]) => base.map((r) => r.name).filter((n) => c.k.exercises.some((e) => e.name === n));
+    const seqOf = (c: (typeof cols)[number]) => {
+      const ks = keysOf(c.k.exercises);
+      return base.map((r) => r.key).filter((n) => ks.includes(n));
+    };
     const orderVaries = cols.some((c) => {
-      const mine = c.k.exercises.map((e) => e.name).filter((n, i, a) => n.trim() && a.indexOf(n) === i);
+      const mine = keysOf(c.k.exercises).filter((_, i) => c.k.exercises[i].name.trim());
       const ref = seqOf(c);
       return mine.join('\u0000') !== ref.join('\u0000');
     });
@@ -128,7 +154,7 @@ export function planGrid(plan: Plan, warm: (slot: string) => boolean, perRep = f
     const rows: GridRow[] = base.map((r) => {
       const isCardio = r.first.cardio ?? cardioByName(r.name);
       const keyed = cols.map(({ k }) => {
-        const e = k.exercises.find((x) => x.name === r.name);
+        const e = exOf(k.exercises, r.key);
         if (!e) return null;
         const cells = setCells(e, perRep);
         if (isCardio) return new Map(cells.map((c, idx) => [`x${idx + 1}`, c] as const));
@@ -146,15 +172,15 @@ export function planGrid(plan: Plan, warm: (slot: string) => boolean, perRep = f
         key,
         cells: keyed.map((m) => (m == null ? (i === 0 ? ('none' as const) : null) : (m.get(key) ?? null))),
       }));
-      const labels = colLabels.map((m) => m.get(r.name));
+      const labels = colLabels.map((m) => m.get(r.key));
       const refIdx = cols.findIndex((c) => c.week.id === refWeekId && labels[cols.indexOf(c)]);
       const refLabel = labels[refIdx >= 0 ? refIdx : labels.findIndex(Boolean)] ?? '';
       const uniq = [refLabel, ...labels.filter((l): l is string => !!l && l !== refLabel)].filter((l, i, a) => a.indexOf(l) === i);
       const label = uniq.join('/');
-      const weekNotes = cols.map(({ k }) => k.exercises.find((x) => x.name === r.name)?.notes?.trim() || undefined);
+      const weekNotes = cols.map(({ k }) => exOf(k.exercises, r.key)?.notes?.trim() || undefined);
       const uNotes = [...new Set(weekNotes.filter(Boolean))];
       const notes = uNotes.length <= 1 ? uNotes[0] : cols.map((c, i) => (weekNotes[i] ? `${c.week.name}: ${weekNotes[i]}` : '')).filter(Boolean).join(' · ');
-      return { name: r.name, label, labels, notes, weekNotes, notesVary: uNotes.length > 1, linked: /\d$/.test(refLabel) && !refLabel.endsWith('1'), rest: r.first.rest || undefined, cardio: !!isCardio, loadPer: !isCardio && !isTimed(r.first) && loadPerOf(r.first) ? LOAD_PER_TEXT[loadPerOf(r.first)!] : undefined, lines };
+      return { key: r.key, name: r.name, label, labels, notes, weekNotes, notesVary: uNotes.length > 1, linked: /\d$/.test(refLabel) && !refLabel.endsWith('1'), rest: r.first.rest || undefined, cardio: !!isCardio, loadPer: !isCardio && !isTimed(r.first) && loadPerOf(r.first) ? LOAD_PER_TEXT[loadPerOf(r.first)!] : undefined, lines };
     });
     return { name: slot, cols, rows, hasWarm, orderVaries };
   });

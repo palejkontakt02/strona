@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { normalizeProfile } from '../lib/trainerProfile';
+import { isMissingTable, mergeProfile, normalizePrivate, privateChanged, publicChanged, splitProfile, type TrainerPrivate } from '../lib/trainerPrivate';
+import type { MonthGoals } from '../lib/monthGoals';
+import type { TravelTable } from '../lib/hourlyRate';
 import { cloudMode } from './config';
 import { supabase } from './supabase';
 
@@ -7,6 +10,8 @@ import { supabase } from './supabase';
  * Profil trenera — widoczny także dla podopiecznych (imię, zdjęcie, telefon, dane do przelewu,
  * godziny odpowiedzi, urlop). Jeden rekord. W chmurze: tabela `trainer_profile` (sekcja 29
  * w hardening.sql; zapis tylko trener, odczyt każdy zalogowany). Lokalnie: localStorage.
+ * Wyjątek: cele miesiąca i czasy dojazdu (`monthGoals`, `travel`) to dane tylko trenera. W chmurze
+ * leżą w tabeli `trainer_private` (sekcja 53), a tutaj są doklejane do profilu przy odczycie.
  * Logika (urlop, cennik, porządkowanie): lib/trainerProfile.ts.
  */
 export interface TrainerProfile {
@@ -19,6 +24,8 @@ export interface TrainerProfile {
   bankName?: string;
   blikPhone?: string;
   prices?: { single?: number; package?: { sessions: number; price: number }; subscription?: number };
+  /** Rodzaje wizyt poza treningiem (konsultacja, masaż, własne). Brak = lista startowa. */
+  visitTypes?: { name: string; duration?: number }[];
   /** Domyślna długość wizyty w minutach. */
   defaultDuration?: number;
   /** Godziny pracy; days: 1 = poniedziałek … 7 = niedziela. */
@@ -29,6 +36,20 @@ export interface TrainerProfile {
   weeklyNote?: string;
   /** Urlop trenera: daty YYYY-MM-DD (włącznie); message — automatyczna odpowiedź w rozmowie. */
   vacation?: { from: string; to: string; message?: string };
+  /** Kiedy przypominać podopiecznemu o wizycie (push): brak = rano tego dnia. Logika: lib/visitReminder.ts, baza: sekcja 42. */
+  visitReminder?: 'morning' | 'before2h' | 'evening';
+  /** Link do wystawienia opinii w Google (https, g.page/… albo search.google.com/local/writereview…) — lib/reviewAsk.ts. */
+  googleReviewLink?: string;
+  /** „Moje rozgrzewki” trenera (biblioteka rozgrzewek do planów) — lib/warmupLibrary.ts. */
+  warmups?: import('../lib/warmupLibrary').WarmupPreset[];
+  /** Konto na Instagramie (bez @) — podpis na grafikach z rekordem (lib/recordShare.ts). */
+  instagram?: string;
+  /** Cele na bieżący miesiąc (pulpit i Płatności → Liczby) — lib/monthGoals.ts. */
+  monthGoals?: MonthGoals;
+  /** Czasy dojazdu między miejscami w minutach (klucz „idA|idB”) — realna stawka za godzinę, lib/hourlyRate.ts. */
+  travel?: TravelTable;
+  /** Wideo powitalne dla nowych podopiecznych (link YouTube / Vimeo / plik https) — lib/welcomeVideo.ts. */
+  welcomeVideo?: import('../lib/welcomeVideo').WelcomeVideo;
 }
 
 /** Klucz w localStorage (tryb lokalny / demo). */
@@ -69,19 +90,79 @@ export function saveProfileLocal(p: TrainerProfile): void {
   localStorage.setItem(PROFILE_KEY, JSON.stringify(normalizeProfile(p)));
 }
 
-/* ---------- zapis w chmurze (tabela trainer_profile, sekcja 29) ---------- */
+/* ---------- zapis w chmurze (tabele trainer_profile, sekcja 29, i trainer_private, sekcja 53) ---------- */
 
-export async function loadProfileCloud(): Promise<TrainerProfile> {
-  const { data, error } = await supabase.from('trainer_profile').select('data').eq('id', 'me').maybeSingle();
-  if (error && /does not exist|schema cache|relation/i.test(error.message)) return {};
-  if (error) throw error;
-  return normalizeProfile((data as { data?: unknown } | null)?.data);
+/**
+ * Część prywatna (cele miesiąca, czasy dojazdu) jest w osobnej tabeli `trainer_private` (tylko trener),
+ * bo `trainer_profile` czyta każdy zalogowany podopieczny. Stan tabeli prywatnej po ostatnim odczycie:
+ * 'ok' (jest i odpowiada), 'missing' (sekcja 53 jeszcze nie uruchomiona), 'error' (np. brak sieci).
+ */
+type PrivState = 'unknown' | 'ok' | 'missing' | 'error';
+let privState: PrivState = 'unknown';
+/** Ostatnio odczytana / zapisana część prywatna (żeby nie zapisywać jej bez zmiany). */
+let privKnown: TrainerPrivate | null = null;
+
+/** Wiersz z trainer_private; null = brak wiersza, brak tabeli albo błąd (aplikacja działa dalej). */
+async function loadPrivateCloud(): Promise<TrainerPrivate | null> {
+  try {
+    const { data, error } = await supabase.from('trainer_private').select('data').eq('id', 'me').maybeSingle();
+    if (error) {
+      privState = isMissingTable(error) ? 'missing' : 'error';
+      return null;
+    }
+    privState = 'ok';
+    const row = data as { data?: unknown } | null;
+    return row ? normalizePrivate(row.data) : null;
+  } catch {
+    privState = 'error';
+    return null;
+  }
 }
 
-export async function saveProfileCloud(p: TrainerProfile): Promise<void> {
-  const { error } = await supabase.from('trainer_profile').upsert({ id: 'me', data: normalizeProfile(p), updated_at: new Date().toISOString() });
-  if (error && /does not exist|schema cache|relation/i.test(error.message)) throw new Error('DB_OUTDATED_29');
+export async function loadProfileCloud(): Promise<TrainerProfile> {
+  const [pubRes, priv] = await Promise.all([supabase.from('trainer_profile').select('data').eq('id', 'me').maybeSingle(), loadPrivateCloud()]);
+  const { data, error } = pubRes;
+  if (error && isMissingTable(error)) return {};
   if (error) throw error;
+  privKnown = priv; // null = wiersza jeszcze nie ma: pierwszy zapis przeniesie tam stare wartości z profilu
+  return mergeProfile(normalizeProfile((data as { data?: unknown } | null)?.data), priv);
+}
+
+/**
+ * Zapis profilu w chmurze. Część prywatna idzie do trainer_private (tylko gdy się zmieniła), reszta do
+ * trainer_profile (bez celów i dojazdów). Gdy tabeli prywatnej jeszcze nie ma, cele i dojazdy zostają
+ * po staremu w profilu, żeby funkcje działały do czasu uruchomienia sekcji 53 (migracja je przeniesie).
+ * `prev` = profil sprzed zmiany (pomija zapis części, która się nie zmieniła).
+ */
+export async function saveProfileCloud(p: TrainerProfile, prev?: TrainerProfile | null): Promise<void> {
+  const { pub, priv } = splitProfile(normalizeProfile(p));
+  const now = new Date().toISOString();
+  let legacy = false; // cele i dojazdy w starym miejscu (brak tabeli prywatnej)
+  const privDirty = !privKnown || privateChanged(priv, privKnown);
+  if (privDirty) {
+    if (privState !== 'ok') await loadPrivateCloud(); // po błędzie odczytu sprawdź jeszcze raz, zanim coś nadpiszesz
+    if (privState === 'missing') legacy = true;
+    else {
+      const { error } = await supabase.from('trainer_private').upsert({ id: 'me', data: priv, updated_at: now });
+      if (error && isMissingTable(error)) {
+        privState = 'missing';
+        legacy = true;
+      } else if (error) throw error;
+      else privState = 'ok';
+    }
+  } else if (privState === 'missing') legacy = true;
+  if (legacy || !prev || publicChanged(p, prev) || privState !== 'ok') {
+    const { error } = await supabase.from('trainer_profile').upsert({ id: 'me', data: legacy ? { ...pub, ...priv } : pub, updated_at: now });
+    if (error && isMissingTable(error)) throw new Error('DB_OUTDATED_29');
+    if (error) throw error;
+  }
+  privKnown = priv;
+}
+
+/** Tylko do testów: zeruje pamięć stanu tabeli prywatnej. */
+export function resetPrivateStateForTests(): void {
+  privState = 'unknown';
+  privKnown = null;
 }
 
 /* ---------- wspólny stan (wszystkie komponenty widzą ten sam profil) ---------- */
@@ -130,7 +211,7 @@ export async function saveTrainerProfile(p: TrainerProfile): Promise<{ ok: boole
   const prev = cache;
   emit(next);
   try {
-    if (cloudMode()) await saveProfileCloud(next);
+    if (cloudMode()) await saveProfileCloud(next, prev);
     else saveProfileLocal(next);
     return { ok: true };
   } catch (e) {

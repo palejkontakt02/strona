@@ -48,3 +48,37 @@ export function apptReplyState(a: Appointment): 'confirmed' | 'cancelled' | 'can
   if (a.reply.kind === 'confirm') return a.status === 'planned' || a.status === 'done' ? 'confirmed' : null;
   return a.reply.late ? 'cancelled-late' : 'cancelled';
 }
+
+/* ---------- Rodzaje wizyt ---------- */
+
+export interface VisitType {
+  name: string;
+  /** Domyślny czas w minutach. */
+  duration?: number;
+}
+/** Lista na start — trener zmienia ją w ustawieniach i przy dodawaniu wizyty. */
+export const DEFAULT_VISIT_TYPES: VisitType[] = [
+  { name: 'Konsultacja', duration: 30 },
+  { name: 'Masaż', duration: 60 },
+];
+/** Wizyta treningowa (domyślna): ma trening, plan, pakiet. Pozostałe rodzaje to sam termin w kalendarzu. */
+export const isTrainingVisit = (a: Pick<Appointment, 'kind'>) => !a.kind;
+/** Nazwa rodzaju wizyty do pokazania; trening → pusty tekst. */
+export const visitKind = (a: Pick<Appointment, 'kind'>) => (a.kind ?? '').trim();
+/** Porządkuje listę rodzajów: bez pustych, bez powtórek, „Trening” zarezerwowany. */
+export function cleanVisitTypes(raw: unknown): VisitType[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const seen = new Set<string>();
+  const out: VisitType[] = [];
+  for (const r of raw) {
+    if (!r || typeof r !== 'object') continue;
+    const name = typeof (r as VisitType).name === 'string' ? (r as VisitType).name.trim().replace(/\s+/g, ' ').slice(0, 40) : '';
+    const key = name.toLowerCase();
+    if (!name || key === 'trening' || seen.has(key)) continue;
+    seen.add(key);
+    const d = (r as VisitType).duration;
+    out.push({ name, ...(typeof d === 'number' && Number.isInteger(d) && d >= 5 && d <= 600 ? { duration: d } : {}) });
+    if (out.length >= 20) break;
+  }
+  return out;
+}

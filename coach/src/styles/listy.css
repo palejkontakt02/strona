@@ -135,6 +135,8 @@
 
 /* tabela na komputerze: mieści się w kontenerze (bez przewijania w bok) */
 .sess-table-wrap {
+  /* ukryty opis kolumny (.sr-only, absolute) zostaje w przewijanym obszarze i nie rozpycha strony w bok */
+  position: relative;
   padding-left: var(--space-2);
   padding-right: var(--space-2);
 }

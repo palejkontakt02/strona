@@ -1,3 +1,4 @@
+import { useBack } from '../lib/backStack';
 import { useEffect, useRef, type RefObject } from 'react';
 
 /** Otwarte okna (ostatnie = na wierzchu) — klawisze obsługuje tylko najwyższe. */
@@ -11,6 +12,12 @@ const FOCUSABLE = 'input:not([disabled]):not([type=hidden]), select:not([disable
 export function useDialog(ref: RefObject<HTMLElement | null>, onClose?: () => void, initial?: string) {
   const close = useRef(onClose);
   close.current = onClose;
+  // systemowy „Wstecz” zamyka wierzchnie okno
+  // zawsze `false`: okno samo zdejmie swój wpis, gdy się zamknie; gdy zostaje (pytanie o niezapisane zmiany), wpis wraca
+  useBack(!!onClose, () => {
+    close.current?.();
+    return false;
+  });
   useEffect(() => {
     const el = ref.current;
     if (!el) return;

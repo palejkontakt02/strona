@@ -1,7 +1,7 @@
 import type { ISODate, Plan, TrainingSession } from '../domain';
 import { addDays, weekStart } from './dates';
 import { tonnage } from './load';
-import { workoutDate } from './plan';
+import { cycleGoal, skipStands, workoutDate } from './plan';
 import { workingSets } from './progressMuscles';
 import { runTotals } from './running';
 import { records } from './strength';
@@ -42,6 +42,8 @@ function plannedByWeek(plans: Plan[], sessions: TrainingSession[]): Map<ISODate,
         if (!p.active && !doneIds.has(k.id)) continue;
         const d = workoutDate(p, wi, k);
         if (!d || seen.has(k.id)) continue;
+        // jednostka sprzed startu planu i odpuszczona („Nie dam rady”) nie są zaplanowane w tym tygodniu
+        if ((p.startDate && d < p.startDate) || skipStands(p, k, sessions)) continue;
         seen.add(k.id);
         const mon = weekStart(d);
         out.set(mon, (out.get(mon) ?? 0) + 1);
@@ -51,7 +53,7 @@ function plannedByWeek(plans: Plan[], sessions: TrainingSession[]): Map<ISODate,
   return out;
 }
 
-export function weekStreak(plans: Plan[], sessions: TrainingSession[], today: ISODate, absent?: (monday: ISODate) => boolean, show = 10): WeekStreak {
+export function weekStreak(plans: Plan[], sessions: TrainingSession[], today: ISODate, absent?: (monday: ISODate) => boolean, show = 10, /** Ile treningów ma tydzień planu, który podopieczny teraz realizuje (plan po terminie: daty z kalendarza już minęły). */ liveGoal = 0): WeekStreak {
   const planned = plannedByWeek(plans, sessions);
   const doneBy = new Map<ISODate, number>();
   for (const s of sessions) if (s.date && s.date <= today) doneBy.set(weekStart(s.date), (doneBy.get(weekStart(s.date)) ?? 0) + 1);
@@ -59,7 +61,8 @@ export function weekStreak(plans: Plan[], sessions: TrainingSession[], today: IS
   const firstMon = [...planned.keys(), ...doneBy.keys()].reduce((a, m) => (m < a ? m : a), thisMon);
   const all: WeekCell[] = [];
   for (let m = firstMon; m <= thisMon; m = addDays(m, 7)) {
-    const p = planned.get(m) ?? 0;
+    // po pierwszym przejściu planu (plan się powtarza) cel tygodnia = liczba treningów powtarzanego tygodnia planu
+    const p = (planned.get(m) ?? 0) || (m === thisMon && liveGoal) || plans.reduce((a, pl) => a + cycleGoal(pl, m), 0);
     const d = doneBy.get(m) ?? 0;
     const state: WeekState = p === 0 || absent?.(m) ? 'skip' : d >= p ? 'ok' : m === thisMon ? 'live' : 'miss';
     all.push({ monday: m, planned: p, done: d, state });

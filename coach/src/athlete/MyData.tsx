@@ -1,3 +1,4 @@
+import { useCycle } from '../data/cycle';
 import { downloadXlsx } from '../lib/xlsxWrite';
 import { sessionsWorkbook, xlsxName } from '../lib/excelExport';
 import { useState } from 'react';
@@ -31,11 +32,14 @@ export function MyData({ client, readOnly }: { client: Client; /** Podgląd tren
   const [busy, setBusy] = useState(false);
   const er = erasureStatus(client);
   const nSessions = sessionsOf(db, client.id).length;
+  const { data: cycle } = useCycle(client.id, readOnly);
 
   const getJson = () => {
     const data = exportData(db, client.id);
     if (!data) return;
-    download(exportFileName(client.name, 'json', todayISO()), JSON.stringify(data, null, 2), 'application/json');
+    // cykl (jeśli śledzony) jest zapisany osobno od reszty danych (data/cycle.ts)
+    const out = cycle && !readOnly ? { ...data, cycle } : data;
+    download(exportFileName(client.name, 'json', todayISO()), JSON.stringify(out, null, 2), 'application/json');
     toast('Plik z Twoimi danymi zapisany na urządzeniu.');
   };
   const getXlsx = () => {

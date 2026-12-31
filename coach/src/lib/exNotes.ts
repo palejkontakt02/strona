@@ -10,11 +10,14 @@ import { normName } from './progressMuscles';
 export const exNoteKey = (name: string) => normName(name).replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim().slice(0, 64);
 
 /** Notatka do ćwiczenia (pusta = brak). */
-export function exNoteFor(notes: ExNote[] | undefined, name: string): ExNote | null {
-  const k = exNoteKey(name);
-  if (!k) return null;
-  const n = (notes ?? []).find((x) => x.id === k);
-  return n && n.text.trim() ? n : null;
+export function exNoteFor(notes: ExNote[] | undefined, name: string, aka: string[] = []): ExNote | null {
+  for (const nm of [name, ...aka]) {
+    const k = exNoteKey(nm);
+    if (!k) continue;
+    const n = (notes ?? []).find((x) => x.id === k);
+    if (n && n.text.trim()) return n;
+  }
+  return null;
 }
 
 /** Nowy wpis do zapisu (tekst przycięty do 300 znaków; pusty = usunięcie notatki). */

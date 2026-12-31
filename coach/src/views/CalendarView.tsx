@@ -1,3 +1,4 @@
+import { onIntent, takeIntent } from "../lib/shortcuts";
 import { apptReplyState } from "../lib/appts";
 import {
   useEffect,
@@ -21,6 +22,7 @@ import {
   groupOf,
   isSolo,
   type ExtraState,
+  undoChanges,
 } from "../data/ops";
 import { useStore } from "../data/store";
 import { fmtMonth, fmtShort, fmtWeekday } from "../format";
@@ -42,8 +44,8 @@ import {
 } from "../lib/dataColors";
 import type { Db } from "../data/db";
 import { LocationTag, locStyle } from "../components/location";
-import { put } from "../data/db";
 import { canMove, moveVisit } from "../lib/calendarMove";
+import { useCan } from "../data/access";
 import {
   axisRange,
   freeSlots,
@@ -83,18 +85,40 @@ const WHO = ["Wszyscy", "Ze mną", "Samodzielnie"] as const;
 type Who = (typeof WHO)[number];
 
 export function CalendarView() {
-  const { db, apply, ask, toast } = useStore();
+  const { db, apply, choose, toast } = useStore();
   const [dropDay, setDropDay] = useState<ISODate | null>(null);
   const { openModal } = useNav();
+  // współpracownik bez edycji kalendarza: sam podgląd (bez dodawania i przesuwania wizyt)
+  const canAdd = useCan().edit("calendar");
   const today = todayISO();
   // telefon: domyślnie jeden dzień (tydzień przy wielu podopiecznych to bardzo długa strona)
   const [mode, setMode] = useState<Mode>(() =>
-    typeof matchMedia === "function" && matchMedia("(max-width: 720px)").matches
+    // skrót z ikony aplikacji (lib/shortcuts.ts): „Kalendarz na dziś” / „tydzień”
+    takeIntent("cal-day")
       ? "Dzień"
-      : "Tydzień",
+      : takeIntent("cal-week")
+        ? "Tydzień"
+        : typeof matchMedia === "function" && matchMedia("(max-width: 720px)").matches
+          ? "Dzień"
+          : "Tydzień",
   );
   const [anchor, setAnchor] = useState<ISODate>(today);
   const [locSel, setLoc] = useState("");
+  // skrót użyty, gdy Kalendarz jest już otwarty: przełącza widok i wraca do dziś
+  useEffect(() => {
+    const day = onIntent("cal-day", () => {
+      setMode("Dzień");
+      setAnchor(todayISO());
+    });
+    const week = onIntent("cal-week", () => {
+      setMode("Tydzień");
+      setAnchor(todayISO());
+    });
+    return () => {
+      day();
+      week();
+    };
+  }, []);
   // telefon: „kto trenuje” i miejsca w arkuszu „Filtr (N)” zamiast dwóch dodatkowych rzędów przełączników
   const phone = useMedia("(max-width: 720px)");
   const [filterOpen, setFilterOpen] = useState(false);
@@ -229,6 +253,7 @@ export function CalendarView() {
         if (
           db.appointments.some(
             (a) =>
+              !a.kind &&
               a.clientId === p.clientId &&
               a.date === d &&
               a.status !== "cancel",
@@ -251,7 +276,7 @@ export function CalendarView() {
   /** Upuszczenie wizyty na inny dzień: ta sama godzina; para razem; seria — pytanie „Ta i następne?”. */
   const moveTo = async (id: string, date: ISODate) => {
     const a = db.appointments.find((x) => x.id === id);
-    if (!a || !canMove(a) || a.date === date) return;
+    if (!canAdd || !a || !canMove(a) || a.date === date) return;
     const later =
       !!a.seriesId &&
       db.appointments.some(
@@ -260,15 +285,19 @@ export function CalendarView() {
           x.date > a.date &&
           x.status === "planned",
       );
-    const all =
-      later &&
-      (await ask(
-        "To wizyta cykliczna. Przesunąć też kolejne zaplanowane wizyty z tej serii o tyle samo dni?",
-        { confirm: "Ta i następne", cancel: "Tylko ta", danger: false },
-      ));
+    // Escape / zamknięcie pytania = wizyta zostaje na miejscu
+    const pick = later
+      ? await choose(
+          "To wizyta cykliczna. Przesunąć też kolejne zaplanowane wizyty z tej serii o tyle samo dni?",
+          { confirm: "Ta i następne", alt: "Tylko ta", danger: false },
+        )
+      : "alt";
+    if (!pick) return;
+    const all = pick === "confirm";
     const changes = moveVisit(db, a, date, a.time, all);
-    const ids = changes.map((c) => (c as { item: Appointment }).item.id);
-    const before = db.appointments.filter((x) => ids.includes(x.id));
+    const ids = changes.filter((c) => c.col === 'appointments').map((c) => (c as { item: Appointment }).item.id);
+    const undo = undoChanges(db, changes);
+    const moved = changes.filter((c) => c.col === 'appointments' && (c as { item: Appointment }).item.seriesId === a.seriesId).length;
     const clash = clashes(
       { ...a, date },
       db.appointments.filter((x) => !ids.includes(x.id)),
@@ -276,12 +305,12 @@ export function CalendarView() {
     if (!(await apply(changes))) return;
     const who = clientById(db, a.clientId)?.name.split(" ")[0] ?? "Wizyta";
     toast(
-      `${who}: przeniesiono na ${fmtWeekday(date)} ${fmtShort(date)}, ${a.time}${all ? ` (i ${ids.length - 1} kolejne)` : ""}.${clash.length ? ` Uwaga: kolizja z ${clash.map((c) => `${clientById(db, c.clientId)?.name.split(" ")[0] ?? "—"} ${c.time}`).join(", ")}.` : ""}`,
+      `${who}: przeniesiono na ${fmtWeekday(date)} ${fmtShort(date)}, ${a.time}${all ? ` (i ${moved - 1} kolejne)` : ""}.${clash.length ? ` Uwaga: kolizja z ${clash.map((c) => `${clientById(db, c.clientId)?.name.split(" ")[0] ?? "—"} ${c.time}`).join(", ")}.` : ""}`,
       {
         label: "Cofnij",
         run: () =>
           void apply(
-            before.map((x) => put("appointments", x)),
+            undo,
             "Cofnięto przeniesienie.",
           ),
       },
@@ -478,13 +507,15 @@ export function CalendarView() {
             <header>
               <span className="first-cap">{fmtWeekday(anchor)}</span>{" "}
               <strong>{fmtShort(anchor)}</strong>
-              <button
-                className="icon-btn icon-btn-sm"
-                aria-label={`Dodaj wizytę ${fmtShort(anchor)}`}
-                onClick={() => openModal({ kind: "appt", date: anchor })}
-              >
-                <Icon name="plus" size={14} />
-              </button>
+              {canAdd && (
+                <button
+                  className="icon-btn icon-btn-sm"
+                  aria-label={`Dodaj wizytę ${fmtShort(anchor)}`}
+                  onClick={() => openModal({ kind: "appt", date: anchor })}
+                >
+                  <Icon name="plus" size={14} />
+                </button>
+              )}
             </header>
             {looseOn(anchor).length + assignedOn(anchor).length > 0 && (
               <div
@@ -530,13 +561,15 @@ export function CalendarView() {
               <header>
                 <span className="first-cap">{fmtWeekday(date)}</span>{" "}
                 <strong>{fmtShort(date)}</strong>
-                <button
-                  className="icon-btn icon-btn-sm"
-                  aria-label={`Dodaj wizytę ${fmtShort(date)}`}
-                  onClick={() => openModal({ kind: "appt", date })}
-                >
-                  <Icon name="plus" size={14} />
-                </button>
+                {canAdd && (
+                  <button
+                    className="icon-btn icon-btn-sm"
+                    aria-label={`Dodaj wizytę ${fmtShort(date)}`}
+                    onClick={() => openModal({ kind: "appt", date })}
+                  >
+                    <Icon name="plus" size={14} />
+                  </button>
+                )}
               </header>
               <div className="week-items">
                 {apptsOn(date).map((a) => (
@@ -591,6 +624,7 @@ function ApptTile({
 }) {
   const { db } = useStore();
   const { openModal } = useNav();
+  const can = useCan();
   const c = clientById(db, a.clientId);
   const partners = groupOf(db.appointments, a).filter(
     (x) => x.id !== a.id && x.status !== "cancel",
@@ -605,7 +639,7 @@ function ApptTile({
   const clash =
     a.status === "planned" && clashes(a, db.appointments).length > 0;
   // komputer: wizytę zaplanowaną można przeciągnąć na inny dzień (godzina zostaje)
-  const drag = !!onDragEnd && canMove(a) && finePointer();
+  const drag = !!onDragEnd && canMove(a) && finePointer() && can.edit("calendar", a.clientId);
   const [dragging, setDragging] = useState(false);
   return (
     <button
@@ -640,7 +674,7 @@ function ApptTile({
             }
           : undefined
       }
-      onClick={() => openModal({ kind: "appt", appt: a })}
+      onClick={() => openModal({ kind: "appt", appt: a, quick: true })}
     >
       <span className="tile-time">
         {clash && (
@@ -661,8 +695,9 @@ function ApptTile({
         ) : (
           (c?.name ?? "—")
         )}
+        {a.kind && <span className="tile-kind"> · {a.kind}</span>}
       </span>
-      {unit && (
+      {unit && !a.kind && (
         <span
           className="tile-unit"
           data-kind={unit.kind}
@@ -707,7 +742,8 @@ function ApptTile({
 
 function SessionTile({ s }: { s: TrainingSession }) {
   const { db } = useStore();
-  const { openModal } = useNav();
+  const { openModal, openClient } = useNav();
+  const staff = useCan().staff;
   const c = clientById(db, s.clientId);
   // ten sam wygląd co odbyta wizyta: godzina zapisu, podopieczny, miejsce, nazwa treningu
   const time = s.createdAt
@@ -721,7 +757,7 @@ function SessionTile({ s }: { s: TrainingSession }) {
     <button
       className={`tile tile-done ${solo ? "tile-solo" : ""}`}
       style={hueStyle(s.clientId)}
-      onClick={() => openModal({ kind: "session", session: s })}
+      onClick={() => (staff ? openClient(s.clientId, "Treningi") : openModal({ kind: "session", session: s }))}
     >
       <span className="tile-time">
         {time || "Trening"}{" "}
@@ -812,6 +848,7 @@ function WeekAxis({
   onDragEnd: () => void;
 }) {
   const { openModal } = useNav();
+  const canAdd = useCan().edit("calendar");
   const { profile } = useTrainerProfile();
   let from = Infinity;
   let to = -Infinity;
@@ -857,13 +894,15 @@ function WeekAxis({
           <header className="wk-head">
             <span className="first-cap">{fmtWeekday(date)}</span>{" "}
             <strong>{fmtShort(date)}</strong>
-            <button
-              className="icon-btn icon-btn-sm"
-              aria-label={`Dodaj wizytę ${fmtShort(date)}`}
-              onClick={() => openModal({ kind: "appt", date })}
-            >
-              <Icon name="plus" size={14} />
-            </button>
+            {canAdd && (
+              <button
+                className="icon-btn icon-btn-sm"
+                aria-label={`Dodaj wizytę ${fmtShort(date)}`}
+                onClick={() => openModal({ kind: "appt", date })}
+              >
+                <Icon name="plus" size={14} />
+              </button>
+            )}
           </header>
           {anyLoose && (
             <div className="wk-loose" aria-label="Bez godziny / samodzielne">
@@ -943,6 +982,7 @@ function DayAxis({
 }) {
   const { db } = useStore();
   const { openModal } = useNav();
+  const canAdd = useCan().edit("calendar");
   const { profile } = useTrainerProfile();
   const [nowMin, setNowMin] = useState(
     () => new Date().getHours() * 60 + new Date().getMinutes(),
@@ -991,7 +1031,7 @@ function DayAxis({
           {!shared && <span>{hourLabel(m)}</span>}
         </div>
       ))}
-      {free.map((f) => (
+      {(canAdd ? free : []).map((f) => (
         <button
           key={f.from}
           type="button"
@@ -1053,14 +1093,15 @@ interface Assigned {
 /** Trening zadany na ten dzień (jeszcze niewykonany) — otwiera jego edycję. */
 function AssignedTile({ x }: { x: Assigned }) {
   const { db } = useStore();
-  const { openModal } = useNav();
+  const { openModal, openClient } = useNav();
+  const planEdit = useCan().edit("plans", x.plan.clientId);
   const c = clientById(db, x.plan.clientId);
   return (
     <button
       className={`tile tile-loose ${x.state === "overdue" ? "tile-loose-overdue" : ""}`}
       style={hueStyle(x.plan.clientId)}
       onClick={() =>
-        openModal({ kind: "plan", plan: x.plan, focusWorkoutId: x.workout.id })
+        planEdit ? openModal({ kind: "plan", plan: x.plan, focusWorkoutId: x.workout.id }) : openClient(x.plan.clientId, "Plan")
       }
       title={
         x.fromPlan

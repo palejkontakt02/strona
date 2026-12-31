@@ -11,7 +11,7 @@ export interface StripDay {
   today: boolean;
 }
 
-const DOW = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'Sb', 'Nd'];
+const DOW = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd'];
 
 /** Tydzień od poniedziałku: zrobione (trening zapisany) > zaplanowane > odpoczynek. */
 export function weekStrip(today: ISODate, doneDates: Iterable<ISODate>, plannedDates: Iterable<ISODate>): StripDay[] {

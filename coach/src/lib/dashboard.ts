@@ -2,7 +2,7 @@ import type { Client, ISODate, Payment, Plan, TrainingSession, WeeklyReport } fr
 import { isOverdue } from "./billing";
 import { reportExpected, reportFor } from "./comms";
 import { addDays, daysBetween, weekStart } from "./dates";
-import { nextWorkout, planCompleted, planStatus } from "./plan";
+import { nextWorkout, passState, planCompleted, planSequence, planStatus } from "./plan";
 import { planEnd } from "./planShift";
 
 /* Logika kart Pulpitu: raporty tygodnia, „Do zapłaty”, plany do odnowienia, postęp planu. */
@@ -135,6 +135,8 @@ export const PLAN_LATE_GRACE_DAYS = 14;
  * 14 dniach): numer tygodnia następnej jednostki. Null — plan naprawdę skończony albo porzucony.
  */
 export function planLate(plan: Plan, sessions: TrainingSession[], today: ISODate): { week: number; total: number } | null {
+  // przejście zamknięte (zrobione + odpuszczone) — plan skończony, nie „po terminie”
+  if (planSequence(plan).length >= 2 && passState(plan, sessions).closed) return null;
   if (planCompleted(plan, sessions)) return null;
   const nx = nextWorkout(plan, sessions);
   if (!nx) return null;

@@ -1,7 +1,10 @@
 // Service worker aplikacji: działa offline po pierwszym wejściu.
 // Pliki z hashem w nazwie (assets/) i fonty — z pamięci podręcznej; strona główna — najpierw sieć.
-const CACHE = 'fitowa-coach-v5';
+const CACHE = 'fitowa-coach-v7';
 const FONTS = 'fitowa-fonts-v1';
+const GEN = '/app/__assets.json';
+// pliki z hashem w nazwie: ta sama treść niezależnie od nagłówków (serwer z „Vary: Origin” nie gubi trafień)
+const HASHED = { ignoreVary: true };
 const SHELL = ['/app/', '/app/manifest.webmanifest', '/app/icon-192.png'];
 
 // instalacja: strona i WSZYSTKIE paczki aktualnej wersji od razu w pamięci — offline działa już po pierwszym wejściu
@@ -13,6 +16,7 @@ self.addEventListener('install', (e) => {
       .then((c) => c.addAll(SHELL).then(() => c.match('/app/')))
       .then((res) => (res ? res.text() : ''))
       .then((html) => (html ? pruneAssets(html) : undefined))
+      .then((ok) => (ok === false ? caches.open(CACHE).then((c) => c.delete('/app/')) : undefined))
       .catch(() => undefined)
       .then(() => self.skipWaiting()),
   );
@@ -20,9 +24,13 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
+    // model wykrywania sylwetki (fitowa-pose-*, ok. 6 MB, athlete/poseEngine.ts) zostaje — nie pobieramy go po każdej aktualizacji
+    // stare pamięci usuwamy dopiero, gdy nowa ma stronę — po nieudanej instalacji (słaby zasięg) zostaje działająca kopia offline
     caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== FONTS).map((k) => caches.delete(k))))
+      .open(CACHE)
+      .then((c) => c.match('/app/'))
+      .then((ready) => (ready ? caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== FONTS && !k.startsWith('fitowa-pose-')).map((k) => caches.delete(k)))) : undefined))
+      .catch(() => undefined)
       .then(() => self.clients.claim()),
   );
 });
@@ -43,16 +51,57 @@ const keep = (cacheName, req, res) => {
 const pruneAssets = (html) =>
   caches.open(CACHE).then(async (c) => {
     const live = new Set((html.match(/\/app\/assets\/[^"']+/g) || []).map((p) => new URL(p, location.origin).pathname));
-    for (const p of [...live].filter((x) => x.endsWith('.js'))) {
-      const res = (await c.match(p)) || (await fetch(p).catch(() => null));
-      const js = res ? await res.clone().text().catch(() => '') : '';
-      for (const m of js.match(/assets\/[A-Za-z0-9_.-]+\.(?:js|css)/g) || []) live.add('/app/' + m);
+    // paczki ładowane później (panel trenera, import aktywności) wskazują kolejne — idziemy w głąb, aż nic nie przybywa
+    const seen = new Set();
+    // duże pliki pobierane dopiero przy użyciu (silnik WASM kamery, 14 MB): nie ściągamy ich z góry, ale raz pobrane zostają
+    const lazy = new Set();
+    for (let round = 0; round < 6; round++) {
+      const todo = [...live].filter((x) => x.endsWith('.js') && !seen.has(x));
+      if (!todo.length) break;
+      for (const p of todo) {
+        seen.add(p);
+        const res = (await c.match(p, HASHED)) || (await fetch(p).catch(() => null));
+        const js = res ? await res.clone().text().catch(() => '') : '';
+        for (const m of js.match(/assets\/[A-Za-z0-9_.-]+\.(?:js|css)/g) || []) live.add('/app/' + m);
+        for (const m of js.match(/assets\/[A-Za-z0-9_.-]+\.wasm/g) || []) lazy.add('/app/' + m);
+        // moduły wczytywane względnie (import("./x.js"): silnik kamery) — też tylko „zostają, jeśli już są”
+        for (const m of js.match(/import\("\.\/[A-Za-z0-9_.-]+\.js"\)/g) || []) lazy.add('/app/assets/' + m.slice(10, -2));
+      }
+    }
+    for (const p of [...lazy]) {
+      if (!p.endsWith('.js') || live.has(p)) continue;
+      const res = await c.match(p, HASHED);
+      const js = res ? await res.text().catch(() => '') : '';
+      for (const m of js.match(/assets\/[A-Za-z0-9_.-]+\.(?:wasm|js)/g) || []) lazy.add('/app/' + m);
     }
     // wszystkie moduły aktualnej wersji od razu do pamięci (też te ładowane później, np. import z zegarka) — działają offline
-    for (const p of live) if (!(await c.match(p))) await fetch(p).then((res) => res.ok && c.put(p, res)).catch(() => undefined);
+    let complete = true;
+    for (const p of live) if (!(await c.match(p, HASHED))) await fetch(p).then((res) => (res.ok ? c.put(p, res) : (complete = false))).catch(() => (complete = false));
+    // nie wszystko doszło (słaby zasięg) — stara, kompletna wersja zostaje w pamięci; nic nie sprzątamy
+    if (!complete) return false;
+    // otwarta jeszcze poprzednia wersja strony dociąga swoje paczki później — zostają do następnego wdrożenia
+    const meta = await c.match(GEN).then((r) => (r ? r.json() : null)).catch(() => null);
+    const cur = (meta && meta.cur) || [];
+    const sameGen = cur.length === live.size && cur.every((x) => live.has(x));
+    const prev = sameGen ? (meta && meta.prev) || [] : cur;
+    if (!sameGen) await c.put(GEN, new Response(JSON.stringify({ cur: [...live], prev }), { headers: { 'content-type': 'application/json' } }));
+    const keepSet = new Set([...live, ...prev, ...lazy]);
     const reqs = await c.keys();
-    await Promise.all(reqs.filter((r) => new URL(r.url).pathname.startsWith('/app/assets/') && !live.has(new URL(r.url).pathname)).map((r) => c.delete(r)));
+    await Promise.all(reqs.filter((r) => new URL(r.url).pathname.startsWith('/app/assets/') && !keepSet.has(new URL(r.url).pathname)).map((r) => c.delete(r)));
+    return true;
   });
+
+/** Nowa strona trafia do pamięci dopiero, gdy są w niej wszystkie jej paczki (inaczej offline: pusty ekran). */
+const storePage = (res) =>
+  res
+    .clone()
+    .text()
+    .then(async (html) => {
+      const old = await caches.match('/app/').then((r) => (r ? r.text() : null)).catch(() => null);
+      if (old === html) return; // ta sama wersja — bez przeglądania paczek przy każdym powrocie do aplikacji
+      if (await pruneAssets(html)) await caches.open(CACHE).then((c) => c.put('/app/', new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } })));
+    })
+    .catch(() => undefined);
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
@@ -68,20 +117,24 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   // strona główna: zawsze świeża z serwera (z pominięciem pamięci przeglądarki — po wdrożeniu nowa wersja od razu)
-  const isPage = e.request.mode === 'navigate' || url.pathname === '/app/' || url.pathname === '/app/index.html';
+  // tylko sama aplikacja — inne strony pod /app/ (np. zgoda OAuth) nie mogą zająć jej miejsca w pamięci
+  const isPage = url.pathname === '/app/' || url.pathname === '/app/index.html';
+  let bg = Promise.resolve();
   const net = (isPage ? fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(e.request)).then((res) => {
     // strona zawsze pod jednym kluczem /app/ — bez parametrów (np. kodu OAuth) i bez rosnącej pamięci
-    keep(CACHE, isPage ? '/app/' : e.request, res);
-    if (res.ok && isPage) res.clone().text().then(pruneAssets).catch(() => undefined);
+    if (isPage) {
+      if (res.ok) bg = storePage(res);
+    } else keep(CACHE, e.request, res);
     return res;
   });
-  const cached = () => caches.match(isPage ? '/app/' : e.request).then((hit) => hit || caches.match('/app/'));
+  // inne pliki pod /app/: z pamięci; powłoka aplikacji tylko dla przejścia na stronę (nie dla obrazka czy pliku)
+  const cached = () => caches.match(isPage ? '/app/' : e.request).then((hit) => hit || (isPage || e.request.mode === 'navigate' ? caches.match('/app/') : undefined));
   if (!isPage) {
-    e.respondWith(net.catch(cached));
+    e.respondWith(net.catch(() => cached().then((hit) => hit || Response.error())));
     return;
   }
   // słaby zasięg: po 3 s strona z pamięci (zamiast pustego ekranu do pół minuty); sieć dalej odświeża pamięć w tle
-  e.waitUntil(net.catch(() => undefined));
+  e.waitUntil(net.then(() => bg).catch(() => undefined));
   e.respondWith(
     new Promise((resolve) => {
       let done = false;
@@ -133,7 +186,7 @@ self.addEventListener('notificationclick', (e) => {
   const url = (e.notification.data && e.notification.data.url) || '/app/';
   e.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-      const win = list.find((c) => new URL(c.url).pathname.startsWith('/app/'));
+      const win = list.find((c) => ['/app/', '/app/index.html'].includes(new URL(c.url).pathname));
       if (win) {
         win.postMessage({ type: 'fitowa-open', url });
         return win.focus();

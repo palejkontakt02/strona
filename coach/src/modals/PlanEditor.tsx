@@ -2,6 +2,10 @@ import { cardioByName, isTimed, loadPerOf, perSideByName } from '../lib/run';
 import { LoadPerToggle } from '../components/LoadPerToggle';
 import { emptyRunExercise, parseDur, parseKm, RUN_TEMPLATES } from '../lib/running';
 import { RunBuilder, RunTargetList } from '../components/RunBuilder';
+import { keepClientChanges } from '../lib/planMerge';
+import { checkPlan, planCheckOn, previousBlock } from '../lib/planCheck';
+import { PlanCheckSheet } from '../components/PlanCheckSheet';
+import { WarmupBlockEdit } from '../components/WarmupBlockEdit';
 
 const CARDIO_TYPES: SetType[] = ['Rozgrzewka', 'Robocze', 'Schłodzenie'];
 const PL = new Intl.PluralRules('pl');
@@ -22,7 +26,14 @@ import { planLoads } from '../lib/planLoads';
 import { fnum } from '../format';
 import { useStore } from '../data/store';
 import { fmtDay, uid } from '../format';
-import { addDays, todayISO } from '../lib/dates';
+import { addDays, daysBetween, todayISO, weekStart } from '../lib/dates';
+
+/** Pierwsza wolna nazwa „Trening A/B/C…” w tygodniu (po usunięciu jednostki nie powstaje druga o tej samej nazwie). */
+const freeName = (taken: string[]) => {
+  let i = 0;
+  while (taken.includes(`Trening ${String.fromCharCode(65 + i)}`)) i++;
+  return `Trening ${String.fromCharCode(65 + i)}`;
+};
 import { exerciseLabels, moveInBlocks, removeFromBlocks, setCountLabel, undatedWorkouts, WEEKDAYS, workoutDate } from '../lib/plan';
 import { useNav, type ModalState } from '../nav';
 
@@ -65,7 +76,9 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
   // Rozwinięty tylko pierwszy tydzień — reszta na kliknięcie (długie plany).
   const [open, setOpen] = useState<Set<string>>(() => {
     const focus = m.focusWorkoutId && m.plan.weeks.find((w) => w.workouts.some((k) => k.id === m.focusWorkoutId));
-    return new Set((focus ? [focus] : m.plan.weeks.slice(0, 1)).map((w) => w.id));
+    // bez wskazanego treningu: bieżący tydzień planu (liczony od daty startu), a nie zawsze pierwszy
+    const idx = m.plan.startDate && !m.isNew ? Math.min(m.plan.weeks.length - 1, Math.max(0, Math.floor(daysBetween(weekStart(m.plan.startDate), todayISO()) / 7))) : 0;
+    return new Set((focus ? [focus] : m.plan.weeks.slice(idx, idx + 1)).map((w) => w.id));
   });
   // poza planem: przy edycji jednego treningu pokazujemy tylko jego (reszta listy na żądanie)
   const [showAll, setShowAll] = useState(false);
@@ -84,6 +97,9 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
     });
 
   const findWorkout = (d: Plan, wi: number, ki: number): PlanWorkout => d.weeks[wi].workouts[ki];
+  // arkusz „Sprawdź przed wysłaniem”: oczyszczony plan gotowy do zapisu (albo podgląd bez zapisu)
+  const [checking, setChecking] = useState<Plan | null>(null);
+  const [peek, setPeek] = useState(false);
 
   const save = async () => {
     const clean = structuredClone(p);
@@ -128,9 +144,19 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
           if (filled.length && filled.length < e.groups.length) e.groups = filled;
         }
       }
+    // „Sprawdź przed wysłaniem”: uwagi do objętości i rozkładu — arkusz z „Popraw” / „Zapisz mimo to” (da się wyłączyć w Ustawieniach)
+    if (!clean.extra && planCheckOn() && checkPlan(clean, previousBlock(clean, db.plans)).issues.length) return setChecking(clean);
+    await finish(clean);
+  };
+
+  /** Zapis po sprawdzeniu (także „Zapisz mimo to”). */
+  const finish = async (clean: Plan) => {
     const focused = clean.weeks.flatMap((w) => w.workouts).find((k) => k.id === m.focusWorkoutId);
     // przy błędzie zapisu edytor zostaje otwarty — zmiany nie przepadają
-    if (await apply(savePlan(db, clean), clean.extra ? (only && focused ? `Zapisano „${focused.name}”${focused.date ? ` na ${fmtDay(focused.date)}` : ''}.` : 'Treningi poza planem zapisane.') : tpl ? 'Szablon zapisany.' : m.isNew ? 'Plan utworzony.' : 'Plan zapisany.')) closeModal();
+    // podopieczny w trakcie edycji odpuścił albo przeniósł trening — jego zmiany zostają (trener ich tu nie ruszał)
+    const merged = m.isNew ? { plan: clean, kept: 0 } : keepClientChanges(m.plan, db.plans.find((x) => x.id === clean.id), clean);
+    const note = merged.kept ? ` Podopieczny w trakcie edycji zmienił ${merged.kept === 1 ? 'jeden trening' : `${merged.kept} treningi`} (odpuszczenie lub termin). Jego zmiany zostały.` : '';
+    if (await apply([...savePlan(db, merged.plan), ...(m.alsoSave ?? [])], (clean.extra ? (only && focused ? `Zapisano „${focused.name}”${focused.date ? ` na ${fmtDay(focused.date)}` : ''}.` : 'Treningi poza planem zapisane.') : tpl ? 'Szablon zapisany.' : m.isNew ? 'Plan utworzony.' : 'Plan zapisany.') + note)) closeModal();
   };
 
   const close = async () => {
@@ -138,7 +164,13 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
   };
 
   return (
-    <Modal wide title={p.extra ? (only ? 'Trening poza planem' : 'Treningi poza planem') : tpl ? 'Szablon planu' : m.isNew ? 'Nowy plan' : 'Edycja planu'} onClose={close} onSubmit={save} submitLabel="Zapisz">
+    <Modal wide title={p.extra ? (only ? 'Trening poza planem' : 'Treningi poza planem') : tpl ? 'Szablon planu' : m.isNew ? 'Nowy plan' : 'Edycja planu'} onClose={close} onSubmit={save} submitLabel="Zapisz" extraActions={!p.extra && (
+        <button type="button" className="btn btn-ghost" onClick={() => setPeek(true)}>
+          Sprawdź plan
+        </button>
+      )}>
+      {checking && <PlanCheckSheet plan={checking} prev={previousBlock(checking, db.plans)} onFix={() => setChecking(null)} onSave={() => { const c = checking; setChecking(null); void finish(c); }} />}
+      {peek && <PlanCheckSheet plan={p} prev={previousBlock(p, db.plans)} onFix={() => setPeek(false)} />}
       {p.extra && (
         <p className="muted small">
           Plan i jego kolejność bez zmian. Z datą: trening na górze ekranu w tym dniu. Bez daty: na liście „poza planem”.
@@ -302,6 +334,7 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
                 />
               </div>
 
+              <WarmupBlockEdit mode="block" block={k.warmup} onChange={(b) => upd((d) => void (findWorkout(d, wi, ki).warmup = b))} />
               {k.exercises.map((e, ei, all) => {
                 const setEx = (fn: (x: PlanExercise) => void) => upd((d) => fn(findWorkout(d, wi, ki).exercises[ei]));
                 const labels = exerciseLabels(all);
@@ -505,6 +538,7 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
                 <button type="button" className="btn pe-add" onClick={() => upd((d) => void findWorkout(d, wi, ki).exercises.push(newExercise()))}>
                   + Ćwiczenie
                 </button>
+                <WarmupBlockEdit mode="button" block={k.warmup} onChange={(b) => upd((d) => void (findWorkout(d, wi, ki).warmup = b))} />
                 <select
                   className="input pe-add pe-add-select run-tpl-select"
                   value=""
@@ -530,7 +564,7 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
             <button
               type="button"
               className="btn pe-add pe-add-unit"
-              onClick={() => upd((d) => void d.weeks[wi].workouts.push({ id: uid(), name: p.extra ? `Trening dodatkowy ${extraCount + 1}` : `Trening ${String.fromCharCode(65 + d.weeks[wi].workouts.length)}`, exercises: [] }))}
+              onClick={() => upd((d) => void d.weeks[wi].workouts.push({ id: uid(), name: p.extra ? `Trening dodatkowy ${extraCount + 1}` : freeName(d.weeks[wi].workouts.map((k) => k.name)), exercises: [] }))}
             >
               {p.extra ? '+ Trening poza planem' : '+ Trening w tym tygodniu'}
             </button>
@@ -542,7 +576,12 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
         className="btn pe-add pe-add-week"
         onClick={() => {
           const id = uid();
-          upd((d) => void d.weeks.push({ id, name: `Tydzień ${d.weeks.length + 1}`, workouts: [] }));
+          upd((d) => {
+            // pierwszy wolny numer (po usunięciu tygodnia ze środka nie powstają dwa „Tydzień 4”)
+            let n = d.weeks.length + 1;
+            while (d.weeks.some((w) => w.name.trim().toLowerCase() === `tydzień ${n}`)) n++;
+            d.weeks.push({ id, name: `Tydzień ${n}`, workouts: [] });
+          });
           setOpen((o) => new Set([...o, id]));
         }}
       >

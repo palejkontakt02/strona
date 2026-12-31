@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { lazyChunk } from '../lib/lazyChunk';
 import type { SessionExercise, TrainingSession } from '../domain';
 import { clientById, saveSession, sessionsOf } from '../data/ops';
 import { useStore } from '../data/store';
@@ -15,7 +16,9 @@ type Parser = typeof import('../lib/activityImport');
 let parser: Parser | null = null;
 async function readActivity(file: File): Promise<{ act: Activity; lib: Parser }> {
   if (file.size > 40 * 1024 * 1024) throw new Error('Plik jest za duży (ponad 40 MB).');
-  const lib = (parser ??= await import('../lib/activityImport'));
+  const lib = (parser ??= await lazyChunk(() => import('../lib/activityImport')).catch(() => {
+    throw new Error(navigator.onLine === false ? 'Brak internetu. Import z pliku zadziała po powrocie połączenia.' : 'Nie udało się wczytać modułu importu. Odśwież aplikację i spróbuj ponownie.');
+  }));
   return { act: lib.parseActivity(file.name, await file.arrayBuffer()), lib };
 }
 

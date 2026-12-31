@@ -7,6 +7,7 @@ import { clientById, isSolo } from '../data/ops';
 import { PainMap } from '../components/PainMap';
 import { isAsym, painTextClass, repsLabel, spotsText } from '../lib/sessionBadges';
 import { put } from '../data/db';
+import { REACTIONS } from '../lib/comms';
 import { useStore } from '../data/store';
 import { sessionVideos, videoUrl } from '../data/videos';
 import { fmtDay, fmtLong, fnum } from '../format';
@@ -92,7 +93,7 @@ function ExSets({ e, onVideo }: { e: SessionExercise; /** Kamera przy serii: pok
  * podopiecznego. Przy nagraniach zapis = „obejrzane”.
  */
 export function ReviewModal({ m }: { m: { sessionId: string; exIndex?: number } }) {
-  const { db, apply } = useStore();
+  const { db, apply, ask } = useStore();
   const { closeModal, openModal } = useNav();
   const s = db.sessions.find((x) => x.id === m.sessionId);
   const vids = s ? sessionVideos(s) : [];
@@ -103,6 +104,7 @@ export function ReviewModal({ m }: { m: { sessionId: string; exIndex?: number } 
   const [err, setErr] = useState('');
   const [rate, setRate] = useState(1);
   const [note, setNote] = useState(s?.coachNote ?? '');
+  const [react, setReact] = useState(s?.coachReact);
   const player = useRef<HTMLVideoElement>(null);
   const playerBox = useRef<HTMLDivElement>(null);
   const hlRef = useRef<HTMLDivElement>(null);
@@ -150,18 +152,22 @@ export function ReviewModal({ m }: { m: { sessionId: string; exIndex?: number } 
     const coachNote = note.trim() || undefined;
     // bez nagrań nie ma czego „obejrzeć” — zapisujemy tylko komentarz (o ile się zmienił)
     if (!hasVids) {
-      if (coachNote === s.coachNote) return closeModal();
-      if (await apply([put('sessions', { ...s, coachNote })], coachNote ? 'Komentarz zapisany.' : 'Komentarz usunięty.')) closeModal();
+      if (coachNote === s.coachNote && react === s.coachReact) return closeModal();
+      const msg = coachNote !== s.coachNote ? (coachNote ? 'Komentarz zapisany.' : 'Komentarz usunięty.') : 'Reakcja zapisana.';
+      if (await apply([put('sessions', { ...s, coachNote, coachReact: react })], msg)) closeModal();
       return;
     }
-    if (await apply([put('sessions', { ...s, reviewedAt: new Date().toISOString(), coachNote })], coachNote ? 'Obejrzane. Komentarz wysłany.' : 'Oznaczono jako obejrzane.')) closeModal();
+    if (await apply([put('sessions', { ...s, reviewedAt: new Date().toISOString(), coachNote, coachReact: react })], coachNote ? 'Obejrzane. Komentarz wysłany.' : 'Oznaczono jako obejrzane.')) closeModal();
   };
 
   return (
     <Modal
       title={client?.name ?? 'Trening'}
-      onClose={closeModal}
-      onSubmit={() => void save()}
+      onClose={async () => {
+        // wpisany komentarz nie znika po Escape / kliknięciu obok
+        if (note.trim() === (s.coachNote ?? '').trim() || (await ask('Zamknąć bez zapisania komentarza?', { confirm: 'Zamknij bez zapisu' }))) closeModal();
+      }}
+      onSubmit={save}
       submitLabel={hasVids && !s.reviewedAt ? 'Obejrzane' : 'Zapisz komentarz'}
       wide
       extraActions={
@@ -278,6 +284,14 @@ export function ReviewModal({ m }: { m: { sessionId: string; exIndex?: number } 
         <span>Komentarz dla podopiecznego (zobaczy go przy tym treningu)</span>
         <textarea className="input" rows={3} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Np. seria 2: kolana uciekają do środka. W następnym tygodniu 5 kg mniej i pauza na dole." />
       </label>
+      <div className="sess-reacts" role="group" aria-label="Reakcja na trening">
+        <span className="muted small">Reakcja (zobaczy ją przy treningu)</span>
+        {REACTIONS.map((e) => (
+          <button key={e} type="button" className={`chat-react${react === e ? ' on' : ''}`} aria-pressed={react === e} aria-label={`Reakcja ${e}`} onClick={() => setReact(react === e ? undefined : e)}>
+            {e}
+          </button>
+        ))}
+      </div>
       {hasVids && s.reviewedAt && <p className="muted small">Obejrzane {fmtDay(s.reviewedAt.slice(0, 10))}.</p>}
     </Modal>
   );

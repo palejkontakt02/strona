@@ -1,6 +1,13 @@
 import type { Appointment, Client, CoachReply, ISODate } from '../domain';
 import type { TrainerProfile } from '../data/trainerProfile';
 import { addDays, todayISO } from './dates';
+import { cleanVisitTypes } from './appts';
+import { reviewLinkProblem } from './reviewAsk';
+import { cleanWarmups } from './warmupLibrary';
+import { igHandle } from './recordShare';
+import { normalizeGoals } from './monthGoals';
+import { cleanTravel } from './hourlyRate';
+import { normalizeWelcome, videoLinkProblem } from './welcomeVideo';
 
 /* Profil trenera: porządkowanie zapisu, urlop, podpowiedzi stawek. Logika bez Reacta (testy: trainerProfile.test.ts). */
 
@@ -26,8 +33,17 @@ export function normalizeProfile(raw: unknown): TrainerProfile {
   s('blikPhone', 40);
   s('replyHours', 120);
   s('weeklyNote', 300);
+  s('googleReviewLink', 500);
+  const ig = igHandle(typeof raw.instagram === 'string' ? raw.instagram : undefined);
+  if (ig) p.instagram = ig;
+  const goals = normalizeGoals(raw.monthGoals);
+  if (goals) p.monthGoals = goals;
+  const travel = cleanTravel(raw.travel);
+  if (travel) p.travel = travel;
   const photo = str(raw.photo, 300);
   if (photo && /^(sb|idb):/.test(photo) && !photo.includes('..')) p.photo = photo;
+  const wv = normalizeWelcome(raw.welcomeVideo);
+  if (wv) p.welcomeVideo = wv;
   if (isRec(raw.prices)) {
     const pr = raw.prices;
     const prices: NonNullable<TrainerProfile['prices']> = {};
@@ -42,6 +58,11 @@ export function normalizeProfile(raw: unknown): TrainerProfile {
     }
     if (Object.keys(prices).length) p.prices = prices;
   }
+  const wu = cleanWarmups(raw.warmups);
+  if (wu) p.warmups = wu;
+  const vt = cleanVisitTypes(raw.visitTypes);
+  if (vt) p.visitTypes = vt;
+  if (raw.visitReminder === 'before2h' || raw.visitReminder === 'evening') p.visitReminder = raw.visitReminder;
   const dur = raw.defaultDuration;
   if (typeof dur === 'number' && Number.isInteger(dur) && dur >= 5 && dur <= 600) p.defaultDuration = dur;
   if (isRec(raw.workHours) && isTime(raw.workHours.from) && isTime(raw.workHours.to) && Array.isArray(raw.workHours.days)) {
@@ -62,6 +83,10 @@ export function profileProblems(p: TrainerProfile): string[] {
     const digits = p.bankAccount.replace(/^PL/i, '').replace(/[\s-]/g, '');
     if (!/^\d{26}$/.test(digits)) out.push('Numer konta: 26 cyfr (np. 12 3456 7890 1234 5678 9012 3456).');
   }
+  const rl = reviewLinkProblem(p.googleReviewLink);
+  if (rl) out.push(rl);
+  const vl = videoLinkProblem(p.welcomeVideo?.url);
+  if (vl) out.push(`Wideo powitalne: ${vl}`);
   if (p.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(p.email)) out.push('Sprawdź adres e-mail.');
   if (p.workHours && p.workHours.from >= p.workHours.to) out.push('Godziny pracy: „do” musi być później niż „od”.');
   if (p.vacation && p.vacation.to < p.vacation.from) out.push('Urlop: data końca przed datą początku.');

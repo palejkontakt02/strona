@@ -148,7 +148,11 @@
 :root:is([data-style='ios'], [data-style='sport']) .restbar .rb-fill {
   display: none;
 }
-:root:is([data-style='ios'], [data-style='sport']) .restbar {
+:root[data-style='sport'] .restbar {
+  border: 0;
+}
+/* „Sportowy” ma własny, ciemny pasek przerwy (sport.css) — jasne tło tylko w „Nowoczesnym” */
+:root[data-style='ios'] .restbar {
   border: 0;
   border-radius: 22px;
   background: color-mix(in srgb, var(--color-surface) 86%, transparent);
@@ -515,4 +519,570 @@
     transition-duration: 0.01ms;
     transition-delay: 0s;
   }
+}
+
+/* ---------- pulpit na telefonie: kafle pod „Dziś” (jak kafle na stronie głównej) ---------- */
+.dash-bento {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.dash-bento .bt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: 132px;
+  min-width: 0;
+  padding: 14px;
+  border: 0;
+  border-radius: var(--radius-lg, 18px);
+  text-align: left;
+  font: inherit;
+  color: var(--brand-ink, #0d0d0d);
+  cursor: pointer;
+  transition: transform 0.18s var(--ease-brand, ease);
+}
+.dash-bento .bt:active {
+  transform: scale(0.97);
+}
+.dash-bento .bt-silver { background: var(--brand-silver, #c8ccd2); }
+.dash-bento .bt-paper { background: #fff; }
+.dash-bento .bt-mid { background: var(--brand-mid, #55585d); color: #fff; }
+:root[data-palette='mono'] .dash-bento .bt-paper { background: var(--color-surface); color: var(--color-text); }
+.dash-bento .bt.is-on { box-shadow: inset 0 0 0 2.5px var(--brand-ink, #0d0d0d); }
+:root[data-palette='mono'] .dash-bento .bt.is-on { box-shadow: inset 0 0 0 2.5px var(--brand-paper, #f2f2f0); }
+.dash-bento .bt-tag {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.72;
+}
+.dash-bento .bt-num {
+  font: 900 46px/0.9 var(--font-brand, 'Sofia Sans Extra Condensed', 'Arial Narrow', sans-serif);
+}
+.dash-bento .bt-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+  line-height: 1.3;
+  opacity: 0.85;
+  min-width: 0;
+  max-width: 100%;
+}
+.dash-bento .bt-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.dash-bento .bt-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 4px;
+}
+.dash-bento .bt-red { background: var(--color-danger, #d92d20); }
+.dash-bento .bt-orange { background: var(--color-warn, #e8890c); }
+.dash-bento .bt-more {
+  margin-top: auto;
+  padding-top: 4px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+#dash-tile-body:empty { display: none; }
+#dash-tile-body { scroll-margin: 90px 0 120px; }
+
+/* „Dziś” jako ciemny kafel (telefon, wygląd Nowoczesny / Sportowy) */
+@media (max-width: 640px) {
+  :root:is([data-style='ios'], [data-style='sport']):not([data-palette='mono']) .page-dash .dash-stack > .dash-today {
+    background: var(--brand-ink);
+    color: var(--brand-paper);
+    --color-text: var(--brand-paper);
+    --color-surface: var(--brand-ink);
+    --ios-sep: rgb(242 242 240 / 0.16);
+    --ios-fill: rgb(242 242 240 / 0.12);
+    --ios-fill-2: rgb(242 242 240 / 0.2);
+    --ios-label-2: #a4a7ad;
+    --color-neutral-400: #a4a7ad;
+    --color-accent: var(--brand-paper);
+    --on-accent: var(--brand-ink);
+  }
+}
+
+/* ---------- lista podopiecznych: krótki wiersz (Nowoczesny / Sportowy) ---------- */
+.client-right { display: none; }
+:root:is([data-style='ios'], [data-style='sport']) .client-card {
+  align-items: center;
+}
+:root:is([data-style='ios'], [data-style='sport']) .client-card .client-card-meta,
+:root:is([data-style='ios'], [data-style='sport']) .client-card .client-card-top .row-inline {
+  display: none;
+}
+:root:is([data-style='ios'], [data-style='sport']) .client-card .client-card-body {
+  min-width: 0;
+  flex: 1 1 0;
+}
+:root:is([data-style='ios'], [data-style='sport']) .client-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex: 0 0 auto;
+  max-width: 46%;
+  font-size: 12px;
+  color: var(--ios-label-2);
+  text-align: right;
+}
+.client-right b {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.client-right b i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  margin-right: 2px;
+}
+.client-right .cr-red { color: var(--color-danger, #d92d20); }
+.client-right .cr-warn { color: var(--color-warn-text, #b25e00); }
+.client-right .cr-none { font-weight: 500; color: var(--ios-label-2); }
+.client-right .cr-today::before { content: '● '; font-size: 9px; vertical-align: 2px; }
+
+/* ---------- karta podopiecznego na telefonie: jedna akcja na dole ---------- */
+.client-dock { display: none; }
+@media (max-width: 640px) {
+  :root:is([data-style='ios'], [data-style='sport']) .detail-pane .detail-actions { display: none; }
+  :root:is([data-style='ios'], [data-style='sport']) .client-dock {
+    display: flex;
+    gap: 8px;
+    position: fixed;
+    z-index: 30;
+    left: 12px;
+    right: 12px;
+    bottom: calc(var(--bottombar-h, 64px) + env(safe-area-inset-bottom) + 10px);
+    padding: 6px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-surface) 82%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    backdrop-filter: blur(18px) saturate(1.4);
+    box-shadow: 0 8px 28px rgb(0 0 0 / 0.16), inset 0 0 0 1px var(--ios-sep);
+  }
+  :root:is([data-style='ios'], [data-style='sport']) .client-dock > .btn-primary { flex: 1 1 auto; border-radius: 999px; }
+  :root:is([data-style='ios'], [data-style='sport']) .client-dock .client-dock-more {
+    flex: 0 0 52px;
+    padding: 0;
+    border-radius: 999px;
+    font-size: 22px;
+    line-height: 1;
+  }
+  :root:is([data-style='ios'], [data-style='sport']) .detail-pane { padding-bottom: 84px; }
+}
+
+@media (max-width: 640px) {
+  /* „Dziś” jako kafel: własne odstępy i zaokrąglenie */
+  :root:is([data-style='ios'], [data-style='sport']):not([data-palette='mono']) .page-dash .dash-stack > .dash-today {
+    padding: 16px;
+    border-radius: var(--radius-lg, 18px);
+  }
+  /* filtry listy w jednym rzędzie: cztery zakładki mieszczą się obok „+ Nowy” */
+  .sidebar-row .seg { flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .sidebar-row .seg::-webkit-scrollbar { display: none; }
+  .sidebar-row .seg button { padding-inline: 9px; font-size: 13px; white-space: nowrap; }
+}
+
+/* ---------- plan: przełącznik widoku (wszystkie tygodnie / tydzień osobno) ---------- */
+.ptab-view {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+.ptab-weeknav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.ptab-weeknav strong { min-width: 9.5em; text-align: center; font-size: 14px; }
+.ptab-weeknav strong .muted { font-weight: 500; }
+.ptab-weeknav .btn { min-width: 40px; font-size: 20px; line-height: 1; }
+.ptab-byweek .ptab-table { width: 100%; }
+.ptab-table .ptab-side {
+  background: color-mix(in srgb, var(--color-success, #1a7f37) 9%, var(--color-surface));
+}
+.ptab-table th.ptab-side { color: var(--color-success-text, var(--color-success, #1a7f37)); }
+.ptab-table th.ptab-week.ptab-side,
+.ptab-table td.ptab-side.ptab-wk { border-left: 2px solid color-mix(in srgb, var(--color-success, #1a7f37) 45%, transparent); }
+.ptab-table td.ptab-side.ptab-act { font-weight: 700; }
+.ptab-table td.ptab-side.ptab-diff { text-decoration: underline dotted; text-underline-offset: 3px; }
+@media (max-width: 640px) {
+  .ptab-view .seg { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+  .ptab-weeknav { width: 100%; margin-left: 0; justify-content: space-between; }
+}
+
+/* filtry listy podopiecznych: cztery zakładki mieszczą się obok „+ Nowy” także w wąskim panelu bocznym */
+.sidebar-row .seg { flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.sidebar-row .seg::-webkit-scrollbar { display: none; }
+.sidebar-row .seg button { padding-inline: 8px; font-size: 13px; white-space: nowrap; flex: 1 0 auto; }
+.sidebar-row > .btn { flex: 0 0 auto; }
+.ptab-table thead th.ptab-sub.ptab-side { background: color-mix(in srgb, var(--color-success, #1a7f37) 16%, var(--color-surface)); }
+/* telefon, „Tydzień osobno” z wykonaniem: plan i wykonanie mieszczą się obok siebie bez przewijania w bok */
+@media (max-width: 640px) {
+  .ptab-byweek .ptab-table.ptab-hasside th,
+  .ptab-byweek .ptab-table.ptab-hasside td { padding-left: 2px; padding-right: 2px; }
+  .ptab-byweek .ptab-table.ptab-hasside .ptab-ex { width: 76px; min-width: 76px; max-width: 76px; font-size: var(--fs-2xs, 11px); overflow-wrap: break-word; hyphens: auto; }
+  .ptab-byweek .ptab-table.ptab-hasside .ptab-no { left: 76px; min-width: 22px; padding-left: 2px; padding-right: 2px; }
+  .ptab-byweek .ptab-table.ptab-hasside tbody td.ptab-wk,
+  .ptab-byweek .ptab-table.ptab-hasside tbody td.ptab-load,
+  .ptab-byweek .ptab-table.ptab-hasside tbody td.ptab-rpe { min-width: 0; font-size: 12px; letter-spacing: -0.02em; white-space: nowrap; }
+  .ptab-byweek .ptab-table.ptab-hasside thead .ptab-week { font-size: 1rem; white-space: normal; }
+  .ptab-byweek .ptab-table.ptab-hasside thead .ptab-sub { font-size: 0.625rem; }
+  .ptab-byweek .ptab-table.ptab-hasside .rpe-cue { display: none; }
+}
+
+/* ---------- poprawki po przeglądzie zespołu (7.12) ---------- */
+/* odtwarzacz: narzędzia ćwiczenia zawijają się zamiast poszerzać ekran */
+.player .ex-tools { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.player { max-width: 100vw; overflow-x: clip; }
+/* wybór wyglądu w ustawieniach podopiecznego: przełącznik nie jest ściskany w kolumnie */
+.seg.style-pick { flex: none; min-height: 44px; }
+
+/* „Coś boli”: trzy wyjścia jako duże wiersze, potem krótka informacja co dalej */
+.pain-three { display: grid; gap: 8px; }
+.pain-opt {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px;
+  padding: 10px 14px; border: 0; border-radius: var(--radius-md, 14px);
+  background: var(--ios-fill, var(--color-surface-2)); color: var(--color-text);
+  font: inherit; font-weight: 600; text-align: left; cursor: pointer;
+}
+.pain-opt small { display: block; font-weight: 400; font-size: 12.5px; color: var(--ios-label-2, var(--color-neutral-400)); }
+.pain-opt:disabled { opacity: 0.45; cursor: default; }
+.pain-thresholds { margin-top: 6px; }
+.pain-ack { display: grid; gap: 10px; padding-top: 4px; }
+.pain-ack h2 { margin: 0; }
+.pain-ack p { margin: 0; }
+.pain-ack-actions { display: grid; gap: 8px; margin-top: 8px; }
+
+/* ---------- paczka 1 z przeglądu: drobne poprawki układu ---------- */
+/* kalendarz tygodniowy na tablecie: kafelki nie wychodzą poza kolumnę dnia */
+.week > .week-day { min-width: 0; overflow: hidden; }
+.week-axis-grid > .week-day { min-width: 0; grid-template-columns: minmax(0, 1fr); overflow: hidden; }
+.week-axis-grid > .week-day > * { min-width: 0; max-width: 100%; }
+.week-axis-grid > .week-day header { overflow: hidden; }
+.week .tile, .week .week-items > * { max-width: 100%; min-width: 0; }
+@media (min-width: 641px) and (max-width: 960px) {
+  .week { gap: 4px; }
+  .week > .week-day { padding: 6px 4px; }
+  .week .tile { font-size: 12px; overflow: hidden; }
+}
+/* komunikat nad dolnym paskiem akcji karty podopiecznego (nie zasłania „Prowadź trening”) */
+@media (max-width: 640px) {
+  body:has(.client-dock) .toasts { bottom: calc(var(--bottombar-h, 64px) + env(safe-area-inset-bottom) + 92px); }
+  /* cele dotyku: co najmniej 44 px na telefonie */
+  .btn-sm, .input-sm, .seg button, .chip, .client-tabs button, .ptab-weeknav .btn, .link.back, .detail-pane .back { min-height: 44px; }
+  .btn-sm { padding-block: 0; display: inline-flex; align-items: center; }
+  .switch { min-height: 44px; }
+  .help-dot, .info-dot { position: relative; }
+  .help-dot::after, .info-dot::after { content: ''; position: absolute; inset: -14px; }
+}
+/* treningi / plan na wąskim telefonie: rzędy przycisków zawijają się */
+.plan-workout-actions, .ptab-head, .session-actions, .row-actions { flex-wrap: wrap; min-width: 0; }
+
+/* ---------- karta podopiecznego: 5 zakładek bez przewijania, „Więcej” jako menu ---------- */
+.client-tabs5 .seg > .menu-wrap { display: flex; flex: 0 0 auto; }
+.client-tabs5 .seg > .menu-wrap > .client-more { white-space: nowrap; }
+.client-subtabs { margin: 8px 0 4px; }
+.client-subtabs .seg { width: 100%; }
+.client-subtabs .seg button { flex: 1 1 0; }
+.scroll-anchor { scroll-margin-top: 72px; }
+@media (max-width: 640px) {
+  :root:is([data-style='ios'], [data-style='sport'], [data-style='lookbook']) .tabs-scroll.client-tabs5 { overflow: visible; padding-left: 12px; padding-right: 12px; mask-image: none; -webkit-mask-image: none; }
+  :root:is([data-style='ios'], [data-style='sport'], [data-style='lookbook']) .tabs-scroll.client-tabs5 .seg { display: flex; width: 100%; gap: 4px; }
+  :root:is([data-style='ios'], [data-style='sport'], [data-style='lookbook']) .tabs-scroll.client-tabs5 .seg > button,
+  :root:is([data-style='ios'], [data-style='sport'], [data-style='lookbook']) .tabs-scroll.client-tabs5 .seg > .menu-wrap { flex: 1 1 auto; }
+  :root:is([data-style='ios'], [data-style='sport'], [data-style='lookbook']) .tabs-scroll.client-tabs5 .seg > button,
+  :root:is([data-style='ios'], [data-style='sport'], [data-style='lookbook']) .tabs-scroll.client-tabs5 .seg > .menu-wrap > button { padding: 0 4px; font-size: 13.5px; min-height: 44px; justify-content: center; white-space: nowrap; }
+  :root:is([data-style='ios'], [data-style='sport'], [data-style='lookbook']) .tabs-scroll.client-tabs5 .seg > .menu-wrap > button { width: 100%; }
+  .client-subtabs { margin: 8px 12px 4px; }
+  /* jeden dolny pasek na karcie: Wróć · Prowadź trening · ⋯ (menu sekcji i „+” wracają po wyjściu z karty) */
+  :root:is([data-style='ios'], [data-style='sport']) body:has(.client-dock) .bottombar,
+  :root:is([data-style='ios'], [data-style='sport']) body:has(.client-dock) .fab { display: none; }
+  :root:is([data-style='ios'], [data-style='sport']) .client-dock { bottom: calc(env(safe-area-inset-bottom) + 12px); }
+  :root:is([data-style='ios'], [data-style='sport']) .client-dock .client-dock-back { flex: 0 0 52px; padding: 0; border-radius: 999px; }
+  :root:is([data-style='ios'], [data-style='sport']) body:has(.client-dock) .detail-pane .back { display: none; }
+  body:has(.client-dock) .toasts { bottom: calc(env(safe-area-inset-bottom) + 84px); }
+}
+.client-dock .client-dock-back { display: none; }
+@media (max-width: 640px) {
+  :root:is([data-style='ios'], [data-style='sport']) .client-dock .client-dock-back { display: inline-flex; align-items: center; justify-content: center; }
+}
+.pl-sheet-btn .menu-item-text { display: grid; text-align: left; }
+
+/* ---------- plan na telefonie, jeden tydzień: nazwa ćwiczenia nad seriami, miękkie linie ---------- */
+.ptab-table.ptab-stack { width: 100%; border: 0; border-collapse: collapse; table-layout: fixed; }
+.ptab-table.ptab-stack th, .ptab-table.ptab-stack td { border: 0; border-bottom: 1px solid var(--ios-sep, var(--color-border)); background: none; box-shadow: none; }
+.ptab-table.ptab-stack thead th { position: static; font-size: 12px; font-weight: 600; color: var(--color-neutral-400); padding: 6px 4px; }
+.ptab-table.ptab-stack thead .ptab-week { font-size: 13px; color: var(--color-text); text-align: center; }
+.ptab-table.ptab-stack thead .ptab-week.ptab-side { border-left: 1px solid var(--ios-sep, var(--color-border)); }
+.ptab-table.ptab-stack .ptab-no { position: static; left: auto; width: 34px; min-width: 34px; text-align: center; color: var(--color-neutral-400); font-weight: 600; }
+.ptab-table.ptab-stack tbody td { padding: 9px 4px; font-size: 15px; text-align: center; min-width: 0; }
+.ptab-table.ptab-stack tbody td.ptab-side:first-of-type, .ptab-table.ptab-stack tbody td.ptab-side.ptab-wk { border-left: 1px solid var(--ios-sep, var(--color-border)); }
+.ptab-table.ptab-stack .ptab-exrow th { text-align: left; padding: 16px 4px 6px; font-size: 16px; font-weight: 700; line-height: 1.25; border-bottom: 0; white-space: normal; }
+.ptab-table.ptab-stack .ptab-exrow .ptab-note { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 500; color: var(--color-neutral-400); }
+.ptab-table.ptab-stack .ptab-lastline td { border-bottom-color: transparent; }
+.ptab-table.ptab-stack .ptab-blockhead th { text-align: left; padding: 14px 4px 0; border-bottom: 0; font-size: 12.5px; }
+.ptab-table.ptab-stack .rpe-cue { display: none; }
+
+/* ---------- ustawienia: grupy na jednym ekranie ---------- */
+.set-groups { display: grid; gap: 8px; }
+.set-group { border-radius: var(--radius-lg, 14px); background: var(--ios-fill, var(--color-surface-2)); overflow: hidden; }
+.set-group > summary { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 14px; cursor: pointer; list-style: none; }
+.set-group > summary::-webkit-details-marker { display: none; }
+.set-group-ico { flex: 0 0 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: var(--color-surface); }
+.set-group-txt { flex: 1 1 auto; min-width: 0; display: grid; }
+.set-group-txt .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.set-group-chev { flex: 0 0 auto; color: var(--color-neutral-400); transition: transform 0.18s; }
+.set-group[open] > summary .set-group-chev { transform: rotate(90deg); }
+.set-group-body { padding: 4px 14px 14px; display: grid; gap: 10px; }
+.set-group-body > .form-section:first-child { margin-top: 0; }
+.set-group-body > .btn { justify-self: start; }
+.set-group-body > .btn-block { justify-self: stretch; }
+
+/* ---------- jeden wzór pigułek-filtrów i jeden wzór okna od dołu (Nowoczesny / Sportowy) ---------- */
+:root:is([data-style='ios'], [data-style='sport']) :is(button.chip, button.chip-btn) {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ios-fill);
+  color: var(--color-text);
+  font-size: 15px;
+  font-weight: 500;
+  box-shadow: none;
+}
+:root:is([data-style='ios'], [data-style='sport']) :is(button.chip, button.chip-btn):is(.active, [aria-pressed='true']) {
+  background: var(--color-text);
+  color: var(--color-bg);
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  :root:is([data-style='ios'], [data-style='sport']) :is(button.chip, button.chip-btn) { min-height: 44px; }
+  :root:is([data-style='ios'], [data-style='sport']) .modal .modal-head h3 {
+    font-family: var(--font-display);
+    font-size: 1.625rem;
+    font-weight: 600;
+    line-height: 1.1;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+}
+
+/* ---------- podopieczny: zakładka „Plan” (pasek tygodnia + trening dnia) ---------- */
+.pw { display: grid; gap: 10px; margin-bottom: 20px; }
+.pw-head { display: flex; align-items: center; justify-content: space-between; font-size: 17px; }
+.pw-nav { display: flex; gap: 4px; }
+.pw-nav .btn { min-width: 44px; min-height: 44px; }
+.pw-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.pw-day { display: grid; justify-items: center; gap: 2px; min-height: 68px; padding: 8px 0 6px; border: 0; border-radius: 14px; background: var(--color-surface); color: var(--color-text); font: inherit; cursor: pointer; }
+.pw-dow { font-size: 11.5px; font-weight: 600; color: var(--color-neutral-400); }
+.pw-num { font-size: 18px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pw-dot { width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; }
+.pw-day.is-plan .pw-dot { box-shadow: inset 0 0 0 2px currentColor; width: 10px; height: 10px; margin: 3px; }
+.pw-day.is-visit .pw-dot { background: var(--color-neutral-400); width: 6px; height: 6px; margin: 5px; }
+.pw-day.is-done .pw-dot { background: var(--color-text); color: var(--color-surface); }
+.pw-day.is-today .pw-dow { color: var(--color-text); font-weight: 800; }
+.pw-day.is-today { box-shadow: inset 0 0 0 1.5px var(--color-text); }
+.pw-day.is-sel { background: var(--color-text); color: var(--color-bg); box-shadow: none; }
+.pw-day.is-sel .pw-dow { color: inherit; opacity: 0.75; }
+.pw-day.is-sel.is-done .pw-dot { background: var(--color-bg); color: var(--color-text); }
+.pw-body { display: grid; gap: 8px; }
+.pw-date { margin: 2px 0 0; }
+.pw-card { display: grid; gap: 8px; padding: 14px; border-radius: 16px; background: var(--color-surface); }
+.pw-name { display: flex; align-items: center; gap: 8px; font-size: 17px; }
+.pw-ex { margin: 0; padding-left: 22px; display: grid; gap: 3px; font-size: 15px; color: var(--color-neutral-400); }
+.pw-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.pw-actions .btn { min-height: 44px; flex: 1 1 120px; }
+.pw-done, .pw-visit { display: flex; align-items: center; gap: 8px; margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--color-surface); font-weight: 600; }
+.pw-rest { margin: 0; padding: 14px; border-radius: 14px; background: var(--color-surface); }
+.pw-away { justify-self: start; min-height: 44px; }
+.pw-section { margin: 8px 0 0; font-size: 20px; }
+
+/* ---------- trening na żywo: jeden górny pasek ---------- */
+.live-top { position: sticky; top: 0; z-index: 5; gap: 6px; padding: 6px 0; background: var(--color-bg); }
+.live-top .actions { gap: 4px; flex-wrap: nowrap; }
+.live-top-back { font-weight: 700; min-height: 44px; }
+.live-top-who { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-ctx-chip.live-ctx-mini { margin: 0; min-height: 40px; padding: 0 12px; white-space: nowrap; }
+@media (min-width: 1000px) { .live-ctx-chip.live-ctx-mini { display: none; } }
+@media (max-width: 640px) {
+  .live-top .btn-txt { display: none; }
+  .live-top .more-btn, .live-top .live-layout-btn { min-width: 44px; min-height: 44px; padding: 0 10px; justify-content: center; }
+  .live-top + .player-head h1 { font-size: 28px; line-height: 1.05; }
+  .live-top + .player-head { margin-top: 0; }
+}
+/* trener: narzędzia ćwiczenia w jednym rzędzie (przewijanym w bok), pierwsza seria wyżej na ekranie */
+.ex-tools.ex-tools-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -4px; padding-inline: 4px; }
+.ex-tools.ex-tools-row::-webkit-scrollbar { display: none; }
+.ex-tools.ex-tools-row > * { flex: 0 0 auto; }
+
+/* ---------- trener: podsumowanie po treningu (plan a wykonanie) ---------- */
+.tdone { display: grid; gap: 14px; padding: 16px 0 32px; }
+.tdone-head h1 { margin: 2px 0 4px; }
+.tdone-card { display: grid; padding: 6px 14px; border-radius: 16px; background: var(--color-surface); }
+.tdone-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.1fr); gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--ios-sep, var(--color-divider)); font-size: 14.5px; }
+.tdone-row:last-child { border-bottom: 0; }
+.tdone-th { font-size: 12px; font-weight: 600; color: var(--color-neutral-400); padding: 8px 0 6px; }
+.tdone-name { font-weight: 600; overflow-wrap: anywhere; }
+.tdone-plan { color: var(--color-neutral-400); }
+.tdone-done { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tdone-row.is-part .tdone-done { color: var(--warn-fg, #8f4b00); }
+.tdone-row.is-skip .tdone-done { color: var(--color-neutral-400); font-weight: 500; }
+.tdone-next { gap: 10px; padding: 14px; }
+.tdone-visit { display: flex; align-items: center; gap: 8px; margin: 0; }
+
+/* ---------- krótka karta wizyty ---------- */
+.appt-quick { display: grid; gap: 6px; }
+.appt-quick-name { font-size: 22px; line-height: 1.15; }
+.appt-quick-when { margin: 0; font-size: 17px; font-weight: 600; }
+.appt-quick-actions { display: grid; gap: 8px; margin-top: 10px; }
+
+/* ---------- pasek „jest nowa wersja” ---------- */
+.update-bar { position: fixed; z-index: 60; left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 8px); max-width: 520px; margin-inline: auto; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-radius: 999px; background: var(--color-text); color: var(--color-bg); box-shadow: 0 8px 28px rgb(0 0 0 / 0.22); font-weight: 600; font-size: 15px; }
+.update-bar > span { flex: 1 1 auto; min-width: 0; }
+.update-bar-btn { min-height: 40px; padding: 0 16px; border-radius: 999px; border: 0; background: var(--color-bg); color: var(--color-text); font-weight: 700; }
+.update-bar-x { width: 40px; height: 40px; border: 0; border-radius: 50%; background: none; color: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
+body:has(.player) .update-bar { display: none; }
+
+/* ---------- Rodzaje wizyt (konsultacja, masaż, własne) ---------- */
+.visit-kind-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  vertical-align: middle;
+}
+.tile .tile-kind { font-weight: 500; opacity: 0.8; }
+.visit-kinds { flex-wrap: wrap; }
+.visit-kinds .chip-add { border-style: dashed; }
+.visit-kind-new { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.visit-kind-new .input { flex: 1; min-width: 0; }
+.visit-types { margin-bottom: 14px; }
+.visit-type-row { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+.visit-type-row .input { flex: 1; min-width: 0; }
+.visit-type-row .visit-type-min { flex: 0 0 76px; }
+.dash-visit .visit-kind-tag { margin-left: 0; align-self: flex-start; }
+.dash-today .dash-visit .visit-kind-tag { color: inherit; background: color-mix(in srgb, currentColor 16%, transparent); }
+
+/* ---------- „Nie dam rady”: przenieś / odpuść / wypadam na dłużej ---------- */
+.cant-opts { display: grid; gap: 8px; margin-top: 12px; }
+.cant-opt {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 12px 14px; text-align: left;
+  border: 0; border-radius: 16px; background: var(--color-surface-2, var(--color-surface)); color: var(--color-text); font: inherit; cursor: pointer;
+}
+.cant-opt span { display: grid; gap: 2px; }
+.cant-opt small { color: var(--color-neutral-400); font-size: 13px; }
+.cant-reasons { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.cant-actions { display: flex; gap: 8px; }
+.cant-actions .btn { flex: 1; min-height: 48px; }
+.pw-skipped { opacity: 0.92; border: 1px dashed color-mix(in srgb, currentColor 30%, transparent); }
+.skip-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: color-mix(in srgb, currentColor 12%, transparent); white-space: nowrap; }
+.skips-panel { margin: 10px 0; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--color-warn, #c98a00) 10%, transparent); }
+.skips-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 4px; }
+.skips-head .btn { margin-left: auto; }
+
+/* Pulpit: „Dobry moment na opinię” (views/ReviewAsk.tsx) */
+.review-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.review-ask-msg {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2, var(--color-bg));
+  border: 1px solid var(--card-border);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.review-ask-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.dash-review-ask .card-head h4 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Podopieczny: grafika po treningu do udostępnienia (athlete/WorkoutShareSheet.tsx) */
+.ws-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: center;
+}
+.ws-preview {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 200px;
+  margin: var(--space-3) auto 0;
+  width: fit-content;
+  max-width: 100%;
+  flex-shrink: 0;
+}
+.ws-preview img {
+  display: block;
+  height: min(54vh, 620px);
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-md);
+}
+.ws-story img {
+  aspect-ratio: 9 / 16;
+}
+.ws-post img {
+  aspect-ratio: 4 / 5;
+}
+/* przezroczyste tło: szachownica w podglądzie, żeby było widać białe napisy */
+.ws-checker img {
+  background-color: #6b6b6b;
+  background-image: linear-gradient(45deg, #8a8a8a 25%, transparent 25%), linear-gradient(-45deg, #8a8a8a 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #8a8a8a 75%), linear-gradient(-45deg, transparent 75%, #8a8a8a 75%);
+  background-size: 24px 24px;
+  background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+}
+.ws-hint {
+  text-align: center;
+  margin: var(--space-2) 0;
+}
+.ws-photo {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
 }

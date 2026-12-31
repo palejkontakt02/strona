@@ -1,46 +1,40 @@
+import { useCan } from '../data/access';
 import { safeUrl } from '../format';
 import { useState } from 'react';
 import { Empty, IconBtn } from '../components/ui';
 import { EXERCISE_CATEGORIES } from '../domain';
 import { useStore } from '../data/store';
-import { normalize, uid, nEx } from '../format';
+import { fuzzyMatch, uid, nEx } from '../format';
 import { put } from '../data/db';
-import { atlasFill, atlasToAdd, fromAtlas } from '../lib/library';
+import { atlasToAdd } from '../lib/library';
 import { plural } from '../format';
 import { useNav } from '../nav';
 import { del } from '../data/db';
 import { templatesOf } from '../lib/analytics';
 import { TemplateAssignModal } from '../modals/AssignModal';
 import type { Plan } from '../domain';
+import { WarmupLibrarySheet } from '../components/WarmupLibrary';
 
 export function LibraryView() {
   const { db, apply, ask, toast } = useStore();
+  // współpracownik: biblioteka do czytania; z edycją planów dodaje i poprawia ćwiczenia (atlas, rozgrzewki i usuwanie: trener)
+  const can = useCan();
+  const staff = can.staff;
+  const libEdit = can.edit('plans');
   const missing = atlasToAdd(db.library.map((e) => e.name));
-  const fill = atlasFill(db.library);
   const addAtlas = async () => {
     const n = missing.length;
-    const f = fill.length;
-    const parts = [
-      n ? `dodać ${nEx(n)} z atlasu (nazwy po angielsku, z partiami mięśniowymi i typem)` : '',
-      f ? `uzupełnić partie mięśniowe i typ w ${f} ${plural(f, 'ćwiczeniu', 'ćwiczeniach', 'ćwiczeniach')}, które już masz (Twoje ustawienia zostają)` : '',
-    ].filter(Boolean);
-    const skip = n ? ' Ćwiczenia, które już masz (także pod polską nazwą, np. Przysiad ze sztangą = Back Squat), nie zostaną zdublowane.' : '';
-    const confirm = n && f ? `Dodaj ${n} i uzupełnij ${f}` : n ? `Dodaj ${n}` : `Uzupełnij ${f}`;
-    if (!(await ask(`${parts.join(' i ')}?${skip}`.replace(/^./, (c) => c.toUpperCase()), { confirm, danger: false }))) return;
-    const items = missing.map((a) => fromAtlas(a, uid()));
-    const before = new Map(db.library.map((e) => [e.id, e]));
-    if (!(await apply([...items.map((x) => put('library', x)), ...fill.map((x) => put('library', x))]))) return;
-    const done = [n ? `Dodano ${nEx(n)}` : '', f ? `uzupełniono ${f}` : ''].filter(Boolean).join(', ');
-    toast(`${done.replace(/^./, (c) => c.toUpperCase())} z atlasu.`, {
-      label: 'Cofnij',
-      run: () => void apply([...items.map((x) => del('library', x.id)), ...fill.map((x) => put('library', before.get(x.id)!))], 'Cofnięto zmiany z atlasu.'),
-    });
+    if (!(await ask(`Dodać ${nEx(n)} z atlasu (nazwy po angielsku)? Ćwiczenia, które już masz (także pod polską nazwą, np. Przysiad ze sztangą = Back Squat), zostaną pominięte.`, { confirm: `Dodaj ${n}`, danger: false }))) return;
+    const items = missing.map(([name, cat]) => ({ id: uid(), name, cat }));
+    if (!(await apply(items.map((x) => put('library', x))))) return;
+    toast(`Dodano ${nEx(n)} z atlasu.`, { label: 'Cofnij', run: () => void apply(items.map((x) => del('library', x.id)), `Cofnięto. Usunięto ${n} ${plural(n, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} z atlasu.`) });
   };
   const { openModal } = useNav();
   const [q, setQ] = useState('');
+  const [warmups, setWarmups] = useState(false);
   const [cat, setCat] = useState('');
   const list = db.library
-    .filter((e) => (!cat || e.cat === cat) && normalize(e.name).includes(normalize(q.trim())))
+    .filter((e) => (!cat || e.cat === cat) && fuzzyMatch(e.name, q))
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   // ćwiczenia z aktywnych planów bez filmu i bez wskazówek — podopieczny nie ma podpowiedzi „Jak wykonać”
   const noHelp = (() => {
@@ -62,19 +56,23 @@ export function LibraryView() {
           <p className="muted small">{nEx(db.library.length)} · podpowiadane przy tworzeniu planów i zapisie treningu</p>
         </div>
         <div className="actions">
-          {missing.length + fill.length > 0 && (
+          {missing.length > 0 && !staff && (
             <button
               className="btn btn-secondary"
               onClick={() => void addAtlas()}
-              title="Ćwiczenia siłowe, dwubojowe, plyometryczne, kondycyjne i rehabilitacyjne, nazwy po angielsku, z partiami mięśniowymi i typem (na stronę / na czas)"
+              title="Ćwiczenia siłowe, dwubojowe, plyometryczne, kondycyjne i rehabilitacyjne, nazwy po angielsku"
             >
-              {missing.length ? `+ Atlas ćwiczeń (${missing.length})` : `Uzupełnij z atlasu (${fill.length})`}
+              + Atlas ćwiczeń ({missing.length})
             </button>
           )}
-          <button className="btn btn-primary" onClick={() => openModal({ kind: 'exercise' })}>
+          {!staff && <button className="btn btn-secondary" onClick={() => setWarmups(true)} title="Gotowe zestawy rozgrzewek i Twoje własne">
+            Rozgrzewki
+          </button>}
+          {libEdit && <button className="btn btn-primary" onClick={() => openModal({ kind: 'exercise' })}>
             + Ćwiczenie
-          </button>
+          </button>}
         </div>
+        {warmups && <WarmupLibrarySheet onClose={() => setWarmups(false)} />}
       </div>
       {noHelp.length > 0 && (
         <div className="card lib-nohelp">
@@ -125,7 +123,7 @@ export function LibraryView() {
                       wideo ↗
                     </a>
                   )}
-                  <IconBtn icon="edit" label={`Edytuj ${e.name}`} onClick={() => openModal({ kind: 'exercise', exercise: e })} />
+                  {libEdit && <IconBtn icon="edit" label={`Edytuj ${e.name}`} onClick={() => openModal({ kind: 'exercise', exercise: e })} />}
                 </li>
               ))}
             </ul>
@@ -140,6 +138,7 @@ export function LibraryView() {
 function PlanTemplates() {
   const { db, apply, ask } = useStore();
   const { openModal } = useNav();
+  const can = useCan();
   const [assign, setAssign] = useState<Plan | null>(null);
   const tpls = templatesOf(db.plans);
   if (!tpls.length) return null;
@@ -156,18 +155,18 @@ function PlanTemplates() {
               <strong>{t.name}</strong>
               <span className="muted small"> · {t.weeks.length} tyg. · {t.weeks.reduce((a, w) => a + w.workouts.length, 0)} jedn.</span>
             </span>
-            <button className="btn btn-secondary btn-sm" onClick={() => setAssign(t)}>
+            {!can.staff && <button className="btn btn-secondary btn-sm" onClick={() => setAssign(t)}>
               Przypisz…
-            </button>
-            <IconBtn icon="edit" label={`Edytuj szablon ${t.name}`} onClick={() => openModal({ kind: 'plan', plan: t })} />
-            <IconBtn
+            </button>}
+            {can.edit('plans') && <IconBtn icon="edit" label={`Edytuj szablon ${t.name}`} onClick={() => openModal({ kind: 'plan', plan: t })} />}
+            {!can.staff && <IconBtn
               icon="trash"
               label={`Usuń szablon ${t.name}`}
               danger
               onClick={async () => {
                 if (await ask(`Usunąć szablon „${t.name}”? Plany przypisane z niego zostają.`, { confirm: 'Usuń szablon' })) await apply([del('plans', t.id)], 'Szablon usunięty.');
               }}
-            />
+            />}
           </li>
         ))}
       </ul>

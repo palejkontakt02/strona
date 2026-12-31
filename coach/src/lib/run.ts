@@ -1,4 +1,5 @@
-import type { PlanExercise, PlanWorkout, SetType, TestResult, TrainingSession } from '../domain';
+import { runWarm, type RunWarm } from './warmupLibrary';
+import type { PlanExercise, PlanWorkout, SetLog, SetType, TestResult, TrainingSession } from '../domain';
 import { num, numIn, parseRest, parseTempo, repsN, secOf, sidesOf, sumReps, timeUnit } from './parse';
 import { exerciseBlocks, exerciseLabels, mergeGroups, moveInBlocks, removeFromBlocks } from './plan';
 import { currentMax, dumbbellByName, e1rmRPE, loadFor, recentE1, resolveLoad, rounderFor, testedMax } from './strength';
@@ -42,6 +43,8 @@ export interface RunSet {
   hr?: string;
   /** Bieg / cardio: cel intensywności z planu (strefa albo tempo). */
   pace?: string;
+  /** Średnia prędkość sztangi z kamery (m/s, tekst jak inne pola), VBT beta. */
+  vel?: string;
 }
 
 export interface RunExercise {
@@ -124,6 +127,8 @@ export interface Run {
   extraOf?: { planId: string; workoutId: string };
   /** Powtórka zapisanego treningu. */
   repeatOf?: { sessionId: string; date: string };
+  /** Rozgrzewka z planu do odhaczenia (lib/warmupLibrary.ts) — osobno od ćwiczeń. */
+  warm?: RunWarm;
 }
 
 const TEMPO_RE = /[0-9xX]\s*-\s*[0-9xX]\s*-\s*[0-9xX]\s*-\s*[0-9xX]/;
@@ -259,6 +264,7 @@ export function buildRun(
     startedAt: now,
     idx: 0,
     ex: withLabels(workout.exercises.filter((e) => e.name).map((e) => buildRunExercise(e, history, videos[e.name], tests))),
+    ...(runWarm(workout.warmup) ? { warm: runWarm(workout.warmup) } : {}),
   };
 }
 
@@ -438,7 +444,7 @@ export function runToExercises(run: Run) {
   return run.ex.map((e) => {
     const log = e.sets
       .filter((s) => s.done)
-      .map((s) => {
+      .map((s): SetLog => {
         const cx = /^\d+(\+\d+)+$/.test(s.reps.replace(/\s/g, '')) ? s.reps.replace(/\s/g, '') : undefined;
         if (e.cardio) {
           const d = parseDur(s.reps);
@@ -458,14 +464,15 @@ export function runToExercises(run: Run) {
         // różny wynik na stronę (30/20): reps = lewa, repsR = prawa; ten sam — jedna liczba
         const reps = lr ? lr[0] : unit === 's' ? secOf(s.reps) ?? repsN(s.reps) ?? undefined : unit ? repsN(s.reps) ?? undefined : sumReps(s.reps) ?? undefined;
         const repsR = lr && lr[1] !== lr[0] ? lr[1] : undefined;
-        return { load: num(s.load) ?? undefined, reps, repsR, unit, rpe: numIn(s.rpe, 0, 10) ?? undefined, warmup: s.warmup || undefined, label: s.label, complex: cx, video: s.video };
+        const vel = numIn(s.vel, 0.01, 5);
+        return { load: num(s.load) ?? undefined, reps, repsR, unit, rpe: numIn(s.rpe, 0, 10) ?? undefined, warmup: s.warmup || undefined, label: s.label, complex: cx, video: s.video, ...(vel != null ? { vel } : {}) };
       });
     // cardio: schłodzenie i trucht między seriami to nie odcinki robocze
     const work = log.filter((s) => !s.warmup && !(e.cardio && 'label' in s && (s.label === 'Schłodzenie' || s.label === 'Przerwa')));
     const top = work[0];
     // Tekst powtórzeń z jednostką (np. „45 s”) zostaje w podsumowaniu.
     const topSet = e.sets.find((x) => x.done && !x.warmup);
-    const topRaw = topSet && (topSet.unit && !timeUnit(topSet.reps) ? `${topSet.reps.trim()} ${topSet.unit}` : topSet.reps.trim());
+    const topRaw = topSet && (topSet.unit && topSet.reps.trim() && !timeUnit(topSet.reps) ? `${topSet.reps.trim()} ${topSet.unit}` : topSet.reps.trim());
     return {
       name: e.name,
       label: e.label,
@@ -555,6 +562,7 @@ export function sessionToRun(s: TrainingSession, now = Date.now()): Run {
           unit: x.unit,
           dist: x.dist != null ? String(x.dist).replace('.', ',') : undefined,
           hr: x.hr != null ? String(x.hr) : undefined,
+          ...(x.vel != null ? { vel: String(x.vel) } : {}),
         }))
       : Array.from({ length: repsN(e.sets) || 1 }, () => ({ ...base, load: e.load ?? '', reps: e.reps ?? '', rpe: e.rpe ?? '', warmup: false }));
     const m = e.label?.match(/^[A-Z]+(\d+)$/);
@@ -598,6 +606,6 @@ export function repeatRun(s: TrainingSession, date: string, now = Date.now()): R
     startedAt: now,
     editSessionId: undefined,
     // cardio: tętno i RPE z poprzedniego razu to nie wynik tego treningu
-    ex: r.ex.map((e) => ({ ...e, sets: e.sets.map((x, i) => ({ ...x, done: false, edited: false, first: i === 0, video: undefined, ...(e.cardio ? { hr: '', rpe: '' } : {}) })) })),
+    ex: r.ex.map((e) => ({ ...e, sets: e.sets.map((x, i) => ({ ...x, done: false, edited: false, first: i === 0, video: undefined, vel: undefined, rpe: '', ...(e.cardio ? { hr: '' } : {}) })) })),
   };
 }

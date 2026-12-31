@@ -73,6 +73,8 @@ export function NutritionCard({ client }: { client: Client }) {
         out[k] = undefined;
         continue;
       }
+      // literówka w środku liczby („22o0”) nie może zapisać się jako 22
+      if (!/^[\d\s.,]+\s*(kcal|g|kg)?$/i.test(s)) return `${label}: wpisz samą liczbę.`;
       const n = numIn(s, 0, max);
       if (n == null) return `${label}: wpisz liczbę od 0 do ${nf.format(max)} ${unit}.`;
       out[k] = Math.round(n * 10) / 10;

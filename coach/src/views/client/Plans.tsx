@@ -1,3 +1,4 @@
+import { useCan } from '../../data/access';
 import { planLate } from '../../lib/dashboard';
 import { downloadXlsx } from '../../lib/xlsxWrite';
 import { planWorkbook, xlsxName } from '../../lib/excelExport';
@@ -10,18 +11,21 @@ import { useState } from 'react';
 import { del, put } from '../../data/db';
 import { useStore } from '../../data/store';
 import { fmtDate, fmtShort, plural, uid } from '../../format';
-import { daysBetween, todayISO, weekStart } from '../../lib/dates';
+import { addDays as addDaysISO, daysBetween, todayISO, weekStart } from '../../lib/dates';
 import { isTemplate, nextMonday, planFromTemplate, templateFromPlan, templatesOf } from '../../lib/analytics';
-import { doneInPass, nextDate, nextWorkout, planCompleted, planStatus, workoutDate } from '../../lib/plan';
+import { madeInPass, skipDay, skipStands, skippedInPass, markSkipsSeen, nextDate, nextWorkout, passState, planCompleted, planStatus, recentSkips, repeatWeek, unskipWorkoutInPlan, workoutDate } from '../../lib/plan';
 import { MenuButton, useMedia, type MenuItem } from '../../components/MenuButton';
 import { fmtWeekdayDate } from '../../lib/planGrid';
 import { useNav } from '../../nav';
 import { PlanTable, WorkoutTable } from '../../components/PlanTable';
 import { AbsenceNotice, LoadSuggestPanel, QuickShift, ShiftPanel } from '../../components/PlanTools';
 import { PlanImport } from '../../components/PlanImport';
+import { PlanFromPhoto } from '../../components/PlanFromPhoto';
 import { sheetUrl } from '../../lib/gsheets';
 import { nextBlock, nextBlockName, planDates, planEnd, shiftPlanFrom } from '../../lib/planShift';
 import { csvFileName, planToCsv } from '../../lib/sheetImport';
+import { CopyToModal } from '../../modals/CopyToModal';
+import { LighterWeekModal } from '../../components/LighterWeek';
 
 /** Plik CSV do pobrania (eksport planu). */
 function downloadCsv(name: string, text: string) {
@@ -49,6 +53,11 @@ export function newPlan(clientId: string): Plan {
 export function ClientPlans({ client }: { client: Client }) {
   const { db, apply, ask, toast } = useStore();
   const { openModal, startLive, startAthlete } = useNav();
+  // współpracownik: plan czyta; z edycją planów otwiera tylko edytor planu. Prowadzenie treningu, terminy,
+  // kopie, szablony i zadawanie treningów zostają u trenera.
+  const can = useCan();
+  const staff = can.staff;
+  const planEdit = can.edit('plans', client.id);
   // kolejność: aktywny główny, aktywne równoległe (np. bieganie), potem reszta od ostatnio zmienianych
   const rank = (p: Plan) => (p.active ? (p.parallel ? 1 : 0) : 2);
   const plans = [...plansOf(db, client.id), ...parallelPlansOf(db, client.id, false)].sort((a, b) => rank(a) - rank(b) || (b.updatedAt || '').localeCompare(a.updatedAt || ''));
@@ -89,6 +98,12 @@ export function ClientPlans({ client }: { client: Client }) {
   // „Termin” jednostki planu: dzień + godzina wizyty
   const [sched, setSched] = useState<{ plan: Plan; k: PlanWorkout; date: string; time: string; from?: string } | null>(null);
   const [importing, setImporting] = useState(false);
+  // „Kopiuj do…” (plan albo jednostka, z przeliczeniem ciężarów) i „Lżejszy tydzień”
+  const [copying, setCopying] = useState<{ plan?: Plan; workout?: PlanWorkout } | null>(null);
+  const [lighter, setLighter] = useState<Plan | null>(null);
+  const [fromPhoto, setFromPhoto] = useState(false);
+  // „Powtórz tydzień”: plan i wybrany tydzień
+  const [repeating, setRepeating] = useState<{ plan: Plan; week: number } | null>(null);
   /** Okno „Nowy plan”: od zera, z szablonu / od innego podopiecznego, z arkusza. */
   const [starting, setStarting] = useState(false);
   /** Plan, do którego wczytujemy zmiany z arkusza. */
@@ -145,7 +160,7 @@ export function ClientPlans({ client }: { client: Client }) {
     const target = weekStart(today) === today ? today : nextMonday(today);
     const days = p.startDate ? daysBetween(weekStart(p.startDate), target) : 0;
     if (!first || days <= 0) return openModal({ kind: 'plan', plan: p });
-    const moved = { ...shiftPlanFrom(p, first, days), passFrom: today };
+    const moved = { ...shiftPlanFrom(p, first, days), passFrom: today, passFromAt: new Date().toISOString() };
     const firstK = p.weeks[0]?.workouts[0];
     if (!(await ask(`Plan „${p.name}” od nowa: ${p.weeks[0]?.name ?? 'Tydzień 1'}${firstK ? ` · ${firstK.name}` : ''} od ${fmtDate(moved.startDate ?? target)}, kolejne tygodnie co 7 dni. Dotychczasowe treningi zostają w historii, ale nie odhaczają jednostek nowego przejścia.`, { confirm: 'Zacznij od nowa', danger: false }))) return;
     if (!(await apply(savePlan(db, moved)))) return;
@@ -167,8 +182,26 @@ export function ClientPlans({ client }: { client: Client }) {
     { icon: 'up', text: 'Wczytaj zmiany z arkusza', hint: 'Excel albo CSV tego planu, z podglądem', run: () => setSyncing(p) },
   ];
   // rzadkie akcje pod „⋯”
+  // tygodnie, w których coś już zrobiono albo odpuszczono w bieżącym przejściu — tylko te można „powtórzyć”
+  const repeatableWeeks = (p: Plan): number[] =>
+    // tylko ostatni taki tydzień (bieżący): powtórzenie wcześniejszego nic by nie zmieniło w kolejce
+    p.weeks.flatMap((w, i) => {
+      const made = madeInPass(p, sessions);
+      const sk = skippedInPass(p, sessions);
+      return w.workouts.some((k) => made.has(k.id) || sk.has(k.id)) ? [i] : [];
+    }).slice(-1);
+  const doRepeat = async () => {
+    if (!repeating) return;
+    const r = repeatWeek(repeating.plan, repeating.week, sessions);
+    const name = repeating.plan.weeks[repeating.week]?.name ?? 'Tydzień';
+    const ok = await apply([...savePlan(db, r.plan), ...r.sessions.map((s) => put('sessions', s))], `${name} jest od nowa do zrobienia. ${r.sessions.length ? `${r.sessions.length} ${plural(r.sessions.length, 'trening przeszedł', 'treningi przeszły', 'treningów przeszło')} do historii jako poza planem.` : ''}`);
+    if (ok) setRepeating(null);
+  };
   const rareItems = (p: Plan): MenuItem[] => [
     { icon: 'copy', text: `Duplikuj jako „${nextBlockName(p.name)}”`, run: () => dupPlan(p) },
+    ...(p.active && !p.extra && repeatableWeeks(p).length ? [{ icon: 'repeat' as const, text: 'Powtórz tydzień…', run: () => setRepeating({ plan: p, week: repeatableWeeks(p).at(-1)! }) }] : []),
+    ...(!p.extra ? [{ icon: 'minus' as const, text: 'Lżejszy tydzień…', hint: 'mniej serii albo ciężaru w jednym tygodniu', run: () => setLighter(p) }] : []),
+    { icon: 'copy', text: 'Kopiuj do innej osoby…', hint: 'ciężary przeliczone na jej maksy', run: () => setCopying({ plan: p }) },
     { icon: 'lib', text: 'Zapisz jako szablon', run: () => saveTemplate(p) },
     { icon: 'trash', text: 'Usuń plan', run: () => void removePlan(p), danger: true },
   ];
@@ -177,17 +210,18 @@ export function ClientPlans({ client }: { client: Client }) {
     <>
       <div className="toolbar">
         <h3>Plany treningowe</h3>
-        <div className="actions">
+        {!staff && <div className="actions">
           <button className="btn btn-secondary" onClick={() => setStarting(true)} aria-haspopup="dialog">
             <Icon name="plus" size={16} /> Nowy plan
           </button>
-        </div>
+        </div>}
       </div>
       {plans.length === 0 && <Empty>Ten podopieczny nie ma jeszcze planu treningowego.</Empty>}
       <div className="stack">
         {plans.map((p) => {
           const nx = nextWorkout(p, sessions);
-          const done = doneInPass(p, sessions);
+          // odpuszczone („Nie dam rady”) nie mają ptaszka — są w osobnym panelu nad tabelą
+          const done = passState(p, sessions).done;
           const st = p.active && !p.extra ? planStatus(p, today) : null;
           let late: ReturnType<typeof planLate> = null;
           const nd = nx && p.active ? nextDate(p, nx, today) : undefined;
@@ -204,7 +238,13 @@ export function ClientPlans({ client }: { client: Client }) {
                   </span>
                 </button>
               }
-              action={
+              action={staff ? (planEdit ? (
+                <div className="actions pl-actions">
+                  <button className="btn btn-ghost btn-sm pl-edit" aria-label="Edytuj plan" onClick={() => openModal({ kind: 'plan', plan: p })}>
+                    <Icon name="edit" size={16} /> <span className="pl-btn-text">Edytuj</span>
+                  </button>
+                </div>
+              ) : undefined) : (
                 <div className="actions pl-actions">
                   {!p.active && (
                     <button className="btn btn-ghost btn-sm" onClick={() => apply(savePlan(db, { ...p, active: true }), p.parallel ? 'Plan równoległy włączony. Główny plan działa dalej.' : 'Plan ustawiony jako aktywny.')}>
@@ -232,7 +272,7 @@ export function ClientPlans({ client }: { client: Client }) {
                   )}
                   <MenuButton label="Więcej akcji planu" title={p.name} items={phone ? [...exportItems(p), ...rareItems(p)] : rareItems(p)} className="icon-btn pl-more" />
                 </div>
-              }
+              )}
             >
               <p className="muted small">
                 {p.startDate && `Start ${fmtDate(p.startDate)} · `}
@@ -258,7 +298,7 @@ export function ClientPlans({ client }: { client: Client }) {
                     Plan skończył się {fmtShort(st.endDate)}. {plans.some((x) => !x.active && !x.extra && !!x.parallel === !!p.parallel && x.startDate && x.startDate > (p.startDate ?? '')) ? 'Kolejny blok czeka.' : 'Zaplanuj kolejny blok.'}
                     {nx && <span className="muted small"> Następny w kolejce: {nx.workout.name} ({nx.week.name}).</span>}
                   </span>
-                  <span className="pl-ended-actions">
+                  {!staff && <span className="pl-ended-actions">
                     {(() => {
                       // przygotowany już kolejny blok — włączamy jego, zamiast robić drugą kopię
                       const prepared = plans.filter((x) => !x.active && !x.extra && !!x.parallel === !!p.parallel && x.startDate && x.startDate > (p.startDate ?? '')).sort((a, b) => a.startDate!.localeCompare(b.startDate!))[0];
@@ -275,13 +315,48 @@ export function ClientPlans({ client }: { client: Client }) {
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => void restartDates(p)} title="Ten sam plan jeszcze raz od tygodnia 1, od najbliższego poniedziałku (z cofnięciem)">
                       Ustaw daty od nowa
                     </button>
-                  </span>
+                  </span>}
                 </div>
               )}
               {isOpen && p.notes && <p className="small pre">{p.notes}</p>}
-              {isOpen && p.active && <AbsenceNotice client={client} plan={p} sessions={sessions} onShift={(from, days) => setShift({ planId: p.id, preset: { from, days } })} />}
+              {isOpen && p.active && !staff && <AbsenceNotice client={client} plan={p} sessions={sessions} onShift={(from, days) => setShift({ planId: p.id, preset: { from, days } })} />}
               {p.active && shift?.planId === p.id && <ShiftPanel key={JSON.stringify(shift.preset ?? null)} plan={p} sessions={sessions} preset={shift.preset} onClose={() => setShift(null)} />}
-              {isOpen && p.active && <LoadSuggestPanel plan={p} sessions={sessions} />}
+              {isOpen && p.active && !staff && <LoadSuggestPanel plan={p} sessions={sessions} />}
+              {p.active && !p.extra && (() => {
+                const month = recentSkips(p, addDaysISO(today, -28), sessions);
+                const open = p.weeks.flatMap((w) => w.workouts.filter((k) => skipStands(p, k, sessions)).map((k) => ({ w, k })));
+                if (!open.length) return null;
+                const unseen = open.some((x) => !x.k.skipped!.seen && x.k.skipped!.by === 'client');
+                return (
+                  <div className="skips-panel" role="status">
+                    <div className="skips-head">
+                      <b>Odpuszczone treningi</b>
+                      <span className="muted small"> · {month.length} w ostatnich 4 tygodniach</span>
+                      {unseen && !staff && (
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => void apply(savePlan(db, markSkipsSeen(p)))} title="Znika z „Wymaga uwagi” na pulpicie">
+                          Przyjąłem
+                        </button>
+                      )}
+                    </div>
+                    <ul className="rows">
+                      {open.map(({ w, k }) => (
+                        <li key={k.id} className="row">
+                          <span className="grow">
+                            <strong>{k.name}</strong> <span className="muted small">({w.name})</span>
+                            <div className="muted small">
+                              {fmtShort(skipDay(k))}
+                              {k.skipped!.reason ? ` · ${k.skipped!.reason}` : ''} · {k.skipped!.by === 'client' ? 'odpuścił podopieczny' : 'odpuszczony przez Ciebie'}
+                            </div>
+                          </span>
+                          {!staff && <button type="button" className="btn btn-secondary btn-sm" onClick={() => void apply(savePlan(db, unskipWorkoutInPlan(p, k.id)), `„${k.name}” wraca do zrobienia.`)}>
+                            Przywróć
+                          </button>}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })()}
               {isOpen && (
                 <PlanTable
                   plan={p}
@@ -291,11 +366,11 @@ export function ClientPlans({ client }: { client: Client }) {
                   nextDate={nd}
                   profile={client.run}
                   dob={client.dob}
-                  nextExtra={<QuickShift plan={p} sessions={sessions} />}
-                  onLive={(id) => startLive(client.id, undefined, undefined, { planId: p.id, workoutId: id })}
-                  onAthlete={(id) => startAthlete(client.id, { planId: p.id, workoutId: id })}
+                  nextExtra={staff ? undefined : <QuickShift plan={p} sessions={sessions} />}
+                  onLive={staff ? undefined : (id) => startLive(client.id, undefined, undefined, { planId: p.id, workoutId: id })}
+                  onAthlete={staff ? undefined : (id) => startAthlete(client.id, { planId: p.id, workoutId: id })}
                   apptTime={(id) => workoutAppointment(db, p.id, id)?.time}
-                  onSchedule={(k, date) => {
+                  onSchedule={staff ? undefined : (k, date) => {
                     const a = workoutAppointment(db, p.id, k.id);
                     // podpowiedź godziny: wizyta tego dnia, inaczej ostatnia godzina wizyty tego podopiecznego
                     const last = db.appointments.filter((x) => x.clientId === client.id && x.time).sort((x, y) => (y.date + y.time).localeCompare(x.date + x.time))[0];
@@ -307,6 +382,26 @@ export function ClientPlans({ client }: { client: Client }) {
           );
         })}
       </div>
+      {copying && <CopyToModal client={client} plan={copying.plan} workout={copying.workout} onClose={() => setCopying(null)} />}
+      {lighter && <LighterWeekModal clientIds={[client.id]} plan={lighter} onClose={() => setLighter(null)} />}
+      {repeating && (
+        <Modal title="Powtórz tydzień" onClose={() => setRepeating(null)} submitLabel="Powtórz tydzień" onSubmit={doRepeat}>
+          <p className="small muted">
+            Treningi już zrobione z tego tygodnia zostaną w historii jako treningi poza planem (wyniki bez zmian), a cały tydzień będzie od nowa do zrobienia. Plan się nie przesuwa.
+          </p>
+          <div className="form-grid">
+            <Field label="Tydzień" wide>
+              <select className="input" value={repeating.week} onChange={(e) => setRepeating({ ...repeating, week: Number(e.target.value) })} aria-label="Tydzień do powtórzenia">
+                {repeatableWeeks(repeating.plan).map((i) => (
+                  <option key={i} value={i}>
+                    {repeating.plan.weeks[i].name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+        </Modal>
+      )}
       {sched && (
         <Modal
           title={`Termin: ${sched.k.name}`}
@@ -336,6 +431,18 @@ export function ClientPlans({ client }: { client: Client }) {
           first={plans.length === 0}
           onClose={() => setStarting(false)}
           onImport={() => (setStarting(false), setImporting(true))}
+          onPhoto={() => (setStarting(false), setFromPhoto(true))}
+        />
+      )}
+      {fromPhoto && (
+        <PlanFromPhoto
+          clientId={client.id}
+          active={!activePlan || !!planStatus(activePlan, today).ended}
+          onClose={() => setFromPhoto(false)}
+          onDone={(plan) => {
+            setFromPhoto(false);
+            openModal({ kind: 'plan', plan, isNew: true });
+          }}
         />
       )}
       {syncing && (
@@ -343,6 +450,7 @@ export function ClientPlans({ client }: { client: Client }) {
           clientId={client.id}
           active={syncing.active}
           target={syncing}
+          align
           onClose={() => setSyncing(null)}
           onDone={(plan) => {
             setSyncing(null);
@@ -365,7 +473,7 @@ export function ClientPlans({ client }: { client: Client }) {
         className="extra-card"
         title="Treningi poza planem"
         action={
-          <div className="actions">
+          staff ? undefined : <div className="actions">
             {extra && extraWorkouts.length > 1 && <IconBtn icon="edit" label="Edytuj wszystkie treningi poza planem" onClick={() => openModal({ kind: 'plan', plan: extra })} />}
             <button className="btn btn-secondary btn-sm" onClick={addExtra}>
               + Zadaj trening
@@ -382,16 +490,17 @@ export function ClientPlans({ client }: { client: Client }) {
                 <div className="plan-workout-head">
                   <strong>{k.name}</strong>
                   <ExtraTag st={states.get(k.id)!} />
-                  <span className="row-inline">
+                  {staff ? (planEdit && <span className="row-inline"><IconBtn icon="edit" label={`Edytuj ${k.name}`} onClick={() => openModal({ kind: 'plan', plan: extra!, focusWorkoutId: k.id })} /></span>) : <span className="row-inline">
                     <IconBtn icon="edit" label={`Edytuj ${k.name}`} onClick={() => openModal({ kind: 'plan', plan: extra!, focusWorkoutId: k.id })} />
+                    {k.exercises.some((e) => e.name) && <IconBtn icon="copy" label={`Kopiuj ${k.name} do innej osoby`} onClick={() => setCopying({ workout: k })} />}
                     <IconBtn icon="trash" label={`Usuń ${k.name}`} danger onClick={() => void removeExtra(k.id, k.name)} />
-                  </span>
-                  {k.exercises.some((e) => e.name) ? (
+                  </span>}
+                  {staff ? null : k.exercises.some((e) => e.name) ? (
                     <span className="plan-workout-actions">
                       <button className="btn btn-secondary btn-sm" title="Prowadzisz trening 1:1 na swoim telefonie, seria po serii" onClick={() => startLive(client.id, undefined, undefined, { planId: extra!.id, workoutId: k.id })}>
                         <Icon name="play" size={14} /> Prowadź trening
                       </button>
-                      <button className="btn btn-ghost btn-sm" title="Tryb zawodnika: oddajesz telefon podopiecznemu, sam wpisuje serie" onClick={() => startAthlete(client.id, { planId: extra!.id, workoutId: k.id })}>
+                      <button className="btn btn-ghost btn-sm" title="Tryb podopiecznego: oddajesz telefon podopiecznemu, sam wpisuje serie" onClick={() => startAthlete(client.id, { planId: extra!.id, workoutId: k.id })}>
                         Daj podopiecznemu
                       </button>
                     </span>
@@ -426,11 +535,14 @@ export function ExtraTag({ st }: { st: ExtraState }) {
  * Start nowego planu w jednym oknie: od zera (edytor), z szablonu albo od innego podopiecznego (kopia od najbliższego
  * poniedziałku, oryginał bez zmian), z arkusza (import z podglądem; tu też pusty szablon do pobrania).
  */
-function NewPlanStart({ client, first, onClose, onImport }: { client: Client; first: boolean; onClose: () => void; onImport: () => void }) {
+function NewPlanStart({ client, first, onClose, onImport, onPhoto }: { client: Client; first: boolean; onClose: () => void; onImport: () => void; onPhoto?: () => void }) {
   const { db, apply } = useStore();
   const { openModal } = useNav();
   const [mode, setMode] = useState<'copy' | null>(null);
   const [src, setSrc] = useState('');
+  // domyślnie: dziś, gdy jest poniedziałek; inaczej najbliższy poniedziałek
+  const [start, setStart] = useState(() => (weekStart(todayISO()) === todayISO() ? todayISO() : nextMonday(todayISO())));
+  const startMon = weekStart(start || todayISO());
   const tpls = templatesOf(db.plans);
   const who = (x: Plan) => db.clients.find((c) => c.id === x.clientId)?.name ?? '';
   const others = db.plans
@@ -443,11 +555,11 @@ function NewPlanStart({ client, first, onClose, onImport }: { client: Client; fi
     const from = t ?? o;
     if (!from) return;
     // start od najbliższego poniedziałku (nie data innego podopiecznego); daty jednostek przesunięte o tyle samo
-    const msg = t ? `Plan „${from.name}” z szablonu, start ${fmtDate(nextMonday(todayISO()))}. Możesz go dopasować.` : `Skopiowano plan „${from.name}” (bez kilogramów tamtej osoby, zapis w % zostaje; odtwarzacz podpowie ciężar z historii). Możesz go dopasować.`;
-    if (await apply(savePlan(db, planFromTemplate(from, client.id, todayISO(), first)), msg)) onClose();
+    const msg = t ? `Plan „${from.name}” z szablonu, start ${fmtDate(startMon)}. Możesz go dopasować.` : `Skopiowano plan „${from.name}”, start ${fmtDate(startMon)} (bez kilogramów tamtej osoby, zapis w % zostaje; odtwarzacz podpowie ciężar z historii). Możesz go dopasować.`;
+    if (await apply(savePlan(db, planFromTemplate(from, client.id, todayISO(), first, startMon)), msg)) onClose();
   };
   return (
-    <Modal title="Nowy plan" onClose={onClose} onSubmit={mode === 'copy' ? () => void create() : undefined} submitLabel="Utwórz plan">
+    <Modal title="Nowy plan" onClose={onClose} onSubmit={mode === 'copy' ? create : undefined} submitLabel="Utwórz plan">
       <div className="start-tiles" role="group" aria-label="Z czego plan">
         <button type="button" className="start-tile" onClick={() => (onClose(), openModal({ kind: 'plan', plan: newPlan(client.id), isNew: true }))}>
           <Icon name="plus" size={20} />
@@ -457,7 +569,7 @@ function NewPlanStart({ client, first, onClose, onImport }: { client: Client; fi
         <button type="button" className={`start-tile ${mode === 'copy' ? 'on' : ''}`} aria-pressed={mode === 'copy'} disabled={!canCopy} onClick={() => setMode(mode === 'copy' ? null : 'copy')}>
           <Icon name="copy" size={20} />
           <b>Z szablonu lub od innego podopiecznego</b>
-          <span className="start-tile-hint">{canCopy ? 'kopia od najbliższego poniedziałku, oryginał bez zmian' : 'brak szablonów i planów innych osób'}</span>
+          <span className="start-tile-hint">{canCopy ? 'kopia z wybraną datą startu, oryginał bez zmian' : 'brak szablonów i planów innych osób'}</span>
         </button>
         <div className="start-tile start-tile-split">
           <button type="button" className="start-tile-main" onClick={onImport}>
@@ -469,6 +581,13 @@ function NewPlanStart({ client, first, onClose, onImport }: { client: Client; fi
             <Icon name="download" size={14} /> Pobierz pusty szablon
           </button>
         </div>
+        {onPhoto && (
+          <button type="button" className="start-tile" onClick={onPhoto}>
+            <Icon name="photo" size={20} />
+            <b>Ze zdjęcia</b>
+            <span className="start-tile-hint">zdjęcie kartki lub notatki, AI przepisze plan do sprawdzenia</span>
+          </button>
+        )}
       </div>
       {mode === 'copy' && (
         <Field label="Plan źródłowy" wide>
@@ -493,6 +612,15 @@ function NewPlanStart({ client, first, onClose, onImport }: { client: Client; fi
               </optgroup>
             )}
           </select>
+        </Field>
+      )}
+      {mode === 'copy' && (
+        <Field label="Start planu" wide>
+          <input className="input" type="date" value={start} onChange={(e) => setStart(e.target.value)} aria-label="Start planu" required />
+          <span className="muted small">
+            Tydzień 1 zaczyna się w poniedziałek {fmtDate(startMon)}
+            {startMon < weekStart(todayISO()) ? ' (w przeszłości)' : startMon === weekStart(todayISO()) ? ' (bieżący tydzień)' : ''}.
+          </span>
         </Field>
       )}
     </Modal>

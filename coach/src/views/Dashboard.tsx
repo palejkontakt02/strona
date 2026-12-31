@@ -28,10 +28,11 @@ import { markPaid } from "../data/payActions";
 import { useStore } from "../data/store";
 import { ago, fmtDate, fmtDay, fmtLong, plural, pln } from "../format";
 import { clientAlerts } from "../lib/alerts";
+import { skipAlerts } from "../lib/plan";
 import { dropReasons } from "../lib/adherence";
 import { healthFlags, trainerNotesOf } from "./client/Health";
 import { isOverdue, packageStatus, PACKAGE_WARN_AT } from "../lib/billing";
-import { addDays, daysBetween, todayISO } from "../lib/dates";
+import { addDays, daysBetween, todayISO, weekStart } from "../lib/dates";
 import { useNav } from "../nav";
 import { SwipeRow } from "../components/SwipeRow";
 import { ApptStatusTag } from "./CalendarView";
@@ -50,6 +51,11 @@ import { nextAppointment } from "../lib/moveAppt";
 import { reportsDesc } from "../lib/comms";
 import { weekSummary } from "../lib/freeSlots";
 import { useTrainerProfile } from "../data/trainerProfile";
+import { openLeads } from "./Leads";
+import { ReviewAskBody, useReviewAsk } from "./ReviewAsk";
+import { UrgentDashCard } from "./UrgentList";
+import { StartPendingCard } from "../components/StartChecklist";
+import { MonthGoalsCard } from "./MonthGoals";
 
 /** Zgodność z zapytaniem CSS (np. telefon) — aktualizowana przy zmianie rozmiaru okna. */
 export function useMedia(query: string): boolean {
@@ -161,14 +167,24 @@ interface Sec {
 }
 
 export function Dashboard() {
-  const { db, apply, toast } = useStore();
+  const { db, apply, toast, leads } = useStore();
   const { openClient, openModal, startLive, go } = useNav();
+  // nowe zgłoszenia ze strony / wpisy w „Zainteresowani” (Podopieczni)
+  const newLeads = (leads ?? []).filter((l) => l.status === "nowe");
+  // „Dobry moment na opinię”: jedna osoba (rekord, pół roku współpracy, koniec pakietu)
+  const reviewAsk = useReviewAsk();
   const { profile } = useTrainerProfile();
   const phone = useMedia("(max-width: 1000px)");
   const [folds, toggleFold, setFold] = useFolds();
   const clubs = db.locations.filter((l) => l.kind === "klub");
   const today = todayISO();
   const [showAllAlerts, setShowAllAlerts] = useState(false);
+  // telefon: kafle pod „Dziś” (jak na stronie głównej); stuknięty kafel rozwija swoją sekcję pod spodem
+  const [tile, setTile] = useState<"alerts" | "msgs" | "review" | null>(null);
+  const pickTile = (t: "alerts" | "msgs" | "review") => {
+    setTile((cur) => (cur === t ? null : t));
+    setTimeout(() => document.getElementById("dash-tile-body")?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 60);
+  };
   const [showAllToday, setShowAllToday] = useState(false);
   const [showAllRenew, setShowAllRenew] = useState(false);
   // raport tygodniowy otwarty z pulpitu: od razu z odpowiedzią i „Przeczytany”
@@ -208,7 +224,7 @@ export function Dashboard() {
       c,
       sessionsOf(db, c.id),
       today,
-      healthFlags(trainerNotesOf(db.trainer_notes, c.id).health, c.intake),
+      [...healthFlags(trainerNotesOf(db.trainer_notes, c.id).health, c.intake), ...skipAlerts(plansOf(db, c.id), today, sessionsOf(db, c.id))],
     ).map((a) => ({ ...a, client: c })),
   );
   alerts.sort((a, b) => (a.level === b.level ? 0 : a.level === "red" ? -1 : 1));
@@ -245,7 +261,7 @@ export function Dashboard() {
   const kpis = (
     <div className="kpi-grid kpi-strip">
       <Kpi
-        label="Aktywni klienci"
+        label="Aktywni podopieczni"
         value={active.length}
         sub={`${db.clients.length} łącznie`}
       />
@@ -286,6 +302,7 @@ export function Dashboard() {
   const nearestId = (
     todayAppts.find(
       (a) =>
+        !a.kind &&
         a.status === "planned" &&
         toMin(a.time) + (a.duration || 60) > nowMin,
     )
@@ -327,7 +344,7 @@ export function Dashboard() {
             const row = (
               <Row
                 key={a.id}
-                className={`row dash-visit ${nearest ? "is-nearest" : ""}`}
+                className={`row dash-visit ${nearest && !a.kind ? "is-nearest" : ""}`}
                 data-status={a.status}
               >
                 <button
@@ -356,11 +373,12 @@ export function Dashboard() {
                           .join(", ")}
                       </span>
                     )}
+                    {a.kind && <span className="visit-kind-tag">{a.kind}</span>}
                     <LocationTag id={a.locationId} short />
                   </span>
                   {a.status !== "planned" && <ApptStatusTag status={a.status} />}
                 </button>
-                {nearest && (
+                {nearest && !a.kind && (
                   <button
                     className="btn btn-primary btn-sm"
                     onClick={() => startLive(a.clientId, a.id, undefined, apptStart(a))}
@@ -371,7 +389,7 @@ export function Dashboard() {
                     <span className="hide-xs">Prowadź trening</span>
                   </button>
                 )}
-                {(nearest || late) && (
+                {(nearest || late) && !a.kind && (
                   <IconBtn
                     icon="edit"
                     label="Wpisz wykonany trening"
@@ -712,6 +730,14 @@ export function Dashboard() {
                 >
                   {c?.name ?? "—"}
                 </button>
+                {a.kind ? (
+                  <button
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => void apply([put("appointments", { ...a, status: "done" })], `${a.kind}: odbyta.`)}
+                  >
+                    {a.kind}: odbyta
+                  </button>
+                ) : (
                 <button
                   className="btn btn-secondary btn-sm"
                   onClick={() =>
@@ -725,6 +751,7 @@ export function Dashboard() {
                 >
                   Wpisz jako odbyty
                 </button>
+                )}
                 <IconBtn
                   icon="cal"
                   label="Szczegóły wizyty"
@@ -1167,7 +1194,7 @@ export function Dashboard() {
                 <button className="link" onClick={() => openClient(c.id)}>
                   {c.name}
                 </button>
-                <span className="small muted"> · ostatni trening {ago(last)}</span>
+                <span className="small muted"> · {last ? `ostatni trening ${ago(last)}` : 'jeszcze bez treningu'}</span>
                 <span className="small" style={{ display: "block" }}>
                   {reasons.map((r) => r.text).join(" · ")}
                 </span>
@@ -1333,6 +1360,31 @@ export function Dashboard() {
       ),
     },
     {
+      id: "leads",
+      title: "Nowe zgłoszenia",
+      n: newLeads.length,
+      badge: newLeads.length ? `${newLeads.length}` : "",
+      open: true,
+      body: (
+        <div className="dash-attn-line">
+          <span className="small muted ellipsis">
+            {newLeads.slice(0, 3).map((l) => l.name.split(" ")[0]).join(", ")}
+            {newLeads.length > 3 ? ` i ${newLeads.length - 3} więcej` : ""}
+          </span>
+          <button className="btn btn-secondary btn-sm" onClick={() => openLeads(go)}>
+            Zobacz
+          </button>
+        </div>
+      ),
+    },
+    {
+      id: "opinion",
+      title: "Dobry moment na opinię",
+      n: reviewAsk.cand ? 1 : 0,
+      open: true,
+      body: reviewAsk.cand && <ReviewAskBody key={reviewAsk.cand.client.id} cand={reviewAsk.cand} onLater={() => reviewAsk.snooze(reviewAsk.cand!.client.id)} />,
+    },
+    {
       id: "due",
       title: "Płatności",
       n: dues.overdue.length + dues.thisWeek.length,
@@ -1431,11 +1483,90 @@ export function Dashboard() {
         <div className="dash-stack">
           {todayCard}
           <SheetPendingCard />
-          {alertsCard}
-          {msgsCard}
-          {reviewCard}
+          <UrgentDashCard />
+          <StartPendingCard />
+          {(() => {
+            const people = new Map(alerts.map((a) => [a.client.id, a.level === "red"] as const));
+            for (const a of alerts) if (a.level === "red") people.set(a.client.id, true);
+            const red = [...people.values()].filter(Boolean).length;
+            const unread = db.clients
+              .flatMap((c) => (c.inbox ?? []).filter((n) => !n.read && !n.hidden).map((n) => ({ c, n })))
+              .sort((a, b) => (b.n.at || "").localeCompare(a.n.at || ""));
+            const q = reviewQueue(db.clients, db.sessions, today).length;
+            const weekVisits = db.appointments.filter((a) => a.status !== "cancel" && a.date >= weekStart(today) && a.date <= addDays(weekStart(today), 6)).length;
+            return (
+              <div className="dash-bento">
+                <button type="button" className={`bt bt-silver ${tile === "alerts" ? "is-on" : ""}`} aria-expanded={tile === "alerts"} onClick={() => pickTile("alerts")}>
+                  <span className="bt-tag">Wymaga uwagi</span>
+                  <b className="bt-num">{people.size}</b>
+                  <span className="bt-txt">
+                    {people.size === 0 ? "Wszystko w normie." : (
+                      <>
+                        {red > 0 && <span><i className="bt-dot bt-red" /> {red} pilne</span>}
+                        {people.size - red > 0 && <span><i className="bt-dot bt-orange" /> {people.size - red} do obserwacji</span>}
+                      </>
+                    )}
+                  </span>
+                  <span className="bt-more">{tile === "alerts" ? "Zwiń" : "Zobacz"} ›</span>
+                </button>
+                <button type="button" className={`bt bt-paper ${tile === "msgs" ? "is-on" : ""}`} aria-expanded={tile === "msgs"} onClick={() => (unread.length ? pickTile("msgs") : openInbox(go))}>
+                  <span className="bt-tag">Wiadomości</span>
+                  <b className="bt-num">{unread.length}</b>
+                  <span className="bt-txt bt-clamp">
+                    {unread[0] ? (
+                      <>
+                        <b>{unread[0].c.name.split(" ")[0]}:</b> {unread[0].n.text}
+                      </>
+                    ) : (
+                      "Wszystko przeczytane."
+                    )}
+                  </span>
+                  <span className="bt-more">{unread.length ? (tile === "msgs" ? "Zwiń" : "Odpowiedz") : "Otwórz"} ›</span>
+                </button>
+                <button type="button" className="bt bt-paper" onClick={() => openInbox(go, { tab: "Do przejrzenia" })}>
+                  <span className="bt-tag">Do przejrzenia</span>
+                  <b className="bt-num">{q}</b>
+                  <span className="bt-txt">treningi, raporty, rekordy z 7 dni</span>
+                  <span className="bt-more">Przejrzyj ›</span>
+                </button>
+                <button type="button" className="bt bt-mid" onClick={() => go("Kalendarz")}>
+                  <span className="bt-tag">Ten tydzień</span>
+                  <b className="bt-num">{weekVisits}</b>
+                  <span className="bt-txt bt-clamp">{wk.label.replace(/^Ten tydzień:\s*\d+\s*wizyt\w*,?\s*/i, "") || plural(weekVisits, "wizyta", "wizyty", "wizyt")}</span>
+                  <span className="bt-more">Kalendarz ›</span>
+                </button>
+              </div>
+            );
+          })()}
+          {newLeads.length > 0 && (
+            <button type="button" className="card dash-leads-line" onClick={() => openLeads(go)}>
+              <span className="dot dot-accent" aria-hidden />
+              <span className="grow">
+                {plural(newLeads.length, "Nowe zgłoszenie", "Nowe zgłoszenia", "Nowych zgłoszeń")}: <b>{newLeads.length}</b>
+                <span className="muted"> · {newLeads.slice(0, 2).map((l) => l.name.split(" ")[0]).join(", ")}</span>
+              </span>
+              <span className="muted small">Zobacz ›</span>
+            </button>
+          )}
+          {reviewAsk.cand && (
+            <section className="card dash-review-ask">
+              <div className="card-head">
+                <h4>
+                  <span className="dot dot-accent" aria-hidden /> Dobry moment na opinię
+                </h4>
+              </div>
+              <ReviewAskBody key={reviewAsk.cand.client.id} cand={reviewAsk.cand} onLater={() => reviewAsk.snooze(reviewAsk.cand!.client.id)} />
+            </section>
+          )}
+          {/* „Do przejrzenia” ma własny kafel (otwiera kolejkę), karta zostaje dla szerokich ekranów */}
+          {void reviewCard}
+          <div id="dash-tile-body">
+            {tile === "alerts" && alertsCard}
+            {tile === "msgs" && msgsCard}
+          </div>
           {videosCard}
           {overdueApptsCard}
+          <MonthGoalsCard compact />
           <h3 className="dash-more-h">Więcej</h3>
           {secs.map((x) => (
             <Fold
@@ -1459,6 +1590,8 @@ export function Dashboard() {
           <div className="dash-col dash-col-main">
             {todayCard}
             <SheetPendingCard />
+            <UrgentDashCard />
+            <StartPendingCard />
             {kpis}
             {msgsCard}
             {card(byId("reports"))}
@@ -1468,6 +1601,7 @@ export function Dashboard() {
           </div>
           <div className="dash-col dash-col-side">
             {attention}
+            <MonthGoalsCard compact />
             {card(byId("clubs"))}
           </div>
         </div>
