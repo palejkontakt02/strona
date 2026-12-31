@@ -305,6 +305,12 @@ export interface Client {
   sheet?: { id: string; tabs: Record<string, string>; ids?: Record<string, number> };
   /** Plan powrotu po kontuzji etapami (ustawia trener, podopieczny widzi etapy i kryteria) — lib/returnToPlay.ts. */
   returnPlan?: import('./lib/returnToPlay').ReturnPlan;
+  /** Cele z datą, paskiem i prognozą (ustawia trener, podopieczny widzi w Postępach) — lib/goals.ts. */
+  goals?: import('./lib/goals').DatedGoal[];
+  /** Miesięczne raporty postępów od trenera (podopieczny czyta w Postępach) — lib/monthReport.ts. */
+  monthReports?: import('./lib/monthReport').MonthReport[];
+  /** Zastój w ćwiczeniu: decyzje trenera (zmiana w planie albo „nie teraz”) — lib/plateau.ts. */
+  plateau?: import('./lib/plateau').PlateauDecision[];
 }
 
 export type ClientSource = 'polecenie' | 'strona' | 'instagram' | 'google' | 'inne';

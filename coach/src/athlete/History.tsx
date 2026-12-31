@@ -4,7 +4,9 @@ import { sessionWorkbook, xlsxName } from '../lib/excelExport';
 import { LOAD_PER_TEXT } from '../lib/run';
 import { VideoChip } from '../components/SetVideo';
 import { needsReview, sessionVideos } from '../data/videos';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import '../styles/historia-os.css';
+import { gapRange, HISTORY_FILTERS, historyTimeline, type HistoryFilter } from '../lib/historyTimeline';
 import { Sheet } from '../components/Sheet';
 import { LocationTag } from '../components/location';
 import { Icon } from '../components/ui';
@@ -101,40 +103,75 @@ interface HistoryActions {
 export function History({ clientId, onEdit, onRepeat, onTrainer, onUndo, canUndo, plain }: { clientId: string; /** Widok podopiecznego: bez skrótów trenerskich. */ plain?: boolean } & HistoryActions) {
   const { db } = useStore();
   const sessions = sessionsOf(db, clientId);
+  const client = db.clients.find((c) => c.id === clientId);
   const [limit, setLimit] = useState(8);
   const [open, setOpen] = useState<TrainingSession | null>(null);
+  const [filter, setFilter] = useState<HistoryFilter>('wszystko');
+  // oś czasu: miesiące z licznikiem, rekordy przy treningu, przerwy jako osobny wpis (lib/historyTimeline)
+  const groups = useMemo(() => historyTimeline(sessions, records(sessions), client?.absences, filter, (x) => isSolo(db, x)), [sessions, client?.absences, filter, db]);
+  let left = limit;
+  const shown = groups
+    .map((g) => {
+      const items = g.items.filter((it) => (it.kind === 'gap' ? left > 0 : left-- > 0));
+      return { ...g, items };
+    })
+    .filter((g) => g.items.length);
+  const total = groups.reduce((a, g) => a + g.items.filter((it) => it.kind === 'session').length, 0);
   return (
     <section className="acard">
       <h3>Historia treningów</h3>
       {sessions.length === 0 ? (
         <p className="muted small">Tu pojawią się Twoje treningi: z trenerem i samodzielne.</p>
       ) : (
-        <ul className="hist-list">
-          {sessions.slice(0, limit).map((s) => (
-            <li key={s.id}>
-              <button className="hist-item" onClick={() => setOpen(s)}>
-                <span className="hist-date">
-                  <b>{fmtDay(s.date)}</b>
-                </span>
-                <span className="grow">
-                  <b>{s.workoutName || 'Trening'}</b>
-                  {s.coachReact && <span className="hist-react" title="Reakcja trenera" aria-label={`Reakcja trenera: ${s.coachReact}`}> {s.coachReact}</span>}
-                  {s.repeatOf && <span className="muted small"> · powtórka z {fmtDay(s.repeatOf.date)}</span>}
-                  <span className="muted small">
-                    {nEx(s.exercises.length)}
-                    {s.duration ? ` · ${s.duration} min` : ''}
-                    {s.srpe != null ? (plain ? ` · wysiłek ${s.srpe}/10` : ` · sRPE ${s.srpe}`) : ''}
-                    {(s.pain ?? 0) > 0 && !s.stoppedForPain ? <span className={painTextClass(s.pain)}>{` · ból ${s.pain}/10`}</span> : ''}
-                  </span>
-                  {s.stoppedForPain && <span className="sb-stop small">{stoppedLabel(s)}</span>}
-                </span>
-                <span className="wo-go"><Icon name="chevR" size={16} /></span>
+        <>
+          <div className="chips ht-filters" role="group" aria-label="Filtr historii">
+            {HISTORY_FILTERS.map((f) => (
+              <button
+                key={f}
+                type="button"
+                className={`chip ${filter === f ? 'active' : ''}`}
+                aria-pressed={filter === f}
+                onClick={() => {
+                  setFilter(f);
+                  setLimit(8);
+                }}
+              >
+                {f}
               </button>
-            </li>
+            ))}
+          </div>
+          {shown.length === 0 && <p className="muted small">{filter === 'rekordy' ? 'Jeszcze bez rekordów.' : 'Brak treningów z trenerem.'}</p>}
+          {shown.map((g) => (
+            <div key={g.month} className="ht-month">
+              <div className="ht-month-head">
+                <b>{g.title}</b>
+                <span className="muted small">{g.summary}</span>
+              </div>
+              <ul className="hist-list ht-list">
+                {g.items.map((it) =>
+                  it.kind === 'gap' ? (
+                    <li key={`gap${it.from}`} className="ht-gap">
+                      <span className="ht-dot" aria-hidden="true" />
+                      <span className="grow">
+                        <b>Przerwa {it.days} dni</b>
+                        <span className="muted small">
+                          {gapRange(it.from, it.to)}
+                          {it.reason ? `, ${it.reason}` : ''}
+                        </span>
+                      </span>
+                    </li>
+                  ) : (
+                    <li key={it.session.id}>
+                      <HistRow s={it.session} record={it.record} withTrainer={it.withTrainer} plain={plain} onOpen={() => setOpen(it.session)} />
+                    </li>
+                  ),
+                )}
+              </ul>
+            </div>
           ))}
-        </ul>
+        </>
       )}
-      {sessions.length > limit && (
+      {total > limit && (
         <button className="btn btn-ghost btn-block" onClick={() => setLimit(limit + 10)}>
           Pokaż starsze
         </button>
@@ -151,6 +188,36 @@ export function History({ clientId, onEdit, onRepeat, onTrainer, onUndo, canUndo
         />
       )}
     </section>
+  );
+}
+
+/** Wiersz treningu na osi czasu historii. */
+function HistRow({ s, record, withTrainer, plain, onOpen }: { s: TrainingSession; record?: string; withTrainer: boolean; plain?: boolean; onOpen: () => void }) {
+  return (
+    <button className="hist-item" onClick={onOpen}>
+      <span className="hist-date">
+        <b>{fmtDay(s.date)}</b>
+      </span>
+      <span className="grow">
+        <b>{s.workoutName || 'Trening'}</b>
+        {s.coachReact && <span className="hist-react" title="Reakcja trenera" aria-label={`Reakcja trenera: ${s.coachReact}`}> {s.coachReact}</span>}
+        {s.repeatOf && <span className="muted small"> · powtórka z {fmtDay(s.repeatOf.date)}</span>}
+        <span className="muted small">
+          {nEx(s.exercises.length)}
+          {s.duration ? ` · ${s.duration} min` : ''}
+          {s.srpe != null ? (plain ? ` · wysiłek ${s.srpe}/10` : ` · sRPE ${s.srpe}`) : ''}
+          {(s.pain ?? 0) > 0 && !s.stoppedForPain ? <span className={painTextClass(s.pain)}>{` · ból ${s.pain}/10`}</span> : ''}
+        </span>
+        {(record || withTrainer) && (
+          <span className="ht-tags">
+            {record && <span className="tag tag-ok">{record}</span>}
+            {withTrainer && <span className="tag">z trenerem</span>}
+          </span>
+        )}
+        {s.stoppedForPain && <span className="sb-stop small">{stoppedLabel(s)}</span>}
+      </span>
+      <span className="wo-go"><Icon name="chevR" size={16} /></span>
+    </button>
   );
 }
 

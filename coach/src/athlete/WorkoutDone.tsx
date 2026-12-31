@@ -4,6 +4,7 @@ import { Icon } from '../components/ui';
 import { RefComment } from '../components/RefComment';
 import type { TrainingSession } from '../domain';
 import { WorkoutShareSheet } from './WorkoutShareSheet';
+import { NewBadge } from './progress/NewBadge';
 import { signed, type WorkoutStats } from '../lib/lastResult';
 
 const nf = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 1 });
@@ -121,6 +122,7 @@ export function WorkoutDone({ info, onDone }: { info: DoneInfo; onDone: () => vo
           </div>
         )}
       </dl>
+      {!info.stoppedForPain && <NewBadge clientId={info.clientId} sessionId={info.sessionId} />}
       {info.stoppedForPain ? null : diff && diff.sets < 0 ? (
         // krótszy trening niż poprzednio: bez minusów (to nie porażka)
         <p className="muted small wdone-cmp">Krótszy trening niż poprzednio. Liczy się to, co zrobione.</p>

@@ -13,6 +13,7 @@ import { loadStats, loadVsBaseline, sessionLoad, tonnage, trailingAvg, weekly } 
 import { num } from '../../lib/parse';
 import { e1rmHistory, exerciseE1, exerciseRecords, RECORD_REPS, records, type LiftRecord, type PersonalRecord } from '../../lib/strength';
 import { RecordShareSheet } from './RecordShareSheet';
+import { TrainerProgress } from './ProgressPanel';
 import { painHistory, painSpotsOf } from '../../lib/analytics';
 import { painLabel } from '../../lib/painMap';
 import { painStatus } from '../../lib/painModel';
@@ -94,9 +95,13 @@ export function ClientMonitoring({ client, athlete = false }: { client: Client; 
     </select>
   );
 
+  // postęp jednej osoby: wynik, cele z datą, zastój, raport miesiąca, ból jednego miejsca (tylko trener)
+  const progress = !athlete && !readOnly && <TrainerProgress client={client} />;
+
   if (sessions.length === 0)
     return (
       <>
+        {progress}
         {share && (
           <div className="mon-level">
             {share}
@@ -109,6 +114,7 @@ export function ClientMonitoring({ client, athlete = false }: { client: Client; 
 
   return (
     <>
+      {progress}
       <div className="mon-level">
         {levels.length > 1 && <Seg options={levels} value={level} onChange={setLevel} label="Poziom monitoringu" />}
         {share}

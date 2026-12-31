@@ -31,12 +31,12 @@ function weekDates(plan: Plan, wi: number): string {
  * ciężarem (−15%) albo oboma. Podgląd zmian, potem zapis tylko tego tygodnia (z etykietą widoczną u podopiecznego).
  * `plan` — konkretny plan (z karty planu); bez niego — aktywny plan każdej osoby.
  */
-export function LighterWeekModal({ clientIds, plan: fixed, onClose }: { clientIds: string[]; plan?: Plan; onClose: () => void }) {
+export function LighterWeekModal({ clientIds, plan: fixed, onClose, initial }: { clientIds: string[]; plan?: Plan; onClose: () => void; /** Ustawienia na start (np. z karty przeciążenia na pulpicie). */ initial?: { pick?: WeekPick; date?: string; mode?: LighterMode } }) {
   const { db, apply, toast } = useStore();
   const today = todayISO();
-  const [pick, setPick] = useState<WeekPick>('current');
-  const [date, setDate] = useState(addDays(weekStart(today), 7));
-  const [mode, setMode] = useState<LighterMode>('sets');
+  const [pick, setPick] = useState<WeekPick>(initial?.pick ?? 'current');
+  const [date, setDate] = useState(initial?.date ?? addDays(weekStart(today), 7));
+  const [mode, setMode] = useState<LighterMode>(initial?.mode ?? 'sets');
   const single = clientIds.length === 1;
 
   const targets = clientIds.map((id) => {
