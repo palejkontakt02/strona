@@ -252,4 +252,12 @@ main .t-photo img { position: absolute; inset: auto; left: calc(-1 * var(--sl));
   #czym .rc-photo { --sl: var(--pad); --sr: 14px; --sb: 14px; --fl: 0%; --fr: 0%; --ft: 20%; --fb: 0%; }
 }
 
+/* kontakt: małe ikony Instagrama i Facebooka w rogu jasnego kafla, obok znacznika */
+.kontakt-form .tile-in > div { position: relative; }
+.soc { position: absolute; top: -9px; right: -12px; display: flex; margin: 0; }
+.soc a { display: grid; place-items: center; width: 44px; height: 44px; color: var(--ink); transition: color 0.2s; }
+@media (hover: hover) { .soc a:hover { color: var(--mid); } }
+@media (min-width: 960px) { #kontakt .soc { top: calc(clamp(14px, 2.6svh, 28px) - 9px); right: calc(clamp(18px, 2.4vw, 36px) - 12px); } }
+@media (max-width: 719px) { #kontakt .soc { top: 5px; right: 2px; } }
+
 @media print { .pl-rail, .pl-pas { display: none; } html { scroll-snap-type: none; } main > .sec, main > .plansza, main > .hero { min-height: 0; } }
