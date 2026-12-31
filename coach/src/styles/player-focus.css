@@ -1,0 +1,1088 @@
+/*
+  Wykonanie treningu przez podopiecznego: jedno ćwiczenie na ekranie (PlayerFocus), pasek postępu,
+  duży przycisk „Zrobione” z automatyczną przerwą, superseria jako jeden blok, duży stoper, arkusze
+  („Cały trening”, „Film i wskazówka”, „Nie dam rady”, pytanie do trenera), karta wznowienia i podsumowanie.
+  Kolor tylko dla znaczenia: zrobione = zielony (--color-ok), teraz = kolor tekstu z kropką akcentu,
+  przed Tobą = szary, uwaga = bursztyn (--color-warn). Żadnych nowych palet.
+*/
+
+/* ---------- stany (wspólne znaczniki) ---------- */
+.pf-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--neo-g, var(--color-ok));
+  flex: none;
+}
+.pf-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  color: var(--color-neutral-300);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pf-state.is-now {
+  background: var(--color-text);
+  color: var(--color-bg);
+}
+.pf-state.is-done {
+  background: color-mix(in srgb, var(--color-ok) 18%, transparent);
+  color: var(--ok-fg, var(--color-text));
+}
+
+/* ---------- pasek postępu treningu ---------- */
+.pf-progress {
+  margin: var(--space-3) 0 var(--space-4);
+}
+.player-focus .pf-progress {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  margin: 0 calc(-1 * var(--space-2)) var(--space-3);
+  padding: var(--space-3) var(--space-2) var(--space-2);
+  background: var(--color-bg);
+}
+.pf-progress-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.pf-progress-ex {
+  font-weight: 700;
+}
+.pf-progress-left {
+  color: var(--color-neutral-400);
+  white-space: nowrap;
+}
+.pf-segs {
+  display: flex;
+  gap: 4px;
+  margin: 6px 0 4px;
+}
+.pf-segs button {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--color-surface-2);
+  cursor: pointer;
+}
+.pf-segs button::before {
+  content: '';
+  position: absolute;
+  inset: -12px 0;
+}
+.pf-segs button.is-done {
+  background: var(--color-ok);
+}
+.pf-segs button.is-now {
+  background: var(--color-text);
+}
+.pf-segs button.is-now::after {
+  content: '';
+  position: absolute;
+  right: 3px;
+  top: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--neo-g, var(--color-ok));
+}
+.pf-progress-sets {
+  font-size: var(--fs-2xs);
+  color: var(--color-neutral-400);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- rama widoku ---------- */
+/* nazwa treningu jest w pasku nawigacji widoku; nagłówek zostaje dla czytników ekranu */
+.player.player-focus .player-head h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.player.player-focus .player-head {
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+}
+.player-focus .player-head > p.small {
+  display: none;
+}
+.player-focus.pf-own-rest .restbar:not(.holdbar) {
+  display: none;
+}
+.pf {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: calc(100dvh - 250px);
+}
+.pf-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.pf-nav-btn {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+  flex: none;
+}
+.pf-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.pf-nav-where {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.2;
+  text-align: center;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--color-neutral-300);
+  font-variant-numeric: tabular-nums;
+}
+.pf-nav-all {
+  flex: none;
+  white-space: nowrap;
+}
+.pf-head {
+  display: grid;
+  gap: 4px;
+}
+.pf-name {
+  margin: 0;
+  font-size: clamp(26px, 8vw, 34px);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.pf-name-sm {
+  font-size: var(--fs-lg);
+}
+.pf-sub {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  color: var(--color-neutral-400);
+  font-variant-numeric: tabular-nums;
+}
+.pf-plan-note {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--color-neutral-300);
+}
+.pf-card {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+}
+
+/* ---------- duże liczby serii ---------- */
+.pf-nums {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--space-4);
+}
+.pf-num {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 180px;
+}
+.pf-in {
+  width: 100%;
+  min-height: 64px;
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 2px solid var(--color-divider);
+  border-radius: 0;
+  background: none;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: clamp(44px, 15vw, 64px);
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.pf-in:focus {
+  outline: none;
+  border-bottom-color: var(--color-text);
+}
+.pf-in::placeholder {
+  color: var(--color-neutral-700);
+}
+.pf-in.is-sug {
+  color: var(--color-neutral-300);
+}
+.pf-cap {
+  font-size: var(--fs-2xs);
+  color: var(--color-neutral-400);
+  text-align: center;
+}
+.pf-x {
+  align-self: center;
+  margin-top: -18px;
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--color-neutral-600);
+}
+.pf-kgstep,
+.pf-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.pf-kgstep {
+  justify-content: center;
+}
+.pf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.pf-chip:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.pf-card .pf-chip {
+  min-height: 40px;
+  padding: 0 12px;
+  background: var(--color-bg);
+  border-color: transparent;
+}
+.pf-hints {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  font-size: var(--fs-xs);
+}
+.pf-hints .last-btn {
+  margin: 0;
+}
+.pf-sug {
+  color: var(--color-neutral-400);
+}
+.pf-rpe {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-divider);
+  font-size: var(--fs-xs);
+  color: var(--color-neutral-300);
+}
+.pf-rpe .rpe-field {
+  position: relative;
+  display: block;
+  flex: 0 0 96px;
+}
+.pf-rpe .rpe-field .rpe-cue {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  width: 4px;
+  height: 18px;
+  margin: -9px 0 0;
+  border-radius: 2px;
+}
+.pf-rpe .rpe-field input {
+  width: 100%;
+  min-height: var(--tap);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+}
+.pf-links {
+  display: flex;
+  gap: var(--space-5);
+  justify-content: center;
+}
+
+/* ---------- dolny pasek: „Zrobione” w zasięgu kciuka ---------- */
+.pf-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 25;
+  display: flex;
+  gap: var(--space-3);
+  margin-top: auto;
+  padding: var(--space-3) 0 calc(var(--space-3) + env(safe-area-inset-bottom));
+  background: var(--color-bg);
+}
+.pf-bar .btn {
+  min-height: 64px;
+  border-radius: var(--radius-xl);
+}
+.pf-done {
+  flex: 1;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+.pf-done-2 {
+  display: grid;
+  gap: 2px;
+  line-height: 1.15;
+}
+.pf-done-2 small {
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  opacity: 0.75;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 70vw;
+}
+.pf-bar .pf-side {
+  flex: 0 0 68px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 0;
+  line-height: 1.1;
+}
+.pf-side b {
+  font-size: 24px;
+}
+.pf-side small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-neutral-400);
+}
+
+/* ---------- przerwa ---------- */
+.pf-rest {
+  justify-items: center;
+  padding-block: var(--space-8);
+}
+.pf-rest-time {
+  font-family: var(--font-display);
+  font-size: clamp(72px, 26vw, 112px);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.pf-rest-time.is-last {
+  color: var(--warn-fg, var(--color-warn));
+}
+.pf-rest-bar {
+  display: block;
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--color-surface-2);
+  overflow: hidden;
+}
+.pf-rest-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--color-text);
+  transition: width 0.5s linear;
+}
+.pf-last {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-6);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+}
+.pf-last-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.pf-last-txt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pf-last .pf-rpe {
+  padding-top: var(--space-3);
+}
+
+/* ---------- blok zrobiony ---------- */
+.pf-sum ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.pf-sum li {
+  display: flex;
+  gap: var(--space-4);
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-sm);
+}
+.pf-sum li .muted:first-child {
+  flex: 0 0 64px;
+}
+.pf-sum-ex {
+  display: grid;
+  gap: 6px;
+}
+
+/* ---------- superseria jako jeden blok ---------- */
+.pf-super {
+  gap: var(--space-3);
+}
+.pf-now {
+  border: 2px solid var(--color-text);
+  gap: var(--space-3);
+}
+.pf-now-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.pf-then {
+  display: grid;
+  gap: var(--space-3);
+}
+.pf-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--color-neutral-400);
+}
+.pf-next {
+  gap: 4px;
+  padding: var(--space-4) var(--space-6);
+  justify-items: start;
+}
+.pf-next-name {
+  font-size: var(--fs-md);
+}
+.pf-restrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-4) var(--space-6);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface-2);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pf-restrow b {
+  font-size: var(--fs-lg);
+}
+
+/* ---------- „Cały trening” ---------- */
+.pf-all {
+  display: grid;
+  gap: var(--space-4);
+}
+.pf-all h2,
+.pf-cant h2 {
+  margin: 0;
+}
+.pf-all > p {
+  margin: 0;
+}
+.pf-all-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.pf-all-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pf-all-item.is-now {
+  border-color: var(--color-text);
+  background: var(--color-surface);
+}
+.pf-all-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--color-surface-2);
+  color: var(--color-neutral-400);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+.pf-all-item.is-done .pf-all-mark {
+  background: var(--color-ok);
+  color: var(--on-ok, #fff);
+}
+.pf-all-item.is-now .pf-all-mark {
+  background: var(--color-text);
+}
+.pf-all-item.is-done .pf-all-ex b {
+  color: var(--color-neutral-400);
+}
+.pf-all-body {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+.pf-all-ex {
+  display: grid;
+}
+.pf-all-ex b {
+  overflow-wrap: anywhere;
+}
+.pf-all-label {
+  margin-right: 6px;
+  color: var(--color-neutral-400);
+}
+.pf-all-n {
+  flex: none;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--color-neutral-400);
+  font-variant-numeric: tabular-nums;
+}
+.pf-all-item.is-done .pf-all-n {
+  color: var(--ok-fg, var(--color-ok));
+}
+.pf-all-item.is-now .pf-all-n {
+  color: var(--color-text);
+}
+.pf-all-actions {
+  display: grid;
+  gap: 6px;
+}
+.pf-all-cancel {
+  justify-self: center;
+  min-height: var(--tap);
+}
+
+/* ---------- „Nie dam rady” ---------- */
+.pf-cant {
+  display: grid;
+  gap: var(--space-3);
+}
+.pf-cant > p {
+  margin: 0;
+}
+.pf-cant .btn.pf-cant-opt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 56px;
+  padding: var(--space-3) var(--space-6);
+  text-align: left;
+  line-height: 1.25;
+  white-space: normal;
+}
+.pf-cant .btn.pf-cant-opt b {
+  font-family: inherit;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.pf-cant-opt small {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: inherit;
+  opacity: 0.75;
+}
+.pf-cant-opt.is-warn b {
+  color: var(--warn-fg, var(--color-warn));
+}
+
+/* ---------- „Film i wskazówka” ---------- */
+.exh {
+  display: grid;
+  gap: var(--space-4);
+}
+.exh-title {
+  margin: 0;
+}
+.exh-sec {
+  display: grid;
+  gap: 4px;
+}
+.exh-sec h3 {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.exh-cues {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.exh-cues li,
+.exh-line {
+  margin: 0;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-divider);
+  font-size: var(--fs-sm);
+}
+.exh-line {
+  white-space: pre-wrap;
+}
+
+/* ---------- pytanie do trenera ---------- */
+.ask-title {
+  margin: 0;
+}
+.ask-set {
+  margin: 4px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.ask-form {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+.ask-record {
+  display: flex;
+  gap: var(--space-3);
+}
+.ask-record .btn-lg {
+  flex: 1;
+}
+
+/* ---------- ustawienia w „Więcej” ---------- */
+.more-list .more-group {
+  margin-top: var(--space-3);
+}
+
+/* ---------- ocena treningu: szczegóły pod skalą ---------- */
+.fd {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+}
+.fd-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fd .fd-energy {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.fd .fd-energy button {
+  min-height: var(--tap);
+}
+
+/* ---------- kalkulator talerzy: moje talerze ---------- */
+.pc-mine-btn {
+  justify-self: start;
+  min-height: var(--tap);
+  text-align: left;
+}
+.pc-mine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pc-mine p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* ---------- duży stoper serii na czas ---------- */
+.bighold {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  padding: calc(var(--space-6) + env(safe-area-inset-top)) var(--space-6) calc(var(--space-6) + env(safe-area-inset-bottom));
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+.bh-top {
+  text-align: center;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--color-neutral-300);
+}
+.bh-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  min-height: 0;
+}
+.bh-head {
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: 700;
+}
+.bh-clock {
+  position: relative;
+  width: min(78vw, 56vh, 420px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+.bh-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.bh-track,
+.bh-arc {
+  fill: none;
+  stroke-width: 5;
+}
+.bh-track {
+  stroke: var(--color-surface-2);
+}
+.bh-arc {
+  stroke: var(--color-text);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.2s linear;
+}
+.bighold.is-pre .bh-arc,
+.bighold.is-switch .bh-arc {
+  stroke: var(--color-warn);
+}
+.bh-time {
+  font-family: var(--font-display);
+  font-size: clamp(72px, 26vw, 150px);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.bighold.is-pre .bh-time,
+.bighold.is-switch .bh-time {
+  font-size: clamp(110px, 40vw, 220px);
+}
+.bh-sub,
+.bh-note {
+  margin: 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.bh-sub {
+  color: var(--color-neutral-300);
+}
+.bh-note {
+  font-weight: 700;
+  color: var(--ok-fg, var(--color-ok));
+}
+.bh-actions {
+  display: flex;
+  gap: var(--space-3);
+}
+.bh-actions .btn {
+  flex: 1;
+  min-height: 60px;
+}
+
+/* ---------- karta wznowienia przerwanego treningu ---------- */
+.resume {
+  display: grid;
+  gap: var(--space-4);
+}
+.resume-meta {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-xs);
+  color: var(--color-neutral-400);
+  font-variant-numeric: tabular-nums;
+}
+.resume-state {
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-warn) 20%, transparent);
+  color: var(--warn-fg, var(--color-text));
+  font-weight: 700;
+}
+.resume-point {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+}
+.resume-k {
+  font-size: var(--fs-2xs);
+  color: var(--color-neutral-400);
+}
+.resume-name {
+  font-size: var(--fs-md);
+  overflow-wrap: anywhere;
+}
+.resume-set {
+  font-size: var(--fs-xs);
+  color: var(--color-neutral-300);
+  font-variant-numeric: tabular-nums;
+}
+.resume-actions {
+  display: grid;
+  gap: var(--space-3);
+}
+.resume-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.resume-row .btn {
+  flex: 1 1 auto;
+}
+.resume-foot {
+  margin: 0;
+}
+
+/* ---------- podsumowanie po treningu: lepiej niż ostatnio, następny trening ---------- */
+.wdone-better,
+.wdone-next {
+  display: grid;
+  gap: 6px;
+  margin: var(--space-4) 0;
+  padding: var(--space-4) var(--space-6);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  text-align: left;
+}
+.wdone-better ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.wdone-better li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: 6px 0;
+  border-top: 1px solid var(--color-divider);
+}
+.wdone-better li:first-child {
+  border-top: 0;
+}
+.wb-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wb-val {
+  flex: none;
+  color: var(--ok-fg, var(--color-ok));
+  font-variant-numeric: tabular-nums;
+}
+.wdone-better p {
+  margin: 0;
+}
+.wn-name {
+  font-size: var(--fs-md);
+}
+
+/* ---------- komputer / tablet: węższa kolumna, pasek nie przykleja się do krawędzi okna ---------- */
+@media (min-width: 720px) {
+  .pf {
+    min-height: 0;
+    max-width: 560px;
+    margin-inline: auto;
+    width: 100%;
+  }
+  .pf-bar {
+    position: static;
+  }
+}
+
+/* ---------- telefon poziomo na stojaku: bardzo duże liczby i jeden duży przycisk ---------- */
+@media (orientation: landscape) and (max-height: 520px) {
+  .player-focus > .live-center > .between,
+  .player-focus .player-head,
+  .player-focus .comeback-bar,
+  .player-focus .pf-tools,
+  .player-focus .pf-links,
+  .player-focus .pf-kgstep,
+  .player-focus .pf-rpe,
+  .player-focus .pf-plan-note,
+  .player-focus .pf-last,
+  .player-focus .pf-progress-sets,
+  .player-focus .pf-then,
+  .player-focus .pf-arrow,
+  .player-focus .pf-restrow,
+  .player-focus .pf-nav-btn,
+  .player-focus .warmup-block {
+    display: none;
+  }
+  /* telefon na stojaku: cała szerokość ekranu, bez górnej belki aplikacji (wraca po obróceniu do pionu) */
+  .ath:has(> .player-focus) {
+    max-width: none;
+    padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
+  }
+  .ath:has(> .player-focus) > .ath-top {
+    display: none;
+  }
+  .player-focus .pf-progress {
+    position: static;
+    margin-bottom: 4px;
+    padding-block: 4px;
+  }
+  .player-focus .pf:not(.pf-classic) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    column-gap: var(--space-6);
+    row-gap: 4px;
+    max-width: none;
+    min-height: 0;
+    height: calc(100dvh - 64px);
+  }
+  .player-focus .pf-nav {
+    grid-column: 1;
+  }
+  .player-focus .pf-nav-where {
+    text-align: left;
+  }
+  .player-focus .pf-head {
+    grid-column: 1;
+  }
+  .player-focus .pf-name {
+    font-size: clamp(22px, 7vh, 34px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .player-focus .pf-card {
+    grid-column: 1;
+    align-content: center;
+    padding: var(--space-3) var(--space-6);
+    min-height: 0;
+  }
+  .player-focus .pf-now {
+    grid-row: 2 / 4;
+  }
+  .player-focus .pf-in {
+    min-height: 0;
+    font-size: clamp(48px, min(30vh, 9.5vw), 150px);
+    border-bottom: 0;
+  }
+  .player-focus .pf-num {
+    max-width: none;
+  }
+  .player-focus .pf-x {
+    font-size: 40px;
+  }
+  .player-focus .pf-rest-time {
+    font-size: clamp(72px, min(44vh, 19vw), 200px);
+  }
+  .player-focus .pf-bar {
+    grid-column: 2;
+    grid-row: 1 / 4;
+    position: static;
+    flex-direction: column;
+    margin: 0;
+    padding: 0 0 env(safe-area-inset-bottom);
+  }
+  .player-focus .pf-bar .btn {
+    flex: 1;
+    min-height: 0;
+    font-size: clamp(22px, 8vh, 36px);
+  }
+  .player-focus .pf-bar .pf-side:not(.pf-timer) {
+    display: none;
+  }
+  .player-focus .pf-bar .pf-timer {
+    flex: 0 0 30%;
+  }
+  .player-focus .pf-resting .pf-bar .pf-side {
+    display: flex;
+    flex: 0 0 30%;
+  }
+  .bh-main {
+    flex-direction: row;
+    gap: var(--space-8);
+  }
+  .bh-clock {
+    width: min(62vh, 320px);
+  }
+  .bighold .bh-time {
+    font-size: clamp(56px, 22vh, 120px);
+  }
+  .bh-actions .btn {
+    min-height: 48px;
+  }
+}

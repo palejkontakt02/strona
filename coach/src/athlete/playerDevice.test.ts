@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { restSoundOn, setAudioMode, setRestSound } from './playerDevice';
+import { keepAwakeOn, restBuzzOn, restCountOn, restSoundOn, setAudioMode, setKeepAwake, setRestBuzz, setRestCount, setRestSound } from './playerDevice';
 
 describe('dźwięk w odtwarzaczu nie przerywa muzyki z innych aplikacji', () => {
   afterEach(() => {
@@ -13,6 +13,15 @@ describe('dźwięk w odtwarzaczu nie przerywa muzyki z innych aplikacji', () => 
     expect(restSoundOn()).toBe(true);
     setRestSound(false);
     expect(restSoundOn()).toBe(false);
+  });
+  it('ustawienia „Podczas treningu”: ekran i sygnał końca przerwy domyślnie włączone, odliczanie 3 s wyłączone', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+    expect([keepAwakeOn(), restBuzzOn(), restCountOn()]).toEqual([true, true, false]);
+    setKeepAwake(false);
+    setRestBuzz(false);
+    setRestCount(true);
+    expect([keepAwakeOn(), restBuzzOn(), restCountOn()]).toEqual([false, false, true]);
   });
   it('tryb „mix” ustawia sesję audio „ambient” (miesza się z muzyką), „playback” ją przerywa, „auto” przywraca system', () => {
     const nav = { audioSession: { type: 'auto' } };

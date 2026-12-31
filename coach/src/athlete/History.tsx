@@ -1,3 +1,4 @@
+import { feelText } from '../lib/playerFocus';
 import { REACTIONS } from '../lib/comms';
 import { downloadXlsx } from '../lib/xlsxWrite';
 import { sessionWorkbook, xlsxName } from '../lib/excelExport';
@@ -303,6 +304,7 @@ export function SessionSheet({
               {plain && '/10'}
             </span>
           )}
+          {feelText(s.feel) && <span title="Ocena treningu podopiecznego">{feelText(s.feel)}</span>}
           {s.warmup && s.warmup.total > 0 && (
             // rozgrzewka z planu (biblioteka rozgrzewek): ile pozycji odhaczono w odtwarzaczu
             <span title={`Rozgrzewka: ${s.warmup.name}`}>
