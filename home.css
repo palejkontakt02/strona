@@ -361,7 +361,7 @@ html.sheet-open .cookie-banner.visible, html.top-open .cookie-banner.visible { v
 
 /* PODSTRONA REHAB COACH */
 .rc-photo { grid-column: span 4; min-height: 340px; }
-.rc-photo img { position: absolute; inset: 0; object-position: center 15%; }
+.rc-photo img { position: absolute; inset: 0; object-position: center 0%; }
 .rc-txt { grid-column: span 4; }
 .rc-txt .tile-in { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: 28px; padding: var(--tp); min-height: clamp(280px, 30vw, 430px); }
 .rc-txt p { font-size: clamp(17px, 1.55vw, 22px); font-weight: 500; line-height: 1.45; }
@@ -724,7 +724,7 @@ html.sheet-open .cookie-banner.visible, html.top-open .cookie-banner.visible { v
 .of-flag-price b { display: block; font: 700 clamp(64px, 7vw, 112px)/0.85 var(--display); white-space: nowrap; }
 .of-flag-price small { display: block; margin: 10px 0 18px; font-size: 14px; color: rgba(242,242,240,0.75); }
 .of-photo { grid-column: span 4; min-height: 320px; }
-.of-photo img { position: absolute; inset: 0; object-position: 78% 50%; }
+.of-photo img { position: absolute; inset: 0; object-position: 60% 4%; }
 #program .of-flag { grid-column: span 8; }
 @media (max-width: 959px) { .of-photo, #program .of-flag { grid-column: 1 / -1; } .of-photo { min-height: 0; aspect-ratio: 16 / 9; max-height: 380px; } }
 .of-gym { grid-column: span 4; }
@@ -754,3 +754,20 @@ html.sheet-open .cookie-banner.visible, html.top-open .cookie-banner.visible { v
 }
 .of-mail a { color: inherit; text-underline-offset: 3px; }
 @media (max-width: 719px) { #konsultacja .rc-price .of-mail { grid-column: 1 / -1; font-size: 14px; } }
+
+/* zdjęcie obok treści: Cennik na głównej, Dla kogo (rehab-coach), konsultacja (oferta) */
+.obok-photo { grid-column: span 4; min-height: 300px; }
+.obok-photo img { position: absolute; inset: 0; object-position: 50% 22%; }
+.obok-cennik img { object-position: 62% 20%; }
+.obok-uchwyt img { object-position: 50% 12%; }
+.zdj-obok > .cen, .zdj-obok > .kontakt { grid-column: span 8; min-width: 0; }
+#dla-kogo .rc-who { grid-column: span 8; }
+@media (min-width: 960px) {
+  .zdj-obok > .kontakt .tile-in { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  #konsultacja .rc-note .tile-in { flex-direction: row; justify-content: flex-start; gap: 34px; }
+}
+@media (max-width: 959px) {
+  .obok-photo, .zdj-obok > .cen, .zdj-obok > .kontakt, #dla-kogo .rc-who { grid-column: 1 / -1; }
+  .obok-photo { width: 100%; aspect-ratio: 16 / 10; min-height: 0; max-height: 440px; }
+}
+@media (max-width: 719px) { .obok-photo { max-height: 240px; } }
