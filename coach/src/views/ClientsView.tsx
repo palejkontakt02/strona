@@ -1,4 +1,5 @@
 import { consentWithdrawn, erasureStatus } from '../lib/rodo';
+import { ClientActionsSheet, useLongPress } from '../components/QuickAdd';
 import { useCan } from '../data/access';
 import { StaffHealthCard, StaffNotesCard } from './Staff';
 import type { Client as RodoClient } from '../domain';
@@ -67,6 +68,9 @@ export function ClientsView() {
   const [addLead, setAddLead] = useState(false);
   // zaznaczanie kilku osób (np. „Lżejszy tydzień dla zaznaczonych”); null = zwykła lista
   const [picking, setPicking] = useState<string[] | null>(null);
+  // przytrzymanie osoby na liście (albo prawy przycisk myszy): szybkie akcje bez wchodzenia w kartę
+  const [quickFor, setQuickFor] = useState<string | null>(null);
+  const press = useLongPress((id) => !picking && !can.staff && setQuickFor(id));
   const [lighterFor, setLighterFor] = useState<string[] | null>(null);
   const togglePick = (id: string) => setPicking((cur) => (cur ? (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]) : cur));
   // „Zainteresowani” tylko, gdy lista jest dostępna (trener; w chmurze po założeniu tabeli leads)
@@ -150,7 +154,7 @@ export function ClientsView() {
               .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
             return (
               <li key={c.id}>
-                <button className={`client-card ${c.id === clientId && !picking ? 'selected' : ''} ${picking?.includes(c.id) ? 'is-picked' : ''}`} aria-pressed={picking ? picking.includes(c.id) : undefined} onClick={() => (picking ? togglePick(c.id) : openClient(c.id, clientTab))}>
+                <button className={`client-card ${c.id === clientId && !picking ? 'selected' : ''} ${picking?.includes(c.id) ? 'is-picked' : ''}`} aria-pressed={picking ? picking.includes(c.id) : undefined} {...press.props(c.id)} onClick={() => (press.skipClick() ? undefined : picking ? togglePick(c.id) : openClient(c.id, clientTab))}>
                   {picking && (
                     <span className="cl-pick" aria-hidden="true">
                       {picking.includes(c.id) && <Icon name="check" size={14} />}
@@ -242,6 +246,7 @@ export function ClientsView() {
           </div>
         )}
         {/* portal: panel listy ma własną warstwę, więc okno w nim chowało się pod przyklejoną kolumną tabeli (komputer) */}
+        {quickFor && db.clients.some((c) => c.id === quickFor) && createPortal(<ClientActionsSheet client={db.clients.find((c) => c.id === quickFor)!} onClose={() => setQuickFor(null)} />, document.body)}
         {lighterFor && createPortal(<LighterWeekModal clientIds={lighterFor} onClose={() => setLighterFor(null)} />, document.body)}
         {mode === 'Tabela' && !selected && (
           <div className="cl-table-mobile">

@@ -1,4 +1,5 @@
 import { downloadXlsx } from '../lib/xlsxWrite';
+import { SetComments } from '../components/SetComments';
 import { sessionWorkbook, xlsxName } from '../lib/excelExport';
 import { useEffect, useRef, useState } from 'react';
 import { Icon, Modal } from '../components/ui';
@@ -272,6 +273,7 @@ export function ReviewModal({ m }: { m: { sessionId: string; exIndex?: number } 
                   {stop && stop.exIndex === i && <span className="sb-stop small">tu przerwano, ból {stop.level}/10</span>}
                 </div>
                 <ExSets e={e} onVideo={hasVids ? showVideo : undefined} />
+                <SetComments session={s} exIndex={i} e={e} />
                 {e.notes && <p className="muted small">{e.notes}</p>}
               </div>
             );

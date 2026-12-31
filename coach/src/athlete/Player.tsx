@@ -1,4 +1,5 @@
 import { safeUrl } from '../format';
+import { SetCommentCard } from './SetCommentCard';
 import { useTrainerProfile } from '../data/trainerProfile';
 import { MenuButton } from '../components/MenuButton';
 import { todayISO } from '../lib/dates';
@@ -1192,6 +1193,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             {e.notes}
           </button>
         )}
+        <SetCommentCard clientId={client.id} name={e.name} excludeId={run.editSessionId} before={run.date} trainer={trainer} />
         {note && (
           <p className="exnote-text">
             {trainer && <span className="exnote-who">Notatka podopiecznego: </span>}

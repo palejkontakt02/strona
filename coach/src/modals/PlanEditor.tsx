@@ -1,4 +1,6 @@
 import { cardioByName, isTimed, loadPerOf, perSideByName } from '../lib/run';
+import { WeekGoalField } from '../components/CycleAxis';
+import { recordVersion } from '../lib/planHistory';
 import { LoadPerToggle } from '../components/LoadPerToggle';
 import { emptyRunExercise, parseDur, parseKm, RUN_TEMPLATES } from '../lib/running';
 import { RunBuilder, RunTargetList } from '../components/RunBuilder';
@@ -156,7 +158,7 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
     // podopieczny w trakcie edycji odpuścił albo przeniósł trening — jego zmiany zostają (trener ich tu nie ruszał)
     const merged = m.isNew ? { plan: clean, kept: 0 } : keepClientChanges(m.plan, db.plans.find((x) => x.id === clean.id), clean);
     const note = merged.kept ? ` Podopieczny w trakcie edycji zmienił ${merged.kept === 1 ? 'jeden trening' : `${merged.kept} treningi`} (odpuszczenie lub termin). Jego zmiany zostały.` : '';
-    if (await apply([...savePlan(db, merged.plan), ...(m.alsoSave ?? [])], (clean.extra ? (only && focused ? `Zapisano „${focused.name}”${focused.date ? ` na ${fmtDay(focused.date)}` : ''}.` : 'Treningi poza planem zapisane.') : tpl ? 'Szablon zapisany.' : m.isNew ? 'Plan utworzony.' : 'Plan zapisany.') + note)) closeModal();
+    if (await apply([...savePlan(db, merged.plan), ...(m.alsoSave ?? []), ...(m.isNew || tpl ? [] : recordVersion(db, db.plans.find((x) => x.id === clean.id), merged.plan, 'Zmiany w edytorze planu'))], (clean.extra ? (only && focused ? `Zapisano „${focused.name}”${focused.date ? ` na ${fmtDay(focused.date)}` : ''}.` : 'Treningi poza planem zapisane.') : tpl ? 'Szablon zapisany.' : m.isNew ? 'Plan utworzony.' : 'Plan zapisany.') + note)) closeModal();
   };
 
   const close = async () => {
@@ -265,6 +267,7 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
               }}
             />
           </div>}
+          {!p.extra && !tpl && !only && isOpen(week.id) && <WeekGoalField value={week.goal ?? ''} onChange={(v) => upd((d) => void (v ? (d.weeks[wi].goal = v) : delete d.weeks[wi].goal))} />}
 
           {isOpen(week.id) && week.workouts.map((k, ki) => (only && k.id !== m.focusWorkoutId ? null :
             <div key={k.id} className="pe-workout card">

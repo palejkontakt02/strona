@@ -1,4 +1,6 @@
 import { unseenMaterials } from './../components/Materials';
+import { VacationInfo } from "./VacationInfo";
+import { CycleAxis } from "../components/CycleAxis";
 import { SetGroup } from "../components/SetGroup";
 import { GlossaryButton } from "../components/Term";
 import { CycleSettings, CycleToday } from "./Cycle";
@@ -899,6 +901,7 @@ export function AthleteApp({
           {tab === "history" && (
             <div className="ath-page fade">
               <h1 className="ath-page-title">Plan</h1>
+              <CycleAxis plan={plan} />
               <PlanWeek
                 today={todayISO()}
                 canStart={!run}
@@ -1431,12 +1434,15 @@ function TodayTab({
           </div>
         </section>
       ) : away && !run ? (
-        <AbsenceToday
-          client={client}
-          absence={away}
-          onOwn={onOwn}
-          notify={notify}
-        />
+        <>
+          <AbsenceToday
+            client={client}
+            absence={away}
+            onOwn={onOwn}
+            notify={notify}
+          />
+          <VacationInfo client={client} absence={away} canStart={!run} onStart={(planId, workoutId) => onStartFrom({ planId, workoutId })} />
+        </>
       ) : nx ? (
         <section className="acard acard-hero today-hero">
           {(() => {

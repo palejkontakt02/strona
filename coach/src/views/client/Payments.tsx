@@ -1,4 +1,5 @@
 import { useCan } from '../../data/access';
+import { useTrash } from '../../components/Trash';
 import { useState } from 'react';
 import { Card, Empty, IconBtn, Tag } from '../../components/ui';
 import type { Client } from '../../domain';
@@ -45,6 +46,7 @@ export function Barbell({ left, size }: { left: number; size: number }) {
 
 export function ClientPayments({ client }: { client: Client }) {
   const { db, apply, ask, toast } = useStore();
+  const trash = useTrash();
   const { openModal } = useNav();
   // współpracownik: bez edycji płatności sama lista; przypomnienia (wiadomości) wysyła tylko trener
   const access = useCan();
@@ -160,7 +162,7 @@ export function ClientPayments({ client }: { client: Client }) {
                       label="Usuń płatność"
                       danger
                       onClick={async () => {
-                        if (await ask('Usunąć tę płatność?')) await apply([put('clients', { ...client, payments: client.payments.filter((x) => x.id !== p.id) })], 'Płatność usunięta.');
+                        if (await ask('Usunąć tę płatność? Trafi do Kosza na 30 dni.')) await trash({ kind: 'payment', title: `${p.status === 'paid' ? 'Wpłata' : 'Płatność'} ${p.amount} zł`, sub: `${client.name}, ${fmtDate(p.date)}` }, [put('clients', { ...client, payments: client.payments.filter((x) => x.id !== p.id) })], 'Płatność przeniesiona do Kosza.', [{ clientId: client.id, payment: p }]);
                       }}
                     />
                   </>}</td>

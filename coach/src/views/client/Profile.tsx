@@ -1,4 +1,6 @@
 import { ComebackSettings } from './ComebackSettings';
+import { useTrash } from '../../components/Trash';
+import { dropHistory } from '../../lib/planHistory';
 import { ReturnPlanCard } from './ReturnPlanCard';
 import { CycleRuleSettings } from './CycleRule';
 import { isFemale } from '../../lib/gender';
@@ -199,6 +201,7 @@ const INJ_TONE = { aktywny: 'danger', 'w rehabilitacji': 'warn', przewlekły: 'm
 
 export function ClientProfile({ client }: { client: Client }) {
   const { db, apply, ask } = useStore();
+  const trash = useTrash();
   const { openModal, closeClient } = useNav();
   const [d, setD] = useState<Draft>(() => toDraft(client));
   // zmiany spoza formularza (e-mail z „Zaproś do aplikacji”, inne urządzenie, aplikacja podopiecznego) trafiają do szkicu;
@@ -283,16 +286,18 @@ export function ClientProfile({ client }: { client: Client }) {
   };
 
   const remove = async () => {
-    if (!(await ask(`Usunąć podopiecznego ${client.name} razem z planami, treningami i wizytami? Tego nie da się cofnąć.`))) return;
-    await apply(
+    if (!(await ask(`Usunąć podopiecznego ${client.name} razem z planami, treningami i wizytami? Wszystko trafi do Kosza i przez 30 dni da się to przywrócić.`))) return;
+    await trash(
+      { kind: 'client', title: client.name, sub: 'z planami, treningami i wizytami' },
       [
         del('clients', client.id),
         ...db.plans.filter((p) => p.clientId === client.id).map((p) => del('plans', p.id)),
         ...db.sessions.filter((s) => s.clientId === client.id).map((s) => del('sessions', s.id)),
         ...db.appointments.filter((a) => a.clientId === client.id).map((a) => del('appointments', a.id)),
         ...db.trainer_notes.filter((n) => n.clientId === client.id).map((n) => del('trainer_notes', n.id)),
+        ...db.plans.filter((p) => p.clientId === client.id).flatMap((p) => dropHistory(db, p.id)),
       ],
-      'Podopieczny usunięty.',
+      `${client.name}: przeniesiono do Kosza.`,
     );
     closeClient();
   };
