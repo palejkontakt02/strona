@@ -1,4 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
+import { ReferLanding } from './ReferLanding';
+import { refFromSearch } from '../lib/referral';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ClientEntry } from './ClientEntry';
 import { cloudMode, SUPABASE_URL } from '../data/config';
@@ -33,6 +35,9 @@ export function Root() {
   if (trial) return <TrialGuest code={trial} />;
   // ucięty albo przekręcony link: gość nie ma konta, więc ekran logowania nic by mu nie powiedział
   if (hasTrialParam(location.search)) return <TrialInvalid />;
+  // link polecający od podopiecznego (?od=KOD): formularz kontaktu dla znajomego, bez konta
+  const ref = refFromSearch(location.search);
+  if (ref) return <ReferLanding code={ref} cloud={cloudMode()} />;
   return <RootApp />;
 }
 

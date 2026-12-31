@@ -1,4 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { BackupReminder } from "../components/MoneyExtras";
+import { AttentionCard, DaySpanLine, VisitBriefLine, WeekReviewCard } from "./dash/DashExtras";
 import {
   Avatar,
   Card,
@@ -316,6 +318,8 @@ export function Dashboard() {
       {todayAppts.length === 0 ? (
         <Empty>Brak wizyt na dziś.</Empty>
       ) : (
+        <>
+        <DaySpanLine appts={todayAppts} />
         <ul className="rows">
           {/* dużo wizyt: najpierw te, które jeszcze przed Tobą (reszta po rozwinięciu) */}
           {(showAllToday || todayAppts.length <= 8
@@ -375,6 +379,7 @@ export function Dashboard() {
                     )}
                     {a.kind && <span className="visit-kind-tag">{a.kind}</span>}
                     <LocationTag id={a.locationId} short />
+                    <VisitBriefLine a={a} />
                   </span>
                   {a.status !== "planned" && <ApptStatusTag status={a.status} />}
                 </button>
@@ -454,6 +459,7 @@ export function Dashboard() {
             );
           })}
         </ul>
+        </>
       )}
       {todayAppts.length > 8 && (
         <button
@@ -1481,7 +1487,10 @@ export function Dashboard() {
       {phone ? (
         // telefon: Dziś → Sygnały → Wiadomości → Do przejrzenia, reszta pod „Więcej” (zwijana, stan zapamiętany)
         <div className="dash-stack">
+          <BackupReminder onOpen={() => openModal({ kind: "data" })} />
+          <WeekReviewCard />
           {todayCard}
+          <AttentionCard limit={4} />
           <SheetPendingCard />
           <UrgentDashCard />
           <StartPendingCard />
@@ -1588,6 +1597,8 @@ export function Dashboard() {
       ) : (
         <div className="dash-grid dash-split">
           <div className="dash-col dash-col-main">
+            <BackupReminder onOpen={() => openModal({ kind: "data" })} />
+            <WeekReviewCard />
             {todayCard}
             <SheetPendingCard />
             <UrgentDashCard />
@@ -1600,6 +1611,7 @@ export function Dashboard() {
             {card(byId("recent"))}
           </div>
           <div className="dash-col dash-col-side">
+            <AttentionCard limit={6} />
             {attention}
             <MonthGoalsCard compact />
             {card(byId("clubs"))}

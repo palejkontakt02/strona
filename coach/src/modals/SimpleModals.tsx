@@ -1,4 +1,6 @@
 import { SetGroup } from '../components/SetGroup';
+import { BackupStatus, MonthReports } from '../components/MoneyExtras';
+import { KarnetFields } from './KarnetFields';
 import { PlanCheckSetting } from '../components/PlanCheckSheet';
 import { GoogleSheetsSettings } from '../components/GoogleSheets';
 import { AccountsPanel } from '../components/accounts';
@@ -252,6 +254,10 @@ export function PaymentModal({ m }: { m: Extract<ModalState, { kind: 'payment' }
   const [paid, setPaid] = useState(p ? p.status === 'paid' : m.type !== 'abonament' && m.type !== 'inna');
   const [method, setMethod] = useState<PayMethod | ''>(p?.method ?? '');
   const [docNo, setDocNo] = useState(p?.doc ?? '');
+  // karnet: data ważności (tylko informacja) i co widzi podopieczny
+  const [validTo, setValidTo] = useState(p?.validTo ?? '');
+  const [pkgShow, setPkgShow] = useState(client?.pkgShow !== false);
+  const [pkgRemind, setPkgRemind] = useState(client?.pkgRemind !== false);
 
   return (
     <Modal
@@ -276,9 +282,10 @@ export function PaymentModal({ m }: { m: Extract<ModalState, { kind: 'payment' }
         if (docNo.trim()) pay.doc = docNo.trim().slice(0, 60);
         if (p?.remindedAt && !paid) pay.remindedAt = p.remindedAt;
         if (m.type === 'pakiet') pay.sessions = parseInt(sessions, 10) || 0;
+        if (m.type === 'pakiet' && validTo && validTo >= date) pay.validTo = validTo;
         if (m.type === 'abonament') pay.month = month;
         const payments = p ? client.payments.map((x) => (x.id === p.id ? pay : x)) : [...client.payments, pay];
-        if (!(await apply([put('clients', { ...client, payments })], p ? 'Płatność zapisana.' : 'Płatność dodana.'))) return; // błąd zapisu: okno zostaje
+        if (!(await apply([put('clients', { ...client, payments, ...(m.type === 'pakiet' ? { pkgShow, pkgRemind } : {}) })], p ? 'Płatność zapisana.' : 'Płatność dodana.'))) return; // błąd zapisu: okno zostaje
         closeModal();
       }}
     >
@@ -350,6 +357,7 @@ export function PaymentModal({ m }: { m: Extract<ModalState, { kind: 'payment' }
         <Field label="Dokument (opcjonalnie)">
           <input className="input" value={docNo} maxLength={60} onChange={(e) => setDocNo(e.target.value)} placeholder="nr paragonu / faktury" />
         </Field>
+        {m.type === 'pakiet' && <KarnetFields date={date || today} validTo={validTo} onValidTo={setValidTo} show={pkgShow} onShow={setPkgShow} remind={pkgRemind} onRemind={setPkgRemind} />}
       </div>
     </Modal>
   );
@@ -614,7 +622,7 @@ export function DataModal() {
         <h4 className="form-section">Arkusze Google</h4>
         <GoogleSheetsSettings />
       </SetGroup>
-      <SetGroup icon="download" title="Dane" hint="Kopia zapasowa, import, czyszczenie">
+      <SetGroup icon="download" title="Dane i raporty" hint="Kopia zapasowa, raport miesięczny, import, czyszczenie">
       {cloud ? (
         <p className="small">
           Dane są <strong>w chmurze</strong>. Podopieczni widzą tylko swoje treningi i plany.
@@ -627,15 +635,14 @@ export function DataModal() {
       <p className="muted small">
         {[`${db.clients.length} ${plural(db.clients.length, 'podopieczny', 'podopiecznych', 'podopiecznych')}`, `${db.sessions.length} ${plural(db.sessions.length, 'trening', 'treningi', 'treningów')}`, `${db.appointments.length} ${plural(db.appointments.length, 'wizyta', 'wizyty', 'wizyt')}`, `${db.plans.filter((p) => !isTemplate(p)).length} ${plural(db.plans.filter((p) => !isTemplate(p)).length, 'plan', 'plany', 'planów')}`].join(' · ')}
       </p>
+      <BackupStatus onBackup={exportAll} />
       <div className="stack-sm">
-        <button type="button" className="btn btn-secondary" onClick={exportAll}>
-          Pobierz kopię zapasową (JSON)
-        </button>
         <button type="button" className="btn btn-secondary" onClick={() => file.current?.click()}>
-          Wczytaj kopię z pliku…
+          Przywróć z pliku…
         </button>
         <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onImport(e.target.files[0])} />
       </div>
+      <MonthReports />
       {/* osobno i zwinięte — z dala od kopii zapasowej, żeby nie kliknąć przez pomyłkę */}
       <details className="danger-zone">
         <summary>Strefa niebezpieczna</summary>

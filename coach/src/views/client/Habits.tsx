@@ -1,4 +1,5 @@
 import { useCan } from '../../data/access';
+import { SimpleFoodSettings } from './SimpleFoodSettings';
 import { useState } from 'react';
 import { Ring } from '../../components/ring';
 import { Card, Empty, Icon, IconBtn, Tag } from '../../components/ui';
@@ -254,9 +255,12 @@ export function ClientInbox({ client }: { client: Client }) {
 /** Cele dzienne (makro, kroki, woda) i realizacja z ostatnich dni. */
 export function ClientTargets({ client }: { client: Client }) {
   return (
+    <>
     <Card title="Cele dzienne: jedzenie i ruch">
       <CoachTargets client={client} />
       <NutritionTable client={client} />
     </Card>
+    <SimpleFoodSettings client={client} />
+    </>
   );
 }

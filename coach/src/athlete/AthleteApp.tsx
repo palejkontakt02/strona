@@ -1,4 +1,8 @@
 import { unseenMaterials } from './../components/Materials';
+import { ATH_GO, dayHint, habitsHint, KarnetCard, NoPlanEmpty, NotifBell, SimpleFoodCard, StepsSleepCard, SundayCard, TodayRow, usePlanDot } from "./b5/TodayExtras";
+import { LookSettings, useAthleteLook } from "./b5/LookSettings";
+import { FirstRunTour, tourSeen } from "./b5/FirstRun";
+import { ReferSheet } from "./b5/Refer";
 import { SetGroup } from "../components/SetGroup";
 import { GlossaryButton } from "../components/Term";
 import { CycleSettings, CycleToday } from "./Cycle";
@@ -366,6 +370,9 @@ export function AthleteApp({
     };
   }, []);
   const [look, setLook] = useState(false);
+  const [refer, setRefer] = useState(false);
+  const [tour, setTour] = useState(() => mode === "client" && !tourSeen(clientId));
+  useAthleteLook(mode === "client");
   const [absOpen, setAbsOpen] = useState(false);
   const [lateOpen, setLateOpen] = useState(false);
   const [moveItem, setMoveItem] = useState<{ it: PlanDayItem; from: string } | null>(null);
@@ -507,6 +514,14 @@ export function AthleteApp({
   const viewedPlan = plans.find((p) => p.id === planId) ?? plan;
   const sessions = sessionsOf(db, clientId);
 
+  useEffect(() => {
+    const f = (e: Event) => {
+      const go = (e as CustomEvent<string>).detail;
+      setTab(go === "plan" ? "history" : go === "trainer" || go === "progress" ? go : "today");
+    };
+    window.addEventListener(ATH_GO, f);
+    return () => window.removeEventListener(ATH_GO, f);
+  });
   const setTab = (t: Tab) => {
     if (t !== tab) withTransition(() => setTabState(t));
     try {
@@ -738,7 +753,16 @@ export function AthleteApp({
             <SetGroup icon="eye" title="Wygląd i powiadomienia" hint="Kolory, powiadomienia na telefonie" open>
               {mode === "client" && !readOnly && <PushSettings role="client" />}
               {/* podgląd trenera: wybór kolorów zmieniłby wygląd panelu trenera, nie aplikacji podopiecznego */}
+              {!readOnly && <LookSettings />}
               {readOnly ? <p className="muted small">Kolory i wygląd podopieczny wybiera u siebie. W podglądzie nic się nie zmienia.</p> : <PalettePicker />}
+            </SetGroup>
+            <SetGroup icon="users" title="Poleć znajomego" hint="Twój link dla znajomych">
+              <button className="btn btn-secondary btn-block ath-set-row" onClick={() => (setLook(false), setRefer(true))}>
+                <Icon name="link" size={18} /> Poleć znajomego
+              </button>
+              <button className="btn btn-ghost btn-block ath-set-row" onClick={() => (setLook(false), setTour(true))}>
+                <Icon name="play" size={18} /> Pokaż krótki przewodnik
+              </button>
             </SetGroup>
             <SetGroup icon="cal" title="Plan" hint="Urlop, choroba, przerwa w treningach">
               <button
@@ -775,6 +799,8 @@ export function AthleteApp({
           </div>
         </Sheet>
       )}
+      {refer && <ReferSheet client={client} onClose={() => setRefer(false)} />}
+      {tour && screen === "home" && !run && <FirstRunTour clientId={clientId} name={client.name} onDone={() => setTour(false)} />}
       {lateOpen && (
         <LateWorkoutSheet
           plans={[...(plan ? [plan] : []), ...parallelPlansOf(db, clientId)]}
@@ -899,6 +925,7 @@ export function AthleteApp({
           {tab === "history" && (
             <div className="ath-page fade">
               <h1 className="ath-page-title">Plan</h1>
+              {!plan && <NoPlanEmpty client={client} onOwn={() => void startOwn()} onTrainer={() => setTab("trainer")} />}
               <PlanWeek
                 today={todayISO()}
                 canStart={!run}
@@ -1033,8 +1060,9 @@ function TabBar({
   badge: boolean;
 }) {
   const unread = useAthleteUnread(client) + unseenMaterials(client);
+  const planDot = usePlanDot(client.id, tab === "history");
   return (
-    <nav className="ath-tabbar" aria-label="Zakładki">
+    <nav className="ath-tabbar b5-tabbar" aria-label="Zakładki">
       {TABS.map(([k, label]) => (
         <button
           key={k}
@@ -1050,6 +1078,7 @@ function TabBar({
                 {unread}
               </span>
             )}
+            {k === "history" && planDot && tab !== "history" && <span className="b5-tab-dot" aria-label="nowy plan" />}
           </span>
           <span>{label}</span>
         </button>
@@ -1196,19 +1225,20 @@ function TodayTab({
     .filter((m) => m.weight != null)
     .sort((a, b) => b.date.localeCompare(a.date))[0];
 
+  // „Zrób dziś”: najbliższy trening z planu wypada dopiero w kolejnym dniu
+  const heroLater = (() => {
+    if (!nx || !plan) return false;
+    const d = workoutDate(plan, plan.weeks.indexOf(nx.week), nx.workout);
+    const when = d && d < today && planDue(d, today, sessions, plan.id) !== "overdue" ? nextDate(plan, nx, today) : d;
+    return !!when && when > today;
+  })();
   return (
     <div className="ath-home fade">
       {/* bez powitania: ekran zaczyna się od dzisiejszej jednostki (data nad nią, mała) */}
-      <header className="ath-hello today-date">
+      <header className="ath-hello today-date b5-today-head">
         <p className="muted first-cap">{fmtLong(today)}</p>
+        <NotifBell client={client} onGo={(go) => window.dispatchEvent(new CustomEvent(ATH_GO, { detail: go }))} />
       </header>
-      <VacationBanner profile={profile} />
-      {!run && <WelcomeTodayCard clientId={clientId} />}
-      {!run && <StaffConsentCard clientId={client.id} pendingOnly />}
-      {!run && <PainMorningCard sessions={sessions} />}
-      {/* raport tygodnia (pt–pn) i odpowiedź trenera — na Dziś, nie na dole Postępów */}
-      {!run && <WeeklyReportCard client={client} />}
-      {!run && <CycleToday client={client} preview={!notify || viewOnly} />}
 
       {liveMarkActive(client.liveBy) && (
         <div className="live-by-trainer" role="status">
@@ -1533,15 +1563,6 @@ function TodayTab({
                     Przeniesiony przez Ciebie z {fmtDay(nx.workout.moved.from)}.
                   </p>
                 )}
-                {plan && !visitInHero && (
-                  <button
-                    type="button"
-                    className="link small ath-move-btn"
-                    onClick={() => setCant(true)}
-                  >
-                    Nie dam rady
-                  </button>
-                )}
                 {cant && plan && (
                   <CantSheet
                     name={nx.workout.name}
@@ -1609,8 +1630,18 @@ function TodayTab({
             className="btn btn-primary btn-lg"
             onClick={() => onStart(nx.workout.id)}
           >
-            <Icon name="play" /> {visitInHero ? "Start samodzielnie" : "Start"}
+            <Icon name="play" /> {visitInHero ? "Start samodzielnie" : heroLater ? "Zrób dziś" : "Zacznij trening"}
           </button>
+          <div className="td-hero-acts">
+            <button type="button" className="btn btn-secondary" onClick={() => setPeek(true)}>
+              Zobacz ćwiczenia
+            </button>
+            {plan && !visitInHero && (
+              <button type="button" className="btn btn-secondary" onClick={() => setCant(true)}>
+                Nie mogę dziś
+              </button>
+            )}
+          </div>
           {peek &&
             (() => {
               const last = sessions.find(
@@ -1649,39 +1680,10 @@ function TodayTab({
             </p>
           )}
           <button className="btn btn-primary btn-lg" onClick={onOwn}>
-            <Icon name="play" /> Start
+            <Icon name="play" /> Zacznij trening
           </button>
         </section>
       )}
-      {!run && !away && (nx || sessions[0]) && (
-        <div className={`ath-quick ${nx && sessions[0] ? "two" : ""}`}>
-          {nx && (
-            <button
-              className="btn btn-secondary own-btn"
-              onClick={onOwn}
-              title="Trening poza planem: dodajesz ćwiczenia w trakcie"
-            >
-              <Icon name="plus" size={18} /> Trening własny
-            </button>
-          )}
-          {sessions[0] && (
-            <button
-              className="btn btn-secondary repeat-btn"
-              onClick={() => onRepeat(sessions[0])}
-              title={`${sessions[0].workoutName || "Trening"} z ${fmtDay(sessions[0].date)}: te same ćwiczenia, ciężary z ostatniego razu`}
-            >
-              <Glyph name="repeat" size={18} /> Powtórz ostatni
-            </button>
-          )}
-        </div>
-      )}
-      {!run && (
-        <button type="button" className="link small ath-late-link" onClick={onLate}>
-          + Dodaj zaległy trening (z wcześniejszą datą)
-        </button>
-      )}
-
-      {!away && !run && <AbsenceLink client={client} onOpen={onAbsence} />}
 
       {!run &&
         (isRunner(
@@ -1796,17 +1798,70 @@ function TodayTab({
         </dl>
       </section>
 
+      {/* prostszy „Dziś”: trening zawsze pierwszy, karty informacyjne pod nim, reszta w zwiniętych wierszach */}
+      {!run && <SundayCard client={client} />}
+      <KarnetCard client={client} />
+      <VacationBanner profile={profile} />
+      {!run && <WelcomeTodayCard clientId={clientId} />}
+      {!run && <StaffConsentCard clientId={client.id} pendingOnly />}
+      {!run && <PainMorningCard sessions={sessions} />}
+      {!run && <CycleToday client={client} preview={!notify || viewOnly} />}
       <ReturnCard client={client} />
-      {/* jedna ankieta samopoczucia dziennie: codziennie (gdy trener włączył) albo w dni treningowe; przed treningiem pyta i tak */}
-      {(client.checkinDaily ||
-        planned.has(today) ||
-        sessions.some((s) => s.date === today) ||
-        client.checkins.some((c) => c.date === today)) && (
-        <CheckinCard client={client} onSave={(c) => saveCheckin(client.id, c)} />
+      <div className="td-rows">
+        <TodayRow title="Samopoczucie" hint={client.checkins.some((c) => c.date === today) ? "zapisane" : "uzupełnij"}>
+          {/* jedna ankieta samopoczucia dziennie: codziennie (gdy trener włączył) albo w dni treningowe; przed treningiem pyta i tak */}
+          {(client.checkinDaily ||
+            planned.has(today) ||
+            sessions.some((s) => s.date === today) ||
+            client.checkins.some((c) => c.date === today)) && (
+            <CheckinCard client={client} onSave={(c) => saveCheckin(client.id, c)} />
+          )}
+        </TodayRow>
+        <TodayRow title="Nawyki" hint={habitsHint(client, today)}>
+          <TodayHabits client={client} />
+        </TodayRow>
+        <TodayRow title="Raport tygodniowy" hint="raz w tygodniu">
+          {/* raport tygodnia (pt–pn) i odpowiedź trenera — na Dziś, nie na dole Postępów */}
+          {!run && <WeeklyReportCard client={client} />}
+        </TodayRow>
+        <TodayRow title="Kroki, sen i jedzenie" hint={dayHint(client, today)}>
+          <SimpleFoodCard client={client} readOnly={viewOnly} />
+          <StepsSleepCard client={client} readOnly={viewOnly} />
+          <NutritionCard client={client} />
+          <DayLogCard client={client} />
+        </TodayRow>
+        <TodayRow title="Inny trening" hint="własny, powtórka, zaległy">
+      {!run && !away && (nx || sessions[0]) && (
+        <div className={`ath-quick ${nx && sessions[0] ? "two" : ""}`}>
+          {nx && (
+            <button
+              className="btn btn-secondary own-btn"
+              onClick={onOwn}
+              title="Trening poza planem: dodajesz ćwiczenia w trakcie"
+            >
+              <Icon name="plus" size={18} /> Trening własny
+            </button>
+          )}
+          {sessions[0] && (
+            <button
+              className="btn btn-secondary repeat-btn"
+              onClick={() => onRepeat(sessions[0])}
+              title={`${sessions[0].workoutName || "Trening"} z ${fmtDay(sessions[0].date)}: te same ćwiczenia, ciężary z ostatniego razu`}
+            >
+              <Glyph name="repeat" size={18} /> Powtórz ostatni
+            </button>
+          )}
+        </div>
       )}
-      <TodayHabits client={client} />
-      <NutritionCard client={client} />
-      <DayLogCard client={client} />
+      {!run && (
+        <button type="button" className="link small ath-late-link" onClick={onLate}>
+          + Dodaj zaległy trening (z wcześniejszą datą)
+        </button>
+      )}
+
+      {!away && !run && <AbsenceLink client={client} onOpen={onAbsence} />}
+        </TodayRow>
+      </div>
     </div>
   );
 }

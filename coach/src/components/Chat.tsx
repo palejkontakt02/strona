@@ -1,4 +1,5 @@
 import { MoveApptBar } from './MoveAppt';
+import { ChatExtras } from '../athlete/b5/ChatExtras';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Client, CoachReply, MsgMedia, MsgRef, TrainingSession } from '../domain';
 import { put } from '../data/db';
@@ -484,6 +485,17 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
           }}
         />
       )}
+      <ChatExtras
+        client={client}
+        side={side}
+        asTrainer={asTrainer}
+        empty={thread.length === 0}
+        readOnly={readOnly}
+        onPick={(t) => {
+          setText(t);
+          requestAnimationFrame(() => areaRef.current?.focus());
+        }}
+      />
       <div className="chat-log" ref={logRef} role="log" aria-label={coachView ? `Rozmowa z ${first}` : 'Rozmowa z trenerem'} tabIndex={0}>
         {thread.length === 0 ? (
           <p className="chat-empty muted small">

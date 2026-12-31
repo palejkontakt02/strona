@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PayConfirmModal } from '../components/MoneyExtras';
 import type { Client } from '../domain';
 import { sessionsOf } from '../data/ops';
 import { useStore } from '../data/store';
@@ -61,6 +62,8 @@ export function AthletePayments({ client, preview }: { client: Client; preview?:
   const [busy, setBusy] = useState(false);
   const [all, setAll] = useState(false);
   const paid = paidItems(client);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const confirmPay = confirm ? client.payments.find((p) => p.id === confirm) : undefined;
   if (!pkg && !due.length && !paid.length) return null;
   const year = today.slice(0, 4);
   const yearSum = paidInYear(paid, year);
@@ -150,9 +153,13 @@ export function AthletePayments({ client, preview }: { client: Client; preview?:
                   {(x.method || x.doc) && <span className="muted small"> · {[x.method, x.doc && `dok. ${x.doc}`].filter(Boolean).join(' · ')}</span>}
                 </span>
                 <b className="num">{fmtZl(x.amount)}</b>
+                <button type="button" className="link small b5-confirm-link" onClick={() => setConfirm(x.id)} aria-label={`Potwierdzenie wpłaty: ${x.label}`}>
+                  Potwierdzenie
+                </button>
               </li>
             ))}
           </ul>
+          {confirmPay && <PayConfirmModal client={client} payment={confirmPay} onClose={() => setConfirm(null)} />}
           {paid.length > 5 && (
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAll(!all)}>
               {all ? 'Pokaż mniej' : `Pokaż wszystkie (${paid.length})`}

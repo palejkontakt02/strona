@@ -4134,3 +4134,80 @@ begin
   end loop;
 end $$;
 notify pgrst, 'reload schema';
+
+-- ============================================================================================================
+-- 61. Sen i proste cele żywieniowe podopiecznego (aplikacja: suwak snu na ekranie „Dziś”, liczniki „porcja
+--     białka / szklanka wody” bez liczenia kalorii). Jeden wpis na dzień w clients.data.dayExtra:
+--     { date, sleepMin (0–960 minut), food: { <id celu>: 0–20 } }. Zapisuje podopieczny (tylko u siebie) albo
+--     trener; anon nic. Zapis profilu przez trenera tej listy nie nadpisuje (strażnik guard_client_entries61).
+--     Osobna funkcja, żeby nie ruszać save_client_entry. Można uruchomić ponownie.
+-- ============================================================================================================
+create or replace function public.save_day_extra(p_client_id text, p_kind text, p_entry jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  d text;
+  e jsonb;
+  old_e jsonb;
+  food jsonb := '{}'::jsonb;
+  k text;
+  v jsonb;
+  n int := 0;
+begin
+  perform set_config('fitowa.rpc', '1', true); -- zapis przez funkcję podopiecznego (jak save_client_entry)
+  if not (is_trainer() or p_client_id in (select my_client_ids())) then raise exception 'Brak dostępu'; end if;
+  if p_kind is distinct from 'dayExtra' then raise exception 'Nieznany rodzaj wpisu: %', p_kind; end if;
+  if jsonb_typeof(p_entry) is distinct from 'object' then raise exception 'Nieprawidłowy wpis'; end if;
+  d := p_entry ->> 'date';
+  if coalesce(d, '') !~ '^\d{4}-\d{2}-\d{2}$' or d::date > current_date + 1 or d::date < current_date - 60 then raise exception 'Zła data'; end if;
+  select x into old_e from clients c,
+    jsonb_array_elements(case when jsonb_typeof(c.data -> 'dayExtra') = 'array' then c.data -> 'dayExtra' else '[]'::jsonb end) x
+  where c.id = p_client_id and x ->> 'date' = d limit 1;
+  e := jsonb_build_object('date', d);
+  -- sen: nowa wartość albo dotychczasowa (wpis celu żywieniowego nie kasuje snu)
+  if p_entry ? 'sleepMin' and jsonb_typeof(p_entry -> 'sleepMin') <> 'null' then
+    if jsonb_typeof(p_entry -> 'sleepMin') <> 'number' or (p_entry ->> 'sleepMin')::numeric < 0 or (p_entry ->> 'sleepMin')::numeric > 960 then
+      raise exception 'Zła wartość: sleepMin'; end if;
+    e := e || jsonb_build_object('sleepMin', round((p_entry ->> 'sleepMin')::numeric));
+  elsif old_e ? 'sleepMin' then
+    e := e || jsonb_build_object('sleepMin', old_e -> 'sleepMin');
+  end if;
+  -- cele żywieniowe: najwyżej 12 liczników, klucz = krótki identyfikator, wartość 0–20
+  if jsonb_typeof(p_entry -> 'food') = 'object' then
+    for k, v in select * from jsonb_each(p_entry -> 'food') loop
+      n := n + 1;
+      if n > 12 or k !~ '^[A-Za-z0-9_-]{1,40}$' or jsonb_typeof(v) <> 'number' or (v #>> '{}')::numeric < 0 or (v #>> '{}')::numeric > 20 then
+        raise exception 'Zły cel żywieniowy'; end if;
+      food := food || jsonb_build_object(k, round((v #>> '{}')::numeric));
+    end loop;
+    e := e || jsonb_build_object('food', food);
+  elsif jsonb_typeof(old_e -> 'food') = 'object' then
+    e := e || jsonb_build_object('food', old_e -> 'food');
+  end if;
+
+  update clients
+  set data = jsonb_set(data, array['dayExtra'],
+        coalesce((select jsonb_agg(x order by ord) from (
+          select x, ord from jsonb_array_elements(case when jsonb_typeof(data -> 'dayExtra') = 'array' then data -> 'dayExtra' else '[]'::jsonb end)
+            with ordinality t(x, ord)
+          where x ->> 'date' is distinct from d
+          order by ord desc limit 399) s), '[]'::jsonb)
+        || jsonb_build_array(e)),
+      updated_at = now()
+  where id = p_client_id;
+end $$;
+revoke all on function public.save_day_extra(text, text, jsonb) from public, anon;
+grant execute on function public.save_day_extra(text, text, jsonb) to authenticated;
+
+-- Strażnik: listę dayExtra zmienia tylko save_day_extra (zapis całego profilu przez trenera jej nie cofa).
+create or replace function public.guard_client_entries61() returns trigger
+language plpgsql as $$
+begin
+  if coalesce(current_setting('fitowa.rpc', true), '') = '1' then return new; end if;
+  new.data := (new.data - 'dayExtra')
+    || case when old.data ? 'dayExtra' then jsonb_build_object('dayExtra', old.data -> 'dayExtra') else '{}'::jsonb end;
+  return new;
+end $$;
+drop trigger if exists guard_client_entries61 on public.clients;
+create trigger guard_client_entries61 before update on public.clients
+  for each row execute function public.guard_client_entries61();
+notify pgrst, 'reload schema';

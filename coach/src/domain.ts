@@ -47,6 +47,8 @@ export interface Payment {
   doc?: string;
   /** Kiedy trener ostatnio przypomniał o tej płatności. */
   remindedAt?: ISODate;
+  /** Karnet (tylko `pakiet`): data ważności. Tylko informacja, po terminie nic samo nie znika z pakietu (lib/karnet.ts). */
+  validTo?: ISODate;
 }
 
 export type PayMethod = 'gotówka' | 'przelew' | 'blik' | 'karta' | 'inna';
@@ -305,6 +307,26 @@ export interface Client {
   sheet?: { id: string; tabs: Record<string, string>; ids?: Record<string, number> };
   /** Plan powrotu po kontuzji etapami (ustawia trener, podopieczny widzi etapy i kryteria) — lib/returnToPlay.ts. */
   returnPlan?: import('./lib/returnToPlay').ReturnPlan;
+  /** Stałe terminy bez daty końca (ustawia trener): wizyty dopisują się same — lib/standing.ts. */
+  standing?: import('./lib/standing').StandingSlot[];
+  /** Na ile tygodni naprzód dopisywać wizyty stałych terminów (4, 6 albo 8; brak = 6). */
+  standingWeeks?: number;
+  /** Karnet: licznik wejść i data ważności na ekranie Dziś podopiecznego (brak = pokazuj) — lib/karnet.ts. */
+  pkgShow?: boolean;
+  /** Karnet: przypomnienie 7 dni przed końcem ważności, trenerowi i podopiecznemu (brak = przypominaj). */
+  pkgRemind?: boolean;
+  /** „Zdanie na niedzielę”: jedno zdanie trenera do podsumowania tygodnia podopiecznego (week = poniedziałek) — lib/athleteWeek.ts. */
+  weekNotes?: { week: ISODate; text: string; at: string }[];
+  /** Sen i proste cele żywieniowe dzień po dniu (zapisuje podopieczny, funkcja save_day_extra, sekcja 61) — lib/dayExtra.ts. */
+  dayExtra?: import('./lib/dayExtra').DayExtra[];
+  /** Proste cele żywieniowe do odhaczenia zamiast liczenia (włącza trener dla wybranej osoby) — lib/dayExtra.ts. */
+  simpleFood?: import('./lib/dayExtra').SimpleFood;
+  /** Cel snu w minutach (ustawia trener; brak = 7 h 30 min) — lib/dayExtra.ts. */
+  sleepGoalMin?: number;
+  /** Informacja przypięta przez trenera na górze rozmowy — lib/pin.ts. */
+  pin?: import('./lib/pin').ChatPin;
+  /** Kto polecił tę osobę (id podopiecznego) — lib/referral.ts. */
+  referredBy?: string;
 }
 
 export type ClientSource = 'polecenie' | 'strona' | 'instagram' | 'google' | 'inne';
@@ -665,6 +687,8 @@ export interface Appointment {
   planRef?: { planId: string; workoutId: string };
   /** Trening na wizytę: powtórka zapisanego treningu (id sesji) — gdy nie z planu. */
   repeatOf?: string;
+  /** Wizyta stałego terminu (lib/standing.ts): dzień, na który została dopisana (po przełożeniu widać wyjątek). */
+  stDate?: ISODate;
 }
 
 export interface ApptReply {

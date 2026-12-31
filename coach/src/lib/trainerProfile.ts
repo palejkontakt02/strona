@@ -8,6 +8,7 @@ import { igHandle } from './recordShare';
 import { normalizeGoals } from './monthGoals';
 import { cleanTravel } from './hourlyRate';
 import { normalizeWelcome, videoLinkProblem } from './welcomeVideo';
+import { normalizePrivate } from './trainerPrivate';
 
 /* Profil trenera: porządkowanie zapisu, urlop, podpowiedzi stawek. Logika bez Reacta (testy: trainerProfile.test.ts). */
 
@@ -40,6 +41,9 @@ export function normalizeProfile(raw: unknown): TrainerProfile {
   if (goals) p.monthGoals = goals;
   const travel = cleanTravel(raw.travel);
   if (travel) p.travel = travel;
+  const priv = normalizePrivate({ blocks: raw.blocks, holidayWork: raw.holidayWork });
+  if (priv.blocks) p.blocks = priv.blocks;
+  if (priv.holidayWork) p.holidayWork = priv.holidayWork;
   const photo = str(raw.photo, 300);
   if (photo && /^(sb|idb):/.test(photo) && !photo.includes('..')) p.photo = photo;
   const wv = normalizeWelcome(raw.welcomeVideo);

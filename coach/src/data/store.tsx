@@ -44,7 +44,7 @@ interface StoreValue {
   addMeasurement: (clientId: string, m: Measurement) => Promise<boolean>;
   saveIntake: (clientId: string, intake: Intake) => Promise<boolean>;
   /** Wpis podopiecznego: raport tygodniowy, zdjęcie sylwetki albo dzień makro / kroków. */
-  saveClientEntry: (clientId: string, kind: ClientEntryKind, entry: WeeklyReport | ProgressPhoto | DayLog | import('../domain').ConsentEntry | import('../domain').Absence | import('../domain').ExNote, okMessage?: string) => Promise<boolean>;
+  saveClientEntry: (clientId: string, kind: ClientEntryKind, entry: WeeklyReport | ProgressPhoto | DayLog | import('../domain').ConsentEntry | import('../domain').Absence | import('../domain').ExNote | import('../lib/dayExtra').DayExtra, okMessage?: string) => Promise<boolean>;
   saveHabitDay: (clientId: string, date: string, done: string[]) => Promise<void>;
   sendClientNote: (clientId: string, text: string, sessionId?: string) => Promise<boolean>;
   /** Wiadomość z kontekstem treningu / ćwiczenia i załącznikami (zdjęcie, wideo, głos). */
@@ -482,7 +482,7 @@ export function StoreProvider({
   );
 
   const saveClientEntry = useCallback(
-    async (clientId: string, kind: ClientEntryKind, entry: WeeklyReport | ProgressPhoto | DayLog | import('../domain').ConsentEntry | import('../domain').Absence | import('../domain').ExNote, okMessage?: string) => {
+    async (clientId: string, kind: ClientEntryKind, entry: WeeklyReport | ProgressPhoto | DayLog | import('../domain').ConsentEntry | import('../domain').Absence | import('../domain').ExNote | import('../lib/dayExtra').DayExtra, okMessage?: string) => {
       const ekey = (x: { id?: string; date?: string }) => x.id ?? x.date;
       const prevEntry = ((db?.clients.find((c) => c.id === clientId)?.[kind] ?? []) as { id?: string; date?: string }[]).find((x) => ekey(x) === ekey(entry as { id?: string; date?: string }));
       const upd = (list: unknown) => withEntry((list ?? []) as { id?: string; date?: string }[], entry as { id?: string; date?: string });
@@ -812,6 +812,7 @@ const ENTRY_LABEL: Record<ClientEntryKind, string> = {
   consents: 'Zgoda',
   absences: 'Nieobecność',
   exNotes: 'Notatka do ćwiczenia',
+  dayExtra: 'Sen i cele żywieniowe',
 };
 
 /** Wpisy z kolejki offline nałożone na dane z serwera (po przeładowaniu zostają na ekranie). */

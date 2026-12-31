@@ -61,6 +61,16 @@ export function syncThemeColor() {
   });
 }
 
+/** Powrót do „auto”: motyw znów idzie za ustawieniem jasny / ciemny w telefonie. */
+export function clearPalette() {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    // brak localStorage
+  }
+  applyPalette(systemPalette());
+}
+
 export function setPalette(id: PaletteId) {
   try {
     localStorage.setItem(KEY, id);
