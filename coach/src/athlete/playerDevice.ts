@@ -324,3 +324,19 @@ export function doneHaptic() {
     // brak wibracji
   }
 }
+
+/* ---------- ustawienia „Podczas treningu”: ekran nie gaśnie, sygnał końca przerwy, odliczanie 3 s ---------- */
+
+const AWAKE_KEY = 'fitowa-keep-awake';
+const BUZZ_KEY = 'fitowa-rest-buzz';
+const COUNT_KEY = 'fitowa-rest-count3';
+
+/** Ekran nie gaśnie w trakcie treningu — domyślnie włączone. */
+export const keepAwakeOn = (): boolean => readFlag(AWAKE_KEY, true);
+export const setKeepAwake = (on: boolean) => writeFlag(AWAKE_KEY, on);
+/** Wibracja i krótki dźwięk na koniec przerwy (przy otwartej aplikacji) — domyślnie włączone. */
+export const restBuzzOn = (): boolean => readFlag(BUZZ_KEY, true);
+export const setRestBuzz = (on: boolean) => writeFlag(BUZZ_KEY, on);
+/** Krótkie sygnały w ostatnich 3 sekundach przerwy — domyślnie wyłączone. */
+export const restCountOn = (): boolean => readFlag(COUNT_KEY, false);
+export const setRestCount = (on: boolean) => writeFlag(COUNT_KEY, on);

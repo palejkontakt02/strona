@@ -114,6 +114,7 @@ import { History, SessionSheet, upcomingVisits } from "./History";
 import { TrainerTop, VacationBanner } from "./TrainerInfo";
 import { StaffConsentCard } from "./StaffConsent";
 import { QuickRun } from "./QuickRun";
+import { ResumeCard } from "./ResumeCard";
 import { workoutMinutes } from "./estimate";
 import { useTrainerProfile } from "../data/trainerProfile";
 import { isUnchangedEdit } from "../lib/editRun";
@@ -336,6 +337,8 @@ export function AthleteApp({
   const { db, toast, ask, apply, saveCheckin, movePlanWorkout, skipPlanWorkout } = useStore();
   const client = clientById(db, clientId);
   const [run, setRun] = useState<Run | null>(() => (readOnly ? null : loadRun(clientId)));
+  // „Zapisz zrobione” z karty przerwanego treningu: odtwarzacz otwiera od razu podsumowanie
+  const [finishNow, setFinishNow] = useState(false);
   // ankieta startowa: przy pierwszym wejściu podopiecznego; „Uzupełnię później” odkłada pełny ekran o 3 dni
   // (data na urządzeniu), w międzyczasie przypomina karta na Dziś. Bez zgody na dane o zdrowiu — nie otwieramy
   // jej sama (zgody były już pytane na ekranie zgód; drugi raz pod rząd nie pytamy).
@@ -833,6 +836,7 @@ export function AthleteApp({
           client={client}
           run={run}
           setRun={setRun}
+          startFinish={finishNow}
           onHome={() => {
             setScreen("home");
             window.scrollTo(0, 0);
@@ -876,6 +880,24 @@ export function AthleteApp({
                   if (!ok) return;
                 }
                 if (readOnly) return toast(READ_ONLY_RUN);
+                setFinishNow(false);
+                setScreen("run");
+              }}
+              onSaveDone={() => {
+                if (readOnly) return toast(READ_ONLY_RUN);
+                setFinishNow(true);
+                setScreen("run");
+              }}
+              onRestart={() => {
+                if (readOnly) return toast(READ_ONLY_RUN);
+                if (!run) return;
+                // ten sam trening od pierwszej serii: wpisane wartości zostają jako podpowiedź, zaliczenia i nagrania znikają
+                dropUnsavedVideos(
+                  run.ex.flatMap((e) => e.sets.map((x) => x.video)),
+                  db.sessions,
+                );
+                setRun({ ...run, idx: 0, startedAt: Date.now(), ex: run.ex.map((e) => ({ ...e, sets: e.sets.map((x) => ({ ...x, done: false, pr: undefined, video: undefined })) })) });
+                setFinishNow(false);
                 setScreen("run");
               }}
               onIntake={openIntake}
@@ -1098,6 +1120,8 @@ function TodayTab({
   onRepeat,
   onStartFrom,
   onResume,
+  onSaveDone,
+  onRestart,
   onDiscard,
   onIntake,
   onAbsence,
@@ -1118,6 +1142,9 @@ function TodayTab({
   onRepeat: (s: TrainingSession) => void;
   onStartFrom: (st: RunStart) => void;
   onResume: () => void;
+  /** Karta przerwanego treningu: „Zapisz zrobione” (podsumowanie od razu) i „Zacznij od nowa”. */
+  onSaveDone?: () => void;
+  onRestart?: () => void;
   onDiscard: () => void;
   onIntake: () => void;
 }) {
@@ -1398,37 +1425,14 @@ function TodayTab({
               </p>
             );
           })()}
-          <p className="muted small">
-            {run.ex.reduce(
-              (a, e) => a + e.sets.filter((s) => s.done && !s.warmup).length,
-              0,
-            )}{" "}
-            z {run.ex.reduce((a, e) => a + e.sets.filter((s) => !s.warmup).length, 0)} serii · rozpoczęty{" "}
-            {run.date !== todayISO() ? `${fmtDay(run.date)}, ` : ""}
-            {new Date(run.startedAt).toLocaleTimeString("pl-PL", {
-              hour: "2-digit",
-              minute: "2-digit",
-            })}
-          </p>
-          <div className="actions">
-            <button className="btn btn-primary btn-lg" onClick={onResume}>
-              <Icon name="play" /> Kontynuuj
-            </button>
-            <button
-              className="btn btn-ghost"
-              onClick={async () => {
-                if (
-                  await ask(
-                    "Porzucić rozpoczęty trening? Wpisane serie nie zostaną zapisane.",
-                    { confirm: "Porzuć" },
-                  )
-                )
-                  onDiscard();
-              }}
-            >
-              Porzuć
-            </button>
-          </div>
+          <ResumeCard
+            clientId={clientId}
+            run={run}
+            onResume={onResume}
+            onSaveDone={onSaveDone ?? onResume}
+            onRestart={onRestart}
+            onDiscard={onDiscard}
+          />
         </section>
       ) : away && !run ? (
         <AbsenceToday

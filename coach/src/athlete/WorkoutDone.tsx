@@ -5,6 +5,9 @@ import { RefComment } from '../components/RefComment';
 import type { TrainingSession } from '../domain';
 import { WorkoutShareSheet } from './WorkoutShareSheet';
 import { signed, type WorkoutStats } from '../lib/lastResult';
+import { sameText } from '../lib/playerFocus';
+import { todayISO } from '../lib/dates';
+import '../styles/player-focus.css';
 
 const nf = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 1 });
 
@@ -30,9 +33,20 @@ export interface DoneInfo {
   stoppedForPain?: boolean;
   /** Który to trening podopiecznego (licząc ten). */
   number?: number;
+  /** Ćwiczenia, w których poszło lepiej niż poprzednim razem (lib/playerFocus.ts: betterThanLast). */
+  better?: { items: { name: string; text: string }[]; same: number } | null;
+  /** Następny trening z planu po zapisie tego. */
+  next?: { name: string; week?: string; date?: string } | null;
 }
 
 const dayText = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' });
+/** „dziś”, „jutro”, „piątek, 2 stycznia”. */
+function nextDayText(iso: string): string {
+  const days = Math.round((new Date(`${iso}T12:00:00`).getTime() - new Date(`${todayISO()}T12:00:00`).getTime()) / 86400000);
+  if (days <= 0) return 'dziś';
+  if (days === 1) return 'jutro';
+  return new Date(`${iso}T12:00:00`).toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' });
+}
 const durText = (m?: number) => (m == null ? '—' : m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
 
 /** Pełny ekran po zapisie treningu: liczby, rekordy, porównanie, udostępnienie grafiki, komentarz. */
@@ -134,6 +148,22 @@ export function WorkoutDone({ info, onDone }: { info: DoneInfo; onDone: () => vo
       ) : (
         <p className="muted small wdone-cmp">Pierwszy raz. Następnym razem zobaczysz porównanie.</p>
       )}
+      {!info.stoppedForPain && info.better && (info.better.items.length > 0 || info.better.same > 0) && (
+        <section className="wdone-better" aria-label="Lepiej niż ostatnio">
+          <span className="eyebrow">{info.better.items.length ? 'Lepiej niż ostatnio' : 'Ćwiczenia a ostatni raz'}</span>
+          {info.better.items.length > 0 && (
+            <ul>
+              {info.better.items.map((b) => (
+                <li key={b.name}>
+                  <span className="wb-name">{b.name}</span>
+                  <b className="wb-val">{b.text}</b>
+                </li>
+              ))}
+            </ul>
+          )}
+          {sameText(info.better.same, info.better.items.length) && <p className="muted small">{sameText(info.better.same, info.better.items.length)}</p>}
+        </section>
+      )}
       {info.records.length > 0 && (
         <div className="pr-summary">
           <span className="eyebrow">
@@ -148,6 +178,13 @@ export function WorkoutDone({ info, onDone }: { info: DoneInfo; onDone: () => vo
             ))}
           </ul>
         </div>
+      )}
+      {info.next && (
+        <section className="wdone-next" aria-label="Następny trening">
+          <span className="eyebrow">Następny trening</span>
+          <b className="wn-name">{info.next.name}</b>
+          <span className="muted small">{[info.next.date ? nextDayText(info.next.date) : '', info.next.week].filter(Boolean).join(' · ') || 'kolejny w planie'}</span>
+        </section>
       )}
       <div className="wdone-comment">
         <RefComment clientId={info.clientId} sessionId={info.sessionId} label="Komentarz do treningu" />

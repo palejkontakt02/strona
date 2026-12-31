@@ -53,7 +53,7 @@ import { LoadPerToggle } from '../components/LoadPerToggle';
 import { RefComment } from '../components/RefComment';
 import { compareWorkouts, fillFromLast, fmtLast, isNoLoad, lastExerciseLog, previousWorkout, resultDelta, srpeFromSets, workIndex, workoutStats } from '../lib/lastResult';
 import type { SetLog } from '../domain';
-import { canSpeak, primeRestAudio, setAudioMode, restAudioPlaying, restFlashOn, restSoundOn, doneHaptic, setRestFlash, setRestSound, setVoice, speak, startRestAudio, stopRestAudio, useMixedAudio, useWakeLock, voiceOn } from './playerDevice';
+import { canSpeak, primeRestAudio, setAudioMode, restAudioPlaying, restFlashOn, restSoundOn, doneHaptic, setRestFlash, setRestSound, setVoice, speak, startRestAudio, stopRestAudio, useMixedAudio, useWakeLock, voiceOn, keepAwakeOn, restBuzzOn, restCountOn, setKeepAwake, setRestBuzz, setRestCount } from './playerDevice';
 import { applyComeback, comebackFor, comebackText, restoreFull, type Comeback, type ComebackOrig } from '../lib/comeback';
 import { flashText, nextSetInfo, speechText } from '../lib/announce';
 import { exNoteEntry, exNoteFor } from '../lib/exNotes';
@@ -68,6 +68,14 @@ import { NextUpBar, PinnedBar, PinnedChips, QuickAdd, SetNoteSheet, SwapSheet } 
 import { ModeTimer } from './ModeTimer';
 import { useLiveCmd } from './liveCmd';
 import { insertExercise, insertIndex, pinnedOver, quickExercise, swapInPlan } from '../lib/liveCoach';
+import { PlayerFocus, RunProgressBar, WholeWorkoutSheet } from './PlayerFocus';
+import { ExHelpSheet } from './ExHelpSheet';
+import { AskTrainerSheet } from './AskTrainerSheet';
+import { ExCantSheet } from './ExCantSheet';
+import { BigHold } from './BigHold';
+import { FinishDetail } from './FinishDetail';
+import { betterThanLast, cleanFeel, feelText, setTargetText, type WorkoutFeel } from '../lib/playerFocus';
+import { nextDate } from '../lib/plan';
 
 /** Kamera przy ćwiczeniu (licznik powtórzeń, prędkość sztangi) — osobna paczka, ładowana po „Licz kamerą”. */
 const CameraCoach = lazy(() => import('./CameraCoach').then((m) => ({ default: m.CameraCoach })));
@@ -116,6 +124,8 @@ interface Props {
   appointmentId?: string;
   /** Trening w parze: przerwa tej osoby (zakładka partnera i widok pary pokazują odliczanie). */
   onRest?: (rest: { end: number; total: number } | null) => void;
+  /** Wejście z karty przerwanego treningu przez „Zapisz zrobione”: od razu otwiera podsumowanie. */
+  startFinish?: boolean;
 }
 
 interface Finish {
@@ -131,6 +141,8 @@ interface Finish {
   solo: boolean;
   /** Gdzie boli (przy bólu > 0). */
   painMap: PainSpot[];
+  /** Szczegóły oceny treningu: co najtrudniejsze, energia, dopiski. */
+  feel?: WorkoutFeel;
 }
 
 /** Ćwiczenie na stronę: czas zmiany strony między lewą a prawą (s). */
@@ -140,9 +152,16 @@ interface Hold {
   end: number;
   total: number;
   what?: string;
-  /** Na stronę: lewa → zmiana → prawa (druga strona odlicza się sama). */
-  side?: 'L' | 'switch' | 'P';
+  /** Na stronę: lewa → zmiana → prawa (druga strona odlicza się sama). `pre`: 3 sekundy na ustawienie się (duży stoper). */
+  side?: 'L' | 'switch' | 'P' | 'pre';
   second?: number;
+  /** Duży stoper na cały ekran (podopieczny): po odliczaniu startu rusza seria `after`. */
+  big?: boolean;
+  after?: { total: number; side?: 'L'; second?: number };
+  /** Seria, której dotyczy stoper („Koniec teraz” wpisuje faktyczny czas). */
+  at?: { k: number; i: number };
+  /** Wynik tej serii poprzednim razem. */
+  last?: string;
 }
 
 /** Mapa bólu do zapisu: tylko przy bólu > 0 i z zaznaczonymi miejscami. */
@@ -164,7 +183,7 @@ function elapsedMinutes(startedAt: number): string {
   return m >= 10 && m <= 240 ? String(m) : '';
 }
 
-export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 'athlete', homeLabel = 'Wróć', appointmentId, onRest, onBack }: Props) {
+export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 'athlete', homeLabel = 'Wróć', appointmentId, onRest, onBack, startFinish }: Props) {
   const { db, apply, toast, ask, sendClientNote, sendClientMessage, saveHabitDay, saveClientEntry } = useStore();
   // przerwa przeżywa odświeżenie / zamknięcie aplikacji (tylko ten sam trening i tylko, gdy jeszcze trwa)
   const restKey = `fitowa-rest:${client.id}`;
@@ -296,6 +315,40 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   const [painStop, setPainStop] = useState<{ level: number; spots: PainSpot[]; exName: string; exIndex: number; stop: boolean } | null>(null);
   // notatka podopiecznego do ćwiczenia (indeks ćwiczenia w edycji)
   const [noteFor, setNoteFor] = useState<number | null>(null);
+  // widok „jedno ćwiczenie na ekranie” (podopieczny); „table” = tabela wszystkich serii
+  const [view, setViewState] = useState<'focus' | 'table'>(() => {
+    try {
+      return localStorage.getItem('fitowa-player-view') === 'table' ? 'table' : 'focus';
+    } catch {
+      return 'focus';
+    }
+  });
+  const setView = (v: 'focus' | 'table') => {
+    setViewState(v);
+    try {
+      localStorage.setItem('fitowa-player-view', v);
+    } catch {
+      // bez zapamiętania
+    }
+    window.scrollTo(0, 0);
+  };
+  const [allOpen, setAllOpen] = useState(false);
+  const [helpFor, setHelpFor] = useState<number | null>(null);
+  const [askFor, setAskFor] = useState<{ k: number; i: number } | null>(null);
+  const [cantFor, setCantFor] = useState<number | null>(null);
+  // ustawienia „Podczas treningu” (zapamiętane na telefonie)
+  const [awake, setAwake] = useState(keepAwakeOn);
+  const [buzz, setBuzz] = useState(restBuzzOn);
+  const [count3, setCount3] = useState(restCountOn);
+  // kiedy ostatnio coś zmieniono w treningu: karta wznowienia mówi „przerwany 42 min temu”
+  useEffect(() => {
+    if (run.editSessionId || mode !== 'athlete') return;
+    try {
+      localStorage.setItem(`fitowa-run-touch:${client.id}`, String(Date.now()));
+    } catch {
+      // bez zapamiętania
+    }
+  }, [run, client.id, mode]);
 
   // powrót po przerwie: pierwszy trening po ≥ N dniach — podpowiedzi ciężaru niższe o X% (raz na trening, zapamiętane)
   const cbKey = `fitowa-comeback-${client.id}-${run.startedAt}`;
@@ -356,7 +409,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   };
 
   // ekran nie gaśnie w trakcie treningu (zwolnienie po zakończeniu / wyjściu)
-  useWakeLock(!doneInfo);
+  useWakeLock(!doneInfo && awake);
   useMixedAudio();
   // przerwa: plik „cisza + sygnał” gra przy zablokowanym ekranie; pominięcie / zmiana — nowy plik albo stop
   useEffect(() => {
@@ -518,24 +571,55 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   /** Koniec odliczania serii na czas; na stronę: lewa → „Zmiana strony” → prawa. */
   const onHoldEnd = () => {
     const h = hold;
+    if (h?.side === 'pre' && h.after) {
+      // koniec odliczania startu: rusza właściwa seria
+      vibrate(160);
+      beep(988, 0.3);
+      setHold({ ...h, end: Date.now() + h.after.total * 1000, total: h.after.total, side: h.after.side, second: h.after.second, after: undefined });
+      return;
+    }
     if (h?.side === 'L') {
       vibrate([300, 120, 300]);
       beep(660, 0.3);
       toast('Zmiana strony');
-      setHold({ end: Date.now() + SWITCH_SEC * 1000, total: SWITCH_SEC, what: h.what, side: 'switch', second: h.second });
+      setHold({ ...h, end: Date.now() + SWITCH_SEC * 1000, total: SWITCH_SEC, side: 'switch' });
       return;
     }
     if (h?.side === 'switch') {
       vibrate(200);
       beep(880, 0.12);
       const sec = h.second || 1;
-      setHold({ end: Date.now() + sec * 1000, total: sec, what: h.what, side: 'P' });
+      setHold({ ...h, end: Date.now() + sec * 1000, total: sec, side: 'P' });
       return;
     }
-    vibrate([200, 100, 200]);
+    vibrate([200, 100, 200, 100, 300]);
     beep(880, 0.25);
-    toast('Koniec. Zalicz serię ✓');
+    if (h?.big) window.setTimeout(() => beep(1175, 0.35), 280);
+    toast(h?.big ? 'Koniec. Dotknij „Zrobione”.' : 'Koniec. Zalicz serię ✓');
     setHold(null);
+  };
+  /**
+   * Start stopera serii na czas. Podopieczny: duży stoper na cały ekran z 3 sekundami na ustawienie się;
+   * trener prowadzący: dotychczasowy pasek od razu.
+   */
+  const startHold = (h: { total: number; what: string; side?: 'L'; second?: number; at?: { k: number; i: number }; last?: string }) => {
+    if (h.total <= 0) return;
+    if (trainer) return setHold({ end: Date.now() + h.total * 1000, total: h.total, what: h.what, side: h.side, second: h.second });
+    beep(660, 0.1);
+    setHold({ end: Date.now() + 3000, total: 3, what: h.what, side: 'pre', big: true, after: { total: h.total, side: h.side, second: h.second }, at: h.at, last: h.last });
+  };
+  /** Stoper dla serii (k, i) z widoku jednego ćwiczenia i z tabeli serii. */
+  const holdFor = (k: number, i: number) => {
+    const e = run.ex[k];
+    const s = e.sets[i];
+    const sec = holdSec(s);
+    const n = s.warmup ? 'rozgrzewka' : `seria ${e.sets.slice(0, i + 1).filter((x) => !x.warmup).length} z ${e.sets.filter((x) => !x.warmup).length}`;
+    const wi = workIndex(e.sets, i);
+    const prev = wi != null ? lastOf(e.name)[wi] : undefined;
+    const last = prev?.unit === 's' && prev.reps ? fmtSec(Math.round(prev.reps)) : undefined;
+    const lr = e.perSide ? sidesOf(s.reps) : null;
+    const second = lr ? Math.round(lr[1] * (s.unit === 'min' ? 60 : 1)) : sec;
+    startHold({ total: sec, what: `${e.name} · ${n}`, at: { k, i }, last, ...(e.perSide ? { side: 'L' as const, second: second || sec } : {}) });
   };
 
   const editing = run.editSessionId ? db.sessions.find((x) => x.id === run.editSessionId) : undefined;
@@ -585,6 +669,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         pain: finish.pain === '' ? undefined : Number(finish.pain),
         painMap: painOf(finish),
         notes: finish.notes.trim() || undefined,
+        feel: trainer ? editing.feel : cleanFeel(finish.feel),
         locationId: (trainer ? finish.locationId : editing.locationId) || undefined,
         exercises: runToExercises(run),
         solo: finish.solo,
@@ -615,6 +700,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       pain: finish.pain === '' ? undefined : Number(finish.pain),
       painMap: painOf(finish),
       notes: finish.notes.trim() || undefined,
+      ...(!trainer && cleanFeel(finish.feel) ? { feel: cleanFeel(finish.feel) } : {}),
       wellness: check ? { sleep: check.sleep, energy: check.energy, muscle: check.muscle, stress: check.stress, mood: check.mood } : undefined,
       // samodzielnie (np. w domu) — bez miejsca klubu, żeby nie liczyło się do rozliczeń z klubem
       locationId: (trainer ? finish.locationId : undefined) || undefined,
@@ -663,7 +749,13 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
           const stats = workoutStats(session);
           const prev = previousWorkout(before, session, db.plans);
           const cmp = compareWorkouts(stats, prev ? workoutStats(prev) : undefined);
+          // lepiej niż ostatnio (po ćwiczeniach) i następny trening z planu po zapisie tego
+          const bt = betterThanLast(session, before);
+          const planNow = currentPlan(plansOf(db, client.id));
+          const nxt = planNow ? nextWorkout(planNow, [...before, session]) : null;
           return {
+            better: bt.items.length || bt.same ? bt : null,
+            next: nxt && !(nxt.workout.id === session.workoutId && planNow?.id === session.planId) ? { name: nxt.workout.name, week: nxt.week.name, date: nextDate(planNow, nxt, todayISO()) } : null,
             sessionId: session.id,
             clientId: client.id,
             name: session.workoutName || 'Trening',
@@ -692,10 +784,12 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     // ból ≥5/10 po treningu samodzielnym: trener dostaje informację od razu (z notatką, jeśli jest)
     // ból zgłoszony już w trakcie („Przerwij, bo boli”) — trener dostał wiadomość, bez drugiej
     const hurt = !trainer && !painStop && session.pain != null && session.pain >= 5;
+    // ocena treningu (co najtrudniejsze, energia) idzie do trenera razem z notatką
+    const feelLine = !trainer && session.notes ? feelText(session.feel) : '';
     if (hurt || (!trainer && session.notes))
       void sendClientNote(
         client.id,
-        `${hurt ? `Ból ${session.pain}/10${session.painMap?.length ? ` (${painSummary(session.painMap)})` : ''} po treningu` : 'Po treningu'} „${session.workoutName || 'Trening'}”${session.notes ? `: ${session.notes}` : ''}`,
+        `${hurt ? `Ból ${session.pain}/10${session.painMap?.length ? ` (${painSummary(session.painMap)})` : ''} po treningu` : 'Po treningu'} „${session.workoutName || 'Trening'}”${session.notes ? `: ${session.notes}` : ''}${feelLine ? ` (${feelLine})` : ''}`,
         session.id,
       );
     if (hurt) void ask(`Ból ${session.pain}/10. Trener wie. Do jego odpowiedzi nie zwiększaj ciężarów. Jeśli ból narasta albo nie mija do jutra, odpuść trening, który go wywołuje.`, { confirm: 'Rozumiem', danger: false, cancel: 'Zamknij' });
@@ -780,6 +874,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         locationId: editing.locationId ?? '',
         solo: isSolo(db, editing),
         painMap: editing.painMap ?? [],
+        feel: editing.feel,
       });
       return;
     }
@@ -807,6 +902,39 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       solo,
       painMap: ps ? ps.spots : [],
     });
+  };
+
+  // „Zapisz zrobione” z karty przerwanego treningu: od razu podsumowanie
+  useEffect(() => {
+    if (startFinish && !finish) void openFinish();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** „Nie dam rady”: o ile lżej w pozostałych seriach (ok. 10%, zaokrąglone do kroku sprzętu). */
+  const lighterKg = (e: RunExercise, kg: number) => {
+    const st = loadStep(kg, e.name, loadPerOf(e));
+    const nk = Math.max(st, Math.round((kg * 0.9) / st) * st);
+    return nk < kg ? nk : Math.max(0, kg - st);
+  };
+  const lighterOf = (k: number): string | undefined => {
+    const e = run.ex[k];
+    if (!e || e.cardio || noLoad(k)) return undefined;
+    const kg = num(e.sets.find((x) => !x.done && (num(x.load) ?? 0) > 0)?.load);
+    if (kg == null) return undefined;
+    const nk = lighterKg(e, kg);
+    return nk > 0 && nk < kg ? `${fnum(kg, 2)} → ${fnum(nk, 2)} kg` : undefined;
+  };
+  const makeLighter = (k: number) => {
+    update((r) => {
+      const e = r.ex[k];
+      e.sets = e.sets.map((st) => {
+        const kg = num(st.load);
+        if (st.done || kg == null || kg <= 0) return st;
+        return { ...st, load: String(lighterKg(e, kg)), edited: true, sug: '' };
+      });
+      e.notes = [e.notes, 'Lżej o ok. 10% (nie dam rady)'].filter(Boolean).join('. ');
+    });
+    toast('Zmniejszono ciężar w pozostałych seriach.');
   };
 
   const helpText = run.ex.every((x) => x.cardio)
@@ -1025,7 +1153,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
                   className="hold-btn"
                   aria-label={`Odliczaj ${fmtHold(holdSec(s))}: ${run.ex[k].name}, seria ${num}`}
                   title={`Odliczaj ${fmtHold(holdSec(s))}`}
-                  onClick={() => setHold({ end: Date.now() + holdSec(s) * 1000, total: holdSec(s), what: `${label ?? run.ex[k].label ?? ''} ${run.ex[k].name.slice(0, 18)} · seria ${num}`.trim() })}
+                  onClick={() => (trainer ? setHold({ end: Date.now() + holdSec(s) * 1000, total: holdSec(s), what: `${label ?? run.ex[k].label ?? ''} ${run.ex[k].name.slice(0, 18)} · seria ${num}`.trim() }) : holdFor(k, i))}
                 >
                   <Icon name="timer" size={16} />
                 </button>
@@ -1090,6 +1218,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
               const what = `${run.ex[k].name.slice(0, 18)} · ${num}`;
               if (run.ex[k].cardio) return setHold({ end: Date.now() + sec * 1000, total: sec, what });
               // na stronę: lewa, sygnał „Zmiana strony”, prawa — bez dotykania telefonu
+              if (!trainer) return holdFor(k, i);
               const lr = sidesOf(s.reps);
               const second = lr ? Math.round(lr[1] * (s.unit === 'min' ? 60 : 1)) : sec;
               setHold({ end: Date.now() + sec * 1000, total: sec, what, side: 'L', second: second || sec });
@@ -1712,6 +1841,11 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
 
   // podopieczny: „+ Dodaj ćwiczenie” na wierzchu tylko w treningu własnym; w treningu z planu — w menu „Więcej”
   const addInline = trainer || !run.planId;
+  // podopieczny: jedno ćwiczenie na ekranie (poprawki zapisanego treningu i trener zostają przy tabeli serii)
+  const focus = !trainer && !editing && view === 'focus' && block.length > 0;
+  // cardio (czas, dystans, tętno) nie mieści się w dużych liczbach: dotychczasowe wiersze w ramie widoku
+  const classicBlock = focus && block.some((k) => run.ex[k].cardio);
+  const finishLabel = editing ? 'Zapisz zmiany' : workLeft > 0 ? `Zakończ trening (jeszcze ${workLeft} ${plural(workLeft, 'seria', 'serie', 'serii')})` : 'Zakończ trening';
   const cancelRun = async () => {
     const n = run.ex.reduce((a, e) => a + e.sets.filter((x) => x.done).length, 0);
     const msg = editing
@@ -1724,7 +1858,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   };
 
   return (
-    <div className={`player fade ${trainer ? 'player-live' : ''}`} onPointerDownCapture={primeRestAudio}>
+    <div className={`player fade ${trainer ? 'player-live' : ''} ${focus ? 'player-focus' : ''} ${focus && !classicBlock ? 'pf-own-rest' : ''}`} onPointerDownCapture={primeRestAudio}>
       {trainer && liveRail()}
       <div className="live-center">
       {trainer && !onBack &&
@@ -1782,6 +1916,11 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
               <Icon name="timer" size={16} /> <span className="btn-txt">Stoper</span>
             </button>
           )}
+          {!trainer && !editing && view === 'table' && block.length > 0 && (
+            <button className="btn btn-ghost btn-sm" onClick={() => setView('focus')}>
+              Jedno ćwiczenie
+            </button>
+          )}
           {tempoEx && !trainer && (
             <button className="btn btn-ghost btn-sm" onClick={() => setTempoOpen(true)}>
               ◷ Tempo
@@ -1820,6 +1959,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       </header>
       {run.warm && <WarmupBlockCard warm={run.warm} onChange={(warm) => setRun({ ...run, warm })} />}
       {/* postęp: segmenty i „Ćwiczenie 1 z 5” w jednym rzędzie */}
+      {!trainer && <RunProgressBar run={run} blocks={blocks} bi={bi} onGo={go} blockName={blockName} />}
+      {trainer && (
       <div className="r7-progress">
       <div className="segs">
         {blocks.map((b, i) => (
@@ -1838,9 +1979,44 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         </div>
       )}
       </div>
+      )}
       {blocks.length === 0 && <p className="muted">Dodaj pierwsze ćwiczenie przyciskiem poniżej.</p>}
 
-      {block.length > 0 && (
+      {focus && (
+        <PlayerFocus
+          run={run}
+          blocks={blocks}
+          bi={bi}
+          block={block}
+          nextSet={nextSet}
+          rest={hold ? null : rest}
+          setRest={setRest}
+          lastOf={lastOf}
+          noLoad={noLoad}
+          setSet={setSet}
+          onDone={onDone}
+          go={go}
+          onAll={() => setAllOpen(true)}
+          onHelp={setHelpFor}
+          onAsk={(k, i) => {
+            // pytanie trafia do rozmowy z odnośnikiem do tego treningu (id zarezerwowane jak przy zgłoszeniu bólu)
+            if (!run.editSessionId) painSidRef.current ??= uid();
+            setAskFor({ k, i });
+          }}
+          onCant={setCantFor}
+          onPlates={(kg, title) => setPlates({ kg, title })}
+          onHold={holdFor}
+          onAddSet={() => addSet(block)}
+          onFinish={() => void openFinish()}
+          finishLabel={editing ? 'Zapisz zmiany' : 'Zakończ trening'}
+          renderRpe={(k, i) => {
+            const st = run.ex[k].sets[i];
+            return <RpeField value={commaNum(st.rpe)} target={st.tRpe} placeholder={commaNum(st.tRpe) || 'RPE'} onChange={(v) => setSet(k, i, { rpe: v })} label={`RPE, ${run.ex[k].name}`} />;
+          }}
+          classic={classicBlock ? (block.length === 1 ? single(block[0]) : superset(block)) : undefined}
+        />
+      )}
+      {!focus && block.length > 0 && (
         <section className="acard">
           {block.length === 1 ? single(block[0]) : superset(block)}
           <div className="between">
@@ -1891,24 +2067,24 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
           }}
         />
       ) : (
-        addInline && (
+        addInline && !focus && (
           <button className="btn btn-ghost btn-block add-ex" onClick={() => setAdding(true)}>
             + Dodaj ćwiczenie
           </button>
         )
       )}
 
-      {!trainer && !last && blocks[bi + 1] && (
+      {!trainer && !focus && !last && blocks[bi + 1] && (
         <div className="acard nextup">
           <span className="muted small">Dalej</span> {blockName(blocks[bi + 1])}
         </div>
       )}
-      {!last && (
+      {!focus && !last && (
         <button className="btn btn-ghost btn-block finish-early" onClick={() => void openFinish()}>
           {editing ? 'Zapisz zmiany' : workLeft > 0 ? `Zakończ trening (jeszcze ${workLeft} ${plural(workLeft, 'seria', 'serie', 'serii')})` : 'Zakończ trening'}
         </button>
       )}
-      {onCancel && (
+      {!focus && onCancel && (
         // anulowanie: mały link z potwierdzeniem — nie konkuruje z „Zakończ”
         <button type="button" className="link small btn-danger-text cancel-run" onClick={() => void cancelRun()}>
           {editing ? 'Anuluj poprawki' : 'Anuluj trening'}
@@ -1916,6 +2092,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       )}
 
       {/* przyklejone do dołu ekranu: poprzednie / następne ćwiczenie, na ostatnim — zakończenie */}
+      {!focus && (
       <nav className="navrow pnav" aria-label="Ćwiczenia">
         <button className="btn btn-ghost pnav-prev" disabled={bi === 0} aria-label="Poprzednie ćwiczenie" onClick={() => go(bi - 1)}>
           <Icon name="chevL" size={20} />
@@ -1930,6 +2107,107 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
           </button>
         )}
       </nav>
+      )}
+      {allOpen && (
+        <WholeWorkoutSheet
+          run={run}
+          blocks={blocks}
+          bi={bi}
+          onGo={(j) => {
+            setAllOpen(false);
+            go(j);
+          }}
+          onClose={() => setAllOpen(false)}
+          onTable={() => {
+            setAllOpen(false);
+            setView('table');
+          }}
+          onFinish={() => {
+            setAllOpen(false);
+            void openFinish();
+          }}
+          finishLabel={finishLabel}
+          onCancel={
+            onCancel
+              ? () => {
+                  setAllOpen(false);
+                  void cancelRun();
+                }
+              : undefined
+          }
+          cancelLabel={editing ? 'Anuluj poprawki' : 'Anuluj trening'}
+          onAdd={
+            addInline
+              ? () => {
+                  setAllOpen(false);
+                  setAdding(true);
+                  setTimeout(() => document.querySelector('.add-form')?.scrollIntoView({ behavior: smoothScroll() }), 50);
+                }
+              : undefined
+          }
+        />
+      )}
+      {helpFor != null && run.ex[helpFor] && (
+        <ExHelpSheet
+          name={run.ex[helpFor].name}
+          video={run.ex[helpFor].video ?? libOf(run.ex[helpFor].name)?.video}
+          cues={libOf(run.ex[helpFor].name)?.cues}
+          planNote={run.ex[helpFor].notes}
+          myNote={exNoteFor(client.exNotes, run.ex[helpFor].name, akaOf(run.ex[helpFor].name))?.text}
+          onClose={() => setHelpFor(null)}
+          onEditNote={() => {
+            const k = helpFor;
+            setHelpFor(null);
+            setNoteFor(k);
+          }}
+          onAsk={() => {
+            const k = helpFor;
+            setHelpFor(null);
+            if (!run.editSessionId) painSidRef.current ??= uid();
+            setAskFor({ k, i: Math.max(0, run.ex[k].sets.findIndex((x) => !x.done)) });
+          }}
+        />
+      )}
+      {askFor && run.ex[askFor.k] && (
+        <AskTrainerSheet
+          client={client}
+          msgRef={{ sessionId: run.editSessionId ?? painSidRef.current ?? undefined, exIndex: askFor.k, exName: run.ex[askFor.k].name, workout: run.name, date: run.date }}
+          setInfo={(() => {
+            const e = run.ex[askFor.k];
+            const st = e.sets[askFor.i];
+            if (!st) return '';
+            const n = st.warmup ? 'rozgrzewka' : `seria ${e.sets.slice(0, askFor.i + 1).filter((x) => !x.warmup).length} z ${e.sets.filter((x) => !x.warmup).length}`;
+            return [n, setTargetText(st, noLoad(askFor.k))].filter(Boolean).join(' · ');
+          })()}
+          onClose={() => setAskFor(null)}
+        />
+      )}
+      {cantFor != null && run.ex[cantFor] && (
+        <ExCantSheet
+          name={run.ex[cantFor].name}
+          lighter={lighterOf(cantFor)}
+          alts={run.ex[cantFor].sets.some((x) => x.done) ? [] : (libOf(run.ex[cantFor].name)?.alts ?? [])}
+          onLighter={() => {
+            makeLighter(cantFor);
+            setCantFor(null);
+          }}
+          onSwap={(a) => {
+            swapEx(cantFor, a);
+            setCantFor(null);
+          }}
+          onSkip={() => {
+            const k = cantFor;
+            setCantFor(null);
+            skipEx(k, 'Nie dam rady');
+          }}
+          onPain={() => {
+            const k = cantFor;
+            setCantFor(null);
+            setPainFor(k);
+          }}
+          onClose={() => setCantFor(null)}
+        />
+      )}
 
       {moreOpen && (
         <Sheet label="Więcej" onClose={() => setMoreOpen(false)}>
@@ -1972,6 +2250,22 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
                 <Icon name="timer" size={16} /> Stoper: EMOM, AMRAP, tabata, tempo
               </button>
             )}
+            <span className="eyebrow more-group">Podczas treningu</span>
+            {(
+              [
+                ['Nie wygaszaj ekranu', 'Telefon nie blokuje się w trakcie treningu.', awake, (v: boolean) => (setKeepAwake(v), setAwake(v))],
+                ['Wibracja i krótki dźwięk na koniec przerwy', 'Gdy aplikacja jest otwarta. Wibracja działa na telefonach z Androidem.', buzz, (v: boolean) => (setRestBuzz(v), setBuzz(v))],
+                ['Odliczanie ostatnich 3 sekund', 'Krótki sygnał przy 3, 2 i 1 sekundzie przerwy.', count3, (v: boolean) => (setRestCount(v), setCount3(v))],
+              ] as const
+            ).map(([title, hint, on, set]) => (
+              <button key={title} type="button" role="switch" aria-checked={on} className={`more-switch ${on ? 'on' : ''}`} onClick={() => set(!on)}>
+                <span>
+                  <b>{title}</b>
+                  <span className="muted small">{hint}</span>
+                </span>
+                <span className="more-switch-state">{on ? 'wł.' : 'wył.'}</span>
+              </button>
+            ))}
             <button
               type="button"
               role="switch"
@@ -2117,7 +2411,37 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
           }}
         />
       )}
-      {hold && (
+      {hold?.big && (
+        <BigHold
+          hold={{ end: hold.end, total: hold.total, what: hold.what, side: hold.side, mainSec: hold.after?.total, last: hold.last }}
+          onEnd={onHoldEnd}
+          onCancel={() => setHold(null)}
+          onStop={
+            hold.at && !hold.side
+              ? (elapsed) => {
+                  // zatrzymane przed czasem: do serii trafia faktyczny czas
+                  const { k, i } = hold.at!;
+                  setHold(null);
+                  if (elapsed > 0 && run.ex[k]?.sets[i] && !run.ex[k].sets[i].done) {
+                    setSet(k, i, { reps: String(elapsed), entered: true });
+                    toast(`Wpisano ${elapsed} s. Dotknij „Zrobione”.`);
+                  }
+                }
+              : undefined
+          }
+          signal={(kind) => {
+            if (kind === 'tick') {
+              vibrate(40);
+              beep(660, 0.1);
+            } else {
+              vibrate([120, 80, 120]);
+              beep(784, 0.2);
+              speak('Połowa');
+            }
+          }}
+        />
+      )}
+      {hold && !hold.big && (
         <RestBar
           rest={hold}
           setRest={(h) => setHold(h && { ...hold, ...h })}
@@ -2239,6 +2563,13 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
               ))}
             </div>
             {finish.srpe !== '' && <p className="srpe-word small">{finish.srpe}: {SRPE_WORDS[Number(finish.srpe)]}</p>}
+            {!trainer && (
+              <FinishDetail
+                feel={finish.feel}
+                onChange={(feel) => setFinish({ ...finish, feel })}
+                exNames={[...new Set(run.ex.filter((e) => e.name.trim() && e.sets.some((x) => x.done)).map((e) => e.name.trim()))]}
+              />
+            )}
             <div className="scale-h">
               <span>Ból / dyskomfort</span>
               <span className="muted small">0 = brak · 10 = bardzo silny</span>
@@ -2407,9 +2738,12 @@ function RestBar({
     if (left > 0 || fired.current === rest.end) return;
     fired.current = rest.end;
     if (onEnd) return onEnd();
-    vibrate([200, 100, 200]);
-    // sygnał z pliku przerwy już gra — bez drugiego piknięcia
-    if (!restAudioPlaying()) beep(880, 0.25);
+    // „Wibracja i krótki dźwięk na koniec przerwy” (Więcej → Podczas treningu); sygnał z pliku przerwy gra niezależnie
+    if (restBuzzOn()) {
+      vibrate([200, 100, 200]);
+      // sygnał z pliku przerwy już gra — bez drugiego piknięcia
+      if (!restAudioPlaying()) beep(880, 0.25);
+    }
     toast(endText);
     setRest(null);
     onFinished?.();
@@ -2419,7 +2753,10 @@ function RestBar({
   // ostatnie 3 sekundy: kółko i cyfry pulsują, delikatna wibracja przy każdej (Android)
   const last = label === 'Przerwa' && left > 0 && left <= 3;
   useEffect(() => {
-    if (last) vibrate(18);
+    if (!last) return;
+    vibrate(18);
+    // „Odliczanie ostatnich 3 sekund”: krótki sygnał przy 3, 2, 1
+    if (restCountOn()) beep(660, 0.08);
   }, [last, left]);
   const minus = () => {
     const end = Math.max(Date.now() + 1000, rest.end - 15000);

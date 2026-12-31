@@ -634,6 +634,8 @@ export interface TrainingSession {
   stoppedForPain?: { level: number; spots?: PainSpot[]; exName?: string; exIndex?: number };
   /** Rozgrzewka z planu: ile pozycji odhaczono (lib/warmupLibrary.ts). */
   warmup?: { name: string; done: number; total: number };
+  /** Ocena treningu podopiecznego, dodatek do skali wysiłku: co najtrudniejsze, energia 1–5, dopiski (lib/playerFocus.ts). */
+  feel?: { hardest?: string; energy?: number; tags?: string[] };
 }
 
 /* ---------- Kalendarz ---------- */
