@@ -1,5 +1,5 @@
 import type { Intake } from '../lib/intake';
-import type { Appointment, Checkin, Client, ClientNote, DayLog, LibraryExercise, Location, Measurement, Plan, ProgressPhoto, TrainerNotes, TrainingSession, WeeklyReport } from '../domain';
+import type { Appointment, Checkin, Client, ClientNote, DayLog, Group, GroupClass, LibraryExercise, Location, Measurement, Plan, ProgressPhoto, TrainerNotes, TrainingSession, WeeklyReport } from '../domain';
 
 export interface Db {
   clients: Client[];
@@ -10,6 +10,10 @@ export interface Db {
   locations: Location[];
   /** Tylko trener: wywiad zdrowotny i prywatne notatki (osobna tabela w bazie). */
   trainer_notes: TrainerNotes[];
+  /** Stałe grupy (budowa/GRUPY-model.md). Opcjonalne w typie: starsze kopie i dane współpracownika ich nie mają; `normalizeDb` zawsze uzupełnia. */
+  groups?: Group[];
+  /** Zajęcia grupowe: terminy z zapisami i listą obecności. */
+  group_classes?: GroupClass[];
 }
 
 type Rec = Record<string, unknown>;
@@ -81,11 +85,26 @@ export function normalizeDb(db: Partial<Db>): Db {
     library: clean<LibraryExercise>(db.library, (r) => typeof r.name === 'string'),
     locations: clean<Location>(db.locations, (r) => typeof r.name === 'string', (r) => ({ ...r, payouts: arr(r.payouts).filter(isRec) })),
     trainer_notes: clean<TrainerNotes>(db.trainer_notes, (r) => typeof r.clientId === 'string', (r) => ({ ...r, visits: arr(r.visits).filter((v) => isRec(v) && typeof v.text === 'string') })),
+    groups: clean<Group>(db.groups, (r) => typeof r.name === 'string', (r) => ({
+      ...r,
+      memberIds: arr(r.memberIds).filter((x) => typeof x === 'string'),
+      slots: arr(r.slots).filter((x) => isRec(x) && Number.isInteger(x.day) && typeof x.time === 'string'),
+      plan: isRec(r.plan) ? { ...r.plan, workouts: arr(r.plan.workouts).filter(isRec).map((w) => ({ ...w, exercises: arr(w.exercises).filter((e) => isRec(e) && typeof e.name === 'string') })), exceptions: arr(r.plan.exceptions).filter(isRec) } : undefined,
+      blocks: Array.isArray(r.blocks) ? r.blocks.filter(isRec) : undefined,
+      announcements: Array.isArray(r.announcements) ? r.announcements.filter((a) => isRec(a) && typeof a.id === 'string' && typeof a.text === 'string') : undefined,
+    })),
+    group_classes: clean<GroupClass>(db.group_classes, (r) => isDate(r.date) && typeof r.time === 'string', (r) => ({
+      ...r,
+      name: typeof r.name === 'string' ? r.name : 'Zajęcia',
+      signups: arr(r.signups).filter((x) => isRec(x) && typeof x.clientId === 'string' && ['in', 'wait', 'out'].includes(x.status as string)),
+      attendance: isRec(r.attendance) ? r.attendance : undefined,
+      blocks: Array.isArray(r.blocks) ? r.blocks.filter(isRec) : undefined,
+    })),
   };
 }
 
 export type Collection = keyof Db;
-type Item<C extends Collection> = Db[C][number];
+type Item<C extends Collection> = NonNullable<Db[C]>[number];
 
 /** Zmiana w danych: zapis (upsert) lub usunięcie jednego rekordu kolekcji. */
 export type Change =
@@ -99,7 +118,7 @@ export const del = (col: Collection, id: string): Change => ({ op: 'del', col, i
 export function applyChanges(db: Db, changes: Change[]): Db {
   const next = { ...db } as Record<Collection, { id: string }[]>;
   for (const ch of changes) {
-    const list = next[ch.col];
+    const list = next[ch.col] ?? [];
     if (ch.op === 'del') next[ch.col] = list.filter((x) => x.id !== ch.id);
     else {
       const i = list.findIndex((x) => x.id === ch.item.id);
@@ -114,7 +133,8 @@ export function revertChanges(cur: Db, before: Db, changes: Change[]): Db {
   const next = { ...cur } as Record<Collection, { id: string }[]>;
   for (const ch of changes) {
     const id = ch.op === 'del' ? ch.id : ch.item.id;
-    const old = (before[ch.col] as { id: string }[]).find((x) => x.id === id);
+    const old = ((before[ch.col] ?? []) as { id: string }[]).find((x) => x.id === id);
+    next[ch.col] ??= [];
     const now = next[ch.col].find((x) => x.id === id);
     // rekord zmieniony już przez nowszy zapis — nie ruszamy
     if (ch.op === 'put' ? now !== ch.item : now !== undefined) continue;
@@ -175,6 +195,14 @@ export interface Repository {
   loadLeads?(): Promise<import('../lib/leads').Lead[] | null>;
   saveLead?(lead: import('../lib/leads').Lead): Promise<void>;
   deleteLead?(id: string): Promise<void>;
+  /**
+   * Podopieczny zapisuje albo wypisuje SIEBIE z zajęć grupowych (funkcja client_class_signup, sekcja 62).
+   * `ref` wskazuje termin: zapisane zajęcia po `id` albo termin stałej grupy (`groupId`, `date`, `time`).
+   * Zwraca zajęcia po zmianie (u podopiecznego w wersji okrojonej).
+   */
+  classSignup?(clientId: string, ref: import('../lib/groups').ClassRef, on: boolean): Promise<GroupClass>;
+  /** Podopieczny otworzył ogłoszenie grupy (i ewentualnie odpisał) — funkcja client_group_ann_seen, sekcja 62. */
+  markAnn?(clientId: string, groupId: string, annId: string, reply?: string): Promise<void>;
 }
 
 export type ClientEntryKind = 'weeklyReports' | 'progressPhotos' | 'dayLog' | 'consents' | 'absences' | 'exNotes';

@@ -412,6 +412,8 @@ export interface CoachReply {
   /** Odpowiedź na konkretną wiadomość (np. z nagraniem techniki — znaczniki czasu przewijają to wideo). */
   replyTo?: string;  /** Wiadomość automatyczna (reguła z „Automatyczne wiadomości”, lib/autoMessages.ts) — oznaczenie widzi tylko trener. */
   auto?: import('./lib/autoMessages').AutoKind;
+  /** Ogłoszenie do stałej grupy (lib/groups.ts): podopieczny widzi nazwę grupy, a odpowiada prywatnie do trenera. */
+  group?: { id: string; name: string; ann: string };
 }
 
 /** Kontekst wiadomości: trening (sesja) i ewentualnie ćwiczenie. */
@@ -732,6 +734,8 @@ export interface Location {
   /** Stawka, którą klub wypłaca trenerowi za jeden trening (zł). */
   clubRate?: number;
   payouts: ClubPayout[];
+  /** Stan sprzętu w tym miejscu (zajęcia grupowe: „potrzeba / jest”) — lib/classBlocks.ts. */
+  equipment?: EquipItem[];
 }
 
 /* ---------- Dane tylko dla trenera (osobna tabela, podopieczny ich nie widzi) ---------- */
@@ -771,4 +775,186 @@ export interface TrainerNotes {
   visits?: ClinicalNote[];
   /** Powód zakończenia współpracy (okno „Zakończ współpracę”, statystyki „Liczby” — lib/bizStats.ts). Tylko trener. */
   endReason?: string;
+}
+
+/* ---------- Grupy: stałe grupy i zajęcia grupowe (opis modelu: budowa/GRUPY-model.md; logika: lib/groups.ts) ---------- */
+
+/** Sprzęt w miejscu treningów: nazwa i liczba sztuk. */
+export interface EquipItem {
+  id: string;
+  name: string;
+  count: number;
+}
+
+/** Stały termin grupy: dzień tygodnia (1 = pon … 7 = nd), godzina „HH:MM”, czas w minutach (domyślnie 60). */
+export interface GroupSlot {
+  day: number;
+  time: string;
+  duration?: number;
+}
+
+/** Ćwiczenie planu grupy: serie i powtórzenia wspólne, ciężar osobno dla każdej osoby (`loads[clientId]`). */
+export interface GroupExercise {
+  id: string;
+  name: string;
+  sets: string;
+  reps: string;
+  rest?: string;
+  /** Na czas (deska): `reps` to sekundy. */
+  timed?: boolean;
+  /** Bez ciężaru: jedna wartość dla całej grupy. */
+  noLoad?: boolean;
+  /** Ciężar (kg, tekst z formularza) na osobę: klucz = id podopiecznego. */
+  loads?: Record<string, string>;
+  notes?: string;
+}
+
+export interface GroupWorkout {
+  id: string;
+  name: string;
+  exercises: GroupExercise[];
+}
+
+/**
+ * Wyjątek jednej osoby w planie grupy: zamiennik (`swapName`, opcjonalnie `swapLoad`) albo pominięcie ćwiczenia
+ * (brak `swapName`). Zostaje do odwołania, przechodzi na kolejne tygodnie. `note` może zawierać dane o zdrowiu:
+ * widzi je tylko trener i ta osoba.
+ */
+export interface GroupException {
+  id: string;
+  clientId: string;
+  /** Id ćwiczenia w planie grupy. */
+  exId: string;
+  swapName?: string;
+  swapLoad?: string;
+  note?: string;
+  at: string;
+}
+
+/** Jeden plan dla całej grupy (jednostki A / B…), z własnymi ciężarami i wyjątkami osób. */
+export interface GroupPlan {
+  name: string;
+  /** Ile tygodni trwa blok („tydzień 6 z 8”) i od kiedy. */
+  weeks?: number;
+  startDate?: ISODate;
+  workouts: GroupWorkout[];
+  exceptions?: GroupException[];
+  updatedAt?: string;
+}
+
+/** Ogłoszenie do całej grupy. Treść trafia też do rozmowy każdej osoby (CoachReply.group). */
+export interface GroupAnnouncement {
+  id: string;
+  at: string;
+  text: string;
+  /** Do kogo wysłano (skład w chwili wysyłki). */
+  to: string[];
+  /** Kto otworzył i co odpisał (skrót; pełna odpowiedź jest w prywatnej rozmowie). Klucz = id podopiecznego. */
+  seen?: Record<string, AnnSeen>;
+  /** Kiedy trener przypomniał osobom, które nie otworzyły. */
+  remindedAt?: string;
+}
+
+export interface AnnSeen {
+  at: string;
+  reply?: string;
+  replyAt?: string;
+}
+
+/** Rodzaj bloku zajęć (kreator zajęć z gotowych bloków). */
+export type BlockKind = 'warmup' | 'strength' | 'circuit' | 'emom' | 'cooldown' | 'custom';
+
+/**
+ * Potrzebny sprzęt w bloku: `per: 'person'` — `qty` sztuk na każdą osobę naraz, `per: 'all'` — `qty` sztuk na całą grupę
+ * (stacje). `shifts` — blok robiony na zmiany (potrzeba dzielona), `swap` — u tylu osób zamiennik bez tego sprzętu.
+ */
+export interface EquipNeed {
+  name: string;
+  qty: number;
+  per: 'person' | 'all';
+  shifts?: number;
+  swap?: number;
+}
+
+export interface ClassBlock {
+  id: string;
+  kind: BlockKind;
+  title: string;
+  desc?: string;
+  minutes: number;
+  needs?: EquipNeed[];
+}
+
+/**
+ * Stała grupa: nazwa, skład, stałe terminy, miejsce, poziom, limit miejsc, plan, ogłoszenia.
+ * Zapis: kolekcja `groups` (tabela groups, sekcja 62 w hardening.sql). Zapisuje tylko trener.
+ * Podopieczny dostaje wersję okrojoną (pole `view`, bez nazwisk, cudzych ciężarów i wyjątków) — lib/groups.ts: groupForMember.
+ */
+export interface Group {
+  id: string;
+  name: string;
+  /** Skład: id podopiecznych. U podopiecznego: tylko jego id (albo pusto, gdy nie należy). */
+  memberIds: string[];
+  /** Od kiedy dana osoba jest w grupie (frekwencja nie liczy wcześniejszych zajęć). */
+  joined?: Record<string, ISODate>;
+  slots: GroupSlot[];
+  locationId?: string;
+  /** Poziom grupy, np. „początkująca”, „średnio zaawansowana”, „każdy poziom”. */
+  level?: string;
+  /** Limit miejsc na zajęciach (domyślnie 8). */
+  capacity?: number;
+  /** Zapisy otwarte: osoby spoza grupy widzą terminy w grafiku i mogą zająć wolne miejsce na pojedynczych zajęciach. */
+  open?: boolean;
+  /** Od kiedy grupa działa (wcześniej nie ma terminów). */
+  since?: ISODate;
+  plan?: GroupPlan;
+  /** Domyślny układ zajęć z bloków (zajęcia mogą mieć własny). */
+  blocks?: ClassBlock[];
+  announcements?: GroupAnnouncement[];
+  archived?: boolean;
+  createdAt?: string;
+  /** Tylko u podopiecznego: czy należy, imiona uczestników (bez nazwisk) i liczba osób. */
+  view?: { member: boolean; names: string[]; count: number };
+}
+
+/** Zapis jednej osoby na zajęcia: `in` — ma miejsce, `wait` — lista rezerwowa, `out` — wypisana. Wygrywa nowszy `at`. */
+export interface ClassSignup {
+  clientId: string;
+  status: 'in' | 'wait' | 'out';
+  at: string;
+  by?: 'client' | 'trainer';
+}
+
+/**
+ * Zajęcia grupowe: jeden termin z limitem miejsc, listą zapisanych, listą rezerwową i listą obecności.
+ * Termin stałej grupy ma `groupId` i id z `classId(groupId, date, time)`; członkowie grupy są zapisani z góry
+ * (chyba że się wypisali). Rekord powstaje dopiero, gdy coś się dzieje (zapis, obecność, własny układ) —
+ * wcześniej termin jest liczony ze stałych terminów grupy (lib/groups.ts: occurrences).
+ * Zapis: kolekcja `group_classes` (tabela group_classes, sekcja 62). Podopieczny zapisuje i wypisuje tylko siebie
+ * przez funkcję client_class_signup.
+ */
+export interface GroupClass {
+  id: string;
+  groupId?: string;
+  name: string;
+  date: ISODate;
+  time: string;
+  duration?: number;
+  locationId?: string;
+  level?: string;
+  capacity?: number;
+  /** Zajęcia bez stałej grupy: widoczne dla wszystkich podopiecznych z zapisem. */
+  open?: boolean;
+  signups: ClassSignup[];
+  /** Lista obecności: id podopiecznego → był / nie był. */
+  attendance?: Record<string, boolean>;
+  attendanceAt?: string;
+  /** Własny układ zajęć (gdy inny niż domyślny grupy). */
+  blocks?: ClassBlock[];
+  /** Jednostka planu grupy robiona na tych zajęciach. */
+  workoutId?: string;
+  cancelled?: boolean;
+  note?: string;
+  /** Tylko u podopiecznego: zajęte miejsca, długość listy rezerwowej, imiona zapisanych (gdy sam jest na liście). */
+  view?: { taken: number; waiting: number; names?: string[] };
 }

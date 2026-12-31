@@ -1,3 +1,4 @@
+import { GroupClassesCard } from './GroupSchedule';
 import { useState } from 'react';
 import { Chat } from '../components/Chat';
 import { LocationTag } from '../components/location';
@@ -236,6 +237,7 @@ export function TrainerTab({ client, mode }: { client: Client; mode: 'client' | 
       <MaterialsShelf client={client} />
       <AthletePayments client={client} preview={preview} />
       <Visits client={client} preview={preview} />
+      <GroupClassesCard client={client} />
       <GlossaryButton className="btn btn-ghost btn-block trainer-glossary" />
       <section id="trainer-chat" className="trainer-chat" aria-label={preview ? `Rozmowa: ${client.name}` : 'Rozmowa z trenerem'}>
         <h2 className="trainer-chat-title">{preview ? `Rozmowa: ${client.name}` : 'Rozmowa z trenerem'}</h2>

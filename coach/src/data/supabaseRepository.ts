@@ -8,10 +8,12 @@ import { supabase } from './supabase';
 import { SUPABASE_URL } from './config';
 import { loadProfileCloud, saveProfileCloud } from './trainerProfile';
 import { leadToRow, normalizeLeads } from '../lib/leads';
+import { mergeSeen, mergeSignups } from '../lib/groups';
+import type { AnnSeen, ClassSignup, Group, GroupClass } from '../domain';
 
-const TABLES: Collection[] = ['clients', 'plans', 'sessions', 'appointments', 'library', 'locations', 'trainer_notes'];
+const TABLES: Collection[] = ['clients', 'plans', 'sessions', 'appointments', 'library', 'locations', 'trainer_notes', 'groups', 'group_classes'];
 /** Tabele dodane później (SQL może nie być jeszcze uruchomiony) — brak tabeli nie blokuje aplikacji. */
-const OPTIONAL: Collection[] = ['trainer_notes'];
+const OPTIONAL: Collection[] = ['trainer_notes', 'groups', 'group_classes'];
 const PAGE = 1000;
 
 type Row = { id: string; data: unknown; client_id?: string; email?: string | null; updated_at?: string };
@@ -20,6 +22,8 @@ function toRow(col: Collection, item: { id: string } & Record<string, unknown>):
   const row: Row = { id: item.id, data: item, updated_at: new Date().toISOString() };
   if (col === 'clients') row.email = typeof item.email === 'string' && item.email ? item.email.trim().toLowerCase() : null;
   if (col === 'plans' || col === 'sessions' || col === 'appointments' || col === 'trainer_notes') row.client_id = String(item.clientId);
+  // zajęcia grupowe: grupa i data w kolumnach (reguły dostępu i indeks w bazie, sekcja 62)
+  if (col === 'group_classes') Object.assign(row, { group_id: typeof item.groupId === 'string' ? item.groupId : null, date: item.date });
   return row;
 }
 
@@ -32,6 +36,37 @@ async function selectAll(table: Collection): Promise<unknown[]> {
     if (error && OPTIONAL.includes(table) && /does not exist|schema cache|relation|PGRST205|42P01/i.test(`${error.code ?? ''} ${error.message ?? ''}`)) return out;
     if (error) throw error;
     out.push(...(data ?? []).map((r) => (r as { data: unknown }).data));
+    if (!data || data.length < PAGE) break;
+  }
+  return out;
+}
+
+const MISSING = /does not exist|schema cache|relation|PGRST202|PGRST205|42P01|42883/i;
+
+/**
+ * Grupy i zajęcia grupowe (sekcja 62). Trener czyta tabele: `data` + osobna kolumna z wpisami podopiecznych
+ * (groups.seen — kto otworzył ogłoszenie, group_classes.rpc — zapisy z aplikacji), łączone tutaj; zapis trenera
+ * nie nadpisuje tych kolumn. Podopieczny dostaje wersję okrojoną z funkcji client_groups / client_group_classes.
+ * Brak tabel albo funkcji (SQL jeszcze nie uruchomiony) = pusta lista.
+ */
+async function selectGroups(table: 'groups' | 'group_classes', role: 'trainer' | 'client'): Promise<unknown[]> {
+  if (role === 'client') {
+    const { data, error } = await supabase.rpc(table === 'groups' ? 'client_groups' : 'client_group_classes');
+    if (error && MISSING.test(`${error.code ?? ''} ${error.message ?? ''}`)) return [];
+    if (error) throw error;
+    return Array.isArray(data) ? data : [];
+  }
+  const extra = table === 'groups' ? 'seen' : 'rpc';
+  const out: unknown[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase.from(table).select(`data, ${extra}`).order('id').range(from, from + PAGE - 1);
+    if (error && MISSING.test(`${error.code ?? ''} ${error.message ?? ''}`)) return out;
+    if (error) throw error;
+    for (const r of (data ?? []) as unknown as { data: unknown; seen?: unknown; rpc?: unknown }[]) {
+      if (!r.data || typeof r.data !== 'object') continue;
+      if (table === 'groups') out.push(mergeSeen(r.data as Group, r.seen as Record<string, Record<string, AnnSeen>> | null));
+      else out.push({ ...(r.data as GroupClass), signups: mergeSignups((r.data as GroupClass).signups, Array.isArray(r.rpc) ? (r.rpc as ClassSignup[]) : []) });
+    }
     if (!data || data.length < PAGE) break;
   }
   return out;
@@ -81,7 +116,7 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
       const scope = `snap:${await repo.outboxScope!()}`;
       try {
         // podopieczny: miejsca bez stawek klubu i wypłat (funkcja client_locations, sekcja 56); starsza baza — zwykły odczyt
-        const lists = await Promise.all(TABLES.map((t) => (role === 'client' && t === 'locations' ? selectClientLocations() : selectAll(t))));
+        const lists = await Promise.all(TABLES.map((t) => (t === 'groups' || t === 'group_classes' ? selectGroups(t, role) : role === 'client' && t === 'locations' ? selectClientLocations() : selectAll(t))));
         const db = normalizeDb(Object.fromEntries(TABLES.map((t, i) => [t, lists[i]])) as Partial<Db>);
         void saveSnapshot(scope, db);
         repo.stale = false;
@@ -116,6 +151,7 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
         // Klient zapisuje tylko swoje treningi (rozliczenie pilnuje baza: hardening.sql); wizyt nie zmienia.
         if (role === 'client' && ch.col !== 'sessions') continue;
         const { error } = await sig(supabase.from(ch.col).upsert(row));
+        if (error && (ch.col === 'groups' || ch.col === 'group_classes') && /does not exist|schema cache|relation/i.test(error.message)) throw new Error('Brak tabel grup. Uruchom w Supabase sekcję 62 z hardening.sql.');
         if (error && OPTIONAL.includes(ch.col) && /does not exist|schema cache|relation/i.test(error.message)) throw new Error('Brak tabeli trainer_notes. Uruchom w Supabase sekcję 15 z hardening.sql.');
         if (error) throw error;
       }
@@ -137,7 +173,7 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
           if (!data || data.length < PAGE) break;
         }
         if (missing) continue;
-        const rows = (next[t] as unknown as ({ id: string } & Record<string, unknown>)[]).map((item) => toRow(t, item));
+        const rows = ((next[t] ?? []) as unknown as ({ id: string } & Record<string, unknown>)[]).map((item) => toRow(t, item));
         for (let i = 0; i < rows.length; i += 500) {
           const { error: e2 } = await supabase.from(t).upsert(rows.slice(i, i + 500));
           if (e2) throw e2;
@@ -211,6 +247,20 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
     },
     async setAthleteLive(clientId, mark) {
       const { error } = await supabase.rpc('set_athlete_live', { p_client_id: clientId, p_mark: mark });
+      if (error && /function|schema cache|does not exist/i.test(error.message)) throw new Error('DB_OUTDATED');
+      if (error) throw error;
+    },
+
+    // zajęcia grupowe (sekcja 62): podopieczny zapisuje / wypisuje tylko siebie; baza pilnuje limitu miejsc i listy rezerwowej
+    async classSignup(clientId, ref, on) {
+      const { data, error } = await supabase.rpc('client_class_signup', { p_client_id: clientId, p_class_id: ref.id ?? null, p_group_id: ref.groupId ?? null, p_date: ref.date, p_time: ref.time, p_on: on });
+      if (error && /function|schema cache|does not exist/i.test(error.message)) throw new Error('DB_OUTDATED');
+      if (error) throw error;
+      if (!data) throw new Error('Nie ma takich zajęć');
+      return data as GroupClass;
+    },
+    async markAnn(clientId, groupId, annId, reply) {
+      const { error } = await supabase.rpc('client_group_ann_seen', { p_client_id: clientId, p_group_id: groupId, p_ann_id: annId, p_reply: reply ?? null });
       if (error && /function|schema cache|does not exist/i.test(error.message)) throw new Error('DB_OUTDATED');
       if (error) throw error;
     },

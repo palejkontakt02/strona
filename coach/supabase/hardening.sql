@@ -4134,3 +4134,327 @@ begin
   end loop;
 end $$;
 notify pgrst, 'reload schema';
+
+-- ============================================================================================================
+-- 62. Grupy: stałe grupy i zajęcia grupowe (Podopieczni → „Grupy”; opis modelu: budowa/GRUPY-model.md,
+--     logika w aplikacji: src/lib/groups.ts, groupPlan.ts, classBlocks.ts). Można uruchomić ponownie.
+--     a) groups: jedna grupa w wierszu (data = nazwa, skład, stałe terminy, miejsce, poziom, limit miejsc, plan
+--        z ciężarami osób i wyjątkami, układ zajęć, ogłoszenia). Kolumna seen = kto otworzył ogłoszenie i co
+--        odpisał: {idOgłoszenia: {idPodopiecznego: {at, reply, replyAt}}}, pisana tylko przez funkcję
+--        podopiecznego, więc zapis trenera (data) jej nie nadpisuje.
+--     b) group_classes: jeden termin zajęć w wierszu (data = termin, limit, zapisy trenera, lista obecności,
+--        układ). Kolumna rpc = zapisy i wypisania z aplikacji podopiecznych (lista jak data.signups); na osobę
+--        wygrywa nowszy wpis („at”). Zapis trenera jej nie nadpisuje.
+--     c) Dostęp: trener wszystko (reguła trainer_all). Podopieczny NIE czyta tabel: dostaje wersję okrojoną
+--        z client_groups() i client_group_classes(): tylko grupy, do których należy (imiona bez nazwisk, własny
+--        ciężar, własne wyjątki, ogłoszenia do niego) oraz grafik grup z otwartymi zapisami (bez imion);
+--        na zajęciach liczby miejsc, własny zapis i własna obecność. Bez kontaktu, zdrowia, płatności.
+--     d) client_class_signup: podopieczny zapisuje i wypisuje tylko siebie, tylko przed początkiem zajęć;
+--        baza pilnuje limitu miejsc, listy rezerwowej i wejścia pierwszej osoby z rezerwy na zwolnione miejsce.
+--        Termin stałej grupy bez wiersza powstaje przy pierwszym zapisie, tylko gdy grupa ma taki stały termin.
+--     e) client_group_ann_seen: podopieczny oznacza ogłoszenie do siebie jako otwarte (i skrót odpowiedzi;
+--        pełna odpowiedź idzie zwykłą drogą do prywatnej rozmowy z trenerem: add_client_note).
+--     Konto bez logowania (anon) nie ma dostępu do niczego. Współpracownicy (sekcja 49) nie widzą grup.
+-- ============================================================================================================
+create table if not exists public.groups (
+  id text primary key,
+  data jsonb not null check (jsonb_typeof(data) = 'object' and data ->> 'id' = id and jsonb_typeof(data -> 'name') = 'string' and pg_column_size(data) < 1048576),
+  seen jsonb not null default '{}'::jsonb check (jsonb_typeof(seen) = 'object'),
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.group_classes (
+  id text primary key,
+  group_id text references public.groups(id) on delete cascade,
+  date date not null,
+  data jsonb not null check (jsonb_typeof(data) = 'object' and data ->> 'id' = id and jsonb_typeof(data -> 'time') = 'string' and pg_column_size(data) < 262144),
+  rpc jsonb not null default '[]'::jsonb check (jsonb_typeof(rpc) = 'array'),
+  updated_at timestamptz not null default now()
+);
+create index if not exists group_classes_group_date on public.group_classes (group_id, date);
+create index if not exists group_classes_date on public.group_classes (date);
+
+alter table public.groups enable row level security;
+alter table public.group_classes enable row level security;
+drop policy if exists trainer_all on public.groups;
+create policy trainer_all on public.groups for all to authenticated using ((select public.is_trainer())) with check ((select public.is_trainer()));
+drop policy if exists trainer_all on public.group_classes;
+create policy trainer_all on public.group_classes for all to authenticated using ((select public.is_trainer())) with check ((select public.is_trainer()));
+revoke all on public.groups, public.group_classes from anon, authenticated;
+grant select, insert, update, delete on public.groups, public.group_classes to authenticated;
+
+-- połączone aplikacje (tokeny OAuth, sekcja 33) tylko czytają: blokada zapisu także na nowych tabelach
+do $$
+declare t text;
+begin
+  if to_regprocedure('public.block_oauth_writes()') is null then return; end if;
+  foreach t in array array['groups', 'group_classes'] loop
+    execute format('drop trigger if exists zz_block_oauth_writes on public.%I', t);
+    execute format('create trigger zz_block_oauth_writes before insert or update or delete on public.%I for each row execute function public.block_oauth_writes()', t);
+  end loop;
+end $$;
+
+-- Zapisy na zajęcia z obu źródeł (data.signups trenera + kolumna rpc): na osobę nowszy wpis.
+create or replace function public.group_class_signups(p_data jsonb, p_rpc jsonb) returns jsonb
+language sql immutable set search_path = public as $$
+  select coalesce(jsonb_agg(t.s order by t.s ->> 'at', t.s ->> 'clientId'), '[]'::jsonb)
+  from (
+    select distinct on (x ->> 'clientId') x as s
+    from jsonb_array_elements(
+           (case when jsonb_typeof(p_data -> 'signups') = 'array' then p_data -> 'signups' else '[]'::jsonb end)
+           || (case when jsonb_typeof(p_rpc) = 'array' then p_rpc else '[]'::jsonb end)) x
+    where jsonb_typeof(x) = 'object' and x ->> 'clientId' is not null and x ->> 'status' in ('in', 'wait', 'out')
+    order by x ->> 'clientId', x ->> 'at' desc nulls last
+  ) t;
+$$;
+
+-- Lista zajęć: {"in": [...], "wait": [...]}. Członkowie grupy (p_group; null = zajęcia bez stałej grupy) mają
+-- miejsce z góry, chyba że się wypisali; osoby spoza grupy według zapisu. Tak samo liczy aplikacja (roster).
+create or replace function public.group_class_roster(p_group jsonb, p_date text, p_signups jsonb) returns jsonb
+language sql immutable set search_path = public as $$
+  with members as (
+    select m.id, m.ord
+    from jsonb_array_elements_text(case when jsonb_typeof(p_group -> 'memberIds') = 'array' then p_group -> 'memberIds' else '[]'::jsonb end) with ordinality m(id, ord)
+    where coalesce(p_group -> 'joined' ->> m.id, '') <= p_date
+  ), s as (
+    select x ->> 'clientId' as id, x ->> 'status' as status, coalesce(x ->> 'at', '') as at
+    from jsonb_array_elements(case when jsonb_typeof(p_signups) = 'array' then p_signups else '[]'::jsonb end) x
+  )
+  select jsonb_build_object(
+    'in', coalesce((select jsonb_agg(q.id order by q.k, q.ord, q.at, q.id) from (
+              select m.id, 0 as k, m.ord, '' as at from members m where not exists (select 1 from s where s.id = m.id and s.status = 'out')
+              union all
+              select s.id, 1, 0, s.at from s where s.status = 'in' and not exists (select 1 from members m where m.id = s.id)) q), '[]'::jsonb),
+    'wait', coalesce((select jsonb_agg(s.id order by s.at, s.id) from s where s.status = 'wait' and not exists (select 1 from members m where m.id = s.id)), '[]'::jsonb));
+$$;
+
+-- Plan grupy dla jednej osoby: tylko jej ciężary i jej wyjątki.
+create or replace function public.group_plan_for(p_plan jsonb, p_me text) returns jsonb
+language sql immutable set search_path = public as $$
+  select jsonb_strip_nulls(jsonb_build_object(
+    'name', p_plan -> 'name', 'weeks', p_plan -> 'weeks', 'startDate', p_plan -> 'startDate',
+    'workouts', coalesce((
+      select jsonb_agg(jsonb_build_object('id', w -> 'id', 'name', w -> 'name', 'exercises', coalesce((
+               select jsonb_agg((e - 'loads') || case when coalesce(e -> 'loads' ->> p_me, '') <> '' then jsonb_build_object('loads', jsonb_build_object(p_me, e -> 'loads' -> p_me)) else '{}'::jsonb end order by eo)
+               from jsonb_array_elements(case when jsonb_typeof(w -> 'exercises') = 'array' then w -> 'exercises' else '[]'::jsonb end) with ordinality x(e, eo)
+               where jsonb_typeof(e) = 'object'), '[]'::jsonb)) order by wo)
+      from jsonb_array_elements(case when jsonb_typeof(p_plan -> 'workouts') = 'array' then p_plan -> 'workouts' else '[]'::jsonb end) with ordinality y(w, wo)
+      where jsonb_typeof(w) = 'object'), '[]'::jsonb),
+    'exceptions', coalesce((
+      select jsonb_agg(x order by o)
+      from jsonb_array_elements(case when jsonb_typeof(p_plan -> 'exceptions') = 'array' then p_plan -> 'exceptions' else '[]'::jsonb end) with ordinality z(x, o)
+      where x ->> 'clientId' = p_me), '[]'::jsonb)));
+$$;
+
+-- Grupa dla podopiecznego. p_me = jego id, gdy należy do grupy; null = spoza grupy (sam grafik i liczba osób).
+create or replace function public.group_member_view(p_data jsonb, p_seen jsonb, p_me text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_strip_nulls(jsonb_build_object(
+    'id', p_data -> 'id', 'name', p_data -> 'name',
+    'memberIds', case when p_me is null then '[]'::jsonb else jsonb_build_array(p_me) end,
+    'slots', case when jsonb_typeof(p_data -> 'slots') = 'array' then p_data -> 'slots' else '[]'::jsonb end,
+    'locationId', p_data -> 'locationId', 'level', p_data -> 'level', 'capacity', p_data -> 'capacity',
+    'open', case when p_data ->> 'open' = 'true' then true end, 'since', p_data -> 'since',
+    'view', jsonb_build_object(
+      'member', p_me is not null,
+      'names', case when p_me is null then '[]'::jsonb else coalesce((
+                 select jsonb_agg((regexp_split_to_array(btrim(c.data ->> 'name'), '\s+'))[1] order by m.ord)
+                 from jsonb_array_elements_text(case when jsonb_typeof(p_data -> 'memberIds') = 'array' then p_data -> 'memberIds' else '[]'::jsonb end) with ordinality m(id, ord)
+                 join clients c on c.id = m.id), '[]'::jsonb) end,
+      'count', case when jsonb_typeof(p_data -> 'memberIds') = 'array' then jsonb_array_length(p_data -> 'memberIds') else 0 end),
+    'joined', case when p_me is not null and p_data -> 'joined' ? p_me then jsonb_build_object(p_me, p_data -> 'joined' -> p_me) end,
+    'plan', case when p_me is not null and jsonb_typeof(p_data -> 'plan') = 'object' then public.group_plan_for(p_data -> 'plan', p_me) end,
+    'blocks', case when p_me is not null and jsonb_typeof(p_data -> 'blocks') = 'array' then (select coalesce(jsonb_agg(b - 'needs' order by o), '[]'::jsonb) from jsonb_array_elements(p_data -> 'blocks') with ordinality t(b, o) where jsonb_typeof(b) = 'object') end,
+    'announcements', case when p_me is not null then coalesce((
+        select jsonb_agg(jsonb_build_object('id', a -> 'id', 'at', a -> 'at', 'text', a -> 'text', 'to', jsonb_build_array(p_me),
+                 'seen', case when coalesce(p_seen -> (a ->> 'id') -> p_me, a -> 'seen' -> p_me) is not null
+                              then jsonb_build_object(p_me, coalesce(p_seen -> (a ->> 'id') -> p_me, a -> 'seen' -> p_me)) end) order by o)
+        from jsonb_array_elements(case when jsonb_typeof(p_data -> 'announcements') = 'array' then p_data -> 'announcements' else '[]'::jsonb end) with ordinality t(a, o)
+        where jsonb_typeof(a -> 'to') = 'array' and a -> 'to' ? p_me), '[]'::jsonb) end));
+$$;
+
+-- Zajęcia dla podopiecznego: liczby miejsc, tylko własny zapis i własna obecność; imiona zapisanych, gdy sam ma miejsce.
+create or replace function public.group_class_member_view(p_class jsonb, p_rpc jsonb, p_group jsonb, p_me text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  with s as (select public.group_class_signups(p_class, p_rpc) as arr),
+       r as (select public.group_class_roster(case when p_class ->> 'groupId' is not null and p_class ->> 'groupId' = p_group ->> 'id' then p_group end, p_class ->> 'date', s.arr) as ro from s)
+  select jsonb_strip_nulls(jsonb_build_object(
+    'id', p_class -> 'id', 'groupId', p_class -> 'groupId', 'name', p_class -> 'name', 'date', p_class -> 'date', 'time', p_class -> 'time',
+    'duration', p_class -> 'duration', 'locationId', p_class -> 'locationId', 'level', p_class -> 'level', 'capacity', p_class -> 'capacity',
+    'open', case when p_class ->> 'open' = 'true' then true end, 'cancelled', case when p_class ->> 'cancelled' = 'true' then true end,
+    'note', p_class -> 'note', 'workoutId', p_class -> 'workoutId',
+    'blocks', case when jsonb_typeof(p_class -> 'blocks') = 'array' then (select coalesce(jsonb_agg(b - 'needs' order by o), '[]'::jsonb) from jsonb_array_elements(p_class -> 'blocks') with ordinality t(b, o) where jsonb_typeof(b) = 'object') end,
+    'signups', coalesce((select jsonb_agg(x) from s, jsonb_array_elements(s.arr) x where x ->> 'clientId' = p_me), '[]'::jsonb),
+    'attendance', case when jsonb_typeof(p_class -> 'attendance') = 'object' and p_class -> 'attendance' ? p_me then jsonb_build_object(p_me, p_class -> 'attendance' -> p_me) end,
+    'attendanceAt', case when jsonb_typeof(p_class -> 'attendance') = 'object' and p_class -> 'attendance' ? p_me then p_class -> 'attendanceAt' end,
+    'view', jsonb_build_object(
+      'taken', jsonb_array_length(r.ro -> 'in'), 'waiting', jsonb_array_length(r.ro -> 'wait'),
+      'names', case when r.ro -> 'in' ? p_me then coalesce((
+                 select jsonb_agg((regexp_split_to_array(btrim(c.data ->> 'name'), '\s+'))[1] order by m.ord)
+                 from jsonb_array_elements_text(r.ro -> 'in') with ordinality m(id, ord) join clients c on c.id = m.id), '[]'::jsonb) end)))
+  from r;
+$$;
+
+-- Podopieczny: jego grupy (pełna karta w wersji okrojonej) i grupy z otwartymi zapisami (sam grafik).
+create or replace function public.client_groups() returns setof jsonb
+language sql stable security definer set search_path = public as $$
+  select public.group_member_view(g.data, g.seen, m.id)
+  from groups g
+  left join lateral (select i.id from my_client_ids() i(id) where jsonb_typeof(g.data -> 'memberIds') = 'array' and g.data -> 'memberIds' ? i.id order by i.id limit 1) m on true
+  where auth.uid() is not null and exists (select 1 from my_client_ids())
+    and coalesce(g.data ->> 'archived', 'false') <> 'true'
+    and (m.id is not null or coalesce(g.data ->> 'open', '') = 'true')
+  order by g.id;
+$$;
+
+-- Podopieczny: zajęcia z ostatnich 10 tygodni i przyszłe, które wolno mu widzieć (jego grupy, otwarte zapisy, własny zapis).
+create or replace function public.client_group_classes() returns setof jsonb
+language sql stable security definer set search_path = public as $$
+  select public.group_class_member_view(c.data, c.rpc, g.data, me.id)
+  from group_classes c
+  left join groups g on g.id = c.group_id
+  cross join lateral (
+    select i.id,
+           (g.id is not null and jsonb_typeof(g.data -> 'memberIds') = 'array' and g.data -> 'memberIds' ? i.id) as member,
+           exists (select 1 from jsonb_array_elements(public.group_class_signups(c.data, c.rpc)) x where x ->> 'clientId' = i.id) as signed
+    from my_client_ids() i(id)
+    order by 2 desc, 3 desc, 1
+    limit 1) me
+  where auth.uid() is not null
+    and c.date >= current_date - 70
+    and coalesce(me.signed
+         or (c.group_id is not null and (me.member or (coalesce(g.data ->> 'open', '') = 'true' and coalesce(g.data ->> 'archived', 'false') <> 'true')))
+         or (c.group_id is null and coalesce(c.data ->> 'open', '') = 'true'), false)
+  order by c.date, c.id;
+$$;
+
+-- Podopieczny zapisuje (p_on) albo wypisuje SIEBIE. Zwraca zajęcia po zmianie w wersji dla podopiecznego.
+create or replace function public.client_class_signup(p_client_id text, p_class_id text, p_group_id text, p_date text, p_time text, p_on boolean) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  c group_classes%rowtype;
+  g jsonb;       -- grupa zajęć (null = zajęcia bez stałej grupy)
+  gg jsonb;      -- grupa do liczenia listy (tylko gdy zajęcia są tej grupy)
+  v_id text;
+  sig jsonb;
+  ro jsonb;
+  cur text;
+  member boolean;
+  cap int;
+  wid text;
+  changed boolean := false;
+  ts text := to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+begin
+  -- tożsamość: tylko zalogowany podopieczny i tylko swoje id (trener zapisuje wiersz zwykłą drogą)
+  if auth.uid() is null or p_client_id is null or p_on is null or not (p_client_id in (select my_client_ids())) then raise exception 'Brak dostępu'; end if;
+  if exists (select 1 from clients where id = p_client_id and data ->> 'status' = 'zakończony') then raise exception 'Współpraca zakończona'; end if;
+  if coalesce(p_class_id, '') = '' and (p_group_id is null or coalesce(p_date, '') !~ '^\d{4}-\d{2}-\d{2}$' or coalesce(p_time, '') !~ '^\d{2}:\d{2}$') then
+    raise exception 'Nie ma takich zajęć';
+  end if;
+  v_id := coalesce(nullif(p_class_id, ''), 'gc-' || p_group_id || '-' || p_date || '-' || replace(p_time, ':', ''));
+  if length(v_id) > 200 then raise exception 'Nie ma takich zajęć'; end if;
+  -- jedna zmiana naraz na jednych zajęciach (limit miejsc), także gdy wiersza jeszcze nie ma
+  perform pg_advisory_xact_lock(hashtext('group_class:' || v_id));
+  select * into c from group_classes where id = v_id for update;
+  if not found then
+    -- termin stałej grupy bez wiersza: wolno go założyć tylko, gdy grupa naprawdę ma taki stały termin
+    if p_group_id is null or coalesce(p_date, '') !~ '^\d{4}-\d{2}-\d{2}$' or coalesce(p_time, '') !~ '^\d{2}:\d{2}$'
+       or v_id <> 'gc-' || p_group_id || '-' || p_date || '-' || replace(p_time, ':', '') then
+      raise exception 'Nie ma takich zajęć';
+    end if;
+    select data into g from groups where id = p_group_id;
+    if g is null or coalesce(g ->> 'archived', 'false') = 'true' or coalesce(g ->> 'since', '') > p_date
+       or not exists (
+         select 1 from jsonb_array_elements(case when jsonb_typeof(g -> 'slots') = 'array' then g -> 'slots' else '[]'::jsonb end) s
+         where jsonb_typeof(s -> 'day') = 'number' and (s ->> 'day')::numeric = extract(isodow from p_date::date) and s ->> 'time' = p_time) then
+      raise exception 'Nie ma takich zajęć';
+    end if;
+    c.id := v_id;
+    c.group_id := p_group_id;
+    c.date := p_date::date;
+    c.rpc := '[]'::jsonb;
+    c.data := jsonb_strip_nulls(jsonb_build_object(
+      'id', v_id, 'groupId', p_group_id, 'name', g -> 'name', 'date', p_date, 'time', p_time,
+      'duration', (select s -> 'duration' from jsonb_array_elements(g -> 'slots') s where (s ->> 'day')::numeric = extract(isodow from p_date::date) and s ->> 'time' = p_time limit 1),
+      'locationId', g -> 'locationId', 'level', g -> 'level', 'signups', '[]'::jsonb));
+  elsif c.group_id is not null then
+    select data into g from groups where id = c.group_id;
+  end if;
+  if g is not null and c.data ->> 'groupId' = g ->> 'id' then gg := g; end if;
+  member := coalesce(gg is not null and jsonb_typeof(gg -> 'memberIds') = 'array' and gg -> 'memberIds' ? p_client_id
+            and coalesce(gg -> 'joined' ->> p_client_id, '') <= c.data ->> 'date', false);
+  sig := group_class_signups(c.data, c.rpc);
+  cur := (select x ->> 'status' from jsonb_array_elements(sig) x where x ->> 'clientId' = p_client_id limit 1);
+  -- wolno: członek grupy, osoba już zapisana, grupa z otwartymi zapisami albo otwarte zajęcia bez grupy
+  -- (coalesce: brak pola „open” daje NULL, a „not NULL” nie zatrzymałoby zapisu)
+  if not coalesce(member or cur is not null
+          or (g is not null and coalesce(g ->> 'open', '') = 'true' and coalesce(g ->> 'archived', 'false') <> 'true')
+          or (c.group_id is null and coalesce(c.data ->> 'open', '') = 'true'), false) then
+    raise exception 'Brak dostępu';
+  end if;
+  if c.data ->> 'cancelled' = 'true' then raise exception 'Te zajęcia są odwołane'; end if;
+  if coalesce(c.data ->> 'date', '') !~ '^\d{4}-\d{2}-\d{2}$' or coalesce(c.data ->> 'time', '') !~ '^\d{1,2}:\d{2}$' then raise exception 'Nie ma takich zajęć'; end if;
+  if ((c.data ->> 'date') || ' ' || (c.data ->> 'time'))::timestamp at time zone 'Europe/Warsaw' <= now() then raise exception 'Te zajęcia już się zaczęły'; end if;
+  cap := coalesce(
+    case when jsonb_typeof(c.data -> 'capacity') = 'number' then (c.data ->> 'capacity')::numeric::int end,
+    case when jsonb_typeof(g -> 'capacity') = 'number' then (g ->> 'capacity')::numeric::int end, 8);
+  if member then cur := case when cur = 'out' then 'out' else 'in' end; else cur := coalesce(cur, 'none'); end if;
+
+  if p_on and cur not in ('in', 'wait') then
+    ro := group_class_roster(gg, c.data ->> 'date', coalesce((select jsonb_agg(x) from jsonb_array_elements(sig) x where x ->> 'clientId' <> p_client_id), '[]'::jsonb));
+    c.rpc := coalesce((select jsonb_agg(x) from jsonb_array_elements(c.rpc) x where x ->> 'clientId' <> p_client_id), '[]'::jsonb)
+             || jsonb_build_array(jsonb_build_object('clientId', p_client_id, 'status', case when member or jsonb_array_length(ro -> 'in') < cap then 'in' else 'wait' end, 'at', ts, 'by', 'client'));
+    changed := true;
+  elsif not p_on and cur in ('in', 'wait') then
+    c.rpc := coalesce((select jsonb_agg(x) from jsonb_array_elements(c.rpc) x where x ->> 'clientId' <> p_client_id), '[]'::jsonb)
+             || jsonb_build_array(jsonb_build_object('clientId', p_client_id, 'status', 'out', 'at', ts, 'by', 'client'));
+    changed := true;
+    -- zwolnione miejsce: pierwsza osoba z listy rezerwowej wchodzi na listę
+    for i in 1..50 loop
+      ro := group_class_roster(gg, c.data ->> 'date', group_class_signups(c.data, c.rpc));
+      exit when jsonb_array_length(ro -> 'in') >= cap or jsonb_array_length(ro -> 'wait') = 0;
+      wid := ro -> 'wait' ->> 0;
+      c.rpc := coalesce((select jsonb_agg(x) from jsonb_array_elements(c.rpc) x where x ->> 'clientId' <> wid), '[]'::jsonb)
+               || jsonb_build_array(jsonb_build_object('clientId', wid, 'status', 'in', 'at', ts, 'by', 'client'));
+    end loop;
+  end if;
+  if changed then
+    insert into group_classes (id, group_id, date, data, rpc, updated_at) values (c.id, c.group_id, c.date, c.data, c.rpc, now())
+    on conflict (id) do update set rpc = excluded.rpc, updated_at = now();
+  end if;
+  return group_class_member_view(c.data, c.rpc, g, p_client_id);
+end $$;
+
+-- Podopieczny otworzył ogłoszenie grupy wysłane do niego (p_reply = skrót odpowiedzi, najwyżej 300 znaków).
+create or replace function public.client_group_ann_seen(p_client_id text, p_group_id text, p_ann_id text, p_reply text) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  cur jsonb;
+  r text := nullif(left(btrim(coalesce(p_reply, '')), 300), '');
+  ts text := to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+begin
+  if auth.uid() is null or p_client_id is null or not (p_client_id in (select my_client_ids())) then raise exception 'Brak dostępu'; end if;
+  if p_ann_id is null or length(p_ann_id) > 80 then raise exception 'Nie ma takiego ogłoszenia'; end if;
+  select coalesce(g.seen -> p_ann_id -> p_client_id, a -> 'seen' -> p_client_id, '{}'::jsonb) into cur
+  from groups g, jsonb_array_elements(case when jsonb_typeof(g.data -> 'announcements') = 'array' then g.data -> 'announcements' else '[]'::jsonb end) a
+  where g.id = p_group_id and a ->> 'id' = p_ann_id and jsonb_typeof(a -> 'to') = 'array' and a -> 'to' ? p_client_id
+  limit 1;
+  if cur is null then raise exception 'Nie ma takiego ogłoszenia'; end if;
+  update groups
+  set seen = jsonb_set(
+        jsonb_set(seen, array[p_ann_id], coalesce(seen -> p_ann_id, '{}'::jsonb), true),
+        array[p_ann_id, p_client_id],
+        jsonb_strip_nulls(jsonb_build_object(
+          'at', coalesce(cur ->> 'at', ts),
+          'reply', coalesce(r, cur ->> 'reply'),
+          'replyAt', case when r is not null then ts else cur ->> 'replyAt' end)),
+        true)
+  where id = p_group_id;
+end $$;
+
+revoke all on function public.group_class_signups(jsonb, jsonb), public.group_class_roster(jsonb, text, jsonb), public.group_plan_for(jsonb, text),
+  public.group_member_view(jsonb, jsonb, text), public.group_class_member_view(jsonb, jsonb, jsonb, text) from public, anon, authenticated;
+revoke all on function public.client_groups(), public.client_group_classes(), public.client_class_signup(text, text, text, text, text, boolean),
+  public.client_group_ann_seen(text, text, text, text) from public, anon;
+grant execute on function public.client_groups(), public.client_group_classes(), public.client_class_signup(text, text, text, text, text, boolean),
+  public.client_group_ann_seen(text, text, text, text) to authenticated;
+notify pgrst, 'reload schema';

@@ -6,6 +6,7 @@ import { useStore } from '../data/store';
 import { plural } from '../format';
 import { AUDIENCE_LABEL, audience, broadcastClients, fillName, type Audience } from '../lib/broadcast';
 import { todayISO } from '../lib/dates';
+import { announce } from '../lib/groups';
 
 const KINDS: Audience[] = ['active', 'picked', 'club', 'idle7'];
 const osob = (n: number) => `${n} ${plural(n, 'osoby', 'osób', 'osób')}`;
@@ -18,9 +19,14 @@ export function BroadcastModal({ onClose }: { onClose: () => void }) {
   const [loc, setLoc] = useState(db.locations[0]?.id ?? '');
   const [ids, setIds] = useState<Set<string>>(new Set());
   const [text, setText] = useState('Cześć {imię}! ');
+  // stała grupa jako odbiorca: ogłoszenie (widać, kto przeczytał; odpowiedzi wracają prywatnie) — lib/groups.ts
+  const groups = useMemo(() => (db.groups ?? []).filter((g) => !g.archived && g.memberIds.length > 0).sort((a, b) => a.name.localeCompare(b.name, 'pl')), [db.groups]);
+  const [groupId, setGroupId] = useState('');
+  const group = groups.find((g) => g.id === groupId);
   const [busy, setBusy] = useState(false);
   const active = useMemo(() => db.clients.filter((c) => c.status === 'aktywny').sort((a, b) => a.name.localeCompare(b.name, 'pl')), [db.clients]);
-  const to: Client[] = useMemo(() => audience(db.clients, db.sessions, kind, today, { locationId: loc, ids: [...ids] }), [db.clients, db.sessions, kind, today, loc, ids]);
+  const toKind: Client[] = useMemo(() => audience(db.clients, db.sessions, kind, today, { locationId: loc, ids: [...ids] }), [db.clients, db.sessions, kind, today, loc, ids]);
+  const to: Client[] = group ? db.clients.filter((c) => group.memberIds.includes(c.id) && c.status !== 'zakończony').sort((a, b) => a.name.localeCompare(b.name, 'pl')) : toKind;
   const sample = to[0] ?? active[0];
   const body = text.trim();
 
@@ -30,7 +36,10 @@ export function BroadcastModal({ onClose }: { onClose: () => void }) {
     if (!to.length) return toast('Brak odbiorców. Wybierz inną grupę.');
     if (!(await ask(`Wyślesz do ${osob(to.length)}: ${to.slice(0, 5).map((c) => c.name.split(' ')[0]).join(', ')}${to.length > 5 ? ` i ${to.length - 5} innych` : ''}. Każdy dostanie ją w swojej rozmowie (i powiadomienie na telefon, jeśli je włączył).`, { confirm: `Wyślij do ${osob(to.length)}`, danger: false }))) return;
     setBusy(true);
-    const ok = await apply(broadcastClients(to, body).map((c) => put('clients', c)), `Wysłano do ${osob(to.length)}.`);
+    const ann = group ? announce(group, db.clients, body) : null;
+    const ok = ann
+      ? await apply([put('groups', ann.group), ...ann.clients.map((c) => put('clients', c))], `Ogłoszenie wysłane do grupy „${group!.name}”.`)
+      : await apply(broadcastClients(to, body).map((c) => put('clients', c)), `Wysłano do ${osob(to.length)}.`);
     setBusy(false);
     if (ok) onClose();
   };
@@ -39,12 +48,28 @@ export function BroadcastModal({ onClose }: { onClose: () => void }) {
     <Modal title="Nowa wiadomość do…" onClose={onClose} onSubmit={() => void send()} submitLabel={busy ? 'Wysyłam…' : to.length ? `Wyślij do ${osob(to.length)}` : 'Wyślij'}>
       <div className="bc-kinds chips" role="radiogroup" aria-label="Odbiorcy">
         {KINDS.map((k) => (
-          <button key={k} type="button" role="radio" aria-checked={kind === k} className={`chip${kind === k ? ' active' : ''}`} onClick={() => setKind(k)}>
+          <button key={k} type="button" role="radio" aria-checked={!group && kind === k} className={`chip${!group && kind === k ? ' active' : ''}`} onClick={() => (setKind(k), setGroupId(''))}>
             {AUDIENCE_LABEL[k]}
           </button>
         ))}
+        {groups.length > 0 && (
+          <button type="button" role="radio" aria-checked={!!group} className={`chip${group ? ' active' : ''}`} onClick={() => setGroupId(groupId || groups[0].id)}>
+            Stała grupa
+          </button>
+        )}
       </div>
-      {kind === 'club' && (
+      {group && (
+        <Field label="Grupa" wide hint="Ogłoszenie do grupy: w karcie grupy (Podopieczni → Grupy → Ogłoszenia) zobaczysz, kto przeczytał. Odpowiedzi wracają tylko do Ciebie.">
+          <select className="input" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+            {groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name} ({g.memberIds.length} os.)
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      {!group && kind === 'club' && (
         <Field label="Miejsce treningów (domyślne u podopiecznego)" wide>
           <select className="input" value={loc} onChange={(e) => setLoc(e.target.value)}>
             {db.locations.length === 0 && <option value="">Brak miejsc (dodaj w Ustawieniach)</option>}
@@ -56,7 +81,7 @@ export function BroadcastModal({ onClose }: { onClose: () => void }) {
           </select>
         </Field>
       )}
-      {kind === 'picked' && (
+      {!group && kind === 'picked' && (
         <ul className="bc-pick rows" aria-label="Wybierz odbiorców">
           {active.map((c) => (
             <li key={c.id} className="row">

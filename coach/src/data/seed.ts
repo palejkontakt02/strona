@@ -1,4 +1,7 @@
+import { dowOf, occurrences } from '../lib/groups';
 import type {
+  Group,
+  GroupClass,
   Appointment,
   Billing,
   Checkin,
@@ -522,7 +525,7 @@ export function createSeed(today = todayISO()): Db {
   const n = sessions.filter((x) => x.charge === 'klub' && x.locationId === energy.id && x.date.startsWith(old)).length;
   if (n) energy.payouts.push({ id: uid(), month: old, amount: n * (energy.clubRate ?? 0), sessions: n, paidDate: addDays(old + '-01', 38) });
 
-  return { clients, plans, sessions, appointments, library, locations, trainer_notes: [] };
+  return { clients, plans, sessions, appointments, library, ...seedGroups(clients, locations, today), trainer_notes: [] };
 }
 
 /** Pusta baza (start bez danych przykładowych) — zostawia bibliotekę ćwiczeń. */
@@ -535,6 +538,8 @@ export function createEmpty(): Db {
     library: [...LIBRARY, ...missingFromAtlas(LIBRARY.map(([n]) => n))].map(([name, cat]) => ({ id: uid(), name, cat })),
     locations: [{ id: uid(), name: 'Studio (własne)', kind: 'własne', hue: 165, payouts: [] }],
     trainer_notes: [],
+    groups: [],
+    group_classes: [],
   };
 }
 
@@ -575,4 +580,135 @@ export function createSeedLeads(today = todayISO()): Lead[] {
     { id: '0d5c1a3e-7b1f-4c55-9a51-1f0a5e0c0a02', createdAt: at(2, '18:40'), name: 'Tomasz Wrona', phone: '+48 512 345 678', goal: 'Chcę trenować mocniej', message: 'Polecił mnie Kacper. Trenuję na siłowni od 2 lat, chcę poprawić przysiad.', source: 'polecenie', status: 'kontakt', note: 'Oddzwonić w piątek po 17.' },
     { id: '0d5c1a3e-7b1f-4c55-9a51-1f0a5e0c0a03', createdAt: at(6, '21:05'), name: 'Kinga', email: 'kinga.fit@example.com', goal: 'Coaching online', message: 'Napisała na Instagramie, pyta o cenę planu online.', source: 'instagram', status: 'konsultacja' },
   ];
+}
+
+/**
+ * Demo: stałe grupy (budowa/GRUPY-model.md) z planem, układem zajęć, ogłoszeniem i 8 tygodniami list obecności,
+ * żeby karta grupy, frekwencja i grafik podopiecznego nie były puste. Tylko dla przykładowych podopiecznych
+ * (gdy ich nie ma, nic nie dodaje). Zwraca też miejsca: pierwsze własne dostaje przykładowy stan sprzętu.
+ */
+export function seedGroups(clients: Client[], locations: Db['locations'], today = todayISO()): Pick<Db, 'groups' | 'group_classes' | 'locations'> {
+  const id = (n: string) => clients.find((c) => c.name.startsWith(n))?.id;
+  const ids = (...names: string[]) => names.map(id).filter((x): x is string => !!x);
+  const [kacper, marta, pawel, zofia, tomasz, michal] = ['Kacper', 'Marta', 'Paweł', 'Zofia', 'Tomasz', 'Michał'].map(id);
+  if (!kacper || !marta || !pawel || !zofia || !tomasz || !michal) return { groups: [], group_classes: [], locations };
+  const studio = locations.find((l) => l.kind === 'własne') ?? locations[0];
+  const stock = [['Kettlebell 16 kg', 4], ['Kettlebell 12 kg', 4], ['Hantle 8–14 kg, pary', 8], ['Taśmy TRX', 3], ['Skrzynie', 2], ['Maty', 10], ['Sztangi 20 kg', 3], ['Stojaki', 2]] as const;
+  const locs = locations.map((l) => (l === studio && !l.equipment ? { ...l, equipment: stock.map(([name, count], i) => ({ id: `eq${i + 1}`, name, count })) } : l));
+  const since = addDays(weekStart(today), -7 * 9);
+  const members = [kacper, marta, pawel, zofia, tomasz, michal];
+  const loads = (...v: number[]) => Object.fromEntries(members.map((m, i) => [m, String(v[i])]));
+  const annAt = new Date(`${addDays(today, -1)}T18:02:00`).toISOString();
+  const seenAt = new Date(`${addDays(today, -1)}T19:10:00`).toISOString();
+  const poranna: Group = {
+    id: 'g-poranna',
+    name: 'Poranna siła',
+    memberIds: members,
+    slots: [{ day: 1, time: '07:00' }, { day: 3, time: '07:00' }],
+    locationId: studio?.id,
+    level: 'średnio zaawansowana',
+    capacity: 8,
+    since,
+    createdAt: `${since}T08:00:00Z`,
+    plan: {
+      name: 'Siła ogólna',
+      weeks: 8,
+      startDate: addDays(weekStart(today), -35),
+      workouts: [
+        {
+          id: 'gw-a',
+          name: 'A – Siła dół',
+          exercises: [
+            { id: 'ge-przysiad', name: 'Przysiad ze sztangą', sets: '4', reps: '5', rest: '2:30', loads: loads(100, 60, 80, 45, 90, 110) },
+            { id: 'ge-martwy', name: 'Martwy ciąg', sets: '3', reps: '5', rest: '3:00', loads: loads(130, 80, 0, 60, 120, 140) },
+            { id: 'ge-deska', name: 'Deska', sets: '3', reps: '40', timed: true, noLoad: true },
+          ],
+        },
+        {
+          id: 'gw-b',
+          name: 'B – Siła góra',
+          exercises: [
+            { id: 'ge-lawka', name: 'Wyciskanie leżąc', sets: '4', reps: '6', rest: '2:00', loads: loads(80, 40, 65, 30, 72.5, 90) },
+            { id: 'ge-wioslo', name: 'Wiosłowanie hantlą', sets: '3', reps: '10', rest: '1:30', loads: loads(30, 16, 24, 14, 28, 32) },
+          ],
+        },
+      ],
+      exceptions: [{ id: 'gx-pawel', clientId: pawel, exId: 'ge-martwy', swapName: 'Hip thrust', swapLoad: '90', note: 'odcinek lędźwiowy', at: `${addDays(today, -20)}T09:00:00Z` }],
+    },
+    announcements: [
+      {
+        id: 'ann-demo',
+        at: annAt,
+        text: 'W przyszły poniedziałek zaczynamy 15 minut później, o 7:15. Do zobaczenia!',
+        to: members,
+        seen: { [marta]: { at: seenAt, reply: 'Ok, będę', replyAt: seenAt }, [zofia]: { at: seenAt }, [michal]: { at: seenAt, reply: 'A w środę normalnie?', replyAt: seenAt } },
+      },
+    ],
+  };
+  // ogłoszenie jest też w rozmowach osób z grupy (tak jak po wysłaniu z aplikacji)
+  for (const c of clients) if (members.includes(c.id)) c.replies = [...(c.replies ?? []), { id: `ann-demo-${c.id}`, at: annAt, text: poranna.announcements![0].text, group: { id: poranna.id, name: poranna.name, ann: 'ann-demo' } }];
+  const obwod: Group = {
+    id: 'g-obwod',
+    name: 'Obwód od zera',
+    memberIds: ids('Julia', 'Aleksandra', 'Natalia', 'Tomasz'),
+    slots: [{ day: 2, time: '18:00' }, { day: 4, time: '18:00' }],
+    locationId: studio?.id,
+    level: 'początkująca',
+    capacity: 4,
+    open: true,
+    since,
+  };
+  const sobota: Group = {
+    id: 'g-sobota',
+    name: 'Sobotni obwód',
+    memberIds: ids('Kacper', 'Julia', 'Zofia', 'Michał', 'Aleksandra', 'Natalia'),
+    slots: [{ day: 6, time: '10:00' }],
+    locationId: studio?.id,
+    level: 'każdy poziom',
+    capacity: 8,
+    open: true,
+    since,
+    blocks: [
+      { id: 'b1', kind: 'warmup', title: 'Rozgrzewka', desc: 'mobilność bioder, 3 ćwiczenia', minutes: 8, needs: [{ name: 'Maty', qty: 1, per: 'person' }] },
+      { id: 'b2', kind: 'strength', title: 'Siła', desc: 'przysiad goblet 4 × 8, wiosłowanie 4 × 10', minutes: 20, needs: [{ name: 'Hantle 8–14 kg, pary', qty: 1, per: 'person' }] },
+      { id: 'b3', kind: 'circuit', title: 'Obwód', desc: '4 stacje · 3 rundy · 40 s pracy, 20 s zmiany', minutes: 14, needs: [{ name: 'Taśmy TRX', qty: 2, per: 'all' }, { name: 'Skrzynie', qty: 2, per: 'all' }] },
+      { id: 'b4', kind: 'emom', title: 'EMOM', desc: '10 rund: 8 swingów, 6 burpees', minutes: 10, needs: [{ name: 'Kettlebell 16 kg', qty: 1, per: 'person' }] },
+      { id: 'b5', kind: 'cooldown', title: 'Wyciszenie', desc: 'rozciąganie, oddech', minutes: 5, needs: [{ name: 'Maty', qty: 1, per: 'person' }] },
+    ],
+  };
+  const mobilnosc: Group = {
+    id: 'g-mobilnosc',
+    name: 'Mobilność',
+    memberIds: ids('Aleksandra', 'Marta'),
+    slots: [{ day: 3, time: '19:00', duration: 45 }],
+    locationId: studio?.id,
+    level: 'każdy poziom',
+    capacity: 6,
+    open: true,
+    since,
+  };
+  const groups = [poranna, obwod, sobota, mobilnosc];
+  // listy obecności z ostatnich 8 tygodni: Paweł opuścił cztery ostatnie zajęcia, Tomasz od 5 tygodni przychodzi tylko w poniedziałki
+  const group_classes: GroupClass[] = [];
+  const past = occurrences(groups, [], addDays(today, -55), addDays(today, -1));
+  const perGroup = new Map<string, number>();
+  for (const o of past) perGroup.set(o.group!.id, (perGroup.get(o.group!.id) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  for (const o of past) {
+    const g = o.group!;
+    const k = (seen.get(g.id) ?? 0) + 1;
+    seen.set(g.id, k);
+    const fromEnd = perGroup.get(g.id)! - k;
+    const attendance = Object.fromEntries(
+      g.memberIds.map((m, i) => {
+        let was = (k * 7 + i * 3) % 11 !== 0;
+        if (g === poranna && m === pawel) was = fromEnd >= 4 && k % 6 !== 0;
+        if (g === poranna && m === tomasz) was = fromEnd >= 10 ? k % 7 !== 0 : dowOf(o.cls.date) === 1;
+        if (g === poranna && m === kacper) was = k !== 3;
+        return [m, was];
+      }),
+    );
+    group_classes.push({ ...o.cls, attendance, attendanceAt: `${o.cls.date}T20:00:00Z` });
+  }
+  return { groups, group_classes, locations: locs };
 }
