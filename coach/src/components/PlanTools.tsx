@@ -5,7 +5,8 @@ import { savePlan } from '../data/ops';
 import { useStore } from '../data/store';
 import { fmtShort, plural } from '../format';
 import { todayISO, weekStart } from '../lib/dates';
-import { applySuggestions, suggestLoads, type LoadSuggestion } from '../lib/loadSuggest';
+import { applyProgress, changeText, progressRows, type ProgressRow } from '../lib/planProgress';
+import { recordVersion } from '../lib/planHistory';
 import { fmtWeekdayDate } from '../lib/planGrid';
 import { absenceShift, doneWorkoutIds, planDates, shiftPlanFrom, shiftPreview, type Absence } from '../lib/planShift';
 import { nextWorkout } from '../lib/plan';
@@ -82,7 +83,8 @@ export function ShiftPanel({ plan, sessions, preset, onClose }: { plan: Plan; se
   const run = async () => {
     if (!rows.length) return;
     const before = plan;
-    if (!(await apply(savePlan(db, shiftPlanFrom(plan, from, days, sessions))))) return;
+    const shifted = shiftPlanFrom(plan, from, days, sessions);
+    if (!(await apply([...savePlan(db, shifted), ...recordVersion(db, before, shifted, `Plan przesunięty o ${nDays(days)} od ${fmtShort(from)}`)]))) return;
     toast(`Przesunięto ${total} ${plural(total, 'jednostkę', 'jednostki', 'jednostek')} o ${nDays(days)} (od ${fmtShort(from)}).`, {
       label: 'Cofnij',
       run: () => void apply([put('plans', before)], 'Cofnięto przesunięcie planu.'),
@@ -222,34 +224,55 @@ export function QuickShift({ plan, sessions }: { plan: Plan; sessions?: Training
   );
 }
 
-const TONE: Record<LoadSuggestion['kind'], 'neutral' | 'warn' | 'muted'> = { add: 'neutral', cut: 'warn', hold: 'muted' };
+type Decision = 'accept' | 'leave';
+const numOf = (t: string) => {
+  const v = parseFloat(t.replace(',', '.'));
+  return Number.isFinite(v) && v >= 0 ? v : null;
+};
 
-/** Panel sugestii ciężaru na najbliższe treningi: z ostatnich wykonań, z wyborem i zastosowaniem w planie (każda pozycja w swoim tygodniu). */
+/**
+ * Propozycja progresji wiersz po wierszu (makieta 22): przy każdym ćwiczeniu wynik z ostatniego treningu i powód,
+ * propozycja ciężaru i powtórzeń, a trener każdy wiersz osobno przyjmuje, poprawia albo zostawia. Logika: lib/planProgress.ts.
+ */
 export function LoadSuggestPanel({ plan, sessions }: { plan: Plan; sessions: TrainingSession[] }) {
   const { db, apply, toast } = useStore();
-  const res = useMemo(() => suggestLoads(plan, sessions, todayISO()), [plan, sessions]);
+  const res = useMemo(() => progressRows(plan, sessions, todayISO()), [plan, sessions]);
   const [open, setOpen] = useState(false);
-  const [picked, setPicked] = useState<Set<string> | null>(null);
-  if (!res || !res.items.length) return null;
-  const wkOf = (s: LoadSuggestion) => s.weekIndex ?? res.weekIndex;
-  const weeksIn = [...new Set(res.items.map(wkOf))];
+  const [dec, setDec] = useState<Record<string, Decision>>({});
+  const [edits, setEdits] = useState<Record<string, { load: string; reps: string }>>({});
+  const [editing, setEditing] = useState<string | null>(null);
+  if (!res || !res.rows.length) return null;
+  const rows = res.rows;
+  const weeksIn = [...new Set(rows.map((r) => r.weekIndex))];
   const wName = (wi: number) => plan.weeks[wi]?.name || `Tydzień ${wi + 1}`;
-  const chosen = picked ?? new Set(res.items.filter((s) => s.applicable && s.kind !== 'hold' && !s.already).map((s) => s.key));
-  const count = (k: LoadSuggestion['kind']) => res.items.filter((s) => s.kind === k).length;
-  const summary = [count('add') && `${count('add')} × dodaj`, count('cut') && `${count('cut')} × zmniejsz`, count('hold') && `${count('hold')} × utrzymaj`].filter(Boolean).join(' · ');
-  const title = weeksIn.length > 1 ? 'Sugestie na najbliższe treningi' : `Sugestie na tydzień ${weeksIn[0] + 1}`;
+  const title = weeksIn.length > 1 ? 'Propozycja progresji na najbliższe treningi' : `Propozycja progresji: ${wName(weeksIn[0]).toLowerCase()}`;
+  const valueOf = (r: ProgressRow) => {
+    const e = edits[r.key];
+    return { load: r.last == null ? null : e ? (numOf(e.load) ?? r.load) : r.load, reps: e?.reps.trim() || r.reps };
+  };
+  const accepted = rows.filter((r) => dec[r.key] === 'accept' && r.applicable);
+  const set = (k: string, d: Decision | null) =>
+    setDec((cur) => {
+      const n = { ...cur };
+      if (d) n[k] = d;
+      else delete n[k];
+      return n;
+    });
 
   const run = async () => {
-    const items = res.items.filter((s) => chosen.has(s.key) && s.applicable);
-    if (!items.length) return;
+    if (!accepted.length) return;
     const before = plan;
-    if (!(await apply(savePlan(db, applySuggestions(plan, res.weekIndex, items))))) return;
-    const byWeek = [...new Set(items.map(wkOf))].map((wi) => `w ${wName(wi)}: ${items.filter((s) => wkOf(s) === wi).map((s) => `${s.exercise}${s.workout ? ` (${s.workout})` : ''} ${kg(s.next)}`).join(', ')}`);
-    toast(`Zmieniono ciężary ${byWeek.join('; ')}.`, {
+    const choices = accepted.map((row) => ({ row, ...valueOf(row) }));
+    const next = applyProgress(plan, res.weekIndex, choices);
+    const label = `Progresja: ${[...new Set(accepted.map((r) => wName(r.weekIndex).toLowerCase()))].join(', ')}, ${accepted.length} ${plural(accepted.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}`;
+    if (!(await apply([...savePlan(db, next), ...recordVersion(db, before, next, label)]))) return;
+    toast(`Zapisano ${accepted.length} ${plural(accepted.length, 'przyjętą propozycję', 'przyjęte propozycje', 'przyjętych propozycji')}: ${choices.map((c) => `${c.row.exercise} ${c.load != null ? `${kg(c.load)} ` : ''}× ${c.reps}`).join(', ')}.`, {
       label: 'Cofnij',
-      run: () => void apply([put('plans', before)], 'Cofnięto zmianę ciężarów.'),
+      run: () => void apply([put('plans', before)], 'Cofnięto progresję.'),
     });
-    setPicked(null);
+    setDec({});
+    setEdits({});
+    setEditing(null);
     setOpen(false);
   };
 
@@ -260,60 +283,109 @@ export function LoadSuggestPanel({ plan, sessions }: { plan: Plan; sessions: Tra
         <span className="ls-title">
           <strong>{title}</strong>
           <span className="muted small">
-            {weeksIn.length === 1 && wName(weeksIn[0]) !== `Tydzień ${weeksIn[0] + 1}` ? `${wName(weeksIn[0])} · ` : ''}
-            {summary}
+            {rows.length} {plural(rows.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} · z wyników ostatnich treningów
+            {open || accepted.length ? ` · ${accepted.length} z ${rows.length} przyjęte` : ''}
           </span>
         </span>
         <span className="ls-toggle">{open ? 'Zwiń' : 'Pokaż'}</span>
       </button>
       {open && (
         <>
-          <ul className="ls-list">
-            {res.items.map((s) => {
-              const on = chosen.has(s.key);
+          <ul className="pg-list">
+            {rows.map((r) => {
+              const v = valueOf(r);
+              const d = dec[r.key];
+              const ch = changeText(r, v.load, v.reps);
+              const tone = ch === 'utrzymaj' ? 'hold' : r.kind === 'cut' || (v.load != null && r.last != null && v.load < r.last) ? 'cut' : 'add';
               return (
-                <li key={s.key} className={`ls-row ls-${s.kind}`}>
-                  <label className="ls-check">
-                    <input
-                      type="checkbox"
-                      checked={on && s.applicable}
-                      disabled={!s.applicable}
-                      onChange={() => {
-                        const n = new Set(chosen);
-                        if (on) n.delete(s.key);
-                        else n.add(s.key);
-                        setPicked(n);
-                      }}
-                    />
-                    <span className="ls-name">
-                      {s.exercise}
-                      {s.workout && <span className="muted small"> · {s.workout}</span>}
-                      {weeksIn.length > 1 && <span className="muted small ls-week"> · {wName(wkOf(s))}</span>}
-                    </span>
-                  </label>
-                  <Tag tone={TONE[s.kind]} outline={s.kind === 'add'}>{s.tag}</Tag>
-                  <span className="ls-load">
-                    <span className="pt-num">{kg(s.last)}</span>
-                    {s.next !== s.last && (
+                <li key={r.key} className={`pg-row pg-${tone} ${d === 'accept' ? 'is-accepted' : d === 'leave' ? 'is-left' : ''}`}>
+                  <div className="pg-ex">
+                    <strong>{r.exercise}</strong>
+                    {(r.workout || weeksIn.length > 1) && <span className="muted small"> · {[r.workout, weeksIn.length > 1 ? wName(r.weekIndex) : ''].filter(Boolean).join(' · ')}</span>}
+                  </div>
+                  <div className="pg-last">
+                    <span className="pg-label">Ostatnio · {fmtShort(r.lastDate)}</span>
+                    <span className="pt-num">{r.lastText}</span>
+                    <span className="muted small">{r.lastNote}</span>
+                  </div>
+                  <div className="pg-next">
+                    <span className="pg-label">Propozycja</span>
+                    {editing === r.key ? (
+                      <span className="pg-edit">
+                        {r.last != null && (
+                          <label>
+                            <span className="r10-sr">Ciężar w kg: {r.exercise}</span>
+                            <input className="input pt-days" inputMode="decimal" value={edits[r.key]?.load ?? String(r.load ?? '').replace('.', ',')} onChange={(e) => setEdits({ ...edits, [r.key]: { load: e.target.value.replace(/[^\d.,]/g, '').slice(0, 6), reps: edits[r.key]?.reps ?? r.reps } })} />
+                            <span className="muted small">kg</span>
+                          </label>
+                        )}
+                        <label>
+                          <span className="muted small">×</span>
+                          <span className="r10-sr">Powtórzenia: {r.exercise}</span>
+                          <input className="input pt-days" value={edits[r.key]?.reps ?? r.reps} onChange={(e) => setEdits({ ...edits, [r.key]: { load: edits[r.key]?.load ?? String(r.load ?? '').replace('.', ','), reps: e.target.value.slice(0, 12) } })} />
+                        </label>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => (setEditing(null), set(r.key, 'accept'))}>
+                          Gotowe
+                        </button>
+                      </span>
+                    ) : (
                       <>
-                        {' '}
-                        <span aria-hidden="true">→</span> <span className="pt-num ls-next">{kg(s.next)}</span>
+                        <span className="pt-num pg-val">
+                          {v.load != null ? `${kg(v.load)} ` : ''}× {v.reps || '?'}
+                        </span>
+                        <span className="pg-change small">{ch}</span>
                       </>
                     )}
-                  </span>
-                  <p className="ls-why small">
-                    {s.why}
-                    {s.already && s.kind !== 'hold' && s.planned != null && <span className="muted"> W planie na ten tydzień już {kg(s.planned)}.</span>}
-                    {!s.applicable && <span className="muted"> Ciężar w planie liczony z %. Zmień w edytorze.</span>}
+                  </div>
+                  <div className="pg-dec">
+                    {!r.applicable ? (
+                      <span className="muted small">Ciężar w planie liczony z %. Zmień w edytorze.</span>
+                    ) : d === 'accept' ? (
+                      <>
+                        <Tag tone="ok"><Icon name="check" size={12} /> przyjęte</Tag>
+                        <button type="button" className="link small" onClick={() => setEditing(editing === r.key ? null : r.key)}>
+                          zmień
+                        </button>
+                        <button type="button" className="link small" onClick={() => set(r.key, null)}>
+                          cofnij
+                        </button>
+                      </>
+                    ) : d === 'leave' ? (
+                      <>
+                        <Tag tone="muted">zostaje jak w planie</Tag>
+                        <button type="button" className="link small" onClick={() => set(r.key, null)}>
+                          cofnij
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => set(r.key, 'accept')}>
+                          Przyjmij
+                        </button>
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(r.key)}>
+                          Popraw
+                        </button>
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => set(r.key, 'leave')}>
+                          Zostaw
+                        </button>
+                      </>
+                    )}
+                  </div>
+                  <p className="pg-why small muted">
+                    {r.why}
+                    {r.already && r.planned != null && r.kind !== 'hold' ? ` W planie na ten tydzień już ${kg(r.planned)}.` : ''}
                   </p>
                 </li>
               );
             })}
           </ul>
           <div className="pt-actions">
-            <span className="muted small">Na podstawie ostatnich treningów (do 6 tyg.) i celu z planu.</span>
-            <button type="button" className="btn btn-primary btn-sm" disabled={![...chosen].some((n) => res.items.some((s) => s.key === n && s.applicable))} onClick={() => void run()}>
-              Zastosuj zaznaczone
+            <span className="muted small">Na podstawie ostatnich treningów (do 6 tyg.) i celu z planu. Zapis trafia do historii planu.</span>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDec(Object.fromEntries(rows.filter((r) => r.applicable).map((r) => [r.key, 'accept' as Decision])))}>
+              Przyjmij wszystkie
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" disabled={!accepted.length} onClick={() => void run()}>
+              Zapisz {accepted.length} {plural(accepted.length, 'przyjętą', 'przyjęte', 'przyjętych')}
             </button>
           </div>
         </>

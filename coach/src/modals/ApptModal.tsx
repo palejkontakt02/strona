@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useTrash } from '../components/Trash';
 import { Field, Icon, Modal } from '../components/ui';
 import type { Appointment, AppointmentStatus } from '../domain';
 import { put } from '../data/db';
@@ -26,6 +27,7 @@ import type { Change } from '../data/db';
 
 export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
   const { db, apply: applyAll, ask, choose, toast } = useStore();
+  const trash = useTrash();
   const { closeModal, openModal, startLive, openClient } = useNav();
   // współpracownik: bez edycji kalendarza tylko krótka karta; z edycją zapisuje same wizyty (i plan, gdy ma plany),
   // treningi, pakiet i profil trenera zostają u trenera
@@ -223,7 +225,8 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
     } else if (!(await ask('Usunąć tę wizytę?'))) return;
     const others = group.filter((x) => x.status === 'planned' && !x.sessionId);
     const withPartners = others.length > 0 && (await ask(`To trening w parze. Usunąć też wizytę: ${others.map((x) => clientById(db, x.clientId)?.name ?? '—').join(', ')}?`, { confirm: 'Usuń też', cancel: 'Tylko tę' }));
-    if (!(await apply(deleteAppointment(db, editing, whole, withPartners), 'Wizyta usunięta.'))) return;
+    const who = clientById(db, editing.clientId)?.name;
+    if (!(await trash({ kind: 'appointment', title: `Wizyta ${fmtShort(editing.date)}, ${editing.time}`, sub: [who, whole ? 'ta i kolejne z serii' : ''].filter(Boolean).join(', ') || undefined }, deleteAppointment(db, editing, whole, withPartners), 'Wizyta przeniesiona do Kosza.'))) return;
     closeModal();
   };
 

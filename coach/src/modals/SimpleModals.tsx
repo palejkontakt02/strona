@@ -1,6 +1,7 @@
 import { SetGroup } from '../components/SetGroup';
 import { BackupStatus, MonthReports } from '../components/MoneyExtras';
 import { KarnetFields } from './KarnetFields';
+import { TrashSettings } from '../components/Trash';
 import { PlanCheckSetting } from '../components/PlanCheckSheet';
 import { GoogleSheetsSettings } from '../components/GoogleSheets';
 import { AccountsPanel } from '../components/accounts';
@@ -622,6 +623,7 @@ export function DataModal() {
         <h4 className="form-section">Arkusze Google</h4>
         <GoogleSheetsSettings />
       </SetGroup>
+      <TrashSettings />
       <SetGroup icon="download" title="Dane i raporty" hint="Kopia zapasowa, raport miesięczny, import, czyszczenie">
       {cloud ? (
         <p className="small">

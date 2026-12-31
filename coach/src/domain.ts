@@ -521,6 +521,8 @@ export interface PlanWorkout {
   redoFrom?: ISODate;
   /** Rozgrzewka z biblioteki rozgrzewek na początku treningu (nie jest ćwiczeniem: bez tonażu i rekordów) — lib/warmupLibrary.ts. */
   warmup?: import('./lib/warmupLibrary').WarmupBlock;
+  /** Lekki trening na wyjazd (urlop): id nieobecności, dla której trener go dodał (lib/vacation.ts). Nie liczy się do progresji. */
+  travel?: string;
   exercises: PlanExercise[];
 }
 
@@ -529,6 +531,8 @@ export interface PlanWeek {
   name: string;
   /** „Lżejszy tydzień” (deload) ustawiony przez trenera: sposób (−40% serii / −15% ciężaru / oba) i kiedy. Widoczny też u podopiecznego. */
   lighter?: { mode: 'sets' | 'load' | 'both'; at: string };
+  /** „Po co ten tydzień”: krótki opis od trenera, widoczny u podopiecznego na osi cyklu (lib/cycleAxis.ts). */
+  goal?: string;
   workouts: PlanWorkout[];
 }
 
@@ -557,6 +561,8 @@ export interface Plan {
   passFromAt?: string;
   /** Połączony arkusz Google (Arkusze Google ↔ plan): id pliku i czas ostatniej wysyłki / pobrania. */
   gsheet?: { id: string; at?: string };
+  /** Decyzje trenera przy urlopie podopiecznego: pauza z przesunięciem albo plan biegnie dalej (lib/vacation.ts). */
+  vacations?: import('./lib/vacation').PlanVacation[];
   weeks: PlanWeek[];
 }
 
@@ -584,6 +590,8 @@ export interface SetLog {
   vel?: number;
   /** Szybka notatka trenera do serii (etykiety i dopisek, lib/liveCoach.ts); pokazuje się przy tej serii następnym razem. */
   note?: string;
+  /** Komentarz trenera do tej serii: podopieczny widzi go przy tym ćwiczeniu na następnym treningu (lib/setComments.ts). */
+  coachNote?: { text: string; at: string };
 }
 
 export interface SessionExercise {
@@ -824,6 +832,14 @@ export interface TrainerNotes {
   endReason?: string;
   /** Przypięta notatka (karta podopiecznego i prowadzenie treningu). */
   pinned?: PinnedNote;
+  /** Prywatne komentarze trenera do serii (podopieczny ich nie widzi) — lib/setComments.ts. */
+  setNotes?: import('./lib/setComments').PrivateSetNote[];
+  /**
+   * Wiersze techniczne (clientId zaczyna się od „__”, nie należą do żadnego podopiecznego):
+   * historia zmian planu (id „__planhist__:<id planu>”, lib/planHistory.ts) i Kosz (id „__trash__:<id>”, lib/trash.ts).
+   */
+  planHistory?: import('./lib/planHistory').PlanVersion[];
+  trash?: import('./lib/trash').TrashEntry;
 }
 
 /* ---------- Grupy: stałe grupy i zajęcia grupowe (opis modelu: budowa/GRUPY-model.md; logika: lib/groups.ts) ---------- */

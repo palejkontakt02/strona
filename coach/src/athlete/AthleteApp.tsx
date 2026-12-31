@@ -3,6 +3,8 @@ import { ATH_GO, dayHint, habitsHint, KarnetCard, NoPlanEmpty, NotifBell, Simple
 import { LookSettings, useAthleteLook } from "./b5/LookSettings";
 import { FirstRunTour, tourSeen } from "./b5/FirstRun";
 import { ReferSheet } from "./b5/Refer";
+import { VacationInfo } from "./VacationInfo";
+import { CycleAxis } from "../components/CycleAxis";
 import { SetGroup } from "../components/SetGroup";
 import { GlossaryButton } from "../components/Term";
 import { CycleSettings, CycleToday } from "./Cycle";
@@ -948,6 +950,7 @@ export function AthleteApp({
             <div className="ath-page fade">
               <h1 className="ath-page-title">Plan</h1>
               {!plan && <NoPlanEmpty client={client} onOwn={() => void startOwn()} onTrainer={() => setTab("trainer")} />}
+              <CycleAxis plan={plan} />
               <PlanWeek
                 today={todayISO()}
                 canStart={!run}
@@ -1465,12 +1468,15 @@ function TodayTab({
           />
         </section>
       ) : away && !run ? (
-        <AbsenceToday
-          client={client}
-          absence={away}
-          onOwn={onOwn}
-          notify={notify}
-        />
+        <>
+          <AbsenceToday
+            client={client}
+            absence={away}
+            onOwn={onOwn}
+            notify={notify}
+          />
+          <VacationInfo client={client} absence={away} canStart={!run} onStart={(planId, workoutId) => onStartFrom({ planId, workoutId })} />
+        </>
       ) : nx ? (
         <section className="acard acard-hero today-hero">
           {(() => {

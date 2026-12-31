@@ -5,6 +5,10 @@ import { useStore } from '../data/store';
 import { countByKind, highlight, searchAll, SEARCH_GROUPS, type SearchHit, type SearchKind } from '../lib/search';
 import { useNav } from '../nav';
 import { openInbox } from './Inbox';
+import { CommandCard, CommandExamples } from '../components/CommandCard';
+import { parseCommand } from '../lib/searchCommands';
+import { todayISO } from '../lib/dates';
+import { useCan } from '../data/access';
 
 const ICON: Record<SearchKind, string> = { msg: 'chat', note: 'edit', ex: 'dumbbell', plan: 'clipboard', person: 'user' };
 
@@ -29,6 +33,9 @@ export function SearchSheet({ onClose }: { onClose: () => void }) {
   }, []);
   const hits = useMemo(() => searchAll(db, q), [db, q]);
   const counts = countByKind(hits);
+  // polecenie zamiast szukania: „wpłata Marta 200”, „wizyta Kacper jutro 18” (lib/searchCommands.ts)
+  const staff = useCan().staff;
+  const cmd = useMemo(() => (staff ? null : parseCommand(q, db.clients, todayISO())), [q, db.clients, staff]);
   // wybrana zakładka bez trafień po zmianie zapytania wraca do „Wszystko” (inaczej lista byłaby pusta bez słowa wyjaśnienia)
   const kind = picked !== 'all' && !counts[picked] ? 'all' : picked;
   const shown = kind === 'all' ? hits : hits.filter((h) => h.kind === kind);
@@ -85,7 +92,7 @@ export function SearchSheet({ onClose }: { onClose: () => void }) {
         <div className="srch-top">
           <label className="srch-field">
             <Icon name="search" size={18} />
-            <input ref={input} className="input" type="search" enterKeyHint="search" placeholder="Szukaj: wiadomości, notatki, ćwiczenia, plany, osoby" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Szukaj" />
+            <input ref={input} className="input" type="search" enterKeyHint="search" placeholder="Szukaj albo wpisz polecenie, np. wpłata Marta 200" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Szukaj" />
           </label>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             Zamknij
@@ -104,9 +111,14 @@ export function SearchSheet({ onClose }: { onClose: () => void }) {
           </div>
         )}
         <div className="srch-results">
+          {cmd && <CommandCard cmd={cmd} onDone={() => (setQ(''), input.current?.focus())} onClose={onClose} />}
           {q.trim().length < 2 ? (
-            <p className="muted small srch-hint">Wpisz co najmniej 2 litery. Polskie znaki można pominąć, drobne literówki też trafiają (np. „przysaid”, „kolano bol”).</p>
+            <>
+              <p className="muted small srch-hint">Wpisz co najmniej 2 litery. Polskie znaki można pominąć, drobne literówki też trafiają (np. „przysaid”, „kolano bol”).</p>
+              {!staff && <CommandExamples onPick={(x) => (setQ(x), input.current?.focus())} />}
+            </>
           ) : !hits.length ? (
+            cmd ? null :
             <p className="muted small srch-hint">Nic nie znaleziono dla „{q.trim()}”.</p>
           ) : kind === 'all' ? (
             groups.map((g) => (

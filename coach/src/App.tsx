@@ -1,4 +1,6 @@
 import { useSheetSync } from './data/sheetSyncEngine';
+import { QuickAddSheet } from './components/QuickAdd';
+import { TrashPurge } from './components/Trash';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { plural } from './format';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -65,6 +67,8 @@ export function App() {
   const [bannerOpen, setBannerOpen] = useState(false);
   // jedna wyszukiwarka (lupa w górnym pasku, Ctrl+K / „/”)
   const [searchOpen, setSearchOpen] = useState(false);
+  // „+”: wizyta, wpłata, notatka, pomiar, nowy podopieczny (components/QuickAdd.tsx)
+  const [quickAdd, setQuickAdd] = useState(false);
   // „Zobacz jako {imię}”: aplikacja podopiecznego tylko do odczytu
   const [viewAs, setViewAs] = useState<string | null>(null);
   useEffect(() => {
@@ -330,8 +334,8 @@ export function App() {
           <span className="icon-lbl show-mobile">Szukaj</span>
           <span className="sr-only hide-mobile">Szukaj</span>
         </button>
-        {addAppt && <button className="btn btn-primary btn-sm hide-mobile" onClick={() => setModal({ kind: 'appt', clientId: section === 'Klienci' ? (clientId ?? undefined) : undefined })}>
-          <Icon name="plus" size={16} /> Dodaj wizytę
+        {addAppt && <button className="btn btn-primary btn-sm hide-mobile" aria-haspopup="dialog" title="Wizyta, wpłata, notatka, pomiar, nowy podopieczny" onClick={() => setQuickAdd(true)}>
+          <Icon name="plus" size={16} /> Dodaj
         </button>}
         {/* telefon: Wiadomości są w dolnym pasku, tu rzadziej używane — z podpisami */}
         {show('Płatności') && <button className={`icon-btn icon-lbl-btn show-mobile${section === 'Płatności' ? ' active' : ''}`} aria-current={section === 'Płatności' ? 'page' : undefined} onClick={() => go('Płatności')}>
@@ -404,7 +408,7 @@ export function App() {
           </button>
         ))}
         {addAppt && (
-          <button className="fab" aria-label="Dodaj wizytę" onClick={() => setModal({ kind: 'appt', clientId: section === 'Klienci' ? (clientId ?? undefined) : undefined })}>
+          <button className="fab" aria-label="Dodaj" aria-haspopup="dialog" onClick={() => setQuickAdd(true)}>
             <Icon name="plus" size={26} />
           </button>
         )}
@@ -419,6 +423,8 @@ export function App() {
 
       {modal && <ModalHost modal={modal} />}
       {searchOpen && <SearchSheet onClose={() => setSearchOpen(false)} />}
+      {quickAdd && <QuickAddSheet clientId={section === 'Klienci' ? (clientId ?? undefined) : undefined} onClose={() => setQuickAdd(false)} canPay={!staff} canAddClient={!staff} />}
+      {!staff && <TrashPurge />}
     </NavCtx.Provider>
   );
 }

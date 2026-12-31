@@ -26,6 +26,12 @@ import { nextBlock, nextBlockName, planDates, planEnd, shiftPlanFrom } from '../
 import { csvFileName, planToCsv } from '../../lib/sheetImport';
 import { CopyToModal } from '../../modals/CopyToModal';
 import { LighterWeekModal } from '../../components/LighterWeek';
+import { CompareModal, HistoryModal, ScaleModal, SwapModal } from '../../components/PlanBulkSheets';
+import { PrintModal } from '../../components/PlanPrint';
+import { PlanEndingCard } from '../../components/PlanEnding';
+import { VacationCard, vacationCardShown } from '../../components/PlanVacation';
+import { useTrash } from '../../components/Trash';
+import { dropHistory, versionsOf } from '../../lib/planHistory';
 
 /** Plik CSV do pobrania (eksport planu). */
 function downloadCsv(name: string, text: string) {
@@ -106,6 +112,9 @@ export function ClientPlans({ client }: { client: Client }) {
   const [repeating, setRepeating] = useState<{ plan: Plan; week: number } | null>(null);
   /** Okno „Nowy plan”: od zera, z szablonu / od innego podopiecznego, z arkusza. */
   const [starting, setStarting] = useState(false);
+  // narzędzia całego planu: zamiana ćwiczenia, ciężary o procent, porównanie tygodni, historia zmian, wydruk z podglądem
+  const [tool, setTool] = useState<{ kind: 'swap' | 'scale' | 'compare' | 'history' | 'print'; planId: string } | null>(null);
+  const trash = useTrash();
   /** Plan, do którego wczytujemy zmiany z arkusza. */
   const [syncing, setSyncing] = useState<Plan | null>(null);
   /** Plan w oknie „Arkusz Google”. */
@@ -142,7 +151,7 @@ export function ClientPlans({ client }: { client: Client }) {
     void apply([put('plans', templateFromPlan(p, taken ? `${p.name} (${fmtDate(todayISO())})` : p.name))], `Zapisano szablon „${p.name}”.`);
   };
   const removePlan = async (p: Plan) => {
-    if (await ask(`Usunąć plan „${p.name}”? Zapisane treningi zostaną.`)) await apply([del('plans', p.id)], 'Plan usunięty.');
+    if (await ask(`Usunąć plan „${p.name}”? Zapisane treningi zostaną. Plan trafi do Kosza na 30 dni.`)) await trash({ kind: 'plan', title: p.name, sub: client.name }, [del('plans', p.id), ...dropHistory(db, p.id)], `Plan „${p.name}” przeniesiony do Kosza.`);
   };
   // zakończony plan → kolejny blok od najbliższego poniedziałku, od razu aktywny (z cofnięciem)
   const nextBlockNow = async (p: Plan) => {
@@ -172,6 +181,7 @@ export function ClientPlans({ client }: { client: Client }) {
 
   // menu „Eksport i import”: druk, pliki i arkusz tego planu
   const exportItems = (p: Plan): MenuItem[] => [
+    ...(!p.extra ? [{ icon: 'print', text: 'Wydruk z podglądem…', hint: 'zakres, kolumny na wpisy, wynik z ostatniego razu', run: () => setTool({ kind: 'print', planId: p.id }) }] : []),
     { icon: 'print', text: 'Drukuj', run: () => printPlan(p, client, sessions) },
     ...(p.active ? [{ icon: 'print', text: 'Drukuj następny tydzień', hint: 'z pustą kolumną „Zrobiono”', run: () => printPlan(p, client, sessions, { nextWeek: true }) }] : []),
     { icon: 'download', text: 'Excel (.xlsx)', hint: 'plan i wykonanie, arkusz do importu', run: () => void downloadXlsx(xlsxName('plan', p.name), planWorkbook(p, client, sessions)) },
@@ -197,6 +207,16 @@ export function ClientPlans({ client }: { client: Client }) {
     const ok = await apply([...savePlan(db, r.plan), ...r.sessions.map((s) => put('sessions', s))], `${name} jest od nowa do zrobienia. ${r.sessions.length ? `${r.sessions.length} ${plural(r.sessions.length, 'trening przeszedł', 'treningi przeszły', 'treningów przeszło')} do historii jako poza planem.` : ''}`);
     if (ok) setRepeating(null);
   };
+  // narzędzia całego planu (osobne menu „Narzędzia”; na telefonie na górze arkusza „⋯”)
+  const toolItems = (p: Plan): MenuItem[] =>
+    p.extra
+      ? []
+      : [
+          { icon: 'repeat', text: 'Zamień ćwiczenie…', hint: 'w całym planie albo w wybranych tygodniach, dniach, jednostkach', run: () => setTool({ kind: 'swap', planId: p.id }) },
+          { icon: 'dumbbell', text: 'Zmień ciężary…', hint: 'o procent, z podglądem przed i po', run: () => setTool({ kind: 'scale', planId: p.id }) },
+          ...(p.weeks.length > 1 ? [{ icon: 'eye', text: 'Porównaj tygodnie…', hint: 'co się zmienia między dwoma tygodniami', run: () => setTool({ kind: 'compare', planId: p.id }) }] : []),
+          { icon: 'timer', text: `Historia zmian${versionsOf(db, p.id).length ? ` (${versionsOf(db, p.id).length})` : ''}…`, hint: 'podgląd i przywrócenie wcześniejszej wersji', run: () => setTool({ kind: 'history', planId: p.id }) },
+        ];
   const rareItems = (p: Plan): MenuItem[] => [
     { icon: 'copy', text: `Duplikuj jako „${nextBlockName(p.name)}”`, run: () => dupPlan(p) },
     ...(p.active && !p.extra && repeatableWeeks(p).length ? [{ icon: 'repeat' as const, text: 'Powtórz tydzień…', run: () => setRepeating({ plan: p, week: repeatableWeeks(p).at(-1)! }) }] : []),
@@ -270,7 +290,12 @@ export function ClientPlans({ client }: { client: Client }) {
                       <Icon name="download" size={16} /> Eksport i import <Icon name="chevD" size={14} />
                     </MenuButton>
                   )}
-                  <MenuButton label="Więcej akcji planu" title={p.name} items={phone ? [...exportItems(p), ...rareItems(p)] : rareItems(p)} className="icon-btn pl-more" />
+                  {!phone && !p.extra && (
+                    <MenuButton label="Narzędzia planu" items={toolItems(p)}>
+                      <Icon name="repeat" size={16} /> Narzędzia <Icon name="chevD" size={14} />
+                    </MenuButton>
+                  )}
+                  <MenuButton label="Więcej akcji planu" title={p.name} items={phone ? [...toolItems(p), ...exportItems(p), ...rareItems(p)] : rareItems(p)} className="icon-btn pl-more" />
                 </div>
               )}
             >
@@ -319,7 +344,9 @@ export function ClientPlans({ client }: { client: Client }) {
                 </div>
               )}
               {isOpen && p.notes && <p className="small pre">{p.notes}</p>}
-              {isOpen && p.active && !staff && <AbsenceNotice client={client} plan={p} sessions={sessions} onShift={(from, days) => setShift({ planId: p.id, preset: { from, days } })} />}
+              {p.active && !p.extra && !p.parallel && !staff && <PlanEndingCard client={client} plan={p} sessions={sessions} hasNext={plans.some((x) => !x.active && !x.extra && !x.parallel && !!x.startDate && x.startDate > (p.startDate ?? ''))} onNewPlan={() => setStarting(true)} />}
+              {p.active && !p.extra && !p.parallel && !staff && <VacationCard client={client} plan={p} sessions={sessions} />}
+              {isOpen && p.active && !staff && !(!p.extra && !p.parallel && vacationCardShown(client, p)) && <AbsenceNotice client={client} plan={p} sessions={sessions} onShift={(from, days) => setShift({ planId: p.id, preset: { from, days } })} />}
               {p.active && shift?.planId === p.id && <ShiftPanel key={JSON.stringify(shift.preset ?? null)} plan={p} sessions={sessions} preset={shift.preset} onClose={() => setShift(null)} />}
               {isOpen && p.active && !staff && <LoadSuggestPanel plan={p} sessions={sessions} />}
               {p.active && !p.extra && (() => {
@@ -425,6 +452,16 @@ export function ClientPlans({ client }: { client: Client }) {
           </div>
         </Modal>
       )}
+      {(() => {
+        const tp = tool && plans.find((x) => x.id === tool.planId);
+        if (!tool || !tp) return null;
+        const close = () => setTool(null);
+        if (tool.kind === 'swap') return <SwapModal plan={tp} sessions={sessions} onClose={close} />;
+        if (tool.kind === 'scale') return <ScaleModal plan={tp} client={client} onClose={close} />;
+        if (tool.kind === 'compare') return <CompareModal plan={tp} onClose={close} />;
+        if (tool.kind === 'history') return <HistoryModal plan={tp} onClose={close} />;
+        return <PrintModal plan={tp} client={client} sessions={sessions} onClose={close} />;
+      })()}
       {starting && (
         <NewPlanStart
           client={client}
