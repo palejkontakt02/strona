@@ -709,6 +709,9 @@ export interface LibraryExercise {
   timed?: boolean;
   /** Zamienniki „gdy maszyna zajęta” — podopieczny wybiera na jeden trening. */
   alts?: string[];
+  /** Wersja łatwiejsza i trudniejsza (zajęcia grupowe: „łatwiej / trudniej” dla jednej osoby); zapamiętywane przy pierwszym wyborze. */
+  easier?: string;
+  harder?: string;
   /** Dawne nazwy (po „Zmień wszędzie”): prywatne notatki podopiecznego zapisane pod starą nazwą dalej się pokazują. */
   aka?: string[];
 }
@@ -980,6 +983,8 @@ export interface GroupClass {
   workoutId?: string;
   cancelled?: boolean;
   note?: string;
+  /** Podsumowanie zajęć prowadzonych na żywo (obecni, wyniki, rekordy): tylko u trenera (lib/groupLive.ts). */
+  summary?: import('./lib/groupLive').ClassSummary;
   /** Tylko u podopiecznego: zajęte miejsca, długość listy rezerwowej, imiona zapisanych (gdy sam jest na liście). */
   view?: { taken: number; waiting: number; names?: string[] };
 }

@@ -14,6 +14,7 @@ import { readTrialCode, hasTrialParam } from '../lib/trial';
 import { needsMfaCode } from '../lib/mfa';
 import { MfaChallenge } from './MfaChallenge';
 import { TrialGuest, TrialInvalid } from './TrialGuest';
+import { HallScreen, isHallUrl } from '../views/HallScreen';
 import { AccessProvider } from '../data/access';
 import { createStaffCloudRepository, createStaffDemoRepository, fetchStaffSnapshot, type StaffSnapshot } from '../data/staffRepository';
 import { DEMO_AS_KEY, localAccess, localStaffMember } from '../data/staff';
@@ -33,6 +34,8 @@ export function Root() {
   if (trial) return <TrialGuest code={trial} />;
   // ucięty albo przekręcony link: gość nie ma konta, więc ekran logowania nic by mu nie powiedział
   if (hasTrialParam(location.search)) return <TrialInvalid />;
+  // ekran sali (telewizor na zajęciach grupowych): bez logowania, łączy się kodem z telefonu trenera (sekcja 63)
+  if (isHallUrl(location.search)) return <HallScreen />;
   return <RootApp />;
 }
 

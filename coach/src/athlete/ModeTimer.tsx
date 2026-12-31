@@ -27,7 +27,7 @@ function loadCfg(): Cfg {
 }
 
 let ctx: AudioContext | null = null;
-function beep(freq: number, dur: number) {
+export function beep(freq: number, dur: number) {
   try {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;

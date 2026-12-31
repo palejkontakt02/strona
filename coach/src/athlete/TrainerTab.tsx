@@ -1,4 +1,5 @@
 import { GroupClassesCard } from './GroupSchedule';
+import { ClassLiveCard } from './ClassLive';
 import { useState } from 'react';
 import { Chat } from '../components/Chat';
 import { LocationTag } from '../components/location';
@@ -219,6 +220,7 @@ export function TrainerTab({ client, mode }: { client: Client; mode: 'client' | 
   const { profile } = useTrainerProfile();
   return (
     <div className="trainer-tab">
+      {!preview && <ClassLiveCard client={client} />}
       <TrainerCard />
       <VacationBanner profile={profile} />
       {/* rozmowa to główny powód wejścia — skrót na samej górze (płatności i wizyty niżej) */}

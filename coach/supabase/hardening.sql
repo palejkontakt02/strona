@@ -4458,3 +4458,202 @@ revoke all on function public.client_groups(), public.client_group_classes(), pu
 grant execute on function public.client_groups(), public.client_group_classes(), public.client_class_signup(text, text, text, text, text, boolean),
   public.client_group_ann_seen(text, text, text, text) to authenticated;
 notify pgrst, 'reload schema';
+
+-- ============================================================================================================
+-- 63. Zajęcia grupowe na żywo między urządzeniami (Podopieczni → Grupy → „Zacznij zajęcia”; logika w aplikacji:
+--     src/lib/groupLive.ts, src/lib/classTimer.ts, src/data/classLive.ts). Można uruchomić ponownie.
+--     Wymaga sekcji 6 (is_trainer, my_client_ids) i 62 (grupy).
+--     a) class_live: jeden wiersz na trwające zajęcia. Telefon trenera wysyła do niego okrojony stan:
+--        pub     = to, co wolno pokazać na sali: nazwa zajęć, stoper, stacje i SAME IMIONA (bez nazwisk,
+--                  ciężarów, zdrowia i powodów zamienników),
+--        members = wycinek dla każdego uczestnika z kontem {idPodopiecznego: {jego stacja, jego dawki z własnym
+--                  ciężarem, serie, które może teraz odhaczyć}}; funkcja oddaje uczestnikowi tylko jego klucz,
+--        ticks   = to, co zapisują uczestnicy {idPodopiecznego: {seen, done: {klucz: kiedy}, help, hard}};
+--                  pisane tylko przez funkcje uczestnika, więc wysyłka trenera (pub, members) ich nie nadpisuje,
+--        self    = czy trener włączył na tych zajęciach „uczestnicy odhaczają sami” (domyślnie wyłączone),
+--        code    = 6 cyfr dla ekranu sali, losowany przez bazę, ważny do końca zajęć (expires_at / ended_at),
+--        token   = długi losowy klucz, który ekran sali dostaje raz po wpisaniu poprawnego kodu.
+--     b) Dostęp do tabeli: tylko trener (reguła trainer_all). Podopieczny i konto bez logowania (anon) NIE czytają
+--        tabeli. class_live_tries (licznik błędnych kodów) nie ma żadnej reguły: dostęp tylko z funkcji.
+--     c) Funkcje (SECURITY DEFINER, search_path = public, tożsamość sprawdzana w środku):
+--        class_live_open(zajęcia, grupa, minuty)      trener: otwiera połączenie, baza losuje kod i klucz
+--        class_live_push(zajęcia, pub, members, self, koniec)  trener: wysyła stan, w odpowiedzi dostaje ticks
+--        class_live_me(podopieczny)                   uczestnik: trwające zajęcia, w których jest na liście:
+--                                                     pub + wyłącznie własny wycinek i własne ticks
+--        class_live_tick(podopieczny, zajęcia, klucz, on, pomoc, za ciężko)  uczestnik: odhacza WŁASNĄ serię,
+--                                                     tylko gdy self = true i tylko klucz, który trener właśnie
+--                                                     otworzył w jego wycinku (members[id].open)
+--        class_live_join(kod)                         ekran sali (anon): poprawny kod → klucz; błędne próby są
+--                                                     liczone (40 na 10 minut łącznie, potem odmowa)
+--        class_live_screen(klucz)                     ekran sali (anon): samo pub, do końca ważności
+-- ============================================================================================================
+create table if not exists public.class_live (
+  class_id text primary key check (length(class_id) between 1 and 200),
+  group_id text,
+  pub jsonb not null default '{}'::jsonb check (jsonb_typeof(pub) = 'object' and pg_column_size(pub) < 65536),
+  members jsonb not null default '{}'::jsonb check (jsonb_typeof(members) = 'object' and pg_column_size(members) < 262144),
+  ticks jsonb not null default '{}'::jsonb check (jsonb_typeof(ticks) = 'object' and pg_column_size(ticks) < 262144),
+  self boolean not null default false,
+  code text not null check (code ~ '^\d{6}$'),
+  token text not null check (length(token) >= 32),
+  expires_at timestamptz not null,
+  ended_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+create index if not exists class_live_code on public.class_live (code);
+create unique index if not exists class_live_token on public.class_live (token);
+create table if not exists public.class_live_tries (at timestamptz not null default now());
+create index if not exists class_live_tries_at on public.class_live_tries (at);
+
+alter table public.class_live enable row level security;
+alter table public.class_live_tries enable row level security;
+drop policy if exists trainer_all on public.class_live;
+create policy trainer_all on public.class_live for all to authenticated using ((select public.is_trainer())) with check ((select public.is_trainer()));
+revoke all on public.class_live, public.class_live_tries from anon, authenticated;
+grant select, insert, update, delete on public.class_live to authenticated;
+
+-- połączone aplikacje (tokeny OAuth, sekcja 33) tylko czytają
+do $$
+begin
+  if to_regprocedure('public.block_oauth_writes()') is null then return; end if;
+  drop trigger if exists zz_block_oauth_writes on public.class_live;
+  create trigger zz_block_oauth_writes before insert or update or delete on public.class_live for each row execute function public.block_oauth_writes();
+end $$;
+
+-- Trener otwiera połączenie zajęć. Trwające zajęcia zachowują swój kod (ponowne otwarcie tylko przedłuża ważność).
+create or replace function public.class_live_open(p_class_id text, p_group_id text, p_minutes int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  r class_live%rowtype;
+  v_code text;
+  v_exp timestamptz := now() + make_interval(mins => least(greatest(coalesce(p_minutes, 90), 30), 480));
+begin
+  if auth.uid() is null or not is_trainer() then raise exception 'Brak dostępu' using errcode = '42501'; end if;
+  if coalesce(p_class_id, '') = '' or length(p_class_id) > 200 then raise exception 'Nie ma takich zajęć'; end if;
+  delete from class_live where expires_at < now() - interval '1 day';
+  select * into r from class_live where class_id = p_class_id for update;
+  if found and r.ended_at is null and r.expires_at > now() then
+    update class_live set expires_at = greatest(expires_at, v_exp) where class_id = p_class_id;
+    return jsonb_build_object('code', r.code);
+  end if;
+  loop
+    -- gen_random_uuid() korzysta z silnego generatora losowego serwera
+    v_code := (100000 + (('x' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 7))::bit(28)::int % 900000))::text;
+    exit when not exists (select 1 from class_live where code = v_code and ended_at is null and expires_at > now());
+  end loop;
+  insert into class_live (class_id, group_id, code, token, expires_at)
+  values (p_class_id, nullif(p_group_id, ''), v_code, replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', ''), v_exp)
+  on conflict (class_id) do update
+    set group_id = excluded.group_id, code = excluded.code, token = excluded.token, expires_at = excluded.expires_at,
+        ended_at = null, pub = '{}'::jsonb, members = '{}'::jsonb, ticks = '{}'::jsonb, self = false, updated_at = now();
+  return jsonb_build_object('code', v_code);
+end $$;
+
+-- Trener wysyła stan zajęć (nie rusza kolumny ticks) i dostaje to, co zapisali uczestnicy.
+create or replace function public.class_live_push(p_class_id text, p_pub jsonb, p_members jsonb, p_self boolean, p_ended boolean) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare t jsonb;
+begin
+  if auth.uid() is null or not is_trainer() then raise exception 'Brak dostępu' using errcode = '42501'; end if;
+  if jsonb_typeof(p_pub) is distinct from 'object' or jsonb_typeof(p_members) is distinct from 'object' then raise exception 'Zły zapis'; end if;
+  update class_live
+  set pub = p_pub, members = p_members, self = coalesce(p_self, false), updated_at = now(),
+      ended_at = case when coalesce(p_ended, false) then now() else ended_at end
+  where class_id = p_class_id and ended_at is null
+  returning ticks into t;
+  return jsonb_build_object('ticks', coalesce(t, '{}'::jsonb));
+end $$;
+
+-- Uczestnik: trwające zajęcia, w których jest na liście. Dostaje pub i WYŁĄCZNIE własny wycinek.
+create or replace function public.class_live_me(p_client_id text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  r class_live%rowtype;
+  ts text := to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+begin
+  if auth.uid() is null or p_client_id is null or not (p_client_id in (select my_client_ids())) then raise exception 'Brak dostępu' using errcode = '42501'; end if;
+  select * into r from class_live
+  where ended_at is null and expires_at > now() and members ? p_client_id
+  order by updated_at desc limit 1;
+  if not found then return null; end if;
+  -- znacznik „telefon połączony”: najwyżej raz na 20 s (bez zapisu przy każdym odpytaniu)
+  if coalesce((r.ticks -> p_client_id ->> 'seen')::timestamptz, 'epoch'::timestamptz) < now() - interval '20 seconds' then
+    update class_live
+    set ticks = jsonb_set(ticks, array[p_client_id], coalesce(ticks -> p_client_id, '{}'::jsonb) || jsonb_build_object('seen', ts), true)
+    where class_id = r.class_id;
+  end if;
+  return jsonb_build_object(
+    'classId', r.class_id, 'pub', r.pub, 'mine', r.members -> p_client_id, 'self', r.self,
+    'ticks', coalesce(r.ticks -> p_client_id, '{}'::jsonb),
+    'age', floor(extract(epoch from (clock_timestamp() - r.updated_at)) * 1000));
+end $$;
+
+-- Uczestnik odhacza własną serię (p_key), prosi o pomoc (p_help) albo zgłasza „za ciężko” (p_hard).
+create or replace function public.class_live_tick(p_client_id text, p_class_id text, p_key text, p_on boolean, p_help boolean, p_hard boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  r class_live%rowtype;
+  mine jsonb;
+  t jsonb;
+  ts text := to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+begin
+  if auth.uid() is null or p_client_id is null or not (p_client_id in (select my_client_ids())) then raise exception 'Brak dostępu' using errcode = '42501'; end if;
+  select * into r from class_live where class_id = p_class_id and ended_at is null and expires_at > now() for update;
+  if not found then raise exception 'Zajęcia się skończyły'; end if;
+  mine := r.members -> p_client_id;
+  if mine is null or jsonb_typeof(mine) <> 'object' or mine ->> 'left' = 'true' then raise exception 'Brak dostępu' using errcode = '42501'; end if;
+  t := coalesce(r.ticks -> p_client_id, '{}'::jsonb) || jsonb_build_object('seen', ts);
+  if jsonb_typeof(t -> 'done') is distinct from 'object' then t := jsonb_set(t, '{done}', '{}'::jsonb, true); end if;
+  if p_key is not null then
+    if not r.self then raise exception 'Trener nie włączył samodzielnego odhaczania'; end if;
+    if length(p_key) > 120 then raise exception 'Zły zapis'; end if;
+    if coalesce(p_on, true) then
+      -- tylko seria, którą trener właśnie otworzył dla TEJ osoby
+      if not coalesce(jsonb_typeof(mine -> 'open') = 'array' and mine -> 'open' ? p_key, false) then raise exception 'Tej serii nie można teraz odhaczyć'; end if;
+      if (select count(*) from jsonb_object_keys(t -> 'done')) >= 400 then raise exception 'Za dużo wpisów'; end if;
+      t := jsonb_set(t, '{done}', (t -> 'done') || jsonb_build_object(p_key, ts), true);
+    else
+      t := jsonb_set(t, '{done}', (t -> 'done') - p_key, true);
+    end if;
+  end if;
+  if p_help is not null then t := t || jsonb_build_object('help', case when p_help then ts end); end if;
+  if p_hard is not null then t := t || jsonb_build_object('hard', case when p_hard then ts end); end if;
+  update class_live set ticks = jsonb_set(ticks, array[p_client_id], t, true) where class_id = p_class_id;
+end $$;
+
+-- Ekran sali (bez logowania): kod z telefonu trenera → klucz połączenia. Błędne próby są liczone łącznie.
+create or replace function public.class_live_join(p_code text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v text := regexp_replace(coalesce(p_code, ''), '\D', '', 'g');
+  tok text;
+begin
+  if length(v) <> 6 then return null; end if;
+  delete from class_live_tries where at < now() - interval '10 minutes';
+  if (select count(*) from class_live_tries) >= 40 then raise exception 'Za dużo prób. Odczekaj kilka minut.'; end if;
+  select token into tok from class_live where code = v and ended_at is null and expires_at > now() limit 1;
+  if tok is null then
+    insert into class_live_tries default values;
+    return null;
+  end if;
+  return jsonb_build_object('token', tok);
+end $$;
+
+-- Ekran sali: samo pub (imiona, stacje, stoper). Po zakończeniu zajęć zostaje znacznik „ended” do końca ważności.
+create or replace function public.class_live_screen(p_token text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'pub', pub || case when ended_at is not null then '{"ended": true}'::jsonb else '{}'::jsonb end,
+    'age', floor(extract(epoch from (clock_timestamp() - updated_at)) * 1000))
+  from class_live
+  where length(coalesce(p_token, '')) >= 32 and token = p_token and expires_at > now()
+  limit 1;
+$$;
+
+revoke all on function public.class_live_open(text, text, int), public.class_live_push(text, jsonb, jsonb, boolean, boolean),
+  public.class_live_me(text), public.class_live_tick(text, text, text, boolean, boolean, boolean),
+  public.class_live_join(text), public.class_live_screen(text) from public, anon, authenticated;
+grant execute on function public.class_live_open(text, text, int), public.class_live_push(text, jsonb, jsonb, boolean, boolean),
+  public.class_live_me(text), public.class_live_tick(text, text, text, boolean, boolean, boolean) to authenticated;
+grant execute on function public.class_live_join(text), public.class_live_screen(text) to anon, authenticated;
+notify pgrst, 'reload schema';
