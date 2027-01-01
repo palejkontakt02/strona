@@ -1,0 +1,23 @@
+/* Jak dojechać i którędy wejść: droga od samochodu do sali. */
+.ar { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); text-align: left; }
+.ar-top { display: flex; justify-content: space-between; gap: var(--space-3); margin: 0; font-size: var(--fs-xs); color: var(--color-neutral-400); }
+:root:root:root .ar .ar-h { margin: 0; font-family: var(--font-brand, var(--font-display)); font-weight: 900; text-transform: uppercase; font-size: clamp(34px, 11vw, 52px); line-height: 0.95; overflow-wrap: anywhere; }
+.ar-addr { margin: 0; }
+.ar-steps { list-style: none; margin: var(--space-5) 0 0; padding: 0; }
+.ar-step { display: flex; align-items: center; gap: var(--space-4); animation: ar-in 0.3s both; }
+.ar-step > span:last-child { min-width: 0; display: grid; overflow-wrap: anywhere; }
+.ar-step .muted { font-size: var(--fs-sm); }
+.ar-step.is-right { flex-direction: row-reverse; text-align: right; }
+.ar-ico { flex: none; width: 48px; height: 48px; border-radius: 50%; background: var(--color-surface-2); color: var(--sky, #1f6fff); display: grid; place-items: center; }
+.ar-link { margin: 0 23px; animation: ar-in 0.25s both; }
+.ar-link i { display: block; height: 16px; box-sizing: border-box; border: 0 solid var(--color-text); }
+.ar-link i:first-child { border-width: 0 0 2px 2px; border-bottom-left-radius: 14px; }
+.ar-link i:last-child { border-width: 2px 2px 0 0; border-top-right-radius: 14px; margin-top: -2px; }
+.ar-link.is-back i:first-child { border-width: 0 2px 2px 0; border-radius: 0 0 14px 0; }
+.ar-link.is-back i:last-child { border-width: 2px 0 0 2px; border-radius: 14px 0 0 0; }
+.ar-go { margin-top: var(--space-5); width: 100%; }
+.ar-open { min-height: 32px; text-align: left; }
+.ar-edit { display: grid; gap: var(--space-3); }
+:root:root:root .ar-edit-h { font-family: var(--font-brand, var(--font-display)); font-weight: 900; text-transform: uppercase; font-size: 30px; line-height: 1; margin: var(--space-3) 0 0; }
+@keyframes ar-in { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .ar-step, .ar-link { animation: none; } }

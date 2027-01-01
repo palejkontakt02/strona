@@ -12,6 +12,8 @@ import { useStore } from '../data/store';
 import { fmtDay, fmtWeekday, initials, plural } from '../format';
 import { todayISO } from '../lib/dates';
 import { num } from '../lib/parse';
+import { WorkWeekEditor } from '../components/WorkWeekEditor';
+import { weekOf, weekProblem, withWeek, type WorkWeek } from '../lib/workWeek';
 import { cancelByTrainer, fmtAccount, normalizeProfile, onVacation, pricesLine, profileProblems, vacationAppointments, vacationReplyText, WEEKDAYS, workHoursLine } from '../lib/trainerProfile';
 import { useNav } from '../nav';
 import { ReviewAskStat } from './ReviewAsk';
@@ -92,6 +94,7 @@ function toDraft(p: TrainerProfile): Draft {
     whFrom: p.workHours?.from ?? '',
     whTo: p.workHours?.to ?? '',
     whDays: (p.workHours?.days ?? []).join(','),
+    whWeek: p.workHours?.week ? JSON.stringify(p.workHours.week) : '',
     weeklyNote: p.weeklyNote ?? '',
     vacFrom: p.vacation?.from ?? '',
     vacTo: p.vacation?.to ?? '',
@@ -103,6 +106,8 @@ function toDraft(p: TrainerProfile): Draft {
     welcomeNote: p.welcomeVideo?.note ?? '',
   };
 }
+
+const weekDraft = (d: Draft): WorkWeek => (d.whWeek ? (JSON.parse(d.whWeek) as WorkWeek) : {});
 
 function fromDraft(base: TrainerProfile, d: Draft): TrainerProfile {
   const n = (k: string) => num(d[k] ?? '') ?? undefined;
@@ -120,7 +125,7 @@ function fromDraft(base: TrainerProfile, d: Draft): TrainerProfile {
     blikPhone: d.blikPhone,
     prices: { single: n('single'), subscription: n('sub'), package: pkgN && pkgPrice != null ? { sessions: Math.round(pkgN), price: pkgPrice } : undefined },
     defaultDuration: n('duration') != null ? Math.round(n('duration')!) : undefined,
-    workHours: d.whFrom && d.whTo && days.length ? { from: d.whFrom, to: d.whTo, days } : undefined,
+    workHours: d.whWeek ? withWeek(weekDraft(d)) : d.whFrom && d.whTo && days.length ? { from: d.whFrom, to: d.whTo, days } : undefined,
     weeklyNote: d.weeklyNote,
     vacation: d.vacFrom && d.vacTo ? { from: d.vacFrom, to: d.vacTo, message: d.vacMsg } : undefined,
     visitReminder: d.visitReminder as VisitReminderMode,
@@ -165,8 +170,10 @@ export function TrainerProfileModal() {
   const wvProblem = videoLinkProblem(d.welcomeUrl);
   if (wvProblem) problems.push(`Wideo powitalne: ${wvProblem}`);
   if (d.vacFrom && d.vacTo && d.vacTo < d.vacFrom) problems.push('Urlop: data końca przed datą początku.');
-  if (d.whFrom && d.whTo && !d.whDays.split(',').filter(Boolean).length) problems.push('Godziny pracy: zaznacz dni pracy.');
-  if (!!d.whFrom !== !!d.whTo && d.whDays.split(',').filter(Boolean).length) problems.push('Godziny pracy: wpisz godzinę od i do.');
+  const wkProblem = d.whWeek ? weekProblem(weekDraft(d)) : null;
+  if (wkProblem) problems.push(`Godziny pracy: ${wkProblem}`);
+  if (!d.whWeek && d.whFrom && d.whTo && !d.whDays.split(',').filter(Boolean).length) problems.push('Godziny pracy: zaznacz dni pracy.');
+  if (!d.whWeek && !!d.whFrom !== !!d.whTo && d.whDays.split(',').filter(Boolean).length) problems.push('Godziny pracy: wpisz godzinę od i do.');
   for (const t of types) {
     const raw = String(t.min ?? '').trim();
     if (!raw || !t.name.trim()) continue;
@@ -314,8 +321,6 @@ export function TrainerProfileModal() {
       <h4 className="form-section">Wizyty i godziny pracy</h4>
       <div className="form-grid">
         <Field label="Domyślna długość wizyty (min)">{inp('duration', { inputMode: 'numeric', placeholder: '60' })}</Field>
-        <Field label="Od">{inp('whFrom', { type: 'time' })}</Field>
-        <Field label="Do">{inp('whTo', { type: 'time' })}</Field>
       </div>
       <div className="field field-wide visit-types">
         <span>Rodzaje wizyt (poza treningiem)</span>
@@ -333,17 +338,38 @@ export function TrainerProfileModal() {
         </button>
         <span className="muted small">Wybierasz je przy dodawaniu wizyty. To sam termin w kalendarzu: bez treningu i bez zdejmowania z pakietu. Usunięcie rodzaju nie zmienia wizyt już zapisanych.</span>
       </div>
-      <div className="tp-days" role="group" aria-label="Dni pracy">
-        {WEEKDAYS.map(([n, l]) => {
-          const on = days.includes(n);
-          return (
-            <button key={n} type="button" className={`chip${on ? ' active' : ''}`} aria-pressed={on} onClick={() => set('whDays', (on ? days.filter((x) => x !== n) : [...days, n]).sort().join(','))}>
-              {l}
-            </button>
-          );
-        })}
-        {draft.workHours && <span className="muted small">{workHoursLine(draft.workHours)}</span>}
+      <div className="field field-wide">
+        <span>Godziny pracy</span>
+        <div className="seg" role="group" aria-label="Jak ustawić godziny pracy">
+          <button type="button" className={d.whWeek ? '' : 'active'} aria-pressed={!d.whWeek} onClick={() => set('whWeek', '')}>
+            Tak samo codziennie
+          </button>
+          <button type="button" className={d.whWeek ? 'active' : ''} aria-pressed={!!d.whWeek} onClick={() => !d.whWeek && set('whWeek', JSON.stringify(weekOf(draft.workHours)))}>
+            Każdy dzień osobno
+          </button>
+        </div>
       </div>
+      {d.whWeek ? (
+        <WorkWeekEditor week={weekDraft(d)} onChange={(w) => set('whWeek', JSON.stringify(w))} />
+      ) : (
+        <>
+          <div className="form-grid">
+            <Field label="Od">{inp('whFrom', { type: 'time' })}</Field>
+            <Field label="Do">{inp('whTo', { type: 'time' })}</Field>
+          </div>
+          <div className="tp-days" role="group" aria-label="Dni pracy">
+            {WEEKDAYS.map(([n, l]) => {
+              const on = days.includes(n);
+              return (
+                <button key={n} type="button" className={`chip${on ? ' active' : ''}`} aria-pressed={on} onClick={() => set('whDays', (on ? days.filter((x) => x !== n) : [...days, n]).sort().join(','))}>
+                  {l}
+                </button>
+              );
+            })}
+            {draft.workHours && <span className="muted small">{workHoursLine(draft.workHours)}</span>}
+          </div>
+        </>
+      )}
 
       <div className="field field-wide">
         <span>Przypomnienie o wizycie dla podopiecznego</span>

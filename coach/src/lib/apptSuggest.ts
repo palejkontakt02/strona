@@ -1,6 +1,7 @@
 import type { Appointment } from '../domain';
 import { clashes, DEFAULT_APPT_MIN } from './calendar';
 import { toMinutes } from './dates';
+import { spansOn, type Span, type WorkHours } from './freeSlots';
 
 const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 
@@ -24,24 +25,29 @@ export function usualSlot(appts: Appointment[], clientId: string): { time: strin
 
 /**
  * Pierwsza wolna pełna godzina tego dnia między `from` a `to` (wizyta musi się skończyć do `to`), bez kolizji.
- * `nowMin` — dziś: tylko godziny od następnej pełnej. Brak wolnej → null.
+ * `wh` — własne godziny dni z profilu (lib/workWeek.ts): liczą się tylko zakresy pracy, bez przerwy między nimi;
+ * bez takiego ustawienia zostaje stały zakres 7–20. `nowMin` — dziś: tylko godziny od następnej pełnej. Brak wolnej → null.
  */
-export function firstFreeHour(appts: Appointment[], date: string, duration = DEFAULT_APPT_MIN, opts: { from?: number; to?: number; nowMin?: number; ignoreIds?: string[] } = {}): string | null {
+export function firstFreeHour(appts: Appointment[], date: string, duration = DEFAULT_APPT_MIN, opts: { from?: number; to?: number; nowMin?: number; ignoreIds?: string[]; wh?: WorkHours | null } = {}): string | null {
   const from = opts.from ?? 7;
   const to = opts.to ?? 20;
-  const startH = opts.nowMin != null ? Math.max(from, Math.floor(opts.nowMin / 60) + 1) : from;
+  const spans: Span[] = opts.wh?.week ? spansOn(date, opts.wh) : [{ from: from * 60, to: to * 60 }];
   const others = opts.ignoreIds?.length ? appts.filter((a) => !opts.ignoreIds!.includes(a.id)) : appts;
-  for (let h = startH; h * 60 + duration <= to * 60; h++) {
-    const time = hhmm(h * 60);
-    if (!clashes({ id: '__new', date, time, duration }, others).length) return time;
+  for (const s of spans) {
+    // pełne godziny; zakres od niepełnej (np. 15:30) zaczyna się równo ze swoim początkiem
+    for (let m = s.from; m + duration <= s.to; m = (Math.floor(m / 60) + 1) * 60) {
+      if (opts.nowMin != null && m < (Math.floor(opts.nowMin / 60) + 1) * 60) continue;
+      const time = hhmm(m);
+      if (!clashes({ id: '__new', date, time, duration }, others).length) return time;
+    }
   }
   return null;
 }
 
-/** Podpowiedź dla nowej wizyty: zwyczaj klienta (jeśli wolne), inaczej pierwsza wolna pełna godzina 7–20. */
-export function suggestSlot(appts: Appointment[], clientId: string, date: string, nowMin?: number): { time: string; duration: number } {
+/** Podpowiedź dla nowej wizyty: zwyczaj klienta (jeśli wolne), inaczej pierwsza wolna godzina pracy tego dnia (bez własnych godzin: 7–20). */
+export function suggestSlot(appts: Appointment[], clientId: string, date: string, nowMin?: number, wh?: WorkHours | null): { time: string; duration: number } {
   const usual = clientId ? usualSlot(appts, clientId) : null;
   const duration = usual?.duration ?? DEFAULT_APPT_MIN;
   if (usual && !clashes({ id: '__new', date, time: usual.time, duration }, appts).length && (nowMin == null || toMinutes(usual.time) > nowMin)) return usual;
-  return { time: firstFreeHour(appts, date, duration, { nowMin }) ?? usual?.time ?? '17:00', duration };
+  return { time: firstFreeHour(appts, date, duration, { nowMin, wh }) ?? usual?.time ?? '17:00', duration };
 }

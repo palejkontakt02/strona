@@ -9,7 +9,8 @@ import { emailTrainer } from './mail';
 import { useDialog } from '../components/useDialog';
 import { applyChanges, revertChanges, withEntry, type Change, type ClientEntryKind, type Db, type Repository } from './db';
 import { createEmpty, createSeed } from './seed';
-import { APPLY_TIMEOUT_MS, Outbox, isNetworkError, withTimeout } from './outbox';
+import { APPLY_TIMEOUT_MS, Outbox, changeKey, isNetworkError, withTimeout } from './outbox';
+import { callItem, changeItem, stampTimes, type SentItem, type WaitItem } from '../lib/queueView';
 import { changeLabel, enqueueCall, errorText, journal, readCalls, readRejected, writeCalls, writeRejected, type QueuedCall, type Rejected } from './callQueue';
 import { vacationAutoReply } from '../lib/trainerProfile';
 import { getTrainerProfileCache } from './trainerProfile';
@@ -76,10 +77,22 @@ interface StoreValue {
   cloud: boolean;
   /** Dane na ekranie pochodzą ze świeżego pobrania z chmury (nie z kopii na urządzeniu) — dopiero wtedy wolno zapisywać automatycznie. */
   fresh: boolean;
+  /** Kiedy ostatnio pobrano świeże dane z serwera (ISO; tryb lokalny: dane są zawsze tutaj). */
+  freshAt: string | null;
+  /** Pobiera wszystko od nowa i czeka na zapis w telefonie; false = brak sieci, zostaje poprzedni stan. */
+  refresh: () => Promise<boolean>;
+  /** Id osób, których dane naprawdę leżą w kopii na tym urządzeniu. */
+  pocketed: () => Promise<string[]>;
   /** Zapisy zrobione bez internetu, które czekają na wysłanie (kolejka offline). */
   pending: number;
   /** Ponów wysyłkę czekających zapisów teraz. */
-  sendPending: () => void;
+  sendPending: () => Promise<void>;
+  /** Co dokładnie czeka w telefonie i od kiedy (widok „Co czeka w telefonie”). */
+  waiting: WaitItem[];
+  /** Co z kolejki doszło, odkąd aplikacja jest otwarta (najnowsze pierwsze). */
+  sentLog: SentItem[];
+  /** Klucze zapisów, których serwer jeszcze nie potwierdził: kolejka i to, co właśnie leci (mały znak przy seriach). */
+  unsent: ReadonlySet<string>;
   /** Zmiany, których baza nie przyjęła — nie znikają po cichu (ponów / pobierz / odrzuć). */
   rejected: Rejected[];
   retryRejected: (id: string) => Promise<void>;
@@ -158,6 +171,27 @@ export function StoreProvider({
     setCallCount(list.length);
   }, []);
 
+  // opis kolejki dla człowieka; samej kolejki i jej gwarancji to nie dotyka
+  const timesRef = useRef<Record<string, string>>({});
+  const flyingRef = useRef<Change[][]>([]);
+  const [queueTick, setQueueTick] = useState(0);
+  const [sentLog, setSentLog] = useState<SentItem[]>([]);
+  const nameOf = useCallback((id: string) => (scopeRef.current.startsWith('client') ? undefined : dbRef.current?.clients.find((c) => c.id === id)?.name.split(' ')[0]), []);
+  const stampQueue = useCallback(() => {
+    timesRef.current = stampTimes(timesRef.current, (outbox.current?.items ?? []).map(changeKey));
+    try {
+      const key = `fitowa-outbox-at:${scopeRef.current}`;
+      if (Object.keys(timesRef.current).length) localStorage.setItem(key, JSON.stringify(timesRef.current));
+      else localStorage.removeItem(key);
+    } catch {
+      // sama informacja „od kiedy”: bez pamięci zostaje w tej karcie
+    }
+    setQueueTick((n) => n + 1);
+  }, []);
+  const logSent = useCallback((it: WaitItem) => setSentLog((l) => [{ ...it, sentAt: new Date().toISOString() }, ...l.filter((x) => x.key !== it.key)].slice(0, 30)), []);
+
+  const [freshAt, setFreshAt] = useState<string | null>(null);
+
   const load = useCallback(async (quiet = false) => {
     const p = loadInner(quiet);
     lastLoad = p;
@@ -169,11 +203,28 @@ export function StoreProvider({
     try {
       if (!outbox.current) {
         const scope = (await repo.outboxScope?.().catch(() => null)) ?? 'local';
-        outbox.current = new Outbox(repo, scope, setPending);
+        outbox.current = new Outbox(repo, scope, (n) => {
+          setPending(n);
+          stampQueue();
+        });
         outbox.current.onFailed = (ch, e) => addRejected({ label: changeLabel(ch), error: errorText(e), change: ch });
-        outbox.current.onSent = (ch) => void recent.current.push({ at: Date.now(), changes: [ch] });
+        outbox.current.onSent = (ch) => {
+          recent.current.push({ at: Date.now(), changes: [ch] });
+          logSent(changeItem(ch, undefined, nameOf));
+        };
         setPending(outbox.current.items.length);
         scopeRef.current = scope;
+        try {
+          timesRef.current = JSON.parse(localStorage.getItem(`fitowa-outbox-at:${scope}`) ?? '{}') ?? {};
+        } catch {
+          timesRef.current = {};
+        }
+        setQueueTick((n) => n + 1);
+        try {
+          setFreshAt(localStorage.getItem(`fitowa-fresh-at:${scope}`));
+        } catch {
+          // bez godziny
+        }
         callsRef.current = readCalls(scope);
         setCallCount(callsRef.current.length);
         rejectedRef.current = readRejected(scope);
@@ -207,7 +258,16 @@ export function StoreProvider({
       const merged = applyCalls(outbox.current.merge(next), journal(callsRef.current, inflightRef.current));
       shownSeq.current = seq;
       setDb(recent.current.reduce((d, r) => (r.fx ? r.fx(d) : applyChanges(d, r.changes ?? [])), merged));
-      if (!repo.stale) setFresh(true);
+      if (!repo.stale) {
+        setFresh(true);
+        const at = new Date(t0).toISOString();
+        setFreshAt(at);
+        try {
+          if (cloud) localStorage.setItem(`fitowa-fresh-at:${scopeRef.current}`, at);
+        } catch {
+          // sama informacja o godzinie
+        }
+      }
       setLoadError(null);
     } catch (e) {
       lastFresh.current = 0;
@@ -223,6 +283,21 @@ export function StoreProvider({
   useEffect(() => {
     void load();
   }, [load]);
+
+  const pocketed = useCallback(async () => {
+    const d = cloud && repo.loadCached ? await repo.loadCached().catch(() => null) : dbRef.current;
+    return (d?.clients ?? []).map((c) => c.id);
+  }, [cloud, repo]);
+  const refresh = useCallback(async () => {
+    const started = Date.now();
+    await load(true);
+    // lastFresh = 0 po nieudanym pobraniu (brak sieci albo błąd)
+    if (lastFresh.current < started) return false;
+    // kopia na urządzeniu nadąża za ekranem z opóźnieniem: tu czekamy, aż naprawdę się zapisze
+    await new Promise((ok) => setTimeout(ok, 0));
+    if (cloud && repo.saveCached && dbRef.current) await repo.saveCached(dbRef.current).catch(() => undefined);
+    return true;
+  }, [load, cloud, repo]);
 
   // pierwsze pobranie się nie udało (dane z kopii): ponawiaj co 30 s, aż dojdą świeże — bez czekania na schowanie aplikacji
   useEffect(() => {
@@ -328,6 +403,7 @@ export function StoreProvider({
           await runCall(c);
           sent++;
           keep((d) => applyCalls(d, [c]));
+          logSent(callItem(c));
         } catch (e) {
           if (isNetworkError(e)) break;
           failed++;
@@ -342,7 +418,7 @@ export function StoreProvider({
     return run.finally(() => {
       flushingCalls.current = null;
     });
-  }, [runCall, addRejected, setCalls, keep]);
+  }, [runCall, addRejected, setCalls, keep, logSent]);
 
   /** Wpis podopiecznego: od razu do bazy, bez zasięgu — do kolejki ('queued'). Odmowa bazy — wyjątek. */
   const viaQueue = useCallback(
@@ -406,6 +482,7 @@ export function StoreProvider({
         if (r.change) await repo.apply([r.change]);
         else if (r.call) await runCall(r.call);
         setRejected(rejectedRef.current.filter((x) => x.id !== id));
+        logSent(r.change ? changeItem(r.change, undefined, nameOf) : callItem(r.call!));
         toast('Zapisane.');
         void load();
       } catch (e) {
@@ -413,7 +490,7 @@ export function StoreProvider({
         toast(isNetworkError(e) ? 'Brak internetu. Spróbuj, gdy wróci połączenie.' : 'Baza dalej tego nie przyjmuje. Pobierz zmianę i napisz do trenera albo odrzuć.');
       }
     },
-    [repo, runCall, setRejected, toast, load],
+    [repo, runCall, setRejected, toast, load, logSent, nameOf],
   );
   const dropRejected = useCallback((id?: string) => setRejected(id ? rejectedRef.current.filter((x) => x.id !== id) : []), [setRejected]);
 
@@ -448,6 +525,11 @@ export function StoreProvider({
       });
       const mark = { at: Date.now(), changes };
       recent.current.push(mark);
+      const fly = (on: boolean) => {
+        flyingRef.current = on ? [...flyingRef.current, changes] : flyingRef.current.filter((x) => x !== changes);
+        setQueueTick((n) => n + 1);
+      };
+      if (cloud) fly(true);
       try {
         // brak sieci: zmiana zostaje na ekranie i w kolejce na tym urządzeniu, wyśle się sama
         const had = outbox.current?.items.length ?? 0;
@@ -465,9 +547,11 @@ export function StoreProvider({
         if (was) setDb((cur) => (cur ? revertChanges(cur, was, changes) : cur));
         if (typeof navigator === 'undefined' || navigator.onLine) void load();
         return false;
+      } finally {
+        if (cloud) fly(false);
       }
     },
-    [toast, repo, load],
+    [toast, repo, load, cloud],
   );
 
   const saveCheckin = useCallback(
@@ -835,12 +919,23 @@ export function StoreProvider({
     [toast, repo, setCalls],
   );
 
+  const waiting = useMemo(
+    () => [...(outbox.current?.items ?? []).map((ch) => changeItem(ch, timesRef.current[changeKey(ch)], nameOf)), ...callsRef.current.map(callItem)],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [queueTick, callCount, pending, nameOf],
+  );
+  const unsent = useMemo(
+    () => new Set([...(outbox.current?.items ?? []), ...flyingRef.current.flat()].map(changeKey)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [queueTick, pending],
+  );
+
   const value = useMemo(
     () =>
       db
-        ? { db, latestDb, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, classSignup, markAnn, myReferrals, leads, saveLead, deleteLead, cloud, fresh, signOut, pending: pending + callCount, sendPending: () => void sendPending(), rejected, retryRejected, dropRejected }
+        ? { db, latestDb, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, classSignup, markAnn, myReferrals, leads, saveLead, deleteLead, cloud, fresh, freshAt, refresh, pocketed, signOut, pending: pending + callCount, sendPending, waiting, sentLog, unsent, rejected, retryRejected, dropRejected }
         : null,
-    [db, latestDb, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, classSignup, markAnn, myReferrals, leads, saveLead, deleteLead, cloud, fresh, signOut, pending, callCount, sendPending, rejected, retryRejected, dropRejected],
+    [db, latestDb, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, classSignup, markAnn, myReferrals, leads, saveLead, deleteLead, cloud, fresh, freshAt, refresh, pocketed, signOut, pending, callCount, sendPending, waiting, sentLog, unsent, rejected, retryRejected, dropRejected],
   );
   if (loadError)
     return (
@@ -1006,6 +1101,14 @@ export function ReadOnlyStore({ children, message = 'To tylko podgląd. Nic się
       saveLead: no,
       deleteLead: no,
       fresh: false,
+      // kolejka tego telefonu należy do trenera, nie do oglądanej osoby
+      pending: 0,
+      sendPending: () => Promise.resolve(),
+      waiting: [],
+      sentLog: [],
+      rejected: [],
+      retryRejected: () => Promise.resolve(),
+      dropRejected: () => undefined,
     };
   }, [v, message]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

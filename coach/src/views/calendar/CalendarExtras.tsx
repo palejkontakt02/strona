@@ -15,6 +15,7 @@ import { hoursText, weekLoad } from '../../lib/occupancy';
 import { BLOCK_KINDS, blockAppts, blockIdOf, blockWhen, isBlockAppt, removeBlock, type BlockKind, type TimeBlock } from '../../lib/timeBlocks';
 import { rangeLabel } from '../../lib/weekReview';
 import { useNav } from '../../nav';
+import { HoursModal } from './HoursModal';
 import { useStandingSync } from './standingSync';
 import '../../styles/b5-trener.css';
 
@@ -63,6 +64,7 @@ export function CalendarExtras({ ws, anchor, canEdit }: { ws: ISODate; anchor: I
   const [block, setBlock] = useState<{ date: ISODate; edit?: TimeBlock } | null>(null);
   const [load, setLoad] = useState(false);
   const [hol, setHol] = useState(false);
+  const [hours, setHours] = useState(false);
   // blokady czasu i godziny pracy są w profilu trenera, a propozycje terminów idą jako jego wiadomości: współpracownik ich nie zapisze
   const staff = useCan().staff;
   useStandingSync();
@@ -91,7 +93,13 @@ export function CalendarExtras({ ws, anchor, canEdit }: { ws: ISODate; anchor: I
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => setLoad(true)}>
           <Icon name="dash" size={14} /> Obłożenie tygodnia
         </button>
+        {!staff && (
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setHours(true)}>
+            <Icon name="watch" size={14} /> Godziny pracy
+          </button>
+        )}
       </div>
+      {hours && <HoursModal onClose={() => setHours(false)} />}
       {inHoliday.length > 0 && (
         <div className="b5-hol-banner" role="status">
           <span>
@@ -297,7 +305,7 @@ function LoadModal({ ws, onClose }: { ws: ISODate; onClose: () => void }) {
               ))}
             </ul>
           )}
-          <p className="muted small">Liczone z godzin pracy w profilu. Przerwy i czas prywatny nie wchodzą do czasu pracy. „Zaproponuj” kopiuje gotowy tekst do wklejenia w rozmowie.</p>
+          <p className="muted small">Liczone z Twoich godzin pracy (przycisk „Godziny pracy” nad kalendarzem). Przerwy i czas prywatny nie wchodzą do czasu pracy. „Zaproponuj” kopiuje gotowy tekst do wklejenia w rozmowie.</p>
         </>
       )}
     </Modal>

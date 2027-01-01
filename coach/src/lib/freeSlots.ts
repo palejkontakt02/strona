@@ -9,6 +9,11 @@ export interface WorkHours {
   from: string;
   to: string;
   days: number[];
+  /**
+   * Każdy dzień ma własne godziny (lib/workWeek.ts): klucz „1”–„7”, kilka zakresów = przerwa między nimi.
+   * Gdy jest, liczy się tylko on; `from`, `to` i `days` to wtedy skrót (najwcześniej, najpóźniej, które dni).
+   */
+  week?: Record<string, { from: string; to: string }[]>;
 }
 
 /** Przedział w minutach od północy [from, to). */
@@ -26,9 +31,23 @@ export const dow = (iso: ISODate) => {
   return ((new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7) + 1;
 };
 
-/** Godziny pracy danego dnia; bez profilu: pn–pt 7–21, sob 8–14, niedziela wolna. */
+/** Zakresy pracy danego dnia, po kolei (dwa = dzień z przerwą). Jedno źródło dla wolnych terminów, obłożenia i podpowiedzi. */
+export function spansOn(date: ISODate, wh?: WorkHours | null): Span[] {
+  if (wh?.week)
+    return (wh.week[String(dow(date))] ?? [])
+      .map((s) => ({ from: toMinutes(s.from), to: toMinutes(s.to) }))
+      .filter((s) => s.to > s.from);
+  const h = hoursOn(date, wh);
+  return h ? [h] : [];
+}
+
+/** Godziny pracy danego dnia od pierwszej do ostatniej; bez profilu: pn–pt 7–21, sob 8–14, niedziela wolna. */
 export function hoursOn(date: ISODate, wh?: WorkHours | null): Span | null {
   const d = dow(date);
+  if (wh?.week) {
+    const s = spansOn(date, wh);
+    return s.length ? { from: s[0].from, to: s[s.length - 1].to } : null;
+  }
   if (wh && wh.from && wh.to && Array.isArray(wh.days)) {
     if (!wh.days.includes(d)) return null;
     const from = toMinutes(wh.from);
@@ -75,8 +94,8 @@ export function freeSlots(
     off?: { from: ISODate; to: ISODate } | null;
   } = {},
 ): Span[] {
-  const h = hoursOn(date, wh);
-  if (!h) return [];
+  const spans = spansOn(date, wh);
+  if (!spans.length) return [];
   if (
     opts.off &&
     opts.off.from &&
@@ -86,19 +105,21 @@ export function freeSlots(
   )
     return [];
   const min = opts.min ?? MIN_FREE;
-  const start =
-    opts.notBefore != null
-      ? Math.max(h.from, Math.ceil(opts.notBefore / 15) * 15)
-      : h.from;
+  const busy = busyOn(appts, date);
   const out: Span[] = [];
-  let cur = start;
-  for (const b of busyOn(appts, date)) {
-    if (b.to <= cur) continue;
-    if (b.from >= h.to) break;
-    if (b.from - cur >= min) out.push({ from: cur, to: b.from });
-    cur = Math.max(cur, b.to);
+  for (const h of spans) {
+    let cur =
+      opts.notBefore != null
+        ? Math.max(h.from, Math.ceil(opts.notBefore / 15) * 15)
+        : h.from;
+    for (const b of busy) {
+      if (b.to <= cur) continue;
+      if (b.from >= h.to) break;
+      if (b.from - cur >= min) out.push({ from: cur, to: b.from });
+      cur = Math.max(cur, b.to);
+    }
+    if (h.to - cur >= min) out.push({ from: cur, to: h.to });
   }
-  if (h.to - cur >= min) out.push({ from: cur, to: h.to });
   return out;
 }
 

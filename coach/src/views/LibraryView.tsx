@@ -1,3 +1,5 @@
+import { OwnFilmButton } from '../components/OwnFilm';
+import { isUploadedFilm } from '../lib/offlineFilms';
 import { useCan } from '../data/access';
 import { safeUrl } from '../format';
 import { useState } from 'react';
@@ -118,6 +120,7 @@ export function LibraryView() {
               {items.map((e) => (
                 <li key={e.id} className="row lib-row" onClick={(ev) => !(ev.target as HTMLElement).closest('a,button') && openModal({ kind: 'exercise', exercise: e })}>
                   <span className="grow">{e.name}</span>
+                  {isUploadedFilm(e.video) && <OwnFilmButton film={e.video!} name={e.name} />}
                   {safeUrl(e.video) && (
                     <a href={safeUrl(e.video)} target="_blank" rel="noreferrer" className="small" onClick={(ev) => ev.stopPropagation()}>
                       wideo ↗

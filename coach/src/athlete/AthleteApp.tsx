@@ -23,10 +23,12 @@ import { LineChart, WeightTrendChart } from "../components/charts";
 import { weightTrend, weightTrendText } from "../lib/progress";
 import { Icon, Seg } from "../components/ui";
 import { Sheet } from "../components/Sheet";
+import { ArrivalLink, FirstVisitCard } from "./Arrival";
 import { PalettePicker } from "../components/PalettePicker";
 import { PushSettings } from "../components/PushSettings";
 import { PlanTable } from "../components/PlanTable";
 import { refreshPush } from "../data/push";
+import { OfflinePackButton, usePackCleanup } from "./OfflinePack";
 import { OfflineBadge } from "../components/OfflineBadge";
 import type {
   Checkin,
@@ -359,6 +361,7 @@ function AthleteScreens({
   readOnly,
 }: AthleteAppProps) {
   const { db, toast, ask, apply, saveCheckin, movePlanWorkout, skipPlanWorkout } = useStore();
+  usePackCleanup(clientId);
   const client = clientById(db, clientId);
   const [run, setRun] = useState<Run | null>(() => (readOnly ? null : loadRun(clientId)));
   // „Zapisz zrobione” z karty przerwanego treningu: odtwarzacz otwiera od razu podsumowanie
@@ -1301,12 +1304,12 @@ function TodayTab({
     .sort((a, b) => b.date.localeCompare(a.date))[0];
 
   // „Zrób dziś”: najbliższy trening z planu wypada dopiero w kolejnym dniu
-  const heroLater = (() => {
-    if (!nx || !plan) return false;
+  const packDay = (() => {
+    if (!nx || !plan) return undefined;
     const d = workoutDate(plan, plan.weeks.indexOf(nx.week), nx.workout);
-    const when = d && d < today && planDue(d, today, sessions, plan.id) !== "overdue" ? nextDate(plan, nx, today) : d;
-    return !!when && when > today;
+    return d && d < today && planDue(d, today, sessions, plan.id) !== "overdue" ? nextDate(plan, nx, today) : d;
   })();
+  const heroLater = !!packDay && packDay > today;
   return (
     <div className="ath-home fade">
       {/* bez powitania: ekran zaczyna się od dzisiejszej jednostki (data nad nią, mała) */}
@@ -1673,7 +1676,8 @@ function TodayTab({
               <span>
                 <b>Wizyta z trenerem: {visitText}</b>
                 {loc ? ` · ${loc}` : ""}. Robicie ten trening razem. Start
-                tylko, jeśli ćwiczysz sam(a).
+                tylko, jeśli ćwiczysz sam(a).{" "}
+                <ArrivalLink a={visit!} />
               </span>
             </p>
           )}
@@ -1717,6 +1721,7 @@ function TodayTab({
                 </div>
               );
             })()}
+          <OfflinePackButton key={nx.workout.id} clientId={client.id} planId={plan?.id} workout={nx.workout} when={packDay && packDay > today ? fmtLong(packDay) : "Następny trening"} />
           {peek &&
             (() => {
               const last = sessions.find(
@@ -1797,6 +1802,7 @@ function TodayTab({
 
       {!run && !away && client.maxTry && !tryDone(sessions, client.maxTry) && <MaxTryCard grant={client.maxTry} onOpen={onMaxTry} />}
 
+      <FirstVisitCard a={upcoming[0]} clientId={clientId} />
       {otherVisit && (
         <section className="acard next-visit" aria-label={`Następna wizyta: ${otherVisit.kind}`}>
           <Icon name="cal" size={20} />
@@ -1807,7 +1813,8 @@ function TodayTab({
             </strong>
             {db.locations.find((l) => l.id === otherVisit.locationId)?.name && (
               <span className="muted small"> · {db.locations.find((l) => l.id === otherVisit.locationId)?.name}</span>
-            )}
+            )}{" "}
+            <ArrivalLink a={otherVisit} />
           </span>
         </section>
       )}
@@ -1818,7 +1825,8 @@ function TodayTab({
           <span>
             <span className="eyebrow">Wizyta z trenerem</span>
             <strong className="next-visit-when first-cap">{visitText}</strong>
-            {loc && <span className="muted small"> · {loc}</span>}
+            {loc && <span className="muted small"> · {loc}</span>}{" "}
+            <ArrivalLink a={visit} />
           </span>
         </section>
       )}

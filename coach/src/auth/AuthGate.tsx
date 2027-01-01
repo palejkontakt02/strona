@@ -1,3 +1,4 @@
+import { clearOfflineFilms } from '../data/offlineFilms';
 import type { Session } from '@supabase/supabase-js';
 import { ReferLanding } from './ReferLanding';
 import { refFromSearch } from '../lib/referral';
@@ -173,8 +174,9 @@ const signOut = async () => {
   await Promise.race([disablePush().catch(() => undefined), new Promise((ok) => setTimeout(ok, 3000))]);
   // dane z urządzenia (kopia do pracy offline, zapamiętana rola) nie zostają po wylogowaniu
   await clearSnapshots();
+  await clearOfflineFilms();
   try {
-    for (const k of Object.keys(localStorage)) if (k.startsWith('fitowa-role:')) localStorage.removeItem(k);
+    for (const k of Object.keys(localStorage)) if (k.startsWith('fitowa-role:') || k.startsWith('fitowa-fresh-at:')) localStorage.removeItem(k);
   } catch {
     // bez localStorage
   }
