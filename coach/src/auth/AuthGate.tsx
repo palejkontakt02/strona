@@ -16,6 +16,7 @@ import { readTrialCode, hasTrialParam } from '../lib/trial';
 import { needsMfaCode } from '../lib/mfa';
 import { MfaChallenge } from './MfaChallenge';
 import { TrialGuest, TrialInvalid } from './TrialGuest';
+import { HallScreen, isHallUrl } from '../views/HallScreen';
 import { AccessProvider } from '../data/access';
 import { createStaffCloudRepository, createStaffDemoRepository, fetchStaffSnapshot, type StaffSnapshot } from '../data/staffRepository';
 import { DEMO_AS_KEY, localAccess, localStaffMember } from '../data/staff';
@@ -38,6 +39,8 @@ export function Root() {
   // link polecający od podopiecznego (?od=KOD): formularz kontaktu dla znajomego, bez konta
   const ref = refFromSearch(location.search);
   if (ref) return <ReferLanding code={ref} cloud={cloudMode()} />;
+  // ekran sali (telewizor na zajęciach grupowych): bez logowania, łączy się kodem z telefonu trenera (sekcja 63)
+  if (isHallUrl(location.search)) return <HallScreen />;
   return <RootApp />;
 }
 

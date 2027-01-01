@@ -104,6 +104,7 @@ import { TodayHabits } from "./TodayHabits";
 import { ReturnCard } from "./ReturnCard";
 import { NutritionCard } from "./Nutrition";
 import { TrainerTab } from "./TrainerTab";
+import { ClassLiveCard } from "./ClassLive";
 import { MyData } from "./MyData";
 import { ProgressExtra } from "./progress/ProgressExtra";
 import { ProgressHub } from "./progress/ProgressHub";
@@ -891,6 +892,8 @@ export function AthleteApp({
         />
       ) : (
         <>
+          {/* trwające zajęcia grupowe: wspólny stoper i własna stacja (athlete/ClassLive.tsx) */}
+          {tab === "today" && mode !== "preview" && <ClassLiveCard client={client} />}
           {tab === "today" && (
             <TodayTab
               clientId={clientId}

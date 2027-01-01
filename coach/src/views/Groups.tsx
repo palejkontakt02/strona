@@ -6,6 +6,7 @@ import { del, put, type Change } from '../data/db';
 import { useStore } from '../data/store';
 import { fmtDay, fmtWeekday, plural, uid } from '../format';
 import { useNav } from '../nav';
+import { GroupLive, liveInProgress } from './live/GroupLive';
 import { addDays, todayISO } from '../lib/dates';
 import { pastForm } from '../lib/gender';
 import { planWeek } from '../lib/groupPlan';
@@ -23,7 +24,7 @@ import '../styles/grupy.css';
 const osob = (n: number) => `${n} ${plural(n, 'osoba', 'osoby', 'osób')}`;
 const dateTime = (iso: string) => new Date(iso).toLocaleString('pl-PL', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
-type Screen = { k: 'card' } | { k: 'plan' } | { k: 'att' } | { k: 'ann' } | { k: 'blocks'; classId?: string } | { k: 'class'; classId: string };
+type Screen = { k: 'card' } | { k: 'plan' } | { k: 'att' } | { k: 'ann' } | { k: 'blocks'; classId?: string } | { k: 'class'; classId: string } | { k: 'live'; classId: string };
 
 export function GroupsView({ onPeople }: { onPeople: () => void }) {
   const { db } = useStore();
@@ -119,7 +120,8 @@ export function GroupsView({ onPeople }: { onPeople: () => void }) {
             {screen.k === 'att' && <AttendanceView group={group} onBack={toCard} />}
             {screen.k === 'ann' && <AnnouncementsView group={group} onBack={toCard} />}
             {screen.k === 'blocks' && <ClassBuilder group={group} classId={screen.classId} onBack={() => (screen.classId ? setScreen({ k: 'class', classId: screen.classId }) : toCard())} />}
-            {screen.k === 'class' && <ClassView group={group} classId={screen.classId} onBack={toCard} onBlocks={() => setScreen({ k: 'blocks', classId: screen.classId })} />}
+            {screen.k === 'class' && <ClassView group={group} classId={screen.classId} onBack={toCard} onBlocks={() => setScreen({ k: 'blocks', classId: screen.classId })} onLive={() => setScreen({ k: 'live', classId: screen.classId })} />}
+            {screen.k === 'live' && <LiveHost group={group} classId={screen.classId} onExit={toCard} />}
           </div>
         )}
       </section>
@@ -140,6 +142,15 @@ export function GroupsView({ onPeople }: { onPeople: () => void }) {
 
 /* ---------- karta grupy (95) ---------- */
 
+/** Zajęcia na żywo (views/live/GroupLive.tsx): termin wyliczony tak samo jak na ekranie zajęć. */
+function LiveHost({ group, classId, onExit }: { group: Group; classId: string; onExit: () => void }) {
+  const { db } = useStore();
+  const today = todayISO();
+  const cls = occurrences([group], (db.group_classes ?? []).filter((c) => c.groupId === group.id), addDays(today, -400), addDays(today, 60)).find((o) => o.cls.id === classId)?.cls;
+  if (!cls) return <GroupTop back={group.name} onBack={onExit} title="Zajęcia" sub="Tych zajęć już nie ma (zmienił się stały termin grupy)." />;
+  return <GroupLive group={group} cls={cls} onExit={onExit} />;
+}
+
 function GroupCardView({ group, onBack, onEdit, go }: { group: Group; onBack: () => void; onEdit: () => void; go: (s: Screen) => void }) {
   const { db } = useStore();
   const { openClient } = useNav();
@@ -156,6 +167,7 @@ function GroupCardView({ group, onBack, onEdit, go }: { group: Group; onBack: ()
   // lista obecności: dzisiejsze zajęcia, a gdy ich nie ma, ostatnie bez zapisanej listy albo najbliższe
   const pending = occurrences([group], classes.filter((c) => c.groupId === group.id), addDays(today, -14), today).filter((o) => !o.cls.cancelled && !o.cls.attendance);
   const listFor: Occurrence | undefined = pending.find((o) => o.cls.date === today) ?? pending[pending.length - 1] ?? upcoming[0];
+  const todayCls = occurrences([group], classes.filter((c) => c.groupId === group.id), today, today).find((o) => !o.cls.cancelled)?.cls;
   const past = occurrences([group], classes.filter((c) => c.groupId === group.id), addDays(today, -21), today).filter((o) => !o.cls.cancelled && !upcoming.some((u) => u.cls.id === o.cls.id)).slice(-3).reverse();
   const anns = group.announcements ?? [];
   const rows: [string, ReactNode][] = [
@@ -274,6 +286,11 @@ function GroupCardView({ group, onBack, onEdit, go }: { group: Group; onBack: ()
         </div>
       )}
 
+      {todayCls && (
+        <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => go({ k: 'live', classId: todayCls.id })}>
+          {todayCls.summary ? 'Podsumowanie dzisiejszych zajęć' : liveInProgress(todayCls.id) ? 'Wróć do zajęć' : `Zacznij zajęcia · ${todayCls.time}`}
+        </button>
+      )}
       <div className="grp-actions static">
         <button type="button" className="btn btn-secondary" onClick={() => go({ k: 'ann' })} disabled={!people.length}>
           Napisz do grupy
@@ -442,7 +459,7 @@ function GroupEditModal({ group, onClose, onSaved }: { group?: Group; onClose: (
 
 /* ---------- zajęcia: lista zapisanych i lista obecności (36) ---------- */
 
-function ClassView({ group, classId, onBack, onBlocks }: { group: Group; classId: string; onBack: () => void; onBlocks: () => void }) {
+function ClassView({ group, classId, onBack, onBlocks, onLive }: { group: Group; classId: string; onBack: () => void; onBlocks: () => void; onLive: () => void }) {
   const { db, apply, ask, toast } = useStore();
   const today = todayISO();
   const classes = db.group_classes ?? [];
@@ -553,6 +570,11 @@ function ClassView({ group, classId, onBack, onBlocks }: { group: Group; classId
         </div>
       </div>
       {!canMark && !cls.cancelled && <p className="small muted">Listę obecności odhaczysz w dniu zajęć.</p>}
+      {!cls.cancelled && (cls.summary || cls.date === today) && (
+        <button type="button" className="btn btn-primary btn-lg btn-block" onClick={onLive}>
+          {cls.summary ? 'Podsumowanie zajęć' : liveInProgress(cls.id) ? 'Wróć do zajęć' : 'Zacznij zajęcia'}
+        </button>
+      )}
       <div className="card grp-nav">
         <NavRow label="Układ i sprzęt na te zajęcia" hint={cls.blocks ? 'własny układ' : group.blocks?.length ? 'domyślny grupy' : 'brak układu'} onClick={onBlocks} />
         <button type="button" className="grp-navrow" onClick={() => void cancel()}>
