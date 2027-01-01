@@ -5417,3 +5417,742 @@ end $$;
 revoke execute on function public.push_on_sessions() from public, anon, authenticated;
 
 notify pgrst, 'reload schema';
+
+-- ------------------------------------------------------------------------------------------------------------
+-- 72. Rozmowa i powiadomienia (runda 7, zespół C). Można uruchomić ponownie. Wymaga sekcji 15, 20, 21, 25, 29, 33, 42 i 47.
+--     180 „Wyślij jutro rano”: tabela scheduled_messages (czyta tylko trener; w clients.data nic nie ma, więc
+--         podopieczny nie widzi jej żadną drogą). Wysyła baza (zadanie fitowa-push-minute co 5 minut), także przy
+--         zamkniętej aplikacji. Jedna transakcja: wiadomość w rozmowie, usunięcie z kolejki i powiadomienie.
+--     181 „Popraw wysłaną”: edit_message, 15 minut od godziny zapisu W BAZIE, tylko własna; wcześniejsza treść w prev.
+--     183 „Do omówienia”: clients.data.talk tylko przez talk_save. Prywatne punkty trenera są w trainer_notes.
+--     185, 186: push_prefs (cisza nocna i kategorie, na konto) i push_held (wstrzymane). Decyduje push_send.
+--     194 „Plan na gorszy dzień”: clients.data.badDay przez save_bad_day; powiadomienie raz dziennie i tylko, gdy
+--         trening z planu na dziś nadal czeka.
+--     Podmienione funkcje: push_send (sekcja 20), auto_message_deliver (sekcja 29), push_on_clients (sekcja 47).
+--     Wyłączenie zadania: select cron.unschedule('fitowa-push-minute');
+-- ------------------------------------------------------------------------------------------------------------
+
+-- Zegar powiadomień. Osobna funkcja tylko po to, żeby testy mogły ustawić inną godzinę.
+create or replace function public.push_now() returns timestamptz language sql stable set search_path = public as $$ select now() $$;
+revoke all on function public.push_now() from public, anon, authenticated;
+
+-- a) Cisza nocna i wybór powiadomień
+create table if not exists public.push_prefs (
+  user_id uuid primary key references auth.users on delete cascade,
+  quiet boolean not null default false,
+  q_from smallint not null default 1290 check (q_from between 0 and 1439), -- minuta doby, czas polski (21:30)
+  q_to smallint not null default 390 check (q_to between 0 and 1439),      -- 6:30
+  urgent boolean not null default true,
+  off text[] not null default '{}',
+  visits text not null default 'all' check (visits in ('all', 'cancel', 'off')),
+  updated_at timestamptz not null default now()
+);
+alter table public.push_prefs enable row level security;
+revoke all on public.push_prefs from anon, authenticated;
+
+create table if not exists public.push_held (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users on delete cascade,
+  role text not null,
+  client_id text,
+  title text not null,
+  body text not null default '',
+  url text not null default '/app/',
+  tag text,
+  at timestamptz not null default now()
+);
+create index if not exists push_held_user_idx on public.push_held (user_id, id);
+alter table public.push_held enable row level security;
+revoke all on public.push_held from anon, authenticated;
+
+create or replace function public.push_prefs_json(p_user uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce((select jsonb_build_object('quiet', quiet, 'from', q_from, 'to', q_to, 'urgent', urgent, 'off', to_jsonb(off), 'visits', visits)
+                   from push_prefs where user_id = p_user),
+                  '{"quiet": false, "from": 1290, "to": 390, "urgent": true, "off": [], "visits": "all"}'::jsonb);
+$$;
+revoke all on function public.push_prefs_json(uuid) from public, anon, authenticated;
+
+create or replace function public.my_push_prefs() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Brak dostępu'; end if;
+  return push_prefs_json(auth.uid());
+end $$;
+revoke all on function public.my_push_prefs() from public, anon;
+grant execute on function public.my_push_prefs() to authenticated;
+
+create or replace function public.save_push_prefs(p_prefs jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare f int; t int; o text[];
+begin
+  if auth.uid() is null or not (is_trainer() or exists (select 1 from my_client_ids())) then raise exception 'Brak dostępu'; end if;
+  if jsonb_typeof(p_prefs) is distinct from 'object' or jsonb_typeof(p_prefs -> 'quiet') is distinct from 'boolean' or jsonb_typeof(p_prefs -> 'urgent') is distinct from 'boolean'
+     or jsonb_typeof(p_prefs -> 'from') is distinct from 'number' or jsonb_typeof(p_prefs -> 'to') is distinct from 'number'
+     or jsonb_typeof(p_prefs -> 'off') is distinct from 'array' or coalesce(p_prefs ->> 'visits', '') not in ('all', 'cancel', 'off') then
+    raise exception 'Złe ustawienia powiadomień';
+  end if;
+  f := (p_prefs ->> 'from')::numeric::int; t := (p_prefs ->> 'to')::numeric::int;
+  if f not between 0 and 1439 or t not between 0 and 1439 or f = t then raise exception 'Zła godzina'; end if;
+  select coalesce(array_agg(distinct x), '{}') into o from jsonb_array_elements_text(p_prefs -> 'off') x
+  where x in ('messages', 'training', 'habits', 'payments', 'reports', 'leads');
+  insert into push_prefs (user_id, quiet, q_from, q_to, urgent, off, visits, updated_at)
+  values (auth.uid(), (p_prefs ->> 'quiet')::boolean, f, t, (p_prefs ->> 'urgent')::boolean, o, p_prefs ->> 'visits', now())
+  on conflict (user_id) do update set quiet = excluded.quiet, q_from = excluded.q_from, q_to = excluded.q_to,
+    urgent = excluded.urgent, off = excluded.off, visits = excluded.visits, updated_at = now();
+  return push_prefs_json(auth.uid());
+end $$;
+revoke all on function public.save_push_prefs(jsonb) from public, anon;
+grant execute on function public.save_push_prefs(jsonb) to authenticated;
+
+-- Rodzaj powiadomienia po znaczniku (tag). Nieznany znacznik = null: zawsze przychodzi.
+create or replace function public.push_category(p_tag text, p_title text) returns text
+language sql immutable set search_path = public as $$
+  select case
+    when p_tag like 'urgent-%' or p_tag like 'pain-%' then 'urgent'
+    when p_tag = 'reply' or p_tag like 'note-%' or p_tag like 'react-%' or p_tag like 'inbox-%' then 'messages'
+    when p_tag in ('appt', 'visit') or p_tag like 'appt-reply-%' or (p_tag = 'daily' and p_title = 'Masz dziś wizytę') then 'visits'
+    when p_tag in ('daily', 'workout', 'week') or p_tag like 'workout-%' or p_tag like 'move-%' or p_tag like 'skip-%' then 'training'
+    when p_tag = 'checkin' then 'habits'
+    when p_tag = 'pay' then 'payments'
+    when p_tag like 'report-%' or p_tag like 'intake-%' then 'reports'
+    when p_tag like 'trial-%' then 'leads' end;
+$$;
+revoke all on function public.push_category(text, text) from public, anon, authenticated;
+
+create or replace function public.push_is_cancel(p_title text) returns boolean
+language sql immutable set search_path = public as $$ select coalesce(p_title, '') ~ '^(Wizyta odwołana|Odwołanie|Późne odwołanie)' $$;
+revoke all on function public.push_is_cancel(text) from public, anon, authenticated;
+
+-- Czy ta osoba chce to powiadomienie. Przy „Zostaw tylko odwołania” przechodzi też zmiana terminu (jedna i druga
+-- znaczy: nie jedź o starej godzinie). Ból i pilne wiadomości: zawsze.
+create or replace function public.push_wanted(p_prefs jsonb, p_tag text, p_title text, p_body text) returns boolean
+language plpgsql immutable set search_path = public as $$
+declare cat text := push_category(p_tag, p_title); v text := p_prefs ->> 'visits';
+begin
+  if cat is null or cat = 'urgent' then return true; end if;
+  if cat = 'visits' then
+    return v = 'all' or (v = 'cancel' and (push_is_cancel(p_title) or p_title like 'Zmiana terminu%'));
+  end if;
+  -- „Masz dziś trening / Wizyta o 17:00” należy też do wizyt
+  if p_tag = 'daily' and p_body like 'Wizyta o %' and v = 'all' then return true; end if;
+  return not (p_prefs -> 'off') ? cat;
+end $$;
+revoke all on function public.push_wanted(jsonb, text, text, text) from public, anon, authenticated;
+
+-- Czy teraz trwa cisza. Liczy się godzina na zegarze w Polsce, więc zmiana czasu niczego nie przesuwa.
+create or replace function public.push_quiet_at(p_prefs jsonb, p_at timestamptz) returns boolean
+language sql stable set search_path = public as $$
+  select coalesce((p_prefs ->> 'quiet')::boolean, false) and case
+    when (p_prefs ->> 'from')::int < (p_prefs ->> 'to')::int then m >= (p_prefs ->> 'from')::int and m < (p_prefs ->> 'to')::int
+    else m >= (p_prefs ->> 'from')::int or m < (p_prefs ->> 'to')::int end
+  from (select (extract(hour from l) * 60 + extract(minute from l))::int m from (select p_at at time zone 'Europe/Warsaw' l) a) b;
+$$;
+revoke all on function public.push_quiet_at(jsonb, timestamptz) from public, anon, authenticated;
+
+-- Sam wydruk do funkcji Edge (bez żadnych decyzji).
+create or replace function public.push_post(p_subs jsonb, p_title text, p_body text, p_url text, p_tag text) returns void
+language plpgsql security definer set search_path = public as $$
+declare cfg_url text; cfg_secret text;
+begin
+  select value into cfg_url from push_config where key = 'url';
+  select value into cfg_secret from push_config where key = 'secret';
+  if p_subs is null or coalesce(cfg_url, '') = '' or coalesce(cfg_secret, '') = '' then return; end if;
+  perform net.http_post(
+    url := cfg_url,
+    body := jsonb_build_object('subscriptions', p_subs, 'title', left(p_title, 80), 'body', left(coalesce(p_body, ''), 180),
+                               'url', coalesce(p_url, '/app/'), 'tag', p_tag),
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', cfg_secret),
+    timeout_milliseconds := 8000);
+end $$;
+revoke all on function public.push_post(jsonb, text, text, text, text) from public, anon, authenticated;
+
+-- push_send: treść z sekcji 20 + wybór osoby (push_prefs) i cisza nocna (push_held). Bez wiersza w push_prefs działa jak dotąd.
+create or replace function public.push_send(p_role text, p_client_id text, p_title text, p_body text, p_url text, p_tag text, p_once text default null)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare subs jsonb; cfg_url text; cfg_secret text; u record; pr jsonb; now_subs jsonb := '[]'::jsonb;
+begin
+  if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'net' and p.proname = 'http_post') then
+    return; -- pg_net nie jest włączone — bez powiadomień
+  end if;
+  select value into cfg_url from push_config where key = 'url';
+  select value into cfg_secret from push_config where key = 'secret';
+  if coalesce(cfg_url, '') = '' or coalesce(cfg_secret, '') = '' then return; end if;
+  select jsonb_agg(jsonb_build_object('endpoint', s.endpoint, 'keys', s.keys)) into subs
+  from push_subscriptions s
+  where (p_role = 'trainer' and s.role = 'trainer' and s.user_id in (select user_id from trainers))
+     or (p_role = 'client' and s.role = 'client' and s.client_id = p_client_id);
+  if subs is null then return; end if;
+  if p_once is not null then
+    delete from push_log where at < now() - interval '1 day';
+    if exists (select 1 from push_log where key = p_role || ':' || coalesce(p_client_id, '') || ':' || p_once and at > now() - interval '3 minutes') then return; end if;
+    insert into push_log (key, at) values (p_role || ':' || coalesce(p_client_id, '') || ':' || p_once, now())
+    on conflict (key) do update set at = excluded.at;
+  end if;
+  -- sekcja 72: każda osoba ma własne ustawienia
+  for u in
+    select s.user_id, jsonb_agg(jsonb_build_object('endpoint', s.endpoint, 'keys', s.keys)) us
+    from push_subscriptions s
+    where (p_role = 'trainer' and s.role = 'trainer' and s.user_id in (select user_id from trainers))
+       or (p_role = 'client' and s.role = 'client' and s.client_id = p_client_id)
+    group by s.user_id
+  loop
+    pr := push_prefs_json(u.user_id);
+    continue when not push_wanted(pr, p_tag, p_title, coalesce(p_body, ''));
+    if push_quiet_at(pr, push_now())
+       and not ((pr ->> 'urgent')::boolean and (push_category(p_tag, p_title) = 'urgent' or push_is_cancel(p_title))) then
+      insert into push_held (user_id, role, client_id, title, body, url, tag, at)
+      values (u.user_id, p_role, p_client_id, left(p_title, 80), left(coalesce(p_body, ''), 180), coalesce(p_url, '/app/'), p_tag, push_now());
+      continue;
+    end if;
+    now_subs := now_subs || u.us;
+  end loop;
+  if jsonb_array_length(now_subs) = 0 then return; end if;
+  perform push_post(now_subs, p_title, p_body, p_url, p_tag);
+exception when others then
+  raise warning 'push_send: %', sqlerrm; -- powiadomienie nigdy nie psuje zapisu
+end $$;
+revoke all on function public.push_send from public, anon, authenticated;
+
+-- Linia zbiorczego powiadomienia: „Raport tygodniowy: Zofia” → „Zofia: raport tygodniowy, 22:30”.
+create or replace function public.push_held_line(p_title text, p_n int, p_at timestamptz) returns text
+language sql stable set search_path = public as $$
+  select left(case when t ~ '^(Wiadomość|Pilne|Ankieta|Raport tygodniowy|Odwołanie|Późne odwołanie|Potwierdzenie|Przeniesiony trening|Odpuszczony trening|Jednak zrobi trening|Chce dołączyć|Tydzień próbny): .'
+              then split_part(t, ': ', 2) || ': ' || lower(left(t, 1)) || substr(split_part(t, ': ', 1), 2)
+              else t end, 52)
+         || case when p_n > 1 then ' (' || p_n || ')' else '' end
+         || ', ' || to_char(p_at at time zone 'Europe/Warsaw', 'FMHH24:MI')
+  from (select regexp_replace(p_title, ' — ', ', ') t) x;
+$$;
+revoke all on function public.push_held_line(text, int, timestamptz) from public, anon, authenticated;
+
+-- Koniec ciszy: wszystko, co czekało, przychodzi jako JEDNO powiadomienie. Zwraca liczbę osób.
+create or replace function public.push_release() returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  u record; pr jsonb; subs jsonb; h push_held; g record; kept push_held[]; m text; seen timestamp; due timestamp;
+  nowl timestamp := push_now() at time zone 'Europe/Warsaw'; cnt int; lines text; k int; n int := 0;
+begin
+  for u in select distinct user_id, role from push_held loop
+    begin
+      pr := push_prefs_json(u.user_id);
+      continue when push_quiet_at(pr, push_now());
+      kept := '{}';
+      -- usunięcie i wysyłka w jednej transakcji: drugi przebieg nic tu już nie znajdzie
+      for h in with d as (delete from push_held where user_id = u.user_id and role = u.role returning *) select * from d order by id loop
+        seen := h.at at time zone 'Europe/Warsaw';
+        continue when seen < nowl - interval '3 days';
+        continue when not push_wanted(pr, h.tag, h.title, h.body);
+        if h.tag = 'visit' then
+          if h.title like 'Niedługo%' then
+            m := substring(h.body from ' o (\d{1,2}:\d{2})');
+            if m is not null then
+              due := seen::date + m::time;
+              if due < seen then due := due + interval '1 day'; end if;
+              continue when due <= nowl; -- wizyta już była
+            end if;
+            h.body := regexp_replace(h.body, '\.? Za [^.]*\.$', '.');
+          elsif nowl::date > seen::date then
+            h.title := replace(h.title, 'Jutro', 'Dziś');
+            h.body := regexp_replace(h.body, '^Jutro', 'Dziś');
+          end if;
+        elsif h.tag in ('daily', 'checkin') and nowl::date > seen::date then
+          continue; -- przypomnienie na wczoraj
+        end if;
+        kept := kept || h;
+      end loop;
+      select jsonb_agg(jsonb_build_object('endpoint', s.endpoint, 'keys', s.keys)) into subs
+      from push_subscriptions s
+      where s.user_id = u.user_id and s.role = u.role and (u.role <> 'trainer' or s.user_id in (select user_id from trainers));
+      continue when subs is null or coalesce(array_length(kept, 1), 0) = 0;
+      select count(*) into cnt from (select 1 from unnest(kept) x group by x.tag, x.title) c;
+      if cnt = 1 then
+        h := kept[array_length(kept, 1)];
+        perform push_post(subs, h.title, h.body, h.url, h.tag);
+      else
+        lines := ''; k := 0;
+        for g in select x.title, count(*)::int c, max(x.at) at, min(x.id) o from unnest(kept) x group by x.tag, x.title
+                 order by (push_category(x.tag, x.title) = 'urgent') desc nulls last, min(x.id) loop
+          exit when k >= 4 or length(lines) + length(push_held_line(g.title, g.c, g.at)) > 150;
+          lines := lines || case when k > 0 then E'\n' else '' end || push_held_line(g.title, g.c, g.at);
+          k := k + 1;
+        end loop;
+        if k < cnt then lines := lines || E'\ni jeszcze ' || (cnt - k); end if;
+        perform push_post(subs,
+          case when (pr ->> 'from')::int > (pr ->> 'to')::int then 'Przez noc czekały ' else 'W czasie ciszy czekały ' end || cnt
+            || case when cnt % 10 between 2 and 4 and cnt % 100 not between 12 and 14 then ' sprawy' else ' spraw' end,
+          lines, '/app/', 'held');
+      end if;
+      n := n + 1;
+    exception when others then
+      raise warning 'push_release (%): %', u.user_id, sqlerrm;
+    end;
+  end loop;
+  return n;
+end $$;
+revoke all on function public.push_release() from public, anon, authenticated;
+
+-- „Wyślij próbne”: na to urządzenie, z pominięciem ciszy i wyboru; najwyżej raz na 15 sekund.
+create or replace function public.push_test(p_endpoint text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare subs jsonb; k text := 'test:' || auth.uid();
+begin
+  if auth.uid() is null then raise exception 'Brak dostępu'; end if;
+  select jsonb_agg(jsonb_build_object('endpoint', endpoint, 'keys', keys)) into subs
+  from push_subscriptions where user_id = auth.uid() and endpoint = p_endpoint;
+  if subs is null then return false; end if;
+  if exists (select 1 from push_log where key = k and at > now() - interval '15 seconds') then raise exception 'Poczekaj chwilę przed kolejnym próbnym.'; end if;
+  insert into push_log (key, at) values (k, now()) on conflict (key) do update set at = excluded.at;
+  perform push_post(subs, 'Działa.', 'Tak wygląda powiadomienie na tym telefonie.', '/app/', 'test');
+  return true;
+end $$;
+revoke all on function public.push_test(text) from public, anon;
+grant execute on function public.push_test(text) to authenticated;
+
+-- auto_message_deliver: treść z sekcji 29; zmiana: wiadomości o pakiecie mają znacznik „pay” (kategoria Płatności).
+create or replace function public.auto_message_deliver(p_client_id text, p_kind text, p_key text, p_text text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare lid bigint; rid text := 'auto-' || p_kind || '-' || substr(md5(p_client_id || '|' || p_kind || '|' || p_key), 1, 12);
+begin
+  if length(trim(coalesce(p_text, ''))) = 0 then return false; end if;
+  -- sekcja 29: w czasie urlopu trenera automatyczne wiadomości nie wychodzą
+  if trainer_vacation_text() is not null then return false; end if;
+  insert into auto_message_log (client_id, kind, key, text, reply_id) values (p_client_id, p_kind, p_key, left(p_text, 2000), rid)
+  on conflict (client_id, kind, key) do nothing returning id into lid;
+  if lid is null then return false; end if;
+  perform set_config('fitowa.rpc', '1', true); -- zapis z bazy: strażnicy profilu przepuszczają
+  update clients
+  set data = jsonb_set(data, '{replies}',
+        coalesce((select jsonb_agg(x order by ord) from (
+          select x, ord from jsonb_array_elements(case when jsonb_typeof(data -> 'replies') = 'array' then data -> 'replies' else '[]'::jsonb end)
+            with ordinality t(x, ord) order by ord desc limit 199) s), '[]'::jsonb)
+        || jsonb_build_array(jsonb_build_object('id', rid, 'at', to_jsonb(now()), 'text', left(p_text, 2000), 'auto', p_kind)))
+        -- znacznik wersji: zapis profilu z nieaktualnej kopii (aplikacja otwarta przed wysyłką) nie skasuje wiadomości
+        || jsonb_build_object('autoMsgRev', rid),
+      updated_at = now()
+  where id = p_client_id;
+  -- trener uruchamia ręcznie → push wysyła wyzwalacz push_clients (sekcja 20); z harmonogramu — tutaj
+  if not is_trainer() then
+    perform push_send('client', p_client_id, 'Wiadomość od trenera', p_text, '/app/', case when p_kind in ('package', 'pkgExpiry') then 'pay' else 'reply' end);
+  end if;
+  return true;
+end $$;
+revoke all on function public.auto_message_deliver from public, anon, authenticated;
+
+-- push_on_clients: treść z sekcji 47; zmiana: znacznik „pay” dla wiadomości o pakiecie.
+create or replace function public.push_on_clients() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare r record; x jsonb; trainer boolean := is_trainer();
+begin
+  if (select count(*) from new_rows) > 20 then return null; end if; -- import / przywracanie kopii — bez powiadomień
+  for r in select n.id, n.data nd, o.data od from new_rows n join old_rows o on o.id = n.id loop
+    if not trainer then
+      for x in select e from jsonb_array_elements(case when jsonb_typeof(r.nd -> 'inbox') = 'array' then r.nd -> 'inbox' else '[]'::jsonb end) e
+               where not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(r.od -> 'inbox') = 'array' then r.od -> 'inbox' else '[]'::jsonb end) f where f ->> 'id' = e ->> 'id')
+      loop
+        if (x -> 'urgent') = 'true'::jsonb then -- sekcja 47
+          perform push_send('trainer', r.id, 'Pilne: ' || push_first_name(r.id), x ->> 'text', '/app/?c=' || r.id || '&t=Przegląd', 'urgent-' || r.id);
+        else
+          perform push_send('trainer', r.id, 'Wiadomość: ' || push_first_name(r.id), x ->> 'text', '/app/?c=' || r.id || '&t=Przegląd', 'inbox-' || r.id);
+        end if;
+      end loop;
+      if r.nd #>> '{intake,updatedAt}' is distinct from r.od #>> '{intake,updatedAt}' and r.nd ? 'intake' then
+        perform push_send('trainer', r.id, 'Ankieta: ' || push_first_name(r.id),
+          case when r.od ? 'intake' then 'Zaktualizowana ankieta' else 'Nowa ankieta do przejrzenia' end,
+          '/app/?c=' || r.id || '&t=Profil', 'intake-' || r.id, 'intake');
+      end if;
+      for x in select e from jsonb_array_elements(case when jsonb_typeof(r.nd -> 'weeklyReports') = 'array' then r.nd -> 'weeklyReports' else '[]'::jsonb end) e
+               where not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(r.od -> 'weeklyReports') = 'array' then r.od -> 'weeklyReports' else '[]'::jsonb end) f where f ->> 'id' = e ->> 'id')
+      loop
+        perform push_send('trainer', r.id, 'Raport tygodniowy: ' || push_first_name(r.id), coalesce(left(x ->> 'comment', 140), 'Tydzień od ' || push_dm(x ->> 'week')),
+          '/app/?c=' || r.id || '&t=Przegląd', 'report-' || r.id);
+      end loop;
+    else
+      for x in select e from jsonb_array_elements(case when jsonb_typeof(r.nd -> 'replies') = 'array' then r.nd -> 'replies' else '[]'::jsonb end) e
+               where not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(r.od -> 'replies') = 'array' then r.od -> 'replies' else '[]'::jsonb end) f where f ->> 'id' = e ->> 'id')
+      loop
+        perform push_send('client', r.id, 'Odpowiedź od trenera', x ->> 'text', '/app/',
+          case when x ->> 'auto' in ('package', 'pkgExpiry') then 'pay' else 'reply' end); -- sekcja 72
+      end loop;
+    end if;
+  end loop;
+  return null;
+exception when others then
+  raise warning 'push_on_clients: %', sqlerrm;
+  return null;
+end $$;
+revoke execute on function public.push_on_clients() from public, anon, authenticated;
+
+-- b) Strażnik rozmowy i nowych pól: zapis profilu przez trenera (cały wiersz z jego kopii) nie zmienia treści już
+--    wysłanych odpowiedzi, nie kasuje wiadomości wysłanej w tym czasie przez bazę i nie rusza talk ani badDay.
+--    Nowa odpowiedź dostaje „sat”: godzinę zapisu w bazie (od niej liczy się 15 minut na poprawkę).
+create or replace function public.guard_client_chat72() returns trigger
+language plpgsql set search_path = public, extensions as $$
+declare k text; oldr jsonb; newr jsonb;
+begin
+  if coalesce(current_setting('fitowa.rpc', true), '') = '1' then return new; end if;
+  foreach k in array array['talk', 'badDay'] loop
+    if old.data ? k then new.data := jsonb_set(new.data, array[k], old.data -> k); else new.data := new.data - k; end if;
+  end loop;
+  if new.data -> 'replies' is not distinct from old.data -> 'replies' then
+    if old.data ? 'schedRev' then new.data := jsonb_set(new.data, '{schedRev}', old.data -> 'schedRev'); end if;
+    return new;
+  end if;
+  oldr := case when jsonb_typeof(old.data -> 'replies') = 'array' then old.data -> 'replies' else '[]'::jsonb end;
+  newr := case when jsonb_typeof(new.data -> 'replies') = 'array' then new.data -> 'replies' else '[]'::jsonb end;
+  if old.data ? 'schedRev' and (new.data ->> 'schedRev') is distinct from (old.data ->> 'schedRev') then
+    newr := coalesce((select jsonb_agg(x order by x ->> 'at') from (
+      select x from jsonb_array_elements(newr) x
+      union all
+      select o from jsonb_array_elements(oldr) o
+      where o ? 'sched' and not exists (select 1 from jsonb_array_elements(newr) n where n ->> 'id' = o ->> 'id')) t), '[]'::jsonb);
+  end if;
+  new.data := jsonb_set(new.data, '{replies}', coalesce((
+    select jsonb_agg(case
+        when jsonb_typeof(n) <> 'object' then n
+        when o is not null then (n - 'text' - 'at' - 'sat' - 'prev' - 'editedAt' - 'sched')
+             || jsonb_strip_nulls(jsonb_build_object('text', o -> 'text', 'at', o -> 'at', 'sat', o -> 'sat', 'prev', o -> 'prev', 'editedAt', o -> 'editedAt', 'sched', o -> 'sched'))
+        else (n - 'prev' - 'editedAt' - 'sched') || jsonb_build_object('sat', now()) end order by ord)
+    from jsonb_array_elements(newr) with ordinality t(n, ord)
+    left join lateral (select o from jsonb_array_elements(oldr) o where o ->> 'id' = n ->> 'id' limit 1) m on true), '[]'::jsonb));
+  if old.data ? 'schedRev' then new.data := jsonb_set(new.data, '{schedRev}', old.data -> 'schedRev'); else new.data := new.data - 'schedRev'; end if;
+  return new;
+end $$;
+revoke execute on function public.guard_client_chat72() from public, anon, authenticated;
+drop trigger if exists guard_client_chat72 on public.clients;
+create trigger guard_client_chat72 before update on public.clients
+  for each row execute function public.guard_client_chat72();
+
+-- Poprawka wysłanej wiadomości. Trener: swoja odpowiedź, podopieczny: swoja wiadomość. 15 minut według zegara bazy.
+create or replace function public.edit_message(p_client_id text, p_id text, p_text text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare fld text; d jsonb; m jsonb; txt text := trim(coalesce(p_text, '')); sent timestamptz; i int; pv jsonb; old_txt text;
+begin
+  if is_trainer() then fld := 'replies';
+  elsif p_client_id in (select my_client_ids()) then fld := 'inbox';
+  else raise exception 'Brak dostępu'; end if;
+  if length(txt) = 0 or length(txt) > 2000 then raise exception 'Zła długość wiadomości'; end if;
+  select data into d from clients where id = p_client_id for update;
+  select x, ord::int - 1 into m, i
+  from jsonb_array_elements(case when jsonb_typeof(d -> fld) = 'array' then d -> fld else '[]'::jsonb end) with ordinality t(x, ord)
+  where x ->> 'id' = p_id limit 1;
+  if m is null then raise exception 'Nie ma tej wiadomości'; end if;
+  if m ? 'auto' or m ? 'group' or m ? 'move' or (m -> 'textAuto') = 'true'::jsonb or (m -> 'hidden') = 'true'::jsonb then raise exception 'Tej wiadomości nie można poprawić'; end if;
+  old_txt := coalesce(m ->> 'text', '');
+  if old_txt = txt then return m; end if; -- ponowienie z kolejki po zerwanym połączeniu
+  begin
+    sent := least(coalesce((m ->> 'sat')::timestamptz, (m ->> 'at')::timestamptz), now());
+  exception when others then sent := null; end;
+  if sent is null or push_now() > sent + interval '15 minutes' then raise exception 'Minęło 15 minut. Tej wiadomości nie można już poprawić.'; end if;
+  pv := case when jsonb_typeof(m -> 'prev') = 'array' then m -> 'prev' else '[]'::jsonb end;
+  if jsonb_array_length(pv) >= 10 then raise exception 'Ta wiadomość była już poprawiana 10 razy.'; end if;
+  pv := pv || jsonb_build_array(jsonb_build_object('text', old_txt, 'at', coalesce(m -> 'editedAt', m -> 'at')));
+  m := m || jsonb_build_object('text', txt, 'editedAt', now(), 'prev', pv);
+  perform set_config('fitowa.rpc', '1', true);
+  update clients set data = jsonb_set(data, array[fld, i::text], m), updated_at = now() where id = p_client_id;
+  -- powiadomienie wstrzymane na noc ma iść już z poprawioną treścią
+  update push_held set body = left(txt, 180)
+  where body = left(old_txt, 180) and client_id = p_client_id
+    and ((fld = 'replies' and role = 'client' and tag = 'reply') or (fld = 'inbox' and role = 'trainer' and tag in ('inbox-' || p_client_id, 'urgent-' || p_client_id)));
+  return m;
+end $$;
+revoke all on function public.edit_message(text, text, text) from public, anon;
+grant execute on function public.edit_message(text, text, text) to authenticated;
+
+-- c) Zaplanowane wiadomości trenera
+create table if not exists public.scheduled_messages (
+  id uuid primary key,
+  client_id text not null,
+  text text not null check (length(text) between 1 and 2000),
+  reply_to jsonb,
+  due_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists scheduled_messages_due_idx on public.scheduled_messages (due_at);
+alter table public.scheduled_messages enable row level security;
+drop policy if exists trainer_read on public.scheduled_messages;
+create policy trainer_read on public.scheduled_messages for select to authenticated using (public.is_trainer());
+revoke all on public.scheduled_messages from anon, authenticated;
+grant select on public.scheduled_messages to authenticated;
+
+-- p_new = false: zmiana już zaplanowanej (gdy zdążyła wyjść, zwraca null i nic nie tworzy).
+create or replace function public.schedule_message(p_id uuid, p_client_id text, p_text text, p_due timestamptz, p_reply_to jsonb default null, p_new boolean default true) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare txt text := trim(coalesce(p_text, '')); r scheduled_messages; q jsonb;
+begin
+  if not is_trainer() then raise exception 'Brak dostępu'; end if;
+  if p_id is null or not exists (select 1 from clients where id = p_client_id) then raise exception 'Nie ma takiej osoby'; end if;
+  if length(txt) = 0 or length(txt) > 2000 then raise exception 'Zła długość wiadomości'; end if;
+  if p_due is null or p_due <= push_now() or p_due > push_now() + interval '31 days' then raise exception 'Zła godzina wysyłki'; end if;
+  if p_new then
+    if (select count(*) from scheduled_messages where client_id = p_client_id and id <> p_id) >= 10 then raise exception 'Najwyżej 10 zaplanowanych wiadomości do jednej osoby'; end if;
+    if jsonb_typeof(p_reply_to) = 'object' and length(p_reply_to::text) < 1200 then
+      q := jsonb_strip_nulls(jsonb_build_object('id', left(p_reply_to ->> 'id', 60), 'from', case when p_reply_to ->> 'from' in ('client', 'coach') then p_reply_to ->> 'from' end, 'text', left(p_reply_to ->> 'text', 200)));
+    end if;
+    insert into scheduled_messages (id, client_id, text, reply_to, due_at) values (p_id, p_client_id, txt, q, p_due)
+    on conflict (id) do update set text = excluded.text, due_at = excluded.due_at returning * into r;
+  else
+    update scheduled_messages set text = txt, due_at = p_due where id = p_id and client_id = p_client_id returning * into r;
+    if r.id is null then return null; end if;
+  end if;
+  return to_jsonb(r);
+end $$;
+revoke all on function public.schedule_message(uuid, text, text, timestamptz, jsonb, boolean) from public, anon;
+grant execute on function public.schedule_message(uuid, text, text, timestamptz, jsonb, boolean) to authenticated;
+
+-- Cofnięcie: zwraca treść (wraca do pola pisania) albo null, gdy wiadomość już wyszła.
+create or replace function public.cancel_scheduled(p_id uuid) returns text
+language plpgsql security definer set search_path = public as $$
+declare t text;
+begin
+  if not is_trainer() then raise exception 'Brak dostępu'; end if;
+  delete from scheduled_messages where id = p_id returning text into t;
+  return t;
+end $$;
+revoke all on function public.cancel_scheduled(uuid) from public, anon;
+grant execute on function public.cancel_scheduled(uuid) to authenticated;
+
+-- Wysłanie jednej: wiersz znika z kolejki i pojawia się w rozmowie w tej samej transakcji (dokładnie raz).
+create or replace function public.scheduled_deliver(p_id uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare s scheduled_messages; m jsonb; d jsonb;
+begin
+  delete from scheduled_messages where id = p_id returning * into s;
+  if s.id is null then return null; end if;
+  select data into d from clients where id = s.client_id for update;
+  if d is null then return null; end if; -- podopieczny usunięty
+  m := jsonb_strip_nulls(jsonb_build_object('id', 'sched-' || s.id, 'at', push_now(), 'sat', push_now(), 'text', s.text, 'sched', true, 'replyTo', s.reply_to ->> 'id'));
+  perform set_config('fitowa.rpc', '1', true);
+  update clients
+  set data = jsonb_set(data, '{replies}',
+        coalesce((select jsonb_agg(x order by ord) from (
+          select x, ord from jsonb_array_elements(case when jsonb_typeof(data -> 'replies') = 'array' then data -> 'replies' else '[]'::jsonb end)
+            with ordinality t(x, ord) order by ord desc limit 199) q), '[]'::jsonb) || jsonb_build_array(m))
+      || jsonb_build_object('schedRev', s.id::text),
+      updated_at = now()
+  where id = s.client_id;
+  -- „Wyślij teraz” trenera: powiadamia wyzwalacz push_clients; harmonogram: tutaj
+  if not is_trainer() then perform push_send('client', s.client_id, 'Odpowiedź od trenera', s.text, '/app/', 'reply'); end if;
+  return m;
+end $$;
+revoke all on function public.scheduled_deliver(uuid) from public, anon, authenticated;
+
+create or replace function public.send_scheduled_now(p_id uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not is_trainer() then raise exception 'Brak dostępu'; end if;
+  return scheduled_deliver(p_id);
+end $$;
+revoke all on function public.send_scheduled_now(uuid) from public, anon;
+grant execute on function public.send_scheduled_now(uuid) to authenticated;
+
+create or replace function public.scheduled_run() returns int
+language plpgsql security definer set search_path = public as $$
+declare i uuid; n int := 0;
+begin
+  for i in select id from scheduled_messages where due_at <= push_now() order by due_at, created_at limit 200 for update skip locked loop
+    begin
+      if scheduled_deliver(i) is not null then n := n + 1; end if;
+    exception when others then
+      raise warning 'scheduled_run (%): %', i, sqlerrm;
+    end;
+  end loop;
+  return n;
+end $$;
+revoke all on function public.scheduled_run() from public, anon, authenticated;
+
+-- d) „O czym pogadamy?”: wspólna lista tematów na następny trening. op: add | del | done | undone.
+create or replace function public.talk_save(p_client_id text, p_op text, p_id text, p_text text default null) returns void
+language plpgsql security definer set search_path = public as $$
+declare me text; l jsonb; it jsonb; txt text := regexp_replace(trim(coalesce(p_text, '')), '\s+', ' ', 'g');
+begin
+  if is_trainer() then me := 'trainer';
+  elsif p_client_id in (select my_client_ids()) then me := 'client';
+  else raise exception 'Brak dostępu'; end if;
+  if coalesce(p_id, '') !~ '^[A-Za-z0-9_-]{1,40}$' then raise exception 'Zły temat'; end if;
+  select case when jsonb_typeof(data -> 'talk') = 'array' then data -> 'talk' else '[]'::jsonb end into l from clients where id = p_client_id for update;
+  if l is null then raise exception 'Nie ma takiej osoby'; end if;
+  select x into it from jsonb_array_elements(l) x where x ->> 'id' = p_id limit 1;
+  if p_op = 'add' then
+    if it is not null then return; end if;
+    if length(txt) = 0 or length(txt) > 200 then raise exception 'Zła długość tematu'; end if;
+    if (select count(*) from jsonb_array_elements(l) x where not x ? 'doneAt') >= 20 then raise exception 'Najwyżej 20 tematów naraz'; end if;
+    l := l || jsonb_build_array(jsonb_build_object('id', p_id, 'text', txt, 'by', me, 'at', now()));
+  elsif p_op = 'del' then
+    if it is null then return; end if;
+    if me = 'client' and it ->> 'by' <> 'client' then raise exception 'To temat trenera'; end if;
+    l := coalesce((select jsonb_agg(x order by o) from jsonb_array_elements(l) with ordinality t(x, o) where x ->> 'id' <> p_id), '[]'::jsonb);
+  elsif p_op in ('done', 'undone') then
+    if me <> 'trainer' then raise exception 'Odhacza trener'; end if;
+    if it is null then return; end if;
+    l := (select jsonb_agg(case when x ->> 'id' <> p_id then x when p_op = 'done' then x || jsonb_build_object('doneAt', now()) else x - 'doneAt' end order by o)
+          from jsonb_array_elements(l) with ordinality t(x, o));
+  else raise exception 'Nieznana zmiana'; end if;
+  -- omówione: zostaje 20 ostatnich
+  l := coalesce((select jsonb_agg(x order by o) from (
+         select x, o, x ? 'doneAt' d, row_number() over (partition by x ? 'doneAt' order by x ->> 'doneAt' desc nulls last, o desc) rn
+         from jsonb_array_elements(l) with ordinality t(x, o)) q where not d or rn <= 20), '[]'::jsonb);
+  perform set_config('fitowa.rpc', '1', true);
+  update clients set data = jsonb_set(data, '{talk}', l), updated_at = now() where id = p_client_id;
+end $$;
+revoke all on function public.talk_save(text, text, text, text) from public, anon;
+grant execute on function public.talk_save(text, text, text, text) to authenticated;
+
+-- e) „Mój plan na gorszy dzień”: ustawia i kasuje (p = null) tylko podopieczny.
+create or replace function public.save_bad_day(p_client_id text, p_plan jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare a text := regexp_replace(trim(coalesce(p_plan ->> 'action', '')), '\s+', ' ', 'g');
+begin
+  if p_client_id is null or p_client_id not in (select my_client_ids()) then raise exception 'Brak dostępu'; end if;
+  if p_plan is not null and jsonb_typeof(p_plan) = 'object' then
+    if coalesce(p_plan ->> 'time', '') !~ '^(0[6-9]|1\d|2[01]):[0-5]\d$' then raise exception 'Zła godzina'; end if;
+    if length(a) = 0 or length(a) > 40 then raise exception 'Zła długość'; end if;
+  end if;
+  perform set_config('fitowa.rpc', '1', true);
+  update clients set data = case when p_plan is null or jsonb_typeof(p_plan) <> 'object' then data - 'badDay'
+      else data || jsonb_build_object('badDay', jsonb_build_object('time', p_plan ->> 'time', 'action', a,
+             'kind', case when p_plan ->> 'kind' in ('two', 'walk', 'warmup') then p_plan ->> 'kind' else 'own' end, 'at', now())) end,
+    updated_at = now()
+  where id = p_client_id;
+end $$;
+revoke all on function public.save_bad_day(text, jsonb) from public, anon;
+grant execute on function public.save_bad_day(text, jsonb) to authenticated;
+
+-- Trening z planu na dzień d, który nadal czeka (jak workoutDate i skipStands w aplikacji); null = nic nie czeka.
+create or replace function public.waiting_workout(p_client_id text, d date) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select k
+  from plans p,
+       jsonb_array_elements(case when jsonb_typeof(p.data -> 'weeks') = 'array' then p.data -> 'weeks' else '[]'::jsonb end) with ordinality wk(w, wi),
+       jsonb_array_elements(case when jsonb_typeof(w -> 'workouts') = 'array' then w -> 'workouts' else '[]'::jsonb end) k
+  where p.client_id = p_client_id and coalesce(p.data ->> 'template', '') <> 'true'
+    and not k ? 'skipped'
+    and exists (select 1 from jsonb_array_elements(case when jsonb_typeof(k -> 'exercises') = 'array' then k -> 'exercises' else '[]'::jsonb end) e where trim(coalesce(e ->> 'name', '')) <> '')
+    and (((p.data ->> 'active') = 'true' or coalesce(p.data ->> 'extra', '') = 'true') and case
+      when (k ->> 'date') ~ '^\d{4}-\d{2}-\d{2}$' then k ->> 'date' = d::text
+      when coalesce(p.data ->> 'extra', '') <> 'true' and (p.data ->> 'startDate') ~ '^\d{4}-\d{2}-\d{2}$' and (k ->> 'day') ~ '^[1-7]$'
+        then date_trunc('week', (p.data ->> 'startDate')::date)::date + ((wi - 1) * 7 + (k ->> 'day')::int - 1)::int = d
+      else false end)
+    and not exists (select 1 from sessions s where s.client_id = p_client_id and s.data ->> 'workoutId' = k ->> 'id' and s.data ->> 'date' >= (d - 6)::text)
+  limit 1;
+$$;
+revoke all on function public.waiting_workout(text, date) from public, anon, authenticated;
+
+-- Szacowany czas dwóch pierwszych ćwiczeń (jak athlete/estimate.ts: 40 s serii, przerwa, minuta na zmianę).
+create or replace function public.two_exercises_min(k jsonb) returns int
+language plpgsql immutable set search_path = public as $$
+declare e jsonb; g jsonb; sec numeric := 0; n int; tot int; rs numeric; r text; x text;
+begin
+  for e in select v from jsonb_array_elements(k -> 'exercises') with ordinality t(v, o) where trim(coalesce(v ->> 'name', '')) <> '' order by o limit 2 loop
+    if (e -> 'cardio') = 'true'::jsonb or jsonb_typeof(e -> 'groups') is distinct from 'array' then return null; end if;
+    tot := 0; rs := 90;
+    for g in select v from jsonb_array_elements(e -> 'groups') v loop
+      n := least(30, greatest(1, coalesce(substring(g ->> 'sets' from '\d{1,2}')::int, 1)));
+      r := coalesce(nullif(g ->> 'rest', ''), e ->> 'rest', '');
+      if r ~ '\d{1,2}:\d{2}' then
+        x := substring(r from '\d{1,2}:\d{2}'); rs := split_part(x, ':', 1)::int * 60 + split_part(x, ':', 2)::int;
+      elsif r ~ '\d' then
+        rs := least(900, replace(substring(r from '\d{1,3}(?:[.,]\d)?'), ',', '.')::numeric);
+        if r ~ 'min|''' or rs <= 5 then rs := rs * 60; end if;
+      else rs := 90; end if;
+      if rs = 0 then rs := 90; end if;
+      sec := sec + n * 40 + n * rs; tot := tot + n;
+    end loop;
+    if tot > 0 then sec := sec - rs + 60; end if;
+  end loop;
+  return case when sec > 0 then least(180, greatest(3, round(sec / 60)))::int end;
+exception when others then return null;
+end $$;
+revoke all on function public.two_exercises_min(jsonb) from public, anon, authenticated;
+
+create or replace function public.push_bad_day() returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  l timestamp := push_now() at time zone 'Europe/Warsaw'; d date := l::date; r record; k jsonb; mins int; lkey text; n int := 0; since text; sd date;
+  dni text[] := array['poniedziałku', 'wtorku', 'środy', 'czwartku', 'piątku', 'soboty', 'niedzieli'];
+begin
+  for r in
+    select c.id, c.data ->> 'athleteLive' live, c.data -> 'badDay' b, c.data cd
+    from clients c
+    where jsonb_typeof(c.data -> 'badDay') = 'object' and (c.data #>> '{badDay,time}') ~ '^([01]\d|2[0-3]):[0-5]\d$'
+      and l::time >= (c.data #>> '{badDay,time}')::time and l < d + (c.data #>> '{badDay,time}')::time + interval '60 minutes'
+      and coalesce(c.data ->> 'status', 'aktywny') = 'aktywny'
+      and exists (select 1 from push_subscriptions s where s.role = 'client' and s.client_id = c.id)
+      and not exists (select 1 from sessions s where s.client_id = c.id and s.data ->> 'date' = d::text)
+      -- trening z trenerem jeszcze dziś przed nami albo właśnie trwa
+      and not exists (select 1 from appointments a where a.client_id = c.id and a.data ->> 'date' = d::text and a.data ->> 'status' = 'planned'
+                      and coalesce(a.data ->> 'kind', '') = '' and coalesce(a.data ->> 'time', '') ~ '^([01]?\d|2[0-3]):[0-5]\d$'
+                      and d + (a.data ->> 'time')::time > l - interval '90 minutes')
+      and not client_absent(c.data, d)
+  loop
+    begin
+      -- trenuje właśnie teraz (znacznik żyje 4 godziny, jak w aplikacji)
+      continue when coalesce((r.cd #>> '{athleteLive,at}')::timestamptz > push_now() - interval '4 hours', false)
+                 or coalesce((r.cd #>> '{liveBy,at}')::timestamptz > push_now() - interval '4 hours', false);
+      -- plan zapisany dziś już po tej godzinie: zaczyna działać od jutra
+      continue when (r.b ->> 'at')::timestamptz at time zone 'Europe/Warsaw' > d + (r.b ->> 'time')::time;
+      k := waiting_workout(r.id, d);
+      continue when k is null;
+      lkey := 'badday:' || r.id || ':' || d;
+      insert into push_log (key, at) values (lkey, now()) on conflict (key) do nothing;
+      continue when not found; -- dziś już było
+      -- w ciszy nocnej nie wysyłamy i nie odkładamy na rano: rano to zdanie nie ma sensu
+      mins := case when r.b ->> 'kind' = 'two' then two_exercises_min(k) end;
+      sd := ((r.b ->> 'at')::timestamptz at time zone 'Europe/Warsaw')::date;
+      since := case when sd = d then 'z dzisiaj' when d - sd < 7 then (case when extract(isodow from sd) = 3 then 'ze ' else 'z ' end) || dni[extract(isodow from sd)::int]
+                    else 'z ' || to_char(sd, 'DD.MM') end;
+      perform push_send_awake('client', r.id, '„Zrobię ' || (r.b ->> 'action') || ' i na tym koniec.”',
+        'Twoje słowa ' || since || '.' || coalesce(' Ok. ' || mins || ' min.', ''), '/app/', 'badday');
+      n := n + 1;
+    exception when others then
+      raise warning 'push_bad_day (%): %', r.id, sqlerrm;
+    end;
+  end loop;
+  return n;
+end $$;
+revoke all on function public.push_bad_day() from public, anon, authenticated;
+
+-- Jak push_send, ale tylko do osób, które nie mają teraz ciszy (nic nie czeka na rano).
+create or replace function public.push_send_awake(p_role text, p_client_id text, p_title text, p_body text, p_url text, p_tag text) returns void
+language plpgsql security definer set search_path = public as $$
+declare subs jsonb;
+begin
+  if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'net' and p.proname = 'http_post') then return; end if;
+  select jsonb_agg(jsonb_build_object('endpoint', s.endpoint, 'keys', s.keys)) into subs
+  from push_subscriptions s
+  where s.role = p_role and p_role = 'client' and s.client_id = p_client_id and not push_quiet_at(push_prefs_json(s.user_id), push_now());
+  if subs is not null then perform push_post(subs, p_title, p_body, p_url, p_tag); end if;
+end $$;
+revoke all on function public.push_send_awake(text, text, text, text, text, text) from public, anon, authenticated;
+
+-- f) Harmonogram co 5 minut: zaplanowane wiadomości, koniec ciszy, plan na gorszy dzień. Zadania godzinowe bez zmian.
+create or replace function public.push_minute_tick() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform scheduled_run();
+  perform push_bad_day();
+  perform push_release();
+exception when others then
+  raise warning 'push_minute_tick: %', sqlerrm;
+end $$;
+revoke all on function public.push_minute_tick() from public, anon, authenticated;
+do $$
+begin
+  if exists (select 1 from pg_namespace where nspname = 'cron') then
+    perform cron.schedule('fitowa-push-minute', '*/5 * * * *', 'select public.push_minute_tick()');
+  else
+    raise notice 'pg_cron nie jest włączone: zaplanowane wiadomości i cisza nocna nie zadziałają (Database → Extensions → pg_cron, potem uruchom sekcję 72 ponownie).';
+  end if;
+end $$;
+
+-- Połączone aplikacje (sekcja 33) nic tu nie zapiszą.
+do $$
+declare t text;
+begin
+  foreach t in array array['push_prefs', 'push_held', 'scheduled_messages'] loop
+    execute format('drop trigger if exists zz_block_oauth_writes on public.%I', t);
+    execute format('create trigger zz_block_oauth_writes before insert or update or delete on public.%I for each row execute function public.block_oauth_writes()', t);
+  end loop;
+end $$;
+notify pgrst, 'reload schema';

@@ -7,6 +7,7 @@ import { referredBy } from '../lib/referral';
 import { levelsOf, OTHER_LEVEL_ERROR, otherLevel } from '../lib/oneOffClass';
 import { normalizeLeads, type Lead } from '../lib/leads';
 import { withDay } from '../lib/habits';
+import { applyChatOp } from '../lib/chatOps';
 import { vacationAutoReply } from '../lib/trainerProfile';
 import { loadProfileLocal, saveProfileLocal } from './trainerProfile';
 
@@ -123,6 +124,10 @@ export function createLocalRepository(): Repository {
       // trener na urlopie: automatyczna odpowiedź raz dziennie (jak w bazie — sekcja 29)
       const vac = (c: Db['clients'][number]) => vacationAutoReply(c, loadProfileLocal());
       db = { ...db, clients: db.clients.map((c) => (c.id === clientId ? { ...c, inbox: [...(c.inbox ?? []), note].slice(-200), ...(vac(c) ? { replies: [...(c.replies ?? []), vac(c)!].slice(-200) } : {}) } : c)) };
+      persist();
+    },
+    async chatOp(clientId, op) {
+      db = { ...db, clients: db.clients.map((c) => (c.id === clientId ? applyChatOp(c, op) : c)) };
       persist();
     },
     async loadLeads() {

@@ -21,6 +21,7 @@ import { computeLsi } from '../lib/tests';
 import { useNav, type ModalState } from '../nav';
 import { MEASURE_FIELDS } from '../views/client/Measurements';
 import { PalettePicker } from '../components/PalettePicker';
+import { PushPrefs } from '../components/PushPrefs';
 import { PushSettings } from '../components/PushSettings';
 import { ClientFields, fromDraft, toDraft } from '../views/client/Profile';
 import { ClientSelect } from './ModalHost';
@@ -614,6 +615,7 @@ export function DataModal() {
       <SetGroup icon="eye" title="Wygląd i powiadomienia" hint="Kolory, styl, powiadomienia na telefonie">
         <PalettePicker />
         <PushSettings role="trainer" />
+        <PushPrefs role="trainer" />
       </SetGroup>
       <SetGroup icon="users" title="Współpracownicy" hint="Asystent, fizjoterapeuta, dietetyk: zaproszenia i uprawnienia">
         <StaffSettings />

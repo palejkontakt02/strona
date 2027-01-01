@@ -202,6 +202,17 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
       if (error) throw error;
     },
 
+    async chatOp(clientId, op) {
+      const { error } =
+        op.t === 'edit'
+          ? await supabase.rpc('edit_message', { p_client_id: clientId, p_id: op.id, p_text: op.text })
+          : op.t === 'talk'
+            ? await supabase.rpc('talk_save', { p_client_id: clientId, p_op: op.op, p_id: op.id, p_text: op.text ?? null })
+            : await supabase.rpc('save_bad_day', { p_client_id: clientId, p_plan: op.plan });
+      if (error && /schema cache|does not exist|PGRST202/i.test(`${error.code ?? ''} ${error.message}`)) throw new Error('DB_OUTDATED');
+      if (error) throw error;
+    },
+
     loadTrainerProfile: loadProfileCloud,
 
     // zainteresowani: tabela leads (sekcja 43), tylko trener — podopieczny nie ma tych metod

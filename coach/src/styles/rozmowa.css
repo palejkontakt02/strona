@@ -1,0 +1,189 @@
+/* Rozmowa, skrzynka i powiadomienia, runda 7: 180-186 i 194. Tylko zmienne motywu, bez nowych kolorów. */
+
+@keyframes rz-fade { from { opacity: 0; } }
+@keyframes rz-dash { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes rz-arc { from { stroke-dashoffset: 9; } to { stroke-dashoffset: 0; } }
+@keyframes rz-up { from { transform: translateY(72px); opacity: 0.4; } }
+@keyframes rz-in { from { opacity: 0; transform: translateY(-24px); } }
+@keyframes rz-hit { 0%, 60% { box-shadow: 0 0 0 3px var(--color-accent); } 100% { box-shadow: 0 0 0 3px transparent; } }
+
+/* karta „Przed treningiem” też używa klasy .pre (odstęp na dole): w dymku ma zostać sam tekst */
+.chat-bubble p.pre { display: block; padding: 0; }
+
+/* ---------- 181: menu wiadomości i poprawka ---------- */
+.chat-bubble.can-hold { -webkit-touch-callout: none; }
+@media (pointer: coarse) { .chat-bubble.can-hold { user-select: none; -webkit-user-select: none; } }
+.msg-hit .chat-bubble { animation: rz-hit 2.5s var(--ease-brand, ease) both; }
+.msgm { display: flex; flex-direction: column; gap: var(--space-4); align-items: flex-start; }
+.msgm.me { align-items: flex-end; }
+.msgm .msgm-bub { max-width: 90%; }
+.msgm.me .msgm-bub { background: var(--color-accent); color: var(--on-accent); border-radius: 16px 16px 4px 16px; }
+.msgm-list { list-style: none; margin: 0; padding: 0; width: min(100%, 340px); border-radius: var(--radius-lg); background: var(--color-surface-2); overflow: hidden; }
+.msgm-list li + li { border-top: 1px solid var(--color-divider); }
+.msgm-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); width: 100%; min-height: 52px; padding: 9px 15px; border: 0; background: none; color: var(--color-text); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.msgm-row.is-edit { font-weight: 700; }
+.msgm-row small { display: block; font-size: 12.5px; font-weight: 500; color: var(--color-neutral-400); }
+.msgm-row.danger { color: var(--danger-fg, var(--color-danger)); }
+.msgm-row:focus-visible { outline: 2px solid var(--focus, var(--color-accent)); outline-offset: -3px; }
+.msgm-ring { width: 32px; height: 32px; flex: none; fill: none; stroke: currentColor; stroke-width: 4; }
+.msgm-ring .bg { opacity: 0.18; }
+.msg-new { border-bottom: 2px solid currentColor; font-weight: 700; }
+.msg-prev { width: 84%; margin: 4px 0 4px 8px; padding: 2px 0 2px 12px; border-left: 2px solid var(--color-divider); font-size: 13px; color: var(--color-neutral-400); overflow-wrap: anywhere; }
+.msg-prev.me { margin-left: auto; margin-right: 8px; }
+.msg-prev button { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; min-height: 32px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.msg-prev button span { display: inline-flex; align-items: center; gap: 2px; }
+.msg-prev b { color: var(--color-text); }
+.msg-prev p { margin: 2px 0 4px; white-space: pre-wrap; animation: rz-fade 0.25s both; }
+
+.chat-more { align-self: center; color: var(--color-neutral-500, var(--color-neutral-400)); }
+.chat-more svg { stroke-width: 3; }
+
+/* ---------- 180: wyślij jutro rano ---------- */
+.chat-compose-stack .chat-when { grid-area: mic; }
+.chat-send { -webkit-touch-callout: none; }
+.sch { display: grid; gap: var(--space-4); }
+.sch > * { min-width: 0; }
+.sch-word { margin: 0; }
+.sch-time { font-family: var(--font-brand, var(--font-display)); font-weight: 800; font-size: 96px; line-height: 0.8; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; margin-top: calc(var(--space-2) * -1); }
+.night { position: relative; }
+.night svg { display: block; width: 100%; fill: none; overflow: visible; }
+.night .bg { stroke: var(--color-divider); stroke-width: 3; }
+.night .go { stroke: var(--color-text); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; animation: rz-dash 1s 0.2s ease-in-out both; }
+.night circle { fill: var(--color-text); }
+.night .end { fill: var(--neo-o, var(--color-accent)); stroke: var(--color-surface); stroke-width: 3; animation: rz-fade 0.3s 1.1s both; }
+.night .moon { stroke: var(--color-text); stroke-width: 2; stroke-linejoin: round; }
+.night span { position: absolute; bottom: -8px; font-size: 13px; font-weight: 600; color: var(--color-neutral-400); font-variant-numeric: tabular-nums; }
+.night span:nth-of-type(1) { left: 0; }
+.night span:nth-of-type(2) { right: 0; }
+.sch-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0; }
+.night + .sch-chips { margin-top: 12px; }
+.sch-chips .chip-btn { min-height: 44px; padding: 0 16px; font-weight: 600; }
+.sch-chips .chip-btn.active { background: var(--color-text); border-color: var(--color-text); color: var(--color-bg); }
+.sch-own { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin-bottom: var(--space-3); }
+.sch-own .field { flex: 1 1 130px; margin: 0; }
+.sch-note { margin: 0; }
+.sch-list { display: flex; flex-direction: column; gap: var(--space-4); margin-top: var(--space-3); }
+.sch-wait { align-self: flex-end; width: 90%; max-width: 520px; text-align: right; animation: rz-fade 0.3s both; }
+.sch-bub { padding: 12px 14px 0; border-radius: 18px; box-shadow: inset 0 0 0 2px var(--color-text); background: var(--color-surface); text-align: left; }
+.sch-when { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.sch-bub p { margin: 7px 0 12px; font-size: var(--fs-sm); line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sch-act { display: flex; justify-content: space-between; margin: 0 2px; border-top: 1px solid var(--color-divider); }
+.sch-act button { min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--color-text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.sch-act button:disabled { opacity: 0.5; }
+.sch-wait > small { display: block; margin-top: 5px; font-size: 12.5px; }
+
+/* ---------- 182: odpisz później ---------- */
+.when-list { list-style: none; margin: var(--space-3) 0; padding: 0; display: grid; gap: 4px; }
+.when-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; padding: 12px; border: 0; border-radius: 18px; background: none; color: var(--color-neutral-400); font: inherit; font-size: 13px; line-height: 1.3; text-align: left; cursor: pointer; }
+.when-row b { display: block; font-size: 15px; color: var(--color-text); }
+.when-time { font-family: var(--font-brand, var(--font-display)); font-weight: 800; font-size: 38px; line-height: 1; color: var(--color-text); font-variant-numeric: tabular-nums; }
+.when-row.on { background: var(--color-text); color: color-mix(in srgb, var(--color-bg) 75%, transparent); }
+.when-row.on :is(b, .when-time, svg) { color: var(--color-bg); }
+.when-row:focus-visible { outline: 2px solid var(--focus, var(--color-accent)); outline-offset: 2px; }
+.inbox-row.is-due { animation: rz-up 0.55s var(--ease-brand, ease) both; }
+.inbox-later { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 13px; font-weight: 600; color: var(--color-neutral-400); }
+.inbox-later.due { color: var(--color-text); }
+.inbox-later i, .dot-acc { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--neo-o, var(--color-accent)); }
+.inbox-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-3); }
+.inbox-tools .chip-btn { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ---------- 183: do omówienia ---------- */
+.talk { background: #0d0d0d; color: #fff; border-radius: 24px; padding: 18px 16px 10px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12); }
+.talk-h { display: block; font-size: 13px; color: #b9bbbf; margin-bottom: 6px; }
+.talk-none { margin: 4px 0 10px; color: #b9bbbf; }
+.talk ul { list-style: none; margin: 0; padding: 0; }
+.talk li { display: flex; gap: 10px; align-items: flex-start; padding: 12px 0; border-top: 1px solid rgb(255 255 255 / 0.16); }
+.talk li p { flex: 1; min-width: 0; margin: 0; padding-top: 8px; font-size: 20px; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.talk li small { display: flex; gap: 6px; align-items: center; margin-top: 7px; font-size: 13px; font-weight: 500; letter-spacing: 0; color: #b9bbbf; }
+.talk li.d p { color: #9b9da2; }
+.talk li.d p > span { text-decoration: line-through; }
+.talk-chk { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 14px; background: none; box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.4); color: inherit; cursor: pointer; }
+.talk-chk.on { background: #fff; color: #0d0d0d; box-shadow: none; }
+.talk-chk svg { animation: rz-fade 0.2s both; }
+.talk-x { flex: none; width: 36px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: inherit; opacity: 0.6; cursor: pointer; }
+.talk-x:hover { opacity: 1; }
+.talk-add { display: flex; align-items: center; gap: 6px; margin: 4px 0 8px; padding: 6px 6px 6px 14px; border-radius: 18px; background: rgb(255 255 255 / 0.1); }
+.talk-add input { flex: 1; min-width: 0; height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 16px; outline: 0; }
+.talk-add:focus-within { box-shadow: 0 0 0 2px #fff; }
+.talk-add input::placeholder { color: #b9bbbf; }
+.talk-lock { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 8px; border: 0; border-radius: 12px; background: none; color: #b9bbbf; font: inherit; font-size: 12.5px; cursor: pointer; }
+.talk-lock.on { color: #fff; background: rgb(255 255 255 / 0.16); }
+.talk-plus { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 14px; background: #fff; color: #0d0d0d; cursor: pointer; }
+.talk-plus:disabled { opacity: 0.4; cursor: default; }
+.talk-more { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0; border: 0; background: none; color: #b9bbbf; font: inherit; font-size: 14px; cursor: pointer; }
+.talk :is(button):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.talk-open { justify-self: start; }
+.ctalk-card { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 60px; padding: var(--space-3) var(--space-4); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); background: var(--color-surface); color: var(--color-text); font: inherit; text-align: left; cursor: pointer; }
+.ctalk-card > span:first-child { flex: 1; min-width: 0; }
+.ctalk-card small { display: block; color: var(--color-neutral-400); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctalk { display: grid; gap: var(--space-3); }
+.ctalk-bar { font-size: 14px; font-weight: 600; }
+.ctalk-h { margin: 0; }
+:is(.sheet, .card) .rz-big.rz-big.rz-big.rz-big { font-family: var(--font-brand, var(--font-display)); font-weight: 800; font-size: 40px; line-height: 0.95; letter-spacing: -0.01em; text-transform: uppercase; }
+.ctalk .ctalk-h.rz-big.rz-big.rz-big.rz-big { font-size: 56px; }
+.ctalk-list { list-style: none; margin: 0; padding: 0; }
+.ctalk-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 14px 0; border-top: 1px solid var(--color-divider); font-size: 18px; font-weight: 600; line-height: 1.3; animation: rz-in 0.35s var(--ease-brand, ease) both; }
+.ctalk-list li > span { min-width: 0; overflow-wrap: anywhere; }
+.ctalk-list small { display: block; margin-top: 3px; font-size: 13px; font-weight: 500; color: var(--color-neutral-400); }
+.ctalk-add { display: flex; align-items: center; gap: var(--space-2); padding: 8px 8px 8px 16px; border-radius: 20px; background: var(--color-surface-2); }
+.ctalk-add:focus-within { box-shadow: 0 0 0 2px var(--focus, var(--color-accent)); }
+.ctalk-add input { flex: 1; min-width: 0; height: 44px; padding: 0; border: 0; background: none; color: var(--color-text); font: inherit; font-size: 16px; outline: 0; }
+.ctalk-add button { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 14px; background: var(--color-text); color: var(--color-bg); cursor: pointer; }
+.ctalk-add button:disabled { opacity: 0.4; cursor: default; }
+
+/* ---------- 184: obiecane ---------- */
+.task-quote { margin: var(--space-2) 0 var(--space-4); padding-left: 12px; border-left: 2px solid var(--color-divider); color: var(--color-neutral-400); overflow-wrap: anywhere; }
+.prom ul { list-style: none; margin: 0; padding: 0; }
+.prom li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--color-divider); }
+.prom .talk-chk { box-shadow: inset 0 0 0 2px var(--color-divider); }
+.prom .talk-chk.on { background: var(--color-text); color: var(--color-bg); box-shadow: none; }
+.prom-open { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0; border: 0; background: none; color: var(--color-text); font: inherit; line-height: 1.35; text-align: left; cursor: pointer; }
+.prom-open > span { min-width: 0; overflow-wrap: anywhere; }
+.prom-open b { display: block; font-size: 15px; }
+.prom-open small { font-size: 13px; color: var(--color-neutral-400); }
+.prom .d b { text-decoration: line-through; color: var(--color-neutral-400); }
+
+/* ---------- 185, 186: powiadomienia ---------- */
+.pprefs { margin-top: var(--space-3); }
+.pprefs-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; min-height: 56px; padding: 8px 0; border: 0; border-top: 1px solid var(--color-divider); background: none; color: var(--color-text); font: inherit; text-align: left; cursor: pointer; }
+.pprefs-row:disabled { opacity: 0.5; cursor: default; }
+.pprefs-row small, .pprefs-sw small { display: block; color: var(--color-neutral-400); }
+.pprefs-sw { padding: 10px 0; }
+.dial { position: relative; width: 100%; max-width: 278px; margin: var(--space-2) auto var(--space-4); }
+.dial.off { opacity: 0.55; }
+.dial svg { display: block; width: 100%; fill: none; touch-action: none; overflow: visible; }
+.dial .tr { stroke: var(--color-surface-2); stroke-width: 28; }
+.dial .ar { stroke: var(--color-text); stroke-width: 28; stroke-dasharray: 9; animation: rz-arc 0.9s var(--ease-brand, ease) both; }
+.dial text { font-size: 13px; font-weight: 600; fill: var(--color-neutral-400); text-anchor: middle; }
+.dial svg g.dial-k.dial-k.dial-k { cursor: grab; outline: none !important; }
+.dial-k .hit { fill: transparent; }
+.dial-k .k { fill: var(--color-bg); stroke: var(--color-text); stroke-width: 3; }
+.dial-k:focus-visible .k { stroke: var(--focus, var(--color-accent)); stroke-width: 5; }
+.dial-mid { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 2px; pointer-events: none; font-size: 13px; text-align: center; }
+.dial-mid b { max-width: 110px; font-family: var(--font-brand, var(--font-display)); font-weight: 800; font-size: 34px; line-height: 0.95; }
+.kinds { list-style: none; margin: 0 0 var(--space-3); padding: 0; }
+.kinds li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: 11px 0; border-top: 1px solid var(--color-divider); }
+.kinds b { font-size: 16px; }
+.kinds small { display: block; font-size: 13.5px; color: var(--color-neutral-400); }
+.kinds .off b { color: var(--color-neutral-400); }
+.kinds .off small { text-decoration: line-through; }
+.kinds-warn { display: grid; gap: 10px; padding-top: var(--space-2); animation: rz-fade 0.25s both; }
+.kinds-warn h4, .kinds-warn p { margin: 0; }
+.kinds-warn h4.rz-big.rz-big.rz-big.rz-big { font-size: 32px; }
+.test-push p { margin: 6px 0 0; text-align: center; }
+
+/* ---------- 194: plan na gorszy dzień ---------- */
+.bad-sen { margin: var(--space-3) 0; font-size: 25px; line-height: 1.5; font-weight: 600; letter-spacing: -0.02em; }
+.bad-sen u { display: inline; text-decoration: none; border-bottom: 3px solid currentColor; font-weight: 800; animation: rz-fade 0.35s both; }
+.bad-time { position: relative; display: inline-block; cursor: pointer; }
+.bad-time input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 44px; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.bad-time:focus-within { outline: 2px solid var(--focus, var(--color-accent)); outline-offset: 3px; border-radius: 4px; }
+.bad-card { display: grid; gap: 4px; margin-bottom: var(--space-4); padding: 16px; border-radius: 24px; background: #2a2a2d; color: #fff; animation: rz-in 0.5s var(--ease-brand, ease) both; }
+.bad-card b { font-size: 18px; line-height: 1.3; }
+.bad-card span { font-size: 13px; color: #c9cacd; }
+
+@media (prefers-reduced-motion: reduce) {
+  .msg-hit .chat-bubble { animation: none; box-shadow: 0 0 0 3px var(--color-accent); }
+  .msg-prev p, .night .go, .night .end, .sch-wait, .inbox-row.is-due, .talk-chk svg, .ctalk-list li, .dial .ar, .kinds-warn, .bad-sen u, .bad-card { animation: none; }
+}
+.talk-note { margin: 0; text-align: center; }

@@ -7,6 +7,7 @@ import { todayISO } from '../lib/dates';
 import { preWorkout } from '../lib/preWorkout';
 import type { Run } from '../lib/run';
 import { workoutMinutes } from './estimate';
+import { TalkNote as PreTalkNote, TrainerTalk } from '../components/TalkList';
 import '../styles/prowadzenie.css';
 
 /**
@@ -40,6 +41,8 @@ export function PreWorkoutCard({ client, run, onStart, onBack }: { client: Clien
           <p className="muted small">{[run.name, nEx(run.ex.length), min ? `ok. ${min} min` : ''].filter(Boolean).join(' · ')}</p>
         </div>
       </header>
+      {/* „Do omówienia”: nieodhaczone wrócą przed następnym treningiem */}
+      <TrainerTalk client={client} bare />
       {tn?.pinned && (
         <section className="pre-card pre-pin">
           <span className="eyebrow">Przypięta notatka</span>
@@ -100,6 +103,7 @@ export function PreWorkoutCard({ client, run, onStart, onBack }: { client: Clien
           <p className="muted small">Pierwszy raz ten trening i nic do sprawdzenia: brak ankiety, bólu i wcześniejszych uwag.</p>
         </section>
       )}
+      <PreTalkNote client={client} />
       <button type="button" className="btn btn-primary btn-lg btn-block pre-go" onClick={onStart}>
         Zaczynamy
       </button>
