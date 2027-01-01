@@ -1,3 +1,4 @@
+import { healthWithLimits } from '../lib/healthLimits';
 import { Avatar, Icon } from '../components/ui';
 import type { Client } from '../domain';
 import { sessionsOf } from '../data/ops';
@@ -23,7 +24,7 @@ export function PreWorkoutCard({ client, run, onStart, onBack }: { client: Clien
   const plan = db.plans.find((p) => p.id === run.planId);
   const wo = plan?.weeks.flatMap((w) => w.workouts).find((k) => k.id === run.workoutId);
   const min = wo ? workoutMinutes(wo, sessions, client.run, plan) : null;
-  const h = tn?.health;
+  const h = healthWithLimits(tn);
   const health = [h?.contraindications, h?.restrictions].filter(Boolean).join(' · ');
   const nothing = !info.wellness.length && !info.pain && !info.prev && !info.note && !tn?.pinned && !health;
   return (

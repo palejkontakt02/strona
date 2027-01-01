@@ -15,7 +15,7 @@ import { Icon } from './ui';
  * `label`: przy ćwiczeniu (`exIndex`) — nazwa ćwiczenia (gdy trening jeszcze nie jest zapisany); bez `exIndex` —
  * napis na przycisku (np. „Komentarz do treningu”).
  */
-export function RefComment({ clientId, sessionId, exIndex, label }: { clientId: string; sessionId?: string; exIndex?: number; label?: string }) {
+export function RefComment({ clientId, sessionId, exIndex, label, reply }: { clientId: string; sessionId?: string; exIndex?: number; label?: string; /** Pod uwagą trenera: szeroki przycisk „Odpisz”. */ reply?: boolean }) {
   const { db } = useStore();
   const [open, setOpen] = useState(false);
   const client = db.clients.find((c) => c.id === clientId);
@@ -26,8 +26,8 @@ export function RefComment({ clientId, sessionId, exIndex, label }: { clientId: 
   const n = sessionId ? threadForSession(client, sessionId).filter((m) => !forEx || m.ref?.exIndex === exIndex).length : 0;
   return (
     <>
-      <button type="button" className="btn btn-ghost btn-sm ref-btn" onClick={() => setOpen(true)} aria-label={forEx ? `Komentarz: ${exName ?? 'ćwiczenie'}` : undefined}>
-        <Icon name="chat" size={16} /> {forEx ? 'Komentarz' : label || 'Komentarz'}
+      <button type="button" className={reply ? 'btn btn-secondary btn-block' : 'btn btn-ghost btn-sm ref-btn'} onClick={() => setOpen(true)} aria-label={forEx ? `Komentarz: ${exName ?? 'ćwiczenie'}` : undefined}>
+        <Icon name="chat" size={16} /> {reply ? 'Odpisz' : forEx ? 'Komentarz' : label || 'Komentarz'}
         {n > 0 && <span className="ref-count">{n}</span>}
       </button>
       {open && <RefCommentSheet clientId={clientId} sessionId={sessionId} exIndex={exIndex} label={label} onClose={() => setOpen(false)} />}

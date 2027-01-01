@@ -1,3 +1,4 @@
+import { activeLimits } from './healthLimits';
 import type { Client, Group, GroupClass, GroupPlan, ISODate, SessionExercise, SetLog, TrainerNotes, TrainingSession } from '../domain';
 import { DEFAULT_SHARED, ZERO_CLOCK, clockPos, normCircuit, sharedAt, sharedNow, stationAt, toggleClock, type Clock, type SharedCfg, type SharedState } from './classTimer';
 import { daysBetween } from './dates';
@@ -711,13 +712,14 @@ export interface HealthNote {
 const split = (s?: string) => (s ?? '').split(/[,;\n]/).map(norm).filter((x) => x.length >= 3);
 
 /** Uwaga zdrowotna jednej osoby: przypięta notatka, aktywne urazy, przeciwwskazania z wywiadu, dłuższa przerwa. */
-export function healthNote(c: Pick<Client, 'injuries' | 'injuryLog'> | undefined, notes: Pick<TrainerNotes, 'pinned' | 'health'> | undefined, lastDate: ISODate | undefined, today: ISODate, guestHealth?: string): HealthNote | undefined {
+export function healthNote(c: Pick<Client, 'injuries' | 'injuryLog'> | undefined, notes: Pick<TrainerNotes, 'pinned' | 'health' | 'limits'> | undefined, lastDate: ISODate | undefined, today: ISODate, guestHealth?: string): HealthNote | undefined {
   if (guestHealth) return { tag: guestHealth, avoid: [], line: 'Zgłoszone przy wejściu (gość).' };
   const inj = (c?.injuryLog ?? []).filter((i) => i.status !== 'wyleczony');
   const pin = notes?.pinned;
-  const avoid = [...split(pin?.ex), ...split(notes?.health?.contraindications)];
+  const limits = activeLimits(notes);
+  const avoid = [...split(pin?.ex), ...split(notes?.health?.contraindications), ...limits.flatMap((l) => l.avoid.map(norm))];
   const injTag = inj.map((i) => [i.name, i.side].filter(Boolean).join(' ')).join(', ');
-  const tag = (pin?.title || injTag || c?.injuries || notes?.health?.contraindications || '').trim();
+  const tag = (pin?.title || limits[0]?.text || injTag || c?.injuries || notes?.health?.contraindications || '').trim();
   const gap = lastDate ? daysBetween(lastDate, today) : 0;
   if (!tag && gap < 21) return undefined;
   if (!tag) return { tag: 'po przerwie', avoid: [], breakOnly: true, line: `Pierwsze zajęcia po ${Math.round(gap / 7)} tygodniach. Podpowiedzi ciężarów są o 10% lżejsze.` };

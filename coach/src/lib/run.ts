@@ -52,7 +52,7 @@ export interface RunSet {
   /** Zaliczona zbiorczo („Wszystko zgodnie z planem”), a nie pojedynczo. */
   bulk?: boolean;
   /** Komentarz trenera do tej serii z zapisanego treningu (SetLog.coachNote): przy poprawkach zostaje przy swojej serii. */
-  coachNote?: { text: string; at: string };
+  coachNote?: SetLog['coachNote'];
 }
 
 export interface RunExercise {

@@ -1,3 +1,4 @@
+import { writeLocalTags } from '../lib/dayTags';
 import { moveWorkoutInPlan, skipWorkoutInPlan, unskipWorkoutInPlan } from '../lib/plan';
 import { apptWithReply } from '../lib/appts';
 import { applyChanges, normalizeDb, withEntry, type Db, type Repository } from './db';
@@ -121,6 +122,9 @@ export function createLocalRepository(): Repository {
     async saveClientEntry(clientId, kind, entry) {
       db = { ...db, clients: db.clients.map((c) => (c.id === clientId ? { ...c, [kind]: withEntry((c[kind] ?? []) as { id?: string; date?: string }[], entry as { id?: string; date?: string }) } : c)) };
       persist();
+    },
+    async saveDayTags(clientId, entry) {
+      writeLocalTags(clientId, entry);
     },
     async addClientNote(clientId, note) {
       // trener na urlopie: automatyczna odpowiedź raz dziennie (jak w bazie — sekcja 29)

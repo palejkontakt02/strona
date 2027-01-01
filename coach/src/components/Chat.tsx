@@ -1,3 +1,4 @@
+import { PairChip } from './PairView';
 import { AnnQuick, AnnTag, useAnnouncements } from './ChatAnnouncements';
 import { MoveApptBar } from './MoveAppt';
 import { ChatExtras, QuickAnswers } from '../athlete/b5/ChatExtras';
@@ -611,6 +612,7 @@ export function Chat({ client, side, asTrainer, onOpenSession, full, focusMsg }:
                           <MediaItem key={i} m={x} videoRef={x.kind === 'video' ? (el) => (el ? videos.current.set(m.id, el) : videos.current.delete(m.id)) : undefined} />
                         ))}
                         {!m.textAuto && (m.editedAt && !seekable && !/https?:/.test(m.text) ? <EditedText m={m} render={(t) => <MsgText text={t} />} /> : <MsgText text={m.text} onSeek={seekable} />)}
+                        {m.compare && <PairChip pair={m.compare} />}
                         {m.sessionId && !m.ref && (
                           <button type="button" className="chat-chip" disabled={!s} onClick={() => openSession(m.sessionId!)} title={s ? `Otwórz: ${s.workoutName || 'trening'}` : 'Trening został usunięty'}>
                             <Icon name="play" size={12} /> {s ? `Trening ${fmtDay(s.date)}` : 'Trening (usunięty)'}

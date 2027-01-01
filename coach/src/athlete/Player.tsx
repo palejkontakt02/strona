@@ -1,6 +1,8 @@
 import { OwnFilmButton } from '../components/OwnFilm';
 import { SendMarkButton } from '../components/SendMark';
 import { isUploadedFilm } from '../lib/offlineFilms';
+import { applyIllness, illnessText, restoreIllness, runStep } from '../lib/illnessReturn';
+import { healthWithLimits } from '../lib/healthLimits';
 import { safeUrl } from '../format';
 import { SetCommentCard } from './SetCommentCard';
 import { useTrainerProfile } from '../data/trainerProfile';
@@ -417,10 +419,10 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       /* ignoruj */
     }
   }, [client.id, cbKey]);
-  const [cb, setCb] = useState<{ c: Comeback; orig: ComebackOrig; full?: boolean } | null>(() => {
+  const [cb, setCb] = useState<{ c: Comeback; orig: ComebackOrig; full?: boolean; ill?: undefined } | { ill: 1 | 2; ex: Run['ex']; full?: boolean } | null>(() => {
     try {
       const v = JSON.parse(localStorage.getItem(cbKey) || 'null');
-      return v?.c ? v : null;
+      return v?.c || v?.ill ? v : null;
     } catch {
       return null;
     }
@@ -441,6 +443,14 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       // brak localStorage — sprawdzamy w pamięci
     }
     if (cb) return;
+    // po chorobie (200): krok powrotu zamiast zwykłej obniżki po przerwie
+    const step = mode === 'athlete' && run.date === todayISO() ? runStep(client, sessionsOf(db, client.id), run.date) : null;
+    if (step) {
+      const next = applyIllness(run, step);
+      setRun(next);
+      storeCb({ ill: step, ex: run.ex });
+      return;
+    }
     const c = comebackFor(sessionsOf(db, client.id), run.date, client.comeback, client.absences);
     if (!c) {
       storeCb(null);
@@ -1828,7 +1838,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     );
   };
   const liveCtx = () => {
-    const h = db.trainer_notes.find((n) => n.clientId === client.id)?.health;
+    const h = healthWithLimits(db.trainer_notes.find((n) => n.clientId === client.id));
     const injuries = (client.injuryLog ?? []).filter((x) => x.status !== 'wyleczony');
     const health = [h?.contraindications, h?.restrictions, h?.meds && `leki: ${h.meds}`].filter(Boolean) as string[];
     const past = history().filter((x) => x.date <= run.date).sort((a, b) => b.date.localeCompare(a.date));
@@ -2020,7 +2030,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       {trainer &&
         (() => {
           // trener prowadzi trening: przeciwwskazania i ograniczenia z wywiadu (podopieczny tego nie widzi)
-          const h = db.trainer_notes.find((n) => n.clientId === client.id)?.health;
+          const h = healthWithLimits(db.trainer_notes.find((n) => n.clientId === client.id));
           const txt = [h?.contraindications, h?.restrictions, h?.meds && `leki: ${h.meds}`].filter(Boolean).join(' · ');
           return txt ? (
             <div className="coach-note health-bar" role="note">
@@ -2093,17 +2103,17 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         {cb && !cb.full && !editing && !run.cut && (
           <div className="comeback-bar" role="status">
             <Icon name="alert" size={18} />
-            <span className="comeback-text">{comebackText(cb.c)}</span>
+            <span className="comeback-text">{cb.ill ? `${illnessText(cb.ill)}.` : comebackText(cb.c)}</span>
             <button
               type="button"
               className="link small comeback-full"
               onClick={() => {
-                setRun(restoreFull(run, cb.orig));
+                setRun(cb.ill ? restoreIllness(run, cb.ex) : restoreFull(run, cb.orig));
                 storeCb({ ...cb, full: true });
-                toast('Pełne ciężary z planu.');
+                toast(cb.ill ? 'Cały trening z planu.' : 'Pełne ciężary z planu.');
               }}
             >
-              Użyj pełnych ciężarów
+              {cb.ill ? 'Zrób cały trening' : 'Użyj pełnych ciężarów'}
             </button>
           </div>
         )}

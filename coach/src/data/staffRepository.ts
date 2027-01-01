@@ -24,6 +24,7 @@ const readOnlyParts = {
   addMeasurement: onlyTrainer,
   saveIntake: onlyTrainer,
   saveClientEntry: onlyTrainer,
+  saveDayTags: onlyTrainer,
 } satisfies Partial<Repository>;
 
 export interface StaffSnapshot {

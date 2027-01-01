@@ -12,7 +12,8 @@ import { lastSessionDate, plansOf, sessionsOf } from '../../data/ops';
 import { useStore } from '../../data/store';
 import { ago, fmtDate, fnum, plural, pln } from '../../format';
 import { clientAlerts } from '../../lib/alerts';
-import { healthFlags, requestPrivateNotesFocus, trainerNotesOf } from './Health';
+import { healthWithLimits } from '../../lib/healthLimits';
+import { notesFlags, requestPrivateNotesFocus, trainerNotesOf } from './Health';
 import { PACKAGE_WARN_AT, packageStatus } from '../../lib/billing';
 import { useState } from 'react';
 import { CoopSummarySheet } from './CoopSummary';
@@ -40,7 +41,7 @@ export function ClientOverview({ client }: { client: Client }) {
   const today = todayISO();
   const sessions = sessionsOf(db, client.id);
   const lb = loadVsBaseline(sessions, today);
-  const alerts = clientAlerts(client, sessions, today, [...healthFlags(trainerNotesOf(db.trainer_notes, client.id).health, client.intake), ...skipAlerts(plansOf(db, client.id), today, sessions)]);
+  const alerts = clientAlerts(client, sessions, today, [...notesFlags(trainerNotesOf(db.trainer_notes, client.id), client.intake), ...skipAlerts(plansOf(db, client.id), today, sessions)]);
   const pk = packageStatus(client, sessions);
   const last4w = sessions.filter((s) => s.date > addDays(today, -28)).length;
   // najbliższa wizyta jeszcze przed nami (dzisiejsza, która już minęła, się nie liczy)
@@ -60,11 +61,11 @@ export function ClientOverview({ client }: { client: Client }) {
       {!staff && <First90Card client={client} />}
       {!staff && <StartChecklist client={client} />}
       {(() => {
-        const h = trainerNotesOf(db.trainer_notes, client.id).health;
+        const h = healthWithLimits(trainerNotesOf(db.trainer_notes, client.id));
         const txt = [h?.contraindications, h?.restrictions].filter(Boolean).join(' · ');
         return txt ? (
           <div className="coach-note" role="note">
-            <span className="eyebrow">Unikać / ograniczenia (z wywiadu)</span>
+            <span className="eyebrow">Unikać / ograniczenia</span>
             <p>{txt}</p>
           </div>
         ) : null;

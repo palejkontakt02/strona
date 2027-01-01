@@ -6,6 +6,7 @@ import { useStore } from '../../data/store';
 import { fmtDay, uid } from '../../format';
 import { addDays, todayISO, localDay } from '../../lib/dates';
 import { INTAKE, intakeProgress, parqYesCount, type Intake } from '../../lib/intake';
+import { limitFlags } from '../../lib/healthLimits';
 import { useNav } from '../../nav';
 import { ClientFiles } from '../../components/ClientFiles';
 
@@ -35,6 +36,9 @@ export function healthFlags(h: HealthIntake | undefined, intake?: Intake): { lev
   if (h?.updated && h.updated < addDays(todayISO(), -365)) out.push({ level: 'yellow', text: 'Wywiad zdrowotny starszy niż rok. Zaktualizuj' });
   return out;
 }
+
+/** Sygnały z wywiadu razem z ograniczeniami, których dzień sprawdzenia już minął. */
+export const notesFlags = (n: TrainerNotes, intake?: Intake) => [...healthFlags(n.health, intake), ...limitFlags(n, todayISO())];
 
 /** Odpowiedzi z ankiety podopiecznego (tylko do odczytu; poprawia podopieczny w „Moja ankieta”). */
 export function ClientIntakeCard({ client }: { client: Client }) {

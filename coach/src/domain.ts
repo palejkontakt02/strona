@@ -325,6 +325,8 @@ export interface Client {
   weekNotes?: { week: ISODate; text: string; at: string }[];
   /** Sen i proste cele żywieniowe dzień po dniu (zapisuje podopieczny, funkcja save_day_extra, sekcja 61) — lib/dayExtra.ts. */
   dayExtra?: import('./lib/dayExtra').DayExtra[];
+  /** Krótkie wybory podopiecznego: nowy start rekordów, ukryta waga, krok powrotu po chorobie (save_athlete_pref, sekcja 74) — lib/athletePrefs.ts. */
+  prefs?: import('./lib/athletePrefs').AthletePref[];
   /** Proste cele żywieniowe do odhaczenia zamiast liczenia (włącza trener dla wybranej osoby) — lib/dayExtra.ts. */
   simpleFood?: import('./lib/dayExtra').SimpleFood;
   /** Cel snu w minutach (ustawia trener; brak = 7 h 30 min) — lib/dayExtra.ts. */
@@ -507,6 +509,8 @@ export interface CoachReply {
   prev?: MsgPrev[];
   /** Wysłana przez serwer o zaplanowanej godzinie (sekcja 72). */
   sched?: boolean;
+  /** Dwa nagrania tego samego ćwiczenia obok siebie (lib/videoPair.ts). */
+  compare?: import('./lib/videoPair').VideoPair;
 }
 
 /** Kontekst wiadomości: trening (sesja) i ewentualnie ćwiczenie. */
@@ -673,7 +677,8 @@ export interface SetLog {
   /** Szybka notatka trenera do serii (etykiety i dopisek, lib/liveCoach.ts); pokazuje się przy tej serii następnym razem. */
   note?: string;
   /** Komentarz trenera do tej serii: podopieczny widzi go przy tym ćwiczeniu na następnym treningu (lib/setComments.ts). */
-  coachNote?: { text: string; at: string };
+  /** `img`: stop-klatka z rysunkiem trenera (lib/drawing.ts), plik w folderze podopiecznego. */
+  coachNote?: { text: string; at: string; img?: string };
 }
 
 export interface SessionExercise {
@@ -955,6 +960,8 @@ export interface TrainerNotes {
   recontact?: import('./lib/recontact').Recontact;
   /** Własne etykiety osoby — lib/labels.ts. */
   labels?: string[];
+  /** Ograniczenia z datą sprawdzenia (lib/healthLimits.ts). Tylko trener. */
+  limits?: import('./lib/healthLimits').HealthLimit[];
   /**
    * Wiersze techniczne (clientId zaczyna się od „__”, nie należą do żadnego podopiecznego):
    * historia zmian planu (id „__planhist__:<id planu>”, lib/planHistory.ts) i Kosz (id „__trash__:<id>”, lib/trash.ts).

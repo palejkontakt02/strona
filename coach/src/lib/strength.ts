@@ -1,6 +1,7 @@
 import type { SessionExercise, SetLog, TrainingSession } from '../domain';
 import { num, repsN } from './parse';
 import { forRecords } from './sessionMarks';
+import { beforeStart, countedSessions } from './recordStart';
 
 export const round25 = (v: number) => Math.round(v / 2.5) * 2.5;
 const defaultRound = round25;
@@ -133,21 +134,24 @@ export interface PersonalRecord {
 /**
  * Rekordy: chronologicznie per ćwiczenie; rekord = e1RM > dotychczasowe max + 0,05.
  * Pierwszy wynik ćwiczenia ustala punkt odniesienia (nie jest rekordem). Wynik: od najnowszych.
+ * Przy nowym starcie (193) liczenie rusza od zera od tego dnia, a dawne rekordy zostają w historii.
  */
 export function records(sessions: TrainingSession[]): PersonalRecord[] {
   const asc = forRecords(sessions).sort((a, b) => a.date.localeCompare(b.date));
   const best: Record<string, number> = {};
   const out: PersonalRecord[] = [];
   for (const s of asc) {
+    const old = beforeStart(s);
     for (const e of s.exercises) {
       const v = exerciseE1(e);
       if (v == null) continue;
-      const b = best[e.name];
+      const key = old ? `\0${e.name}` : e.name;
+      const b = best[key];
       if (b != null && v > b + 0.05) {
         const bs = bestSet(e);
         out.push({ date: s.date, name: e.name, load: bs.load, reps: bs.reps, e1: v, gain: v - b });
       }
-      if (b == null || v > b) best[e.name] = v;
+      if (b == null || v > b) best[key] = v;
     }
   }
   return out.reverse();
@@ -362,7 +366,7 @@ export function addToRecords(rec: ExerciseRecords, set: LiftSet, date: string): 
  * i najlepsze szacowane maks. (e1RM), każde z datą i serią. Rozgrzewki, serie na czas i kompleksy pomijane.
  */
 export function exerciseRecords(sessions: TrainingSession[], name: string): ExerciseRecords {
-  return liftSets(sessions, name).reduce((r, x) => addToRecords(r, x, x.date), emptyRecords());
+  return liftSets(countedSessions(sessions), name).reduce((r, x) => addToRecords(r, x, x.date), emptyRecords());
 }
 
 /**

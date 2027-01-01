@@ -16,6 +16,9 @@ import { sessionVideos, videoUrl } from '../data/videos';
 import { fmtDay, fmtLong, fnum } from '../format';
 import { setText } from '../athlete/History';
 import { num, repsN } from '../lib/parse';
+import { sessionsOf } from '../data/ops';
+import { FrameDraw } from '../components/FrameDraw';
+import { canPair, PairEditor } from '../components/PairView';
 import { useNav } from '../nav';
 import type { SessionExercise, SetLog } from '../domain';
 
@@ -108,6 +111,7 @@ export function ReviewModal({ m }: { m: { sessionId: string; exIndex?: number } 
   const [rate, setRate] = useState(1);
   const [note, setNote] = useState(s?.coachNote ?? '');
   const [react, setReact] = useState(s?.coachReact);
+  const [tool, setTool] = useState<{ kind: 'draw' | 'pair'; at: number } | null>(null);
   const player = useRef<HTMLVideoElement>(null);
   const playerBox = useRef<HTMLDivElement>(null);
   const hlRef = useRef<HTMLDivElement>(null);
@@ -150,6 +154,19 @@ export function ReviewModal({ m }: { m: { sessionId: string; exIndex?: number } 
     if (i >= 0) setIdx(i);
     playerBox.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
     if (i === idx) void player.current?.play?.().catch(() => {});
+  };
+  // seria, do której należy oglądane nagranie (rysunek trafia do niej)
+  const where = (() => {
+    if (!cur) return null;
+    for (const [exIndex, e] of s.exercises.entries()) {
+      const setIndex = (e.setsLog ?? []).findIndex((x) => x.video === cur.video);
+      if (setIndex >= 0) return { exIndex, setIndex };
+    }
+    return null;
+  })();
+  const openTool = (kind: 'draw' | 'pair') => {
+    player.current?.pause();
+    setTool({ kind, at: player.current?.currentTime ?? 0 });
   };
   const save = async () => {
     const coachNote = note.trim() || undefined;
@@ -254,6 +271,16 @@ export function ReviewModal({ m }: { m: { sessionId: string; exIndex?: number } 
               <span className="hide-xs">Następne</span> <Icon name="chevR" size={14} />
             </button>
           </div>
+          <div className="kadr-acts">
+            <button type="button" className="btn btn-secondary btn-sm" disabled={!src || !!err || !where} onClick={() => openTool('draw')}>
+              <Icon name="edit" size={16} /> Rysuj po kadrze
+            </button>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={!canPair(sessionsOf(db, s.clientId), cur.exercise)} title={canPair(sessionsOf(db, s.clientId), cur.exercise) ? undefined : 'Potrzebne jest drugie nagranie tego ćwiczenia'} onClick={() => openTool('pair')}>
+              <Icon name="cam" size={16} /> Porównaj z innym
+            </button>
+          </div>
+          {tool?.kind === 'draw' && where && <FrameDraw session={s} {...where} video={cur.video} at={tool.at} onClose={() => setTool(null)} />}
+          {tool?.kind === 'pair' && <PairEditor clientId={s.clientId} ex={cur.exercise} current={cur.video} onClose={() => setTool(null)} />}
         </div>
       )}
       {s.notes && (

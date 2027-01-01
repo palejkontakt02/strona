@@ -1,3 +1,4 @@
+import { hasPicture, SetRows } from '../components/SetNotes';
 import { feelText } from '../lib/playerFocus';
 import { REACTIONS } from '../lib/comms';
 import { downloadXlsx } from '../lib/xlsxWrite';
@@ -432,7 +433,9 @@ export function SessionSheet({
                   {e.loadPer && !e.cardio && <span className="muted small">kg: {LOAD_PER_TEXT[e.loadPer]}</span>}
                   {e.cardio && <span className="muted small">cardio</span>}
                 </div>
-                {work.length + warm.length > 0 ? (
+                {hasPicture(e) ? (
+                  <SetRows e={e} />
+                ) : work.length + warm.length > 0 ? (
                   <div className="hist-sets">
                     {warm.length > 0 && <span className="muted">rozgrzewka: {warm.map((x) => setText(x, e.perSide, e.cardio)).join(', ')}{warm.filter((x) => x.video).map((x, j) => <VideoChip key={j} video={x.video!} title={`${e.name} · rozgrzewka`} />)}</span>}
                     {work.map((x, j) => (
@@ -456,7 +459,7 @@ export function SessionSheet({
                 {e.notes && <div className="muted small">{e.notes}</div>}
                 {athleteView && live && (
                   <div className="hist-ex-ref">
-                    <RefComment clientId={s.clientId} sessionId={s.id} exIndex={i} label={e.name} />
+                    <RefComment clientId={s.clientId} sessionId={s.id} exIndex={i} label={e.name} reply={hasPicture(e)} />
                   </div>
                 )}
               </div>
