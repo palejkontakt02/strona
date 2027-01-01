@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react';
+import { reloadApp } from '../lib/showcaseBoot';
 
 /** Zamiast białego ekranu: komunikat i przeładowanie (dane są w chmurze / w przeglądarce, nic nie ginie). */
 export class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -23,7 +24,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
             <summary>Szczegóły techniczne</summary>
             {this.state.error.message}
           </details>
-          <button className="btn btn-primary btn-block" onClick={() => location.reload()}>
+          <button className="btn btn-primary btn-block" onClick={reloadApp}>
             Odśwież
           </button>
         </div>

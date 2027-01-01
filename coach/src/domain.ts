@@ -333,6 +333,10 @@ export interface Client {
   monthReports?: import('./lib/monthReport').MonthReport[];
   /** Zastój w ćwiczeniu: decyzje trenera (zmiana w planie albo „nie teraz”) — lib/plateau.ts. */
   plateau?: import('./lib/plateau').PlateauDecision[];
+  /** Przerwa z datą powrotu (status „pauza”), bez powodu: podopieczny czyta tę kartę — lib/pause.ts. */
+  pause?: import('./lib/pause').ClientPause;
+  /** Prosty ekran włączony albo wyłączony przez trenera — lib/simpleScreen.ts. */
+  simpleScreen?: import('./lib/simpleScreen').SimpleChoice;
 }
 
 export type ClientSource = 'polecenie' | 'strona' | 'instagram' | 'google' | 'inne';
@@ -848,6 +852,14 @@ export interface TrainerNotes {
   pinned?: PinnedNote;
   /** Prywatne komentarze trenera do serii (podopieczny ich nie widzi) — lib/setComments.ts. */
   setNotes?: import('./lib/setComments').PrivateSetNote[];
+  /** Odbyte rozmowy z pierwszych 90 dni — lib/first90.ts. */
+  talks?: import('./lib/first90').Talk[];
+  /** Powód trwającej pauzy — lib/pause.ts. */
+  pauseReason?: import('./lib/pause').PauseReason;
+  /** Przypomnienie „odezwij się” po zakończeniu współpracy — lib/recontact.ts. */
+  recontact?: import('./lib/recontact').Recontact;
+  /** Własne etykiety osoby — lib/labels.ts. */
+  labels?: string[];
   /**
    * Wiersze techniczne (clientId zaczyna się od „__”, nie należą do żadnego podopiecznego):
    * historia zmian planu (id „__planhist__:<id planu>”, lib/planHistory.ts) i Kosz (id „__trash__:<id>”, lib/trash.ts).

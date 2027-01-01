@@ -1,3 +1,5 @@
+import { reloadApp } from './showcaseBoot';
+
 /**
  * Paczka ładowana później: gdy jej plik zniknął po nowym wdrożeniu (otwarta stara wersja strony),
  * jedno przeładowanie pobiera aktualną wersję zamiast ekranu błędu.
@@ -18,7 +20,7 @@ export function lazyChunk<T>(load: () => Promise<T>): Promise<T> {
         const online = typeof navigator === 'undefined' || navigator.onLine !== false;
         if (online && !sessionStorage.getItem(KEY)) {
           sessionStorage.setItem(KEY, '1');
-          location.reload();
+          reloadApp();
           return new Promise<T>(() => {});
         }
       } catch {

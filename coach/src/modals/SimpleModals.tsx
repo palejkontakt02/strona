@@ -1,3 +1,5 @@
+import { ShowcaseButton } from '../components/Showcase';
+import { isShowcase } from '../lib/showcaseBoot';
 import { SetGroup } from '../components/SetGroup';
 import { BackupStatus, MonthReports } from '../components/MoneyExtras';
 import { KarnetFields } from './KarnetFields';
@@ -611,6 +613,11 @@ export function DataModal() {
           </button>
         )}
       </SetGroup>
+      {!isShowcase() && (
+        <SetGroup icon="eye" title="Tryb pokazowy" hint="Pokaż aplikację komuś na przykładowych danych">
+          <ShowcaseButton />
+        </SetGroup>
+      )}
       <SetGroup icon="eye" title="Wygląd i powiadomienia" hint="Kolory, styl, powiadomienia na telefonie">
         <PalettePicker />
         <PushSettings role="trainer" />

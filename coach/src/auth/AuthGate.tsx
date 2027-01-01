@@ -24,6 +24,8 @@ import { DEMO_AS_KEY, localAccess, localStaffMember } from '../data/staff';
 // panel trenera w osobnej paczce: podopieczny go nie pobiera (szybszy start na telefonie)
 const App = lazy(() => lazyChunk(() => import('../App')).then((m) => ({ default: m.App })));
 const Loading = () => <BootSkeleton />;
+import { isShowcase } from '../lib/showcaseBoot';
+import { ShowcaseBar } from '../components/Showcase';
 import { Icon } from '../components/ui';
 import { AppMark, BootSkeleton, Splash } from '../components/BootSkeleton';
 import { OAuthConsent, pendingAuthorizationId } from './OAuthConsent';
@@ -42,7 +44,12 @@ export function Root() {
   if (ref) return <ReferLanding code={ref} cloud={cloudMode()} />;
   // ekran sali (telewizor na zajęciach grupowych): bez logowania, łączy się kodem z telefonu trenera (sekcja 63)
   if (isHallUrl(location.search)) return <HallScreen />;
-  return <RootApp />;
+  return (
+    <>
+      {isShowcase() && <ShowcaseBar />}
+      <RootApp />
+    </>
+  );
 }
 
 /** Demo: podgląd panelu oczami współpracownika (Ustawienia → Współpracownicy → „Podejrzyj panel”), także ?jako=<id>. */

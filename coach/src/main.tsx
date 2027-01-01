@@ -1,3 +1,5 @@
+// tryb pokazowy: musi zostać pierwszym importem (odcina prawdziwe dane, zanim ruszy reszta)
+import { isShowcase } from './lib/showcaseBoot';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Root } from './auth/AuthGate';
@@ -51,7 +53,7 @@ import { applyPalette, applyStyle, getPalette, getStyle, hasOwnPalette, systemPa
 applyPalette(getPalette());
 applyStyle(getStyle());
 installCollapsingTitle();
-installUpdateBar();
+if (!isShowcase()) installUpdateBar();
 // motyw domyślny podąża za trybem jasny / ciemny telefonu (dopóki ktoś nie wybierze motywu sam)
 try {
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {

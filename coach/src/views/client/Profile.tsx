@@ -1,6 +1,11 @@
 import { ComebackSettings } from './ComebackSettings';
 import { useTrash } from '../../components/Trash';
-import { dropHistory } from '../../lib/planHistory';
+import { hasPause } from '../../lib/pause';
+import { clientDeleteChanges } from '../../lib/clientDelete';
+import { withRecontact, type Recontact } from '../../lib/recontact';
+import { EndExtras } from './Farewell';
+import { PauseSheet, ResumeSheet, withPauseReason } from './Pause';
+import { SimpleScreenSetting } from '../../athlete/SimpleHome';
 import { ReturnPlanCard } from './ReturnPlanCard';
 import { CycleRuleSettings } from './CycleRule';
 import { isFemale } from '../../lib/gender';
@@ -8,9 +13,9 @@ import { VbtSettings } from './VbtSettings';
 import { ClientHealth, ClientIntakeCard, trainerNotesOf } from './Health';
 import { useEffect, useRef, useState } from 'react';
 import { Card, Empty, Field, Icon, IconBtn, Modal, Tag } from '../../components/ui';
-import type { Billing, Client, ClientSource, ClientStatus, TrainerNotes } from '../../domain';
+import type { Billing, Client, ClientSource, Material, ClientStatus, TrainerNotes } from '../../domain';
 import { END_REASONS, SOURCES, SOURCE_LABEL } from '../../lib/bizStats';
-import { del, put } from '../../data/db';
+import { put } from '../../data/db';
 import { sessionsOf } from '../../data/ops';
 import { useStore } from '../../data/store';
 import { fmtDate, slugify } from '../../format';
@@ -67,6 +72,8 @@ export function fromDraft(base: Client, d: Draft): Client {
     delete c.endedAt;
     delete c.endReason;
   }
+  // koniec pauzy: dzień powrotu przestaje obowiązywać
+  if (c.status !== 'pauza' && base.pause) delete c.pause;
   // bieganie: strefy tętna / tempa (pola z formularza; brak — bez zmian w zapisie)
   if (d.runHrMax !== undefined || d.runT5k !== undefined || d.runLthr !== undefined) {
     const hrMax = num(d.runHrMax ?? '') ?? undefined;
@@ -200,7 +207,7 @@ export function ClientFields({ d, set, compact }: { d: Draft; set: (k: string, v
 const INJ_TONE = { aktywny: 'danger', 'w rehabilitacji': 'warn', przewlekły: 'muted', wyleczony: 'ok' } as const;
 
 export function ClientProfile({ client }: { client: Client }) {
-  const { db, apply, ask } = useStore();
+  const { db, apply, ask, latestDb } = useStore();
   const trash = useTrash();
   const { openModal, closeClient } = useNav();
   const [d, setD] = useState<Draft>(() => toDraft(client));
@@ -218,34 +225,47 @@ export function ClientProfile({ client }: { client: Client }) {
     });
   }, [client]);
   const [dirty, setDirty] = useState(false);
+  const [resuming, setResuming] = useState(false);
   const [ending, setEnding] = useState<EndSummary | null>(null);
+  // pauza zawsze z datą powrotu (Pause.tsx); rozliczenie zamknięte → „Kiedy się odezwać” i „Co dać na drogę”
+  const [pausing, setPausing] = useState(false);
+  const [extras, setExtras] = useState<{ cancelIds: string[]; refund: boolean; reason: string } | null>(null);
   const set = (k: string, v: string) => {
+    if (k === 'status' && v === 'pauza' && client.status !== 'pauza') return setPausing(true);
+    // powrót z pauzy z datą: okno „Koniec pauzy” pyta o stałe terminy
+    if (k === 'status' && v === 'aktywny' && hasPause(client)) return setResuming(true);
     // „zakończony”: najpierw okno z przyszłymi wizytami i niewykorzystanym pakietem
     if (k === 'status' && v === 'zakończony' && client.status !== 'zakończony') return setEnding(endSummary(client, db.sessions, db.appointments, todayISO()));
     setD((x) => ({ ...x, [k]: v }));
     setDirty(true);
   };
-  const finishEnd = async (cancelIds: string[], refund: boolean, reason = '') => {
-    if (!ending || !d.name.trim()) return;
+  const finishEnd = async (cancelIds: string[], refund: boolean, reason = '', extra: { recontact: Recontact | null; material: Material | null } = { recontact: null, material: null }): Promise<boolean> => {
+    if (!ending || !d.name.trim()) return false;
     const today = todayISO();
     const rp = refund ? refundPayment(ending, today, uid()) : null;
     const base = toSave(client, { ...d, status: 'zakończony' });
-    const next: Client = { ...base, endedAt: today, ...(rp ? { payments: [...base.payments, rp] } : {}) };
+    const next: Client = { ...base, endedAt: today, ...(rp ? { payments: [...base.payments, rp] } : {}), ...(extra.material ? { materials: [...(base.materials ?? []), extra.material] } : {}) };
     // powód zakończenia: tylko w prywatnych notatkach trenera (dane klienta czyta też podopieczny)
     delete next.endReason;
-    const changes: Change[] = [put('clients', next), put('trainer_notes', withEndReason(trainerNotesOf(db.trainer_notes, client.id), reason)), ...ending.future.filter((a) => cancelIds.includes(a.id)).map((a) => put('appointments', cancelByTrainer(a)))];
+    const changes: Change[] = [put('clients', next), put('trainer_notes', withRecontact(withPauseReason(withEndReason(trainerNotesOf(latestDb().trainer_notes, client.id), reason), null), extra.recontact)), ...ending.future.filter((a) => cancelIds.includes(a.id)).map((a) => put('appointments', cancelByTrainer(a)))];
     const parts = [cancelIds.length && `odwołano ${cancelIds.length} ${plural(cancelIds.length, 'wizytę', 'wizyty', 'wizyt')}`, rp && `zwrot ${pln(-rp.amount)}`].filter(Boolean);
     if (await apply(changes, `Współpraca zakończona${parts.length ? `: ${parts.join(', ')}` : ''}.`)) {
       setD((x) => ({ ...x, status: 'zakończony' }));
       setDirty(false);
-      setEnding(null);
+      if (!extras) setEnding(null);
+      return true;
     }
+    return false;
   };
 
   /** Powrót do współpracy: powód zakończenia znika też z prywatnych notatek. */
   const reasonCleanup = (next: Client): Change[] => {
     const tn = db.trainer_notes.find((n) => n.clientId === client.id);
-    return next.status !== 'zakończony' && tn?.endReason ? [put('trainer_notes', withEndReason(tn, ''))] : [];
+    if (!tn) return [];
+    let clean = tn;
+    if (next.status !== 'zakończony' && (tn.endReason || tn.recontact)) clean = withRecontact(withEndReason(clean, ''), null);
+    if (next.status !== 'pauza' && tn.pauseReason) clean = withPauseReason(clean, null);
+    return clean === tn ? [] : [put('trainer_notes', clean)];
   };
   const save = async (quiet = false) => {
     if (!d.name.trim()) return;
@@ -322,14 +342,7 @@ export function ClientProfile({ client }: { client: Client }) {
     if (!(await ask(`Usunąć podopiecznego ${client.name} razem z planami, treningami i wizytami? Wszystko trafi do Kosza i przez 30 dni da się to przywrócić.`))) return;
     const ok = await trash(
       { kind: 'client', title: client.name, sub: 'z planami, treningami i wizytami' },
-      [
-        del('clients', client.id),
-        ...db.plans.filter((p) => p.clientId === client.id).map((p) => del('plans', p.id)),
-        ...db.sessions.filter((s) => s.clientId === client.id).map((s) => del('sessions', s.id)),
-        ...db.appointments.filter((a) => a.clientId === client.id).map((a) => del('appointments', a.id)),
-        ...db.trainer_notes.filter((n) => n.clientId === client.id).map((n) => del('trainer_notes', n.id)),
-        ...db.plans.filter((p) => p.clientId === client.id).flatMap((p) => dropHistory(db, p.id)),
-      ],
+      clientDeleteChanges(db, client),
       `${client.name}: przeniesiono do Kosza.`,
     );
     if (ok) closeClient();
@@ -398,11 +411,15 @@ export function ClientProfile({ client }: { client: Client }) {
         )}
       </Card>
 
+      <SimpleScreenSetting client={client} />
       <ReturnPlanCard client={client} />
       <ComebackSettings client={client} />
       {(isFemale(client) || client.cycleRule) && <CycleRuleSettings client={client} />}
       <VbtSettings client={client} />
-      {ending && <EndClientModal client={client} s={ending} onClose={() => setEnding(null)} onConfirm={finishEnd} />}
+      {ending && !extras && <EndClientModal client={client} s={ending} onClose={() => setEnding(null)} onConfirm={(c, r, why) => void finishEnd(c, r, why)} onNext={(c, r, why) => setExtras({ cancelIds: c, refund: r, reason: why })} />}
+      {ending && extras && <EndExtras client={client} onClose={() => (setExtras(null), setEnding(null))} onFinish={(x) => finishEnd(extras.cancelIds, extras.refund, extras.reason, x)} />}
+      {pausing && <PauseSheet client={client} onClose={() => setPausing(false)} />}
+      {resuming && hasPause(client) && <ResumeSheet client={client} onClose={() => setResuming(false)} />}
 
       <Card className="section-gap" title="Dane osobowe (RODO)">
         <p className="muted small">Eksport wszystkich danych podopiecznego do pliku albo usunięcie (przez 30 dni można je cofnąć w Koszu).</p>
@@ -420,14 +437,21 @@ export function ClientProfile({ client }: { client: Client }) {
 }
 
 /** Okno przy zmianie statusu na „zakończony”: przyszłe wizyty, niewykorzystany pakiet, tryb tylko do odczytu. */
-function EndClientModal({ client, s, onClose, onConfirm }: { client: Client; s: EndSummary; onClose: () => void; onConfirm: (cancelIds: string[], refund: boolean, reason: string) => void }) {
+function EndClientModal({ client, s, onClose, onConfirm, onNext }: { client: Client; s: EndSummary; onClose: () => void; /** Zakończ od razu, bez pytań o kontakt i pliku. */ onConfirm: (cancelIds: string[], refund: boolean, reason: string) => void; onNext: (cancelIds: string[], refund: boolean, reason: string) => void }) {
   const [cancel, setCancel] = useState(true);
   const [reason, setReason] = useState('');
   const [refund, setRefund] = useState<'refund' | 'keep'>('keep');
   const first = client.name.split(' ')[0];
   const n = s.future.length;
   return (
-    <Modal title="Zakończyć współpracę?" onClose={onClose} onSubmit={() => onConfirm(cancel ? s.future.map((a) => a.id) : [], refund === 'refund', reason)} submitLabel="Zakończ współpracę">
+    <Modal title="Zakończyć współpracę?" onClose={onClose} onSubmit={() => onNext(cancel ? s.future.map((a) => a.id) : [], refund === 'refund', reason)}
+      submitLabel="Dalej"
+      extraActions={
+        <button type="button" className="btn btn-ghost" onClick={() => onConfirm(cancel ? s.future.map((a) => a.id) : [], refund === 'refund', reason)}>
+          Zakończ od razu
+        </button>
+      }
+    >
       {n > 0 ? (
         <div className="end-block">
           <label className="tp-check">

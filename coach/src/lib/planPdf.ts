@@ -256,7 +256,7 @@ export function drawPlan(plan: Plan, client: Pick<Client, 'name'>, sessions: Tra
   return pages;
 }
 
-const jpegOf = (c: HTMLCanvasElement) =>
+export const jpegOf = (c: HTMLCanvasElement) =>
   new Promise<PdfPage>((ok, no) =>
     c.toBlob(
       (b) => {
