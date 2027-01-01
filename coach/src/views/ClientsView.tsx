@@ -33,6 +33,8 @@ import { OverviewTable } from './OverviewTable';
 import { AddLeadSheet, LeadList, clearOpenLeads, peekOpenLeads } from './Leads';
 import { GroupsView } from './Groups';
 import { countNew } from '../lib/leads';
+import { ClientLabels, LabelCloud, useLabels } from './Labels';
+import { sameLabel } from '../lib/labels';
 import { LighterWeekModal } from '../components/LighterWeek';
 
 const MODES = ['Lista', 'Tabela'] as const;
@@ -98,12 +100,17 @@ export function ClientsView() {
     }
   };
   const today = todayISO();
+  // własna etykieta (208): dotknięte słowo zawęża listę, także osoby na pauzie
+  const labels = useLabels();
+  const [labelState, setLabel] = useState('');
+  const label = labels.find((l) => labelState && sameLabel(l.label, labelState));
 
   const q = normalize(query.trim());
   const words = q.split(/\s+/).filter(Boolean);
   const digits = query.replace(/\D/g, '');
   const list = db.clients
     .filter((c) =>
+      label ? label.ids.includes(c.id) :
       // wpisana fraza szuka we wszystkich statusach (podopieczny na pauzie też się znajdzie)
       filter === 'Aktywni'
         ? !!q || c.status === 'aktywny'
@@ -158,6 +165,7 @@ export function ClientsView() {
             </>
           )}
         </div>
+        {!can.staff && !showLeads && !picking && <LabelCloud active={label?.label ?? ''} onPick={setLabel} />}
         {addLead && <AddLeadSheet onClose={() => setAddLead(false)} />}
         {showLeads && leads ? (
           <LeadList leads={leads} query={query} />
@@ -324,6 +332,7 @@ export function ClientsView() {
             </header>
 
             {!can.staff && <ConsentAlerts client={selected} />}
+            {!can.staff && <ClientLabels key={`lb-${selected.id}`} client={selected} />}
             {!can.staff && <PinnedNoteCard client={selected} />}
 
             {/* telefon (wygląd Nowoczesny / Sportowy): jedna główna akcja pod kciukiem, reszta pod „⋯” */}

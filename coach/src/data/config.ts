@@ -1,3 +1,5 @@
+import { isShowcase } from '../lib/showcaseBoot';
+
 /**
  * Połączenie z Supabase. Adres i klucz publiczny (publishable) są jawne z założenia —
  * dostęp do danych ograniczają reguły RLS w bazie (supabase/schema.sql).
@@ -11,6 +13,8 @@ export const SUPABASE_KEY = 'sb_publishable_WTAEHHICN_ZdqJnJTKNUpQ_sGD71FXb';
  * Wymuszenie trybu chmury do testów: localStorage['fitowa-cloud'] = '1'.
  */
 export function cloudMode(): boolean {
+  // pokaz działa tylko na przykładowych danych w pamięci (lib/showcaseBoot.ts)
+  if (isShowcase()) return false;
   try {
     if (localStorage.getItem('fitowa-cloud') === '1') return true;
   } catch {

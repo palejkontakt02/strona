@@ -1,7 +1,8 @@
 import { moveWorkoutInPlan, skipWorkoutInPlan, unskipWorkoutInPlan } from '../lib/plan';
 import { apptWithReply } from '../lib/appts';
 import { applyChanges, normalizeDb, withEntry, type Db, type Repository } from './db';
-import { createSeed, createSeedLeads, seedGroups } from './seed';
+import { createSeedLeads, seedGroups } from './seed';
+import { sampleDb, seedShowcaseStorage } from './showcaseDb';
 import { resolveClass, setSignup, canChange, withAnnSeen } from '../lib/groups';
 import { referredBy } from '../lib/referral';
 import { levelsOf, OTHER_LEVEL_ERROR, otherLevel } from '../lib/oneOffClass';
@@ -9,7 +10,7 @@ import { normalizeLeads, type Lead } from '../lib/leads';
 import { withDay } from '../lib/habits';
 import { applyChatOp } from '../lib/chatOps';
 import { vacationAutoReply } from '../lib/trainerProfile';
-import { loadProfileLocal, saveProfileLocal } from './trainerProfile';
+import { loadProfileLocal, PROFILE_KEY, saveProfileLocal } from './trainerProfile';
 
 const KEY = 'panel-trenera:v1';
 /** Zainteresowani w trybie lokalnym / demo (w chmurze: tabela leads). */
@@ -57,8 +58,9 @@ function write(db: Db) {
 }
 
 export function createLocalRepository(): Repository {
+  seedShowcaseStorage({ leads: LEADS_KEY, profile: PROFILE_KEY });
   const stored = read();
-  let db: Db = stored ?? createSeed();
+  let db: Db = stored ?? sampleDb();
   if (!stored) write(db);
   // Zapis do localStorage zbijany (duża baza = drogi JSON.stringify), dane w pamięci są źródłem prawdy;
   // przy zamknięciu / schowaniu karty zapisujemy od razu.

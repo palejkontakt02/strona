@@ -8,7 +8,8 @@ import { withDay } from '../lib/habits';
 import { emailTrainer } from './mail';
 import { useDialog } from '../components/useDialog';
 import { applyChanges, revertChanges, withEntry, type Change, type ClientEntryKind, type Db, type Repository } from './db';
-import { createEmpty, createSeed } from './seed';
+import { createEmpty } from './seed';
+import { sampleDb } from './showcaseDb';
 import { APPLY_TIMEOUT_MS, Outbox, changeKey, isNetworkError, withTimeout } from './outbox';
 import { callItem, changeItem, stampTimes, type SentItem, type WaitItem } from '../lib/queueView';
 import { changeLabel, enqueueCall, errorText, journal, readCalls, readRejected, writeCalls, writeRejected, type QueuedCall, type Rejected } from './callQueue';
@@ -920,7 +921,7 @@ export function StoreProvider({
 
   const reset = useCallback(
     async (mode: 'seed' | 'empty') => {
-      const next = mode === 'seed' ? createSeed() : createEmpty();
+      const next = mode === 'seed' ? sampleDb() : createEmpty();
       await repo.replaceAll(next);
       outbox.current?.clear();
       setCalls([]);

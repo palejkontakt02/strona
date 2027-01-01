@@ -4,6 +4,7 @@ import { History } from '../athlete/History';
 import { MyData } from '../athlete/MyData';
 import { TrainerAvatar } from '../athlete/TrainerInfo';
 import { useTrainerProfile } from '../data/trainerProfile';
+import { MaterialsShelf } from '../components/Materials';
 import { Consents } from '../components/Consents';
 import { OfflineBadge } from '../components/OfflineBadge';
 import { PalettePicker } from '../components/PalettePicker';
@@ -139,6 +140,8 @@ export function ArchivedHome({ client, onExit }: { client: Client; onExit: () =>
             </p>
           </div>
         </section>
+        {/* plik na pożegnanie i inne materiały od trenera zostają po zakończeniu współpracy */}
+        <MaterialsShelf client={client} />
         <History clientId={client.id} plain />
         <section className="acard">
           <MyData client={client} />

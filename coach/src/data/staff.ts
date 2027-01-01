@@ -2,6 +2,7 @@
  * Współpracownicy, zgody podopiecznych na dostęp specjalisty, notatki, dziennik zmian i tydzień próbny.
  * W chmurze: tabele i funkcje z sekcji 49 (hardening.sql). Lokalnie (demo): localStorage, ta sama logika (lib/staffPerms.ts).
  */
+import { isShowcase } from '../lib/showcaseBoot';
 import { cloudMode } from './config';
 import { supabase } from './supabase';
 import { uid } from '../format';
@@ -51,7 +52,8 @@ export const notifyStaffChange = () => listeners.forEach((l) => l());
 
 /** Przykładowi współpracownicy w demo (do zrzutów): asystentka i fizjoterapeutka ze zgodą Kacpra. */
 export function ensureDemoStaff(db: Db) {
-  if (cloudMode()) return;
+  // tryb pokazowy: bez przykładowych współpracowników (mają notatki o zdrowiu)
+  if (cloudMode() || isShowcase()) return;
   const s = readLocal();
   if (s.seeded) return;
   const kacper = db.clients.find((c) => c.name.startsWith('Kacper'));

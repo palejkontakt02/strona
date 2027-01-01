@@ -33,6 +33,10 @@ import { PlanTable } from "../components/PlanTable";
 import { refreshPush } from "../data/push";
 import { OfflinePackButton, usePackCleanup } from "./OfflinePack";
 import { OfflineBadge } from "../components/OfflineBadge";
+import { hasPause } from "../lib/pause";
+import { readOwnSimple, simpleOn, writeOwnSimple } from "../lib/simpleScreen";
+import { PauseScreen } from "./PauseScreen";
+import { SimpleHome } from "./SimpleHome";
 import type {
   Checkin,
   Client,
@@ -406,6 +410,10 @@ function AthleteScreens({
     };
   }, []);
   const [look, setLook] = useState(false);
+  // prosty ekran (215): wybór z tego telefonu i trenera (liczy się późniejszy); `full` = „Więcej”, cała aplikacja
+  const [ownSimple, setOwnSimple] = useState(() => readOwnSimple(clientId));
+  const [full, setFull] = useState(false);
+  const simple = !!client && simpleOn(client, ownSimple);
   const [refer, setRefer] = useState(false);
   const [tour, setTour] = useState(() => mode === "client" && !readOnly && !tourSeen(clientId));
   useAthleteLook(mode === "client");
@@ -422,6 +430,7 @@ function AthleteScreens({
     setTabState("today");
     window.scrollTo(0, 0);
   });
+  useBack(simple && full && screen === "home" && tab === "today", () => setFull(false));
   useBack(screen === "intake", () => setScreen("home"));
   useBack(screen === "run" && !!run, () => {
     void ask("Wyjść z treningu? Zaliczone serie zostają, wrócisz do niego z ekranu Dziś.", { confirm: "Wyjdź", cancel: "Zostaję", danger: false }).then((ok) => {
@@ -482,6 +491,7 @@ function AthleteScreens({
   useEffect(() => {
     const showWeek = () => {
       setScreen((s) => (s === "intake" ? "home" : s));
+      setFull(true);
       setTabState("today");
       setTimeout(
         () =>
@@ -523,6 +533,7 @@ function AthleteScreens({
     const a = consumeGo();
     if (!a) return;
     setScreen((s) => (s === "intake" ? "home" : s));
+    if (a !== "start") setFull(true);
     if (a === "start") {
       setTabState("today");
       if (run) setScreen("run");
@@ -546,6 +557,7 @@ function AthleteScreens({
   useEffect(() => {
     const f = (e: Event) => {
       const go = (e as CustomEvent<string>).detail;
+      setFull(true);
       setTab(go === "plan" ? "history" : go === "trainer" || go === "progress" ? go : "today");
     };
     window.addEventListener(ATH_GO, f);
@@ -749,9 +761,32 @@ function AthleteScreens({
     window.scrollTo(0, 0);
   };
   const home = screen === "home" || (screen === "run" && !run);
+  const simpleHome = simple && !full && home;
+  const onResume = async () => {
+    if (mode === "client" && !run?.editSessionId && liveMarkActive(client.liveBy)) {
+      const ok = await ask(
+        `Trener prowadzi teraz Twój trening „${client.liveBy.name}” i zapisze go u siebie. Jeśli dokończysz tutaj, powstaną dwa zapisy tego samego treningu.`,
+        { confirm: "Kontynuuj mimo to" },
+      );
+      if (!ok) return;
+    }
+    if (readOnly) return toast(READ_ONLY_RUN);
+    setFinishNow(false);
+    setScreen("run");
+  };
+  const toTrainer = (chat: boolean) => {
+    setFull(true);
+    setTab("trainer");
+    if (chat)
+      window.setTimeout(() => {
+        const el = document.getElementById("trainer-chat");
+        el?.scrollIntoView({ block: "start" });
+        el?.querySelector<HTMLTextAreaElement>("textarea")?.focus({ preventScroll: true });
+      }, 400);
+  };
 
   return (
-    <div className={`ath ${home ? "ath-tabbed" : ""}${readOnly ? " ath-readonly" : ""}`}>
+    <div className={`ath ${home && !simpleHome ? "ath-tabbed" : ""}${simpleHome ? " ath-simple" : ""}${readOnly ? " ath-readonly" : ""}`}>
       {readOnly && (
         <div className="ath-viewas" role="status">
           <span className="ath-viewas-dot" aria-hidden="true" />
@@ -804,6 +839,25 @@ function AthleteScreens({
               {mode === "client" && !readOnly && <PushPrefs role="client" />}
               {/* podgląd trenera: wybór kolorów zmieniłby wygląd panelu trenera, nie aplikacji podopiecznego */}
               {!readOnly && <LookSettings />}
+              {!readOnly && (
+                <label className="tp-check sm-switch">
+                  <input
+                    type="checkbox"
+                    checked={simple}
+                    onChange={(e) => {
+                      const v = { on: e.target.checked, at: new Date().toISOString() };
+                      // podgląd trenera w jego aplikacji: zmiana tylko do zamknięcia, nie zapisuje się na tym telefonie
+                      if (mode === "client") writeOwnSimple(clientId, v);
+                      setOwnSimple(v);
+                      setFull(false);
+                    }}
+                  />
+                  <span>
+                    <b>Prosty ekran</b>
+                    <span className="muted small f-block">Trzy duże przyciski, reszta pod „Więcej”.</span>
+                  </span>
+                </label>
+              )}
               {readOnly ? <p className="muted small">Kolory i wygląd podopieczny wybiera u siebie. W podglądzie nic się nie zmienia.</p> : <PalettePicker />}
             </SetGroup>
             <SetGroup icon="users" title="Poleć znajomego" hint="Twój link dla znajomych">
@@ -936,11 +990,31 @@ function AthleteScreens({
             );
           }}
         />
-      ) : (
+      ) : simpleHome ? (
         <>
+          <ClassLiveCard client={client} />
+          <SimpleHome
+            client={client}
+            plan={plan}
+            sessions={sessions}
+            run={run}
+            onTrain={() => void (run ? onResume() : start())}
+            onVisits={() => toTrainer(false)}
+            onWrite={() => toTrainer(true)}
+            onMore={() => (setFull(true), window.scrollTo(0, 0))}
+          />
+        </>
+        ) : (
+        <>
+          {simple && (
+            <button type="button" className="sm-back" onClick={() => (setFull(false), setTab("today"))}>
+              <Icon name="chevL" size={18} /> Prosty ekran
+            </button>
+          )}
           {/* trwające zajęcia grupowe: wspólny stoper i własna stacja (athlete/ClassLive.tsx) */}
           {tab === "today" && <ClassLiveCard client={client} />}
-          {tab === "today" && (
+          {tab === "today" && !run && hasPause(client) && <PauseScreen client={client} readOnly={readOnly} />}
+          {tab === "today" && (run || !hasPause(client)) && (
             <TodayTab
               clientId={clientId}
               plan={plan}
@@ -949,18 +1023,7 @@ function AthleteScreens({
               onOwn={startOwn}
               onRepeat={(s) => startFrom({ repeatSessionId: s.id })}
               onStartFrom={startFrom}
-              onResume={async () => {
-                if (mode === "client" && !run?.editSessionId && liveMarkActive(client.liveBy)) {
-                  const ok = await ask(
-                    `Trener prowadzi teraz Twój trening „${client.liveBy.name}” i zapisze go u siebie. Jeśli dokończysz tutaj, powstaną dwa zapisy tego samego treningu.`,
-                    { confirm: "Kontynuuj mimo to" },
-                  );
-                  if (!ok) return;
-                }
-                if (readOnly) return toast(READ_ONLY_RUN);
-                setFinishNow(false);
-                setScreen("run");
-              }}
+              onResume={onResume}
               onSaveDone={() => {
                 if (readOnly) return toast(READ_ONLY_RUN);
                 setFinishNow(true);

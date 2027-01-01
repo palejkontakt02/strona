@@ -24,6 +24,9 @@ import { APPT_STATUS } from '../CalendarView';
 import { BILLING_LABEL } from '../../components/location';
 import { StartChecklist } from '../../components/StartChecklist';
 import { useCan } from '../../data/access';
+import { First90Card } from './First90';
+import { PauseButton, PauseCard } from './Pause';
+import { AfterEndCard } from './Farewell';
 import { AfterNotesCard } from './AfterNotes';
 
 
@@ -52,6 +55,9 @@ export function ClientOverview({ client }: { client: Client }) {
   return (
     <div className="ov-sections">
       {/* lista startowa nowej osoby (pierwsze 30 dni): konto, zgody, ankieta, zdjęcia, pomiary, plan, wizyta */}
+      {!staff && <PauseCard client={client} />}
+      {!staff && <AfterEndCard client={client} />}
+      {!staff && <First90Card client={client} />}
       {!staff && <StartChecklist client={client} />}
       {(() => {
         const h = trainerNotesOf(db.trainer_notes, client.id).health;
@@ -88,6 +94,7 @@ export function ClientOverview({ client }: { client: Client }) {
         >
           <Icon name="print" size={16} /> Raport dla lekarza / fizjo
         </button>
+        {!staff && <PauseButton client={client} />}
       </div>}
       <div className="kpi-grid kpi-strip">
         {sees('plans') && <Kpi label="Ostatni trening" value={ago(lastSessionDate(db, client.id))} sub={`${last4w} w ostatnich 4 tyg.`} />}

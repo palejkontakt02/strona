@@ -58,6 +58,10 @@ import { openLeads } from "./Leads";
 import { ReviewAskBody, useReviewAsk } from "./ReviewAsk";
 import { UrgentDashCard } from "./UrgentList";
 import { StartPendingCard } from "../components/StartChecklist";
+import { PauseDashCards } from './client/Pause';
+import { RecontactDashCards } from './client/Recontact';
+import { First90DashCard } from './client/First90';
+import { ShowcaseButton } from '../components/Showcase';
 import { ProgressDashCard } from "./ProgressBoard";
 import { MonthGoalsCard } from "./MonthGoals";
 import { CloseDayCard } from "./dash/CloseDay";
@@ -1508,6 +1512,9 @@ export function Dashboard() {
           <AttentionCard limit={4} />
           <SheetPendingCard />
           <UrgentDashCard />
+          <PauseDashCards />
+          <RecontactDashCards />
+          <First90DashCard />
           <StartPendingCard />
           <ProgressDashCard />
           {(() => {
@@ -1609,6 +1616,7 @@ export function Dashboard() {
             </Fold>
           ))}
           {kpis}
+          <ShowcaseButton />
         </div>
       ) : (
         <div className="dash-grid dash-split">
@@ -1620,6 +1628,9 @@ export function Dashboard() {
             <PromisedCard />
             <SheetPendingCard />
             <UrgentDashCard />
+            <PauseDashCards />
+            <RecontactDashCards />
+            <First90DashCard />
             <StartPendingCard />
             <ProgressDashCard />
             {kpis}
@@ -1634,6 +1645,7 @@ export function Dashboard() {
             {attention}
             <MonthGoalsCard compact />
             {card(byId("clubs"))}
+            <ShowcaseButton />
           </div>
         </div>
       )}

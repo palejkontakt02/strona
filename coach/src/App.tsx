@@ -116,7 +116,7 @@ export function App() {
     // tylko na świeżych danych z chmury: kopia z urządzenia mogłaby nadpisać nowsze zmiany planu
     if (!fresh || activating.current || staff) return;
     const today = todayISO();
-    const due = [...new Set(db.plans.filter((p) => p.autoStart && !p.active).map((p) => p.clientId))]
+    const due = [...new Set(db.plans.filter((p) => p.autoStart && !p.active && db.clients.find((c) => c.id === p.clientId)?.status !== 'pauza').map((p) => p.clientId))]
       .map((cid) => dueBlock(db.plans.filter((p) => p.clientId === cid && !p.parallel), today))
       .filter((b): b is Plan => !!b && !autoTried.current.has(b.id));
     if (!due.length) return;
