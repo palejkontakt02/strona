@@ -341,6 +341,12 @@ export interface Client {
   maxTry?: import('./lib/maxTry').MaxTryGrant;
   /** Zastój w ćwiczeniu: decyzje trenera (zmiana w planie albo „nie teraz”) — lib/plateau.ts. */
   plateau?: import('./lib/plateau').PlateauDecision[];
+  /** Cel serii na partię w tygodniu, ustawiony przez trenera (lib/muscleTargets.ts). */
+  muscleTargets?: import('./lib/muscleTargets').MuscleTargets;
+  /** „Bez trudnych słów”: trener włącza prosty opis treningu (lib/simpleWords.ts). */
+  simpleWords?: { on: boolean; since?: ISODate };
+  /** Drobne ustawienia, które podopieczny zmienia sam (funkcja save_client_ui, sekcja 71): widziana karta zmian planu, pełny zapis. */
+  uiPrefs?: import('./lib/uiPrefs').UiPref[];
 }
 
 export type ClientSource = 'polecenie' | 'strona' | 'instagram' | 'google' | 'inne';
@@ -562,6 +568,10 @@ export interface PlanExercise {
   cardio?: boolean;
   /** Najważniejsze ćwiczenie treningu: wchodzi do wersji minimum, gdy podopieczny ma mało czasu (lib/shortWorkout.ts). */
   star?: boolean;
+  /** Zasada dokładania ciężaru w tym ćwiczeniu (lib/loadRule.ts). Brak: domyślna podwójna progresja. */
+  rule?: import('./lib/loadRule').LoadRule;
+  /** Kiedy trener ostatnio zmienił kg w planie (ISO). Ważne tylko przy `rule`: jego nowszy wpis wygrywa z zasadą. */
+  kgAt?: string;
   groups: SetGroup[];
 }
 
@@ -629,6 +639,8 @@ export interface Plan {
   gsheet?: { id: string; at?: string };
   /** Decyzje trenera przy urlopie podopiecznego: pauza z przesunięciem albo plan biegnie dalej (lib/vacation.ts). */
   vacations?: import('./lib/vacation').PlanVacation[];
+  /** „Co się zmieniło w planie”: jedna karta dla podopiecznego ze zmianami z dnia i powodem (lib/planNotice.ts). */
+  notice?: import('./lib/planNotice').PlanNotice;
   weeks: PlanWeek[];
 }
 
@@ -937,6 +949,8 @@ export interface TrainerNotes {
    */
   planHistory?: import('./lib/planHistory').PlanVersion[];
   trash?: import('./lib/trash').TrashEntry;
+  /** Własne zasady dokładania trenera (wiersz „__rules__”, lib/loadRule.ts). */
+  loadRules?: import('./lib/loadRule').LoadRule[];
 }
 
 /* ---------- Grupy: stałe grupy i zajęcia grupowe (opis modelu: budowa/GRUPY-model.md; logika: lib/groups.ts) ---------- */

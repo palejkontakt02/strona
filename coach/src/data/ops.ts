@@ -10,6 +10,7 @@ import { cardioByName, isTimed, loadPerOf } from '../lib/run';
 import { fmtSec, secOf } from '../lib/parse';
 import { expandSets, moveWorkoutInPlan } from '../lib/plan';
 import { roundReal, scaleLoad } from '../lib/strength';
+import { mainKg } from '../lib/loadSuggest';
 import { del, put, type Change, type Db } from './db';
 
 /* ---------- selektory ---------- */
@@ -442,8 +443,35 @@ const cleanPlanNames = (plan: Plan): Plan =>
     ? { ...plan, weeks: plan.weeks.map((w) => ({ ...w, workouts: w.workouts.map((k) => ({ ...k, exercises: k.exercises.map((e) => (e.name === cleanExName(e.name) ? e : { ...e, name: cleanExName(e.name) })) })) })) }
     : plan;
 
+/**
+ * Ćwiczenia z zasadą dokładania: gdy trener zmienił kg, zapamiętujemy kiedy (jego nowszy wpis wygrywa z zasadą).
+ * Kopia tygodnia z tymi samymi kg nie jest zmianą.
+ */
+function stampKg(before: Plan | undefined, plan: Plan): Plan {
+  if (!before || !plan.weeks.some((w) => w.workouts.some((k) => k.exercises.some((e) => e.rule)))) return plan;
+  const old = before.weeks.flatMap((w) => w.workouts.flatMap((k) => k.exercises));
+  const byId = new Map(old.map((e) => [e.id, e] as const));
+  const at = new Date().toISOString();
+  return {
+    ...plan,
+    weeks: plan.weeks.map((w) => ({
+      ...w,
+      workouts: w.workouts.map((k) => ({
+        ...k,
+        exercises: k.exercises.map((e) => {
+          const kg = e.rule ? mainKg(e.groups) : null;
+          if (kg == null) return e;
+          const prev = byId.get(e.id);
+          const same = prev ? mainKg(prev.groups) === kg : old.some((o) => o.name === e.name && mainKg(o.groups) === kg);
+          return same ? e : { ...e, kgAt: at };
+        }),
+      })),
+    })),
+  };
+}
+
 export function savePlan(db: Db, plan: Plan): Change[] {
-  plan = cleanPlanNames(plan);
+  plan = stampKg(db.plans.find((p) => p.id === plan.id), cleanPlanNames(plan));
   // włączony ręcznie albo w dniu startu — dalej zwykły aktywny plan
   const changes: Change[] = [put('plans', { ...plan, ...(plan.active ? { autoStart: undefined } : {}), updatedAt: new Date().toISOString() })];
   if (plan.active && !plan.extra && !plan.parallel) {
@@ -461,6 +489,7 @@ export function clonePlan(plan: Plan, name: string): Plan {
     id: uid(),
     name,
     passFrom: undefined,
+    notice: undefined,
     gsheet: undefined,
     active: false,
     updatedAt: new Date().toISOString(),

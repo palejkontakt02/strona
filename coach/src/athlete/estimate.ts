@@ -1,4 +1,4 @@
-import type { Plan, PlanWorkout, RunProfile } from '../domain';
+import type { Plan, PlanExercise, PlanWorkout, RunProfile } from '../domain';
 import { cardioByName } from '../lib/run';
 import { planRunTotals } from '../lib/running';
 import { parseRest, repsN, secOf } from '../lib/parse';
@@ -37,26 +37,29 @@ export function workoutMinutes(
   if (recent.length) return round5(recent[Math.floor((recent.length - 1) / 2)]);
   const ex = k.exercises.filter((e) => e.name.trim());
   if (!ex.length) return null;
-  let sec = 0;
-  for (const e of ex) {
-    if (e.cardio ?? cardioByName(e.name)) {
-      sec += planRunTotals(e.groups, run).min * 60;
-      continue;
-    }
-    // przerwa po każdej serii poza ostatnią w ćwiczeniu (także między wierszami: rozgrzewka → robocze → back-off)
-    const total = e.groups.reduce((a, g) => a + Math.max(1, Math.round(repsN(g.sets) ?? 1)), 0);
-    let left = total;
-    for (const g of e.groups) {
-      const n = Math.max(1, Math.round(repsN(g.sets) ?? 1));
-      const t = secOf(g.reps);
-      const work = t != null && /[:'s]|min/i.test(g.reps) ? t : SET_WORK_SEC;
-      const rest = parseRest(g.rest ?? e.rest) || DEFAULT_REST_SEC;
-      left -= n;
-      sec += n * work + (left > 0 ? n : n - 1) * rest;
-    }
-    sec += SWITCH_SEC;
-  }
+  const sec = ex.reduce((a, e) => a + exerciseSec(e, run).total, 0);
   return sec > 0 ? round5(sec / 60) : null;
+}
+
+/** Czas jednego ćwiczenia z planu (s): serie, przerwy między seriami i przejście do następnego. */
+export function exerciseSec(e: PlanExercise, run?: RunProfile): { total: number; rest: number; sets: number } {
+  if (e.cardio ?? cardioByName(e.name)) return { total: planRunTotals(e.groups, run).min * 60, rest: 0, sets: 0 };
+  // przerwa po każdej serii poza ostatnią w ćwiczeniu (także między wierszami: rozgrzewka → robocze → back-off)
+  const total = e.groups.reduce((a, g) => a + Math.max(1, Math.round(repsN(g.sets) ?? 1)), 0);
+  let left = total;
+  let sec = 0;
+  let pause = 0;
+  for (const g of e.groups) {
+    const n = Math.max(1, Math.round(repsN(g.sets) ?? 1));
+    const t = secOf(g.reps);
+    const work = t != null && /[:'s]|min/i.test(g.reps) ? t : SET_WORK_SEC;
+    const rest = parseRest(g.rest ?? e.rest) || DEFAULT_REST_SEC;
+    left -= n;
+    const r = (left > 0 ? n : n - 1) * rest;
+    pause += r;
+    sec += n * work + r;
+  }
+  return { total: sec + SWITCH_SEC, rest: pause, sets: total };
 }
 
 const round5 = (m: number) => Math.max(5, Math.round(m / 5) * 5);

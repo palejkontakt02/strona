@@ -110,7 +110,7 @@ export function progressRows(plan: Plan, sessions: TrainingSession[], today: ISO
   const seen = new Set(rows.map((r) => r.exercise));
   for (const step of order)
     for (const pe of step.workout.exercises) {
-      if (!strength(pe) || seen.has(pe.name)) continue;
+      if (!strength(pe) || seen.has(pe.name) || pe.rule?.kind === 'manual') continue;
       seen.add(pe.name);
       if (pe.groups.filter(WORK).some((g) => g.load.trim())) continue;
       const last = lastOf(sorted, pe.name, today);

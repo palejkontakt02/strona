@@ -1,6 +1,8 @@
 import { WorkoutTable } from '../components/PlanTable';
 import { Sheet } from '../components/Sheet';
-import type { PlanWorkout, TrainingSession } from '../domain';
+import type { Client, PlanWorkout, TrainingSession } from '../domain';
+import { ChangedNames } from '../components/plan7/changed';
+import { SimpleSwitch, SimpleWorkout, useSimpleWords } from './plan7/SimpleSet';
 import { sessionToWorkout } from '../data/ops';
 import { fmtClock } from '../lib/running';
 import { fmtDay } from '../format';
@@ -40,6 +42,8 @@ export function WorkoutPreview({
   onTrainer,
   onShowDone,
   session,
+  client,
+  changed,
 }: {
   workout: PlanWorkout;
   done?: string;
@@ -51,7 +55,13 @@ export function WorkoutPreview({
   onShowDone?: () => void;
   /** Ostatni zapis — wykonane serie (powtórzenia, ciężar, RPE) obok planu. */
   session?: TrainingSession;
+  /** Aplikacja podopiecznego: prosty opis zamiast tabeli, gdy trener go włączył. */
+  client?: Client;
+  /** Ćwiczenia zmienione w planie (id) — kropka przy nazwie. */
+  changed?: ReadonlySet<string>;
 }) {
+  const simple = useSimpleWords(client);
+  const names = new Set(workout.exercises.filter((e) => changed?.has(e.id)).map((e) => e.name.trim().toLowerCase()));
   return (
     <Sheet label={workout.name} onClose={onClose}>
         <div className="between">
@@ -74,7 +84,14 @@ export function WorkoutPreview({
             {workout.warmup.min ? `, ok. ${workout.warmup.min} min` : ''} ({workout.warmup.items.map((x) => x.name).join(', ')})
           </p>
         )}
-        <WorkoutTable workout={{ ...workout, exercises: workout.exercises.filter((e) => e.name) }} done={session?.exercises.length ? doneWorkout(session) : undefined} doneName={session ? `Wykonano ${fmtDay(session.date)}` : undefined} />
+        {simple.on ? (
+          <SimpleWorkout workout={workout} />
+        ) : (
+          <ChangedNames.Provider value={names}>
+            <WorkoutTable workout={{ ...workout, exercises: workout.exercises.filter((e) => e.name) }} done={session?.exercises.length ? doneWorkout(session) : undefined} doneName={session ? `Wykonano ${fmtDay(session.date)}` : undefined} />
+          </ChangedNames.Provider>
+        )}
+        {simple.available && <SimpleSwitch on={simple.on} flip={simple.flip} />}
         {onStart && <StartButtons onStart={onStart} onTrainer={onTrainer} />}
       </Sheet>
   );

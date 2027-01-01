@@ -10,6 +10,9 @@ import { blockLetter, focusTarget, parsePlates, runProgress, setTargetText, type
 import { commaNum } from '../lib/playerView';
 import { loadPerOf, type Run, type RunExercise, type RunSet } from '../lib/run';
 import { barbellByName, loadStep, platesFor, platesText, stepLoad } from '../lib/strength';
+import { RulePanel } from './plan7/RulePanel';
+import { RepBlocks, SimpleSwitch, TempoDraw } from './plan7/SimpleSet';
+import { tempoOf } from '../lib/simpleWords';
 import '../styles/player-focus.css';
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -194,6 +197,8 @@ export interface FocusProps {
   renderRpe: (k: number, i: number) => ReactNode;
   /** Dotychczasowy widok bloku (cardio: czas, dystans, tętno), gdy bloku nie da się pokazać dużymi liczbami. */
   classic?: ReactNode;
+  /** „Bez trudnych słów”: prosty opis włączony przez trenera (plan7/SimpleSet.tsx). */
+  simple?: { on: boolean; available: boolean; flip: () => void };
 }
 
 /** Duża liczba mieści się w polu: im dłuższy wpis, tym mniejsze cyfry (przecinek liczy się za pół). */
@@ -204,6 +209,7 @@ const fitDigits = (v: string): CSSProperties | undefined => {
 
 export function PlayerFocus(p: FocusProps) {
   const { run, blocks, bi, block, rest } = p;
+  const plain = !!p.simple?.on;
   const [, tick] = useState(0);
   useEffect(() => {
     if (!rest) return;
@@ -316,11 +322,12 @@ export function PlayerFocus(p: FocusProps) {
               </span>
             </div>
             <label className="pf-rpe">
-              <span>RPE tej serii (1 do 10)</span>
+              <span>{plain ? 'Jak ciężko było? (1 do 10)' : 'RPE tej serii (1 do 10)'}</span>
               {p.renderRpe(ld.k, ld.i)}
             </label>
           </section>
         )}
+        {lde?.rule && lde.sets.every((x) => x.warmup || x.done) && <RulePanel e={lde} />}
         <div className="pf-bar">
           <button type="button" className="btn btn-secondary pf-side" onClick={() => p.setRest({ ...rest, end: rest.end + 15000, total: rest.total + 15 })}>
             +15 s
@@ -365,7 +372,7 @@ export function PlayerFocus(p: FocusProps) {
                     <li key={i}>
                       <span className="muted">{s.warmup ? 'rozgrz.' : `seria ${run.ex[k].sets.slice(0, i + 1).filter((x) => !x.warmup).length}`}</span>
                       <b>{setTargetText(s, p.noLoad(k)) || 'zrobione'}</b>
-                      {s.rpe.trim() && <span className="muted">RPE {commaNum(s.rpe)}</span>}
+                      {s.rpe.trim() && <span className="muted">{plain ? `wysiłek ${commaNum(s.rpe)} na 10` : `RPE ${commaNum(s.rpe)}`}</span>}
                       {p.marks && <span className="pf-mark"><SendMarkButton where="phone" compact /></span>}
                     </li>
                   ) : null,
@@ -374,6 +381,7 @@ export function PlayerFocus(p: FocusProps) {
             </div>
           ))}
         </section>
+        {block.map((k) => run.ex[k].rule && <RulePanel key={k} e={run.ex[k]} />)}
         <div className="pf-links">
           {lastDone && run.ex[lastDone.k]?.sets[lastDone.i]?.done && (
             <button type="button" className="link small" onClick={() => void undo()}>
@@ -442,7 +450,16 @@ export function PlayerFocus(p: FocusProps) {
     return r.diff < 0 ? '' : platesText(r.perSide);
   })();
   const hs = timed && !e.cardio ? holdSec(s) : 0;
-  const sub = [t.n == null ? 'rozgrzewka' : `seria ${t.n} z ${t.total}`, e.perSide && 'na każdą stronę', e.tempoStr && `tempo ${e.tempoStr}`].filter(Boolean).join(' · ');
+  const sub = [t.n == null ? 'rozgrzewka' : `seria ${t.n} z ${t.total}`, e.perSide && 'na każdą stronę', !plain && e.tempoStr && `tempo ${e.tempoStr}`].filter(Boolean).join(' · ');
+
+  const how = plain ? tempoOf(e) : null;
+  /** Prosty opis: kratki powtórzeń z zapasem i ruch zamiast RPE i tempa. */
+  const words = plain && !s.warmup && (
+    <>
+      <RepBlocks reps={s.reps} rpe={s.tRpe} unit={s.unit} />
+      <TempoDraw tempo={how?.tempo ?? null} />
+    </>
+  );
 
   /** Duże liczby bieżącej serii: ciężar × powtórzenia (do poprawienia dotknięciem), pod spodem „ostatnio”. */
   const numbers = (
@@ -497,6 +514,7 @@ export function PlayerFocus(p: FocusProps) {
           )}
         </div>
       )}
+      {words}
       {(lastText || s.sug) && (
         <div className="pf-hints">
           {lastText && (
@@ -512,12 +530,12 @@ export function PlayerFocus(p: FocusProps) {
               ostatnio <b>{lastText}</b>
             </button>
           )}
-          {s.sug && <span className="pf-sug">{commaNum(s.sug)}</span>}
+          {s.sug && !(plain && /RPE|1RM|RIR/i.test(s.sug)) && <span className="pf-sug">{commaNum(s.sug)}</span>}
         </div>
       )}
       <label className="pf-rpe">
         <span>
-          RPE (jak ciężko, 1 do 10){s.tRpe ? ` · cel ${commaNum(s.tRpe)}` : ''}
+          {plain ? 'Jak ciężko było? (1 do 10)' : `RPE (jak ciężko, 1 do 10)${s.tRpe ? ` · cel ${commaNum(s.tRpe)}` : ''}`}
         </span>
         {p.renderRpe(t.k, t.i)}
       </label>
@@ -620,14 +638,16 @@ export function PlayerFocus(p: FocusProps) {
       <div className="pf-head">
         <h2 className="pf-name">{e.name}</h2>
         <p className="pf-sub">{sub}</p>
-        {e.notes && <p className="pf-plan-note">{e.notes}</p>}
+        {(how?.notes ?? e.notes) && <p className="pf-plan-note">{how?.notes ?? e.notes}</p>}
       </div>
       <section className="pf-card pf-set">{numbers}</section>
+      {e.rule && <RulePanel e={e} />}
       {tools}
       <div className="pf-links">
         <button type="button" className="link small" onClick={p.onAddSet}>
           + seria
         </button>
+        {p.simple?.available && <SimpleSwitch on={plain} flip={p.simple.flip} />}
       </div>
       {bar}
     </div>

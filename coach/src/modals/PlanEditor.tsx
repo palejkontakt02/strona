@@ -8,6 +8,17 @@ import { keepClientChanges } from '../lib/planMerge';
 import { checkPlan, planCheckOn, previousBlock } from '../lib/planCheck';
 import { PlanCheckSheet } from '../components/PlanCheckSheet';
 import { WarmupBlockEdit } from '../components/WarmupBlockEdit';
+import { RuleSheet } from '../components/plan7/RuleSheet';
+import { MusclePanel } from '../components/plan7/MusclePanel';
+import { WorkoutTime } from '../components/plan7/WorkoutTime';
+import { WhySheet } from '../components/plan7/WhySheet';
+import { SimpleWordsToggle } from '../components/plan7/SimpleWordsToggle';
+import { PlanKeyboard } from '../components/plan7/PlanKeyboard';
+import { ruleName } from '../lib/loadRule';
+import { timeFactor, visitMinutes, type TimeFix } from '../lib/planTime';
+import { nextNotice, planChanges, type NoticeRow } from '../lib/planNotice';
+import { uiPref } from '../lib/uiPrefs';
+import { firstName } from '../lib/autoMessages';
 
 const CARDIO_TYPES: SetType[] = ['Rozgrzewka', 'Robocze', 'Schłodzenie'];
 const PL = new Intl.PluralRules('pl');
@@ -36,7 +47,7 @@ const freeName = (taken: string[]) => {
   while (taken.includes(`Trening ${String.fromCharCode(65 + i)}`)) i++;
   return `Trening ${String.fromCharCode(65 + i)}`;
 };
-import { exerciseLabels, moveInBlocks, removeFromBlocks, setCountLabel, undatedWorkouts, WEEKDAYS, workoutDate } from '../lib/plan';
+import { doneInPass, planCompleted, exerciseLabels, moveInBlocks, removeFromBlocks, setCountLabel, undatedWorkouts, WEEKDAYS, workoutDate } from '../lib/plan';
 import { useNav, type ModalState } from '../nav';
 import { hasShort, shortMinutes, starred } from '../lib/shortWorkout';
 import '../styles/budowa7-a.css';
@@ -60,7 +71,7 @@ const newRow = (type: SetType = 'Robocze', from?: SetGroup): SetGroup => ({ type
 const newExercise = (): PlanExercise => ({ id: uid(), name: '', rest: '2:00', notes: '', groups: [newRow(), newRow(), newRow()] });
 
 export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) {
-  const { db, apply, ask, toast } = useStore();
+  const { db, latestDb, apply, ask, toast } = useStore();
   const { closeModal } = useNav();
   const client = db.clients.find((c) => c.id === m.plan.clientId);
   const tpl = isTemplate(m.plan);
@@ -104,6 +115,47 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
   // arkusz „Sprawdź przed wysłaniem”: oczyszczony plan gotowy do zapisu (albo podgląd bez zapisu)
   const [checking, setChecking] = useState<Plan | null>(null);
   const [peek, setPeek] = useState(false);
+  // „Dlaczego ta zmiana?”: plan gotowy do zapisu i lista zmian, które zobaczy podopieczny
+  const [asking, setAsking] = useState<{ plan: Plan; rows: NoticeRow[] } | null>(null);
+  // „Kiedy dokładać”: ćwiczenie z otwartym wyborem zasady
+  const [ruleFor, setRuleFor] = useState<{ wi: number; ki: number; id: string } | null>(null);
+  // jednostki w widoku „z klawiatury”
+  const [keys, setKeys] = useState<Set<string>>(new Set());
+  const ruleEx = ruleFor && p.weeks[ruleFor.wi]?.workouts[ruleFor.ki]?.exercises.find((e) => e.id === ruleFor.id);
+  const clientPlans = client ? db.plans.filter((x) => x.clientId === client.id) : [];
+  const fixTime = (wi: number, ki: number, f: TimeFix) => {
+    const before = p.weeks[wi].workouts[ki].exercises;
+    const wid = p.weeks[wi].workouts[ki].id;
+    upd((d) => {
+      const k = findWorkout(d, wi, ki);
+      if (f.kind === 'rest') for (const e of k.exercises) if (e.id === f.exId) e.rest = f.rest;
+      if (f.kind === 'drop') k.exercises = removeFromBlocks(k.exercises, k.exercises.findIndex((e) => e.id === f.exId));
+    });
+    // „Cofnij” po id: w międzyczasie mógł się zmienić układ tygodni
+    toast(f.kind === 'rest' ? 'Przerwa skrócona.' : 'Ćwiczenie zdjęte z tego treningu.', {
+      label: 'Cofnij',
+      run: () =>
+        upd((d) => {
+          for (const k of d.weeks.flatMap((w) => w.workouts)) {
+            if (k.id !== wid) continue;
+            const old = before.find((e) => e.id === f.exId);
+            const cur = k.exercises.find((e) => e.id === f.exId);
+            if (!old) continue;
+            if (f.kind === 'rest') {
+              if (cur) cur.rest = old.rest;
+            } else if (!cur) k.exercises.splice(Math.min(before.indexOf(old), k.exercises.length), 0, structuredClone(old));
+          }
+        }),
+    });
+  };
+  /** Zmiana nazwy ćwiczenia: domyślny typ z nazwy i z biblioteki, o ile trener go jeszcze nie ustawił. */
+  const rename = (x: PlanExercise, name: string) => {
+    x.name = name;
+    if (x.cardio == null && cardioByName(x.name) && x.rest === '2:00') x.rest = '';
+    const lib = db.library.find((l) => l.name.toLowerCase() === x.name.trim().toLowerCase());
+    if (lib?.perSide && x.perSide == null) x.perSide = true;
+    if (lib?.timed && x.timed == null) x.timed = true;
+  };
 
   const save = async () => {
     const clean = structuredClone(p);
@@ -153,8 +205,21 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
     await finish(clean);
   };
 
-  /** Zapis po sprawdzeniu (także „Zapisz mimo to”). */
+  /** Zapis po sprawdzeniu (także „Zapisz mimo to”). Zmiana planu, z którego ktoś już korzysta: najpierw pytanie o powód. */
   const finish = async (clean: Plan) => {
+    const before = latestDb().plans.find((x) => x.id === clean.id);
+    const rows = before && client && !m.isNew && !tpl && !clean.extra && clean.active && before.active ? planChanges(before, clean, todayISO(), planCompleted(before, clientSessions) ? undefined : doneInPass(before, clientSessions)) : [];
+    if (rows.length) return setAsking({ plan: clean, rows });
+    await store(clean);
+  };
+
+  /** Właściwy zapis; `why` — karta dla podopiecznego, null — bez informowania. */
+  const store = async (clean: Plan, rows: NoticeRow[] = [], why: string | null = null) => {
+    if (rows.length) {
+      const now = latestDb();
+      const notice = nextNotice(now.plans.find((x) => x.id === clean.id)?.notice, uiPref(now.clients.find((c) => c.id === clean.clientId), 'planNotice'), rows, why ?? '', todayISO(), why == null);
+      clean = { ...clean, notice };
+    }
     const focused = clean.weeks.flatMap((w) => w.workouts).find((k) => k.id === m.focusWorkoutId);
     // przy błędzie zapisu edytor zostaje otwarty — zmiany nie przepadają
     // podopieczny w trakcie edycji odpuścił albo przeniósł trening — jego zmiany zostają (trener ich tu nie ruszał)
@@ -174,6 +239,36 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
         </button>
       )}>
       {checking && <PlanCheckSheet plan={checking} prev={previousBlock(checking, db.plans)} onFix={() => setChecking(null)} onSave={() => { const c = checking; setChecking(null); void finish(c); }} />}
+      {asking && client && (
+        <WhySheet
+          name={firstName(client)}
+          rows={asking.rows}
+          initial={asking.plan.notice && asking.plan.notice.id !== uiPref(client, 'planNotice') ? asking.plan.notice.why : ''}
+          onClose={() => setAsking(null)}
+          onSend={(why) => {
+            setAsking(null);
+            void store(asking.plan, asking.rows, why);
+          }}
+          onSilent={() => {
+            setAsking(null);
+            void store(asking.plan, asking.rows);
+          }}
+        />
+      )}
+      {ruleFor && ruleEx && (
+        <RuleSheet
+          exercise={ruleEx}
+          onClose={() => setRuleFor(null)}
+          onSave={(r) => {
+            // zasada działa w tym ćwiczeniu w tej jednostce we wszystkich tygodniach
+            const unit = p.weeks[ruleFor.wi].workouts[ruleFor.ki].name;
+            upd((d) => {
+              for (const k of d.weeks.flatMap((w) => w.workouts)) for (const e of k.exercises) if (e.id === ruleEx.id || (k.name === unit && !!e.name.trim() && e.name === ruleEx.name)) { if (r) e.rule = structuredClone(r); else delete e.rule; }
+            });
+            setRuleFor(null);
+          }}
+        />
+      )}
       {peek && <PlanCheckSheet plan={p} prev={previousBlock(p, db.plans)} onFix={() => setPeek(false)} />}
       {p.extra && (
         <p className="muted small">
@@ -209,6 +304,7 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
           <input className="input" value={p.notes ?? ''} onChange={(e) => upd((d) => void (d.notes = e.target.value || undefined))} />
         </Field>
       </div>
+      {client && !tpl && <SimpleWordsToggle client={client} />}
       <details className="pe-help">
         <summary>Jak to działa?</summary>
         <p className="muted small">
@@ -271,6 +367,9 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
           </div>}
           {!p.extra && !tpl && !only && isOpen(week.id) && <WeekGoalField value={week.goal ?? ''} onChange={(v) => upd((d) => void (v ? (d.weeks[wi].goal = v) : delete d.weeks[wi].goal))} />}
 
+          {client && !p.extra && !tpl && isOpen(week.id) && (
+            <MusclePanel client={client} week={week} index={wi} onGroups={(ki, id, groups) => upd((d) => { const e = findWorkout(d, wi, ki).exercises.find((x) => x.id === id); if (e) e.groups = groups; })} />
+          )}
           {isOpen(week.id) && week.workouts.map((k, ki) => (only && k.id !== m.focusWorkoutId ? null :
             <div key={k.id} className="pe-workout card">
               <div className="pe-week-head">
@@ -339,8 +438,23 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
                 />
               </div>
 
+              {(() => {
+                const tf = client ? timeFactor(k, clientSessions, clientPlans, client.run) : { factor: 1, from: 0 };
+                return <WorkoutTime workout={k} factor={tf.factor} from={tf.from} visit={client ? visitMinutes(db.appointments, client.id, p.id, k.id) : null} run={client?.run} onFix={(f) => fixTime(wi, ki, f)} />;
+              })()}
+              <button type="button" className="link small pe-kb-toggle" aria-pressed={keys.has(k.id)} onClick={() => setKeys((o) => (o.has(k.id) ? new Set([...o].filter((x) => x !== k.id)) : new Set([...o, k.id])))}>
+                <Icon name={keys.has(k.id) ? 'clipboard' : 'edit'} size={14} /> {keys.has(k.id) ? 'Zwykły widok z seriami' : 'Pisz z klawiatury'}
+              </button>
               <WarmupBlockEdit mode="block" block={k.warmup} onChange={(b) => upd((d) => void (findWorkout(d, wi, ki).warmup = b))} />
-              {k.exercises.map((e, ei, all) => {
+              {keys.has(k.id) && (
+                <PlanKeyboard
+                  exercises={k.exercises}
+                  make={newExercise}
+                  onName={rename}
+                  onChange={(fn) => upd((d) => fn(findWorkout(d, wi, ki).exercises))}
+                />
+              )}
+              {!keys.has(k.id) && k.exercises.map((e, ei, all) => {
                 const setEx = (fn: (x: PlanExercise) => void) => upd((d) => fn(findWorkout(d, wi, ki).exercises[ei]));
                 const labels = exerciseLabels(all);
                 const inBlock = labels[ei].length > 1 && /\d$/.test(labels[ei]);
@@ -373,14 +487,7 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
                   <div className={`pe-ex ${inBlock ? 'in-block' : ''}`}>
                     <div className="pe-ex-head">
                       <span className="ex-label">{labels[ei]}</span>
-                      <input className="input" list="lib-exercises" value={e.name} placeholder="Ćwiczenie" onChange={(ev) => setEx((x) => {
-                        x.name = ev.target.value;
-                        if (x.cardio == null && cardioByName(x.name) && x.rest === '2:00') x.rest = '';
-                        // ćwiczenie z biblioteki: domyślny typ (na stronę / na czas), o ile trener go jeszcze nie ustawił
-                        const lib = db.library.find((l) => l.name.toLowerCase() === x.name.trim().toLowerCase());
-                        if (lib?.perSide && x.perSide == null) x.perSide = true;
-                        if (lib?.timed && x.timed == null) x.timed = true;
-                      })} aria-label="Ćwiczenie" />
+                      <input className="input" list="lib-exercises" value={e.name} placeholder="Ćwiczenie" onChange={(ev) => setEx((x) => rename(x, ev.target.value))} aria-label="Ćwiczenie" />
                       {!(e.cardio ?? cardioByName(e.name)) || e.rest ? <><span className="muted small pe-rest-lbl">przerwa</span>
                       <input
                         className="input pe-rest"
@@ -442,6 +549,11 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
                     {!optsOpen.has(e.id) && (
                       <button type="button" className="link small ex-opts-btn" onClick={() => setOptsOpen((o) => new Set([...o, e.id]))}>
                         <Icon name="settings" size={14} /> Typ ćwiczenia
+                      </button>
+                    )}
+                    {!!e.name.trim() && !(e.cardio ?? cardioByName(e.name)) && !isTimed(e) && (
+                      <button type="button" className="link small p7-rule-link" onClick={() => setRuleFor({ wi, ki, id: e.id })}>
+                        <Icon name="up" size={14} /> Kiedy dokładać{e.rule ? `: ${ruleName(e.rule)}${e.rule.step && e.rule.kind !== 'manual' ? `, +${fnum(e.rule.step, 2)} kg` : ''}` : ''}
                       </button>
                     )}
                     {(optsOpen.has(e.id) || !!(e.cardio ?? cardioByName(e.name))) && <button type="button" className={`side-toggle ${e.cardio ?? cardioByName(e.name) ? 'on' : ''}`} aria-pressed={!!(e.cardio ?? cardioByName(e.name))} onClick={() => setEx((x) => {

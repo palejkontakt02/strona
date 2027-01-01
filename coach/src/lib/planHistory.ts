@@ -27,14 +27,14 @@ const rowId = (planId: string) => `${HISTORY_CLIENT}:${planId}`;
 export const isTechRow = (n: Pick<TrainerNotes, 'clientId'>) => n.clientId.startsWith('__');
 
 const strip = (p: Plan): Plan => {
-  const { gsheet: _g, ...rest } = structuredClone(p);
+  const { gsheet: _g, notice: _n, ...rest } = structuredClone(p);
   return rest as Plan;
 };
 /** Treść planu bez pól, które zmieniają się przy każdym zapisie. */
 const body = (p: Plan) => canon({ ...strip(p), updatedAt: undefined, active: undefined, autoStart: undefined });
 /** Zapis niezależny od kolejności pól (baza oddaje je w innej kolejności niż przeglądarka) i od pustych pól. */
 function canon(v: unknown): string {
-  return JSON.stringify(v, (_k, x) => (x === null ? undefined : x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+  return JSON.stringify(v, (k, x) => (x === null || k === 'kgAt' ? undefined : x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 }
 /** To, co układa trener: nazwa, start i tygodnie, bez odpuszczeń i przeniesień (te dochodzą w trakcie, także od podopiecznego). */
 const content = (p: Plan, movedIds: Set<string>) =>
@@ -104,7 +104,7 @@ export function restoredPlan(current: Plan, v: PlanVersion): Plan {
       return c ? { ...k, skipped: c.skipped, unskipped: c.unskipped, redoFrom: c.redoFrom } : k;
     }),
   }));
-  return { ...structuredClone(v.plan), weeks, id: current.id, clientId: current.clientId, active: current.active, autoStart: current.autoStart, gsheet: current.gsheet, passFrom: current.passFrom, passFromAt: current.passFromAt };
+  return { ...structuredClone(v.plan), weeks, id: current.id, clientId: current.clientId, active: current.active, autoStart: current.autoStart, gsheet: current.gsheet, notice: current.notice, passFrom: current.passFrom, passFromAt: current.passFromAt };
 }
 
 /** Plan po „Cofnij”: stan sprzed zmiany, ale z tym, co podopieczny zrobił w międzyczasie (odpuszczenie, inny termin). */

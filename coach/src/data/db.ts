@@ -172,7 +172,7 @@ export interface Repository {
    * Wpis podopiecznego w jego profilu: raport tygodniowy (po `id`), zdjęcie sylwetki (po `id`)
    * albo dzienny zapis makro / kroków (po `date`). Zastępuje wpis o tym samym kluczu.
    */
-  saveClientEntry(clientId: string, kind: ClientEntryKind, entry: WeeklyReport | ProgressPhoto | DayLog | import('../domain').ConsentEntry | import('../domain').Absence | import('../domain').ExNote | import('../lib/dayExtra').DayExtra): Promise<void>;
+  saveClientEntry(clientId: string, kind: ClientEntryKind, entry: WeeklyReport | ProgressPhoto | DayLog | import('../domain').ConsentEntry | import('../domain').Absence | import('../domain').ExNote | import('../lib/dayExtra').DayExtra | import('../lib/uiPrefs').UiPref): Promise<void>;
   /** Poprawka wiadomości, tematy na trening, plan na gorszy dzień (funkcje edit_message, talk_save, save_bad_day, sekcja 72). */
   chatOp?(clientId: string, op: import('../lib/chatOps').ChatOp): Promise<void>;
   /** Czyja kolejka zapisów offline na tym urządzeniu (konto); brak = „local”. */
@@ -209,7 +209,7 @@ export interface Repository {
   myReferrals?(clientId: string): Promise<import('../lib/referral').ReferredPerson[]>;
 }
 
-export type ClientEntryKind = 'weeklyReports' | 'progressPhotos' | 'dayLog' | 'consents' | 'absences' | 'exNotes' | 'dayExtra';
+export type ClientEntryKind = 'weeklyReports' | 'progressPhotos' | 'dayLog' | 'consents' | 'absences' | 'exNotes' | 'dayExtra' | 'uiPrefs';
 
 /** Wstawia albo podmienia wpis (raport / zdjęcie po id, dzień po dacie); najwyżej `max` ostatnich. */
 export function withEntry<T extends { id?: string; date?: string }>(list: T[] | undefined, entry: T, max = 400): T[] {

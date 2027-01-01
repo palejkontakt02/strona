@@ -134,6 +134,9 @@ import { StaffConsentCard } from "./StaffConsent";
 import { OwnApp } from "./ownApp";
 import { QuickRun } from "./QuickRun";
 import { ResumeCard } from "./ResumeCard";
+import { PlanNoticeCard } from "./plan7/PlanNoticeCard";
+import { openNotice } from "../lib/planNotice";
+import { uiPref } from "../lib/uiPrefs";
 import { workoutMinutes } from "./estimate";
 import { useTrainerProfile } from "../data/trainerProfile";
 import { isUnchangedEdit } from "../lib/editRun";
@@ -998,6 +1001,7 @@ function AthleteScreens({
             <div className="ath-page fade">
               <h1 className="ath-page-title">Plan</h1>
               {!plan && <NoPlanEmpty client={client} onOwn={() => void startOwn()} onTrainer={() => setTab("trainer")} />}
+              {[...(plan ? [plan] : []), ...parallelPlansOf(db, clientId)].map((p) => <PlanNoticeCard key={p.id} client={client} plan={p} />)}
               <CycleAxis plan={plan} />
               <PlanWeek
                 today={todayISO()}
@@ -1080,6 +1084,7 @@ function AthleteScreens({
                 canUndo={canUndo}
               />
               <Workouts
+                client={client}
                 plan={viewedPlan}
                 extra={extraPlanOf(db, clientId)}
                 plans={plans}
@@ -1095,6 +1100,7 @@ function AthleteScreens({
               />
               {parallelPlansOf(db, clientId).map((pp) => (
                 <Workouts
+                  client={client}
                   key={pp.id}
                   plan={pp}
                   sessions={sessions}
@@ -1119,6 +1125,9 @@ function AthleteScreens({
     </div>
   );
 }
+
+/** Ćwiczenia z otwartej karty „Co się zmieniło w planie” (niebieskie kropki, dopóki karta jest). */
+const changedIds = (client: Client, plan: Plan | null | undefined): Set<string> => new Set(openNotice(plan, uiPref(client, "planNotice"))?.rows.flatMap((r) => r.ids) ?? []);
 
 /** Dolny pasek zakładek (styl jak menu trenera: ikona w „pigułce” + podpis). */
 function TabBar({
@@ -1738,6 +1747,8 @@ function TodayTab({
               );
               return (
                 <WorkoutPreview
+                  client={client}
+                  changed={changedIds(client, plan)}
                   workout={nx.workout}
                   done={last?.date}
                   session={last}
@@ -2793,6 +2804,7 @@ function Workouts({
   nextId,
   onStart,
   onTrainer,
+  client,
 }: {
   plan: ReturnType<typeof currentPlan> | undefined;
   /** Dodatkowe treningi poza planem — w tej samej sekcji, osobną grupą. */
@@ -2803,7 +2815,9 @@ function Workouts({
   nextId?: string;
   onStart: (workoutId: string, planId: string) => void;
   onTrainer?: (st: RunStart) => void;
+  client: Client;
 }) {
+  const changed = changedIds(client, plan);
   const [preview, setPreview] = useState<{
     workout: PlanWorkout;
     planId: string;
@@ -2882,7 +2896,10 @@ function Workouts({
           )}
         </span>
         <span className="wo-tx">
-          <b>{k.name}</b>
+          <b>
+            {k.name}
+            {!doneNow && k.exercises.some((e) => changed.has(e.id)) && <i className="p7-sky" role="img" aria-label="zmienione" title="Zmienione w planie" />}
+          </b>
           <span className="muted small">
             {n
               ? `${n} ${plural(n, "ćwiczenie", "ćwiczenia", "ćwiczeń")}`
@@ -3018,6 +3035,8 @@ function Workouts({
       )}
       {preview && (
         <WorkoutPreview
+          client={client}
+          changed={changed}
           workout={preview.workout}
           done={done(preview.planId, preview.workout.id)}
           extra={preview.planId === extra?.id}
