@@ -1,10 +1,12 @@
 import { runWarm, type RunWarm } from './warmupLibrary';
-import type { PlanExercise, PlanWorkout, SetLog, SetType, TestResult, TrainingSession } from '../domain';
+import type { Plan, PlanExercise, PlanWorkout, SetLog, SetType, TestResult, TrainingSession } from '../domain';
 import { num, numIn, parseRest, parseTempo, repsN, secOf, sidesOf, sumReps, timeUnit } from './parse';
 import { exerciseBlocks, exerciseLabels, mergeGroups, moveInBlocks, removeFromBlocks } from './plan';
 import { currentMax, dumbbellByName, e1rmRPE, loadFor, recentE1, resolveLoad, rounderFor, testedMax } from './strength';
 
 export { dumbbellByName };
+import { repRange, ruleToday } from './loadSuggest';
+import type { LoadRule } from './loadRule';
 import { fmtClock, fmtKm, isRunning, parseDur, parseKm } from './running';
 
 /** Seria w trakcie treningu (tryb zawodnika). Pola tekstowe — to wartości z inputów. */
@@ -72,6 +74,8 @@ export interface RunExercise {
   timed?: boolean;
   /** Cardio: wiersz = odcinek (min, km, tętno, RPE). */
   cardio?: boolean;
+  /** Zasada dokładania z planu: wcześniejsze schodki i serie z rzędu (ekran „ile brakuje”). */
+  rule?: { rule: LoadRule; steps: { date: string; load: number }[]; streak: number; /** Zakres powtórzeń z planu dla grupy serii (`gi`). */ goals: ([number, number] | null)[] };
   sets: RunSet[];
 }
 
@@ -248,8 +252,17 @@ export function buildRunExercise(e: PlanExercise, history: TrainingSession[], vi
   };
 }
 
+/** Ćwiczenie z zasadą dokładania: ciężar na dziś liczy ta sama zasada co w propozycjach trenera. */
+function withRule(plan: { id: string; name: string; weeks?: Plan['weeks'] }, workoutId: string, e: PlanExercise, history: TrainingSession[], video: string | undefined, today: string, tests: TestResult[]): RunExercise {
+  const t = e.rule && plan.weeks ? ruleToday(plan as Plan, workoutId, e, history, today) : null;
+  const r = buildRunExercise(t?.exercise ?? e, history, video, tests);
+  if (!t) return r;
+  const first = r.sets.findIndex((s) => !s.warmup);
+  return { ...r, rule: { rule: e.rule!, steps: t.steps, streak: t.streak, goals: mergeGroups(e.groups).map((g) => repRange(g.reps)) }, sets: t.sug ? r.sets.map((s, i) => (i === first ? { ...s, sug: t.sug } : s)) : r.sets };
+}
+
 export function buildRun(
-  plan: { id: string; name: string },
+  plan: { id: string; name: string; weeks?: Plan['weeks'] },
   weekName: string,
   workout: PlanWorkout,
   history: TrainingSession[],
@@ -267,7 +280,7 @@ export function buildRun(
     date: today,
     startedAt: now,
     idx: 0,
-    ex: withLabels(workout.exercises.filter((e) => e.name).map((e) => buildRunExercise(e, history, videos[e.name], tests))),
+    ex: withLabels(workout.exercises.filter((e) => e.name).map((e) => withRule(plan, workout.id, e, history, videos[e.name], today, tests))),
     ...(runWarm(workout.warmup) ? { warm: runWarm(workout.warmup) } : {}),
   };
 }

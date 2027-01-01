@@ -1,0 +1,1026 @@
+/* Plan, runda 7: zasada dokładania, cel serii na partię, czas treningu, karta zmian, klawiatura, prosty opis.
+   Wszystkie klasy p7-…; kolory z motywu, błękit = zmiana i termin, śliwka = cel. Ruch tylko bez „ogranicz ruch”. */
+.p7 {
+  --p7-sky: #1f6fff;
+  --p7-plum: #7a3ff0;
+  --p7-dot: #ff5a1f;
+  --p7-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+:root:is([data-palette='mono'], [data-palette='kobalt'], [data-palette='morski'], [data-palette='grafit'], [data-palette='fiolet']) .p7 {
+  --p7-sky: #6ba0ff;
+  --p7-plum: #a987ff;
+}
+.p7-disp {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 30px;
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.p7-disp-l {
+  font-size: 44px;
+  line-height: 0.95;
+}
+.p7-mini {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-neutral-400);
+}
+.p7 p {
+  margin: 0;
+}
+
+/* „Nowoczesny” i „Sportowy”: tytuły i duże liczby wąskim krojem, jak w reszcie tych stylów (brand.css) */
+:root:is([data-style='ios'], [data-style='sport']) :is(.p7-disp, .p7-step-n, .p7-time-n, .p7-roll, .p7-full b, .p7-rul-sg i, .p7-sl em, .p7-kb-echo, .p7-cheat dt) {
+  font-family: var(--font-brand);
+  letter-spacing: 0;
+}
+:root:is([data-style='ios'], [data-style='sport']) .p7 .p7-disp {
+  font-size: 36px;
+  text-transform: uppercase;
+}
+:root:is([data-style='ios'], [data-style='sport']) .p7 .p7-disp-l {
+  font-size: 52px;
+}
+:root:is([data-style='ios'], [data-style='sport']) .p7-time-n,
+:root:is([data-style='ios'], [data-style='sport']) .p7-step-n {
+  font-size: 60px;
+}
+:root:is([data-style='ios'], [data-style='sport']) .p7-rul-sg i {
+  font-size: 22px;
+}
+:root:is([data-style='ios'], [data-style='sport']) .p7-sl em {
+  font-size: 24px;
+}
+:root:is([data-style='ios'], [data-style='sport']) .p7-roll,
+:root:is([data-style='ios'], [data-style='sport']) .p7-cheat dt {
+  font-size: 30px;
+}
+
+/* ---------- kropka „zmienione” ---------- */
+.p7-sky {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: #1f6fff;
+  vertical-align: middle;
+}
+
+/* ---------- 163: kiedy dokładać ---------- */
+.p7-rule,
+.p7-why,
+.p7-targets,
+.p7-cheat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.p7-rules {
+  display: flex;
+  flex-direction: column;
+}
+.p7-rule-row {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--color-divider);
+  border-radius: 0;
+}
+.p7-rule-pick {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 60px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 14px;
+}
+.p7-rule-pick b {
+  display: block;
+  font-size: var(--fs-body);
+  overflow-wrap: anywhere;
+}
+.p7-rule-pick small {
+  font-size: var(--fs-xs);
+  color: var(--color-neutral-400);
+}
+.p7-rule-pick:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.p7-rule-row.is-on {
+  background: var(--color-text);
+  color: var(--color-bg);
+  border-color: transparent;
+  border-radius: 14px;
+}
+.p7-rule-row.is-on .p7-rule-pick small {
+  color: inherit;
+  opacity: 0.78;
+}
+.p7-rule-row.is-on .icon-btn {
+  color: inherit;
+}
+.p7-rule-acts {
+  display: flex;
+  padding-right: 4px;
+}
+.p7-stairs {
+  flex: none;
+  width: 84px;
+  height: 40px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.p7-stairs.is-dash {
+  stroke-dasharray: 2 8;
+}
+.p7-own {
+  align-self: flex-start;
+}
+.p7-step {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+.p7-step-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+}
+.p7-sq {
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  font-size: 24px;
+}
+.p7-step-n {
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 52px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.p7-step-n span {
+  display: inline-block;
+}
+.p7-sentence {
+  text-align: center;
+}
+.p7-clear {
+  align-self: center;
+  min-height: 36px;
+}
+.p7-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+.p7-rule-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+}
+
+/* podopieczny: schodki i brakujące powtórzenia */
+.p7-rulep {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.p7-big {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  fill: none;
+  overflow: visible;
+}
+.p7-big path {
+  stroke: var(--color-text);
+  stroke-width: 5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.p7-big .ln {
+  stroke-dasharray: 100;
+}
+.p7-big .nx {
+  stroke: var(--p7-plum);
+  stroke-width: 2.5;
+  stroke-dasharray: 1 7;
+}
+.p7-big circle {
+  fill: var(--p7-dot);
+  stroke: var(--color-bg);
+  stroke-width: 3;
+}
+.p7-big text {
+  fill: var(--color-neutral-400);
+  font-size: 13px;
+  font-weight: 500;
+}
+.p7-big .b {
+  fill: var(--color-text);
+  font-weight: 700;
+}
+.p7-full {
+  display: grid;
+  gap: 10px;
+}
+.p7-full b {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 30px;
+  line-height: 1;
+}
+.p7-full .is-wait b {
+  color: var(--color-neutral-500);
+}
+.p7-full i {
+  position: relative;
+  display: block;
+  height: 5px;
+  margin-top: 4px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--color-neutral-700);
+}
+.p7-full i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 5px;
+  background: var(--color-text);
+  transform: scaleX(var(--w));
+  transform-origin: 0 0;
+  transition: transform 0.5s var(--p7-ease);
+}
+.pf-resting .p7-big {
+  max-width: 250px;
+}
+.p7-miss {
+  color: var(--color-neutral-400);
+}
+.p7-miss b {
+  display: block;
+  color: var(--color-text);
+  font-size: 17px;
+}
+
+/* ---------- 165: cel serii na partię ---------- */
+.p7-vol-box,
+.p7-time,
+.p7-kb {
+  border-radius: var(--radius-lg);
+}
+.p7-vol-box {
+  margin: var(--space-3) 0;
+  border: 1px solid var(--color-divider);
+  background: var(--color-bg);
+}
+.p7-vol-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.p7-vol-body {
+  padding: 4px 16px 16px;
+}
+.p7-vol {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 26px;
+  margin-top: var(--space-4);
+}
+.p7-vol-list .p7-mini {
+  padding: 10px 0 4px;
+  font-weight: 600;
+}
+.p7-vol-list > div:first-child .p7-mini {
+  padding-top: 0;
+}
+.p7-vol-ex {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 46px;
+  border-bottom: 1px solid var(--color-divider);
+  color: var(--color-neutral-400);
+}
+.p7-vol-ex > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.p7-vol-ex.is-on {
+  color: var(--color-text);
+  font-weight: 600;
+}
+.p7-stp {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.p7-stp button {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 18px;
+  cursor: pointer;
+}
+.p7-stp button::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+.p7-stp button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.p7-roll {
+  width: 34px;
+  height: 30px;
+  overflow: hidden;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 26px;
+  line-height: 30px;
+  text-align: center;
+}
+.p7-roll span {
+  display: block;
+}
+.p7-vol-bars {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+}
+.p7-vol-bars .btn {
+  align-self: flex-start;
+}
+.p7-rg .between span {
+  font-size: var(--fs-xs);
+  color: var(--color-neutral-400);
+}
+.p7-rg:not(.is-ok) .between span {
+  color: var(--warn-fg);
+  font-weight: 700;
+}
+.p7-rg-t {
+  position: relative;
+  height: 16px;
+  margin-top: 10px;
+  border-radius: 6px;
+  background: var(--color-surface-2);
+}
+.p7-rg-t i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 6px;
+  background: var(--color-text);
+  transition: width 0.35s var(--p7-ease);
+}
+.p7-rg-t u {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  border: solid var(--p7-plum);
+  border-width: 0 2.5px;
+  border-radius: 5px;
+}
+.p7-rg-l {
+  position: relative;
+  height: 16px;
+  margin-top: 7px;
+  font-size: 12px;
+}
+.p7-rg-l small {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: 12px;
+  color: var(--color-neutral-400);
+}
+.p7-rg-l em {
+  font-style: normal;
+  font-weight: 700;
+}
+.p7-targets-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px 72px;
+  gap: 8px;
+  align-items: center;
+}
+.p7-targets-grid > span {
+  text-align: center;
+}
+.p7-targets-row {
+  display: contents;
+}
+.p7-targets-row .input {
+  text-align: center;
+}
+
+/* ---------- 169: ile potrwa ten trening ---------- */
+.p7-time {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.p7-time-head {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-xs);
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+.p7-time-n {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 48px;
+  line-height: 0.95;
+  font-variant-numeric: tabular-nums;
+}
+.p7-time-head small,
+.p7-time-head .is-over {
+  display: block;
+  font-size: var(--fs-xs);
+}
+.p7-time-head small {
+  color: var(--color-neutral-400);
+}
+.p7-time-head .is-over {
+  color: var(--danger-fg);
+}
+.p7-rul {
+  position: relative;
+  padding: 4px 0 26px;
+}
+.p7-rul-sg {
+  display: flex;
+}
+.p7-rul-sg i {
+  display: flex;
+  align-items: flex-end;
+  flex: none;
+  height: 46px;
+  padding: 0 0 6px 7px;
+  overflow: hidden;
+  border-right: 2px solid var(--color-surface);
+  border-radius: 7px;
+  background: #3a3b3e;
+  color: #fff;
+  font-family: var(--font-display);
+  font-style: normal;
+  font-weight: 800;
+  font-size: 19px;
+  line-height: 1;
+  transform-origin: 0 0;
+  transition: width 0.35s var(--p7-ease);
+}
+.p7-rul-sg .is-max {
+  background: #0d0d0d;
+}
+.p7-rul-sg .is-ov {
+  background: #d3232b;
+}
+:root:is([data-palette='mono'], [data-palette='kobalt'], [data-palette='morski'], [data-palette='grafit'], [data-palette='fiolet']) .p7-rul-sg i:not(.is-ov) {
+  background: #55585d;
+}
+:root:is([data-palette='mono'], [data-palette='kobalt'], [data-palette='morski'], [data-palette='grafit'], [data-palette='fiolet']) .p7-rul-sg .is-max:not(.is-ov) {
+  background: #85878b;
+}
+.p7-rul > u {
+  position: absolute;
+  top: -4px;
+  bottom: 18px;
+  margin-left: -2px;
+  border-left: 3px solid var(--p7-sky);
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+.p7-rul > span {
+  position: absolute;
+  bottom: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.p7-sl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 26px;
+}
+.p7-sl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 8px 0;
+  border-top: 1px solid var(--color-divider);
+  line-height: 1.35;
+}
+.p7-sl span {
+  grid-row: 2;
+  font-size: var(--fs-xs);
+  color: var(--color-neutral-400);
+}
+.p7-sl em {
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: center;
+  font-family: var(--font-display);
+  font-style: normal;
+  font-weight: 800;
+  font-size: 21px;
+}
+.p7-fix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-divider);
+}
+.p7-fix p {
+  font-size: var(--fs-xs);
+  color: var(--color-neutral-400);
+}
+.p7-fix p b {
+  display: block;
+  font-size: var(--fs-body);
+  color: var(--color-text);
+}
+.p7 .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.p7 .chip {
+  min-height: 40px;
+  cursor: pointer;
+}
+
+/* ---------- 188: co się zmieniło ---------- */
+.p7-chg.acard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.p7-df > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  padding: 11px 0;
+  border-top: 1px solid var(--color-divider);
+  line-height: 1.35;
+}
+.p7-df > div > span:not([aria-hidden]) {
+  grid-column: 1;
+  font-size: var(--fs-xs);
+  color: var(--color-neutral-400);
+}
+.p7-df > p {
+  padding-top: 8px;
+  border-top: 1px solid var(--color-divider);
+}
+.p7-bl,
+.p7-ext {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  display: flex;
+  gap: 4px;
+}
+.p7-bl i,
+.p7-ext i {
+  width: 12px;
+  height: 30px;
+  border-radius: 5px;
+  background: var(--color-text);
+}
+.p7-ext i {
+  width: 42px;
+  height: 12px;
+}
+.p7-ext i + i {
+  width: 14px;
+}
+.p7-bl .is-gone,
+.p7-ext .is-gone {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--color-neutral-500);
+  opacity: 0.6;
+}
+.p7-bl .is-new,
+.p7-ext .is-new {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--p7-sky);
+}
+.p7-why-txt {
+  display: flex;
+  gap: 10px;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.p7-why textarea {
+  min-height: 96px;
+  font-size: 16px;
+  resize: vertical;
+}
+.p7-why-rows summary {
+  min-height: 32px;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+.p7-why-rows ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+}
+
+/* ---------- 209: plan z klawiatury ---------- */
+.p7-kb {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.p7-kb-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 72px;
+}
+.p7-kb-sub {
+  flex: none;
+  text-align: right;
+}
+.p7-kb-echo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 72px;
+  line-height: 0.95;
+  white-space: pre;
+}
+.p7-kb-echo em {
+  font-style: normal;
+  color: var(--color-neutral-500);
+}
+.p7-kb-echo small {
+  font-size: 24px;
+  color: var(--color-neutral-400);
+  white-space: normal;
+}
+.p7-kb-echo u {
+  flex: none;
+  width: 4px;
+  height: 56px;
+  border-radius: 3px;
+  background: var(--p7-dot);
+}
+.p7-kb-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px 76px 88px 40px;
+  gap: 6px;
+  align-items: center;
+}
+.p7-kb-h {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-neutral-400);
+  text-align: center;
+}
+.p7-kb-h:first-child {
+  text-align: left;
+}
+.p7-kb-row {
+  display: contents;
+}
+.p7-kb-grid .p7-kb-num {
+  padding-inline: 4px;
+  font-weight: 700;
+  text-align: center;
+}
+.p7-kb-grid .p7-kb-name {
+  font-weight: 600;
+}
+/* !important: obwódkę pól ustawia też motyw, bardziej szczegółowym selektorem */
+.p7-kb-grid.p7-kb-grid input.input.is-fill {
+  border-color: var(--color-text) !important;
+  box-shadow: inset 0 0 0 1px var(--color-text) !important;
+  font-size: 19px;
+}
+.p7-kb-name::-webkit-calendar-picker-indicator {
+  display: none !important;
+}
+.p7-kb-echo.is-long {
+  font-size: 48px;
+}
+.p7-kb-echo.is-long u {
+  height: 38px;
+}
+.p7-kb-cardio {
+  grid-column: span 3;
+  text-align: center;
+}
+.p7-kb-add {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px dashed var(--color-neutral-600);
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-neutral-400);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.p7-kb-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: var(--fs-xs);
+  color: var(--color-neutral-400);
+}
+.p7-kb-keys span,
+.p7-kb-keys button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.p7-kb-keys button {
+  cursor: pointer;
+}
+.p7 kbd {
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-divider), 0 2px 0 var(--color-neutral-700);
+  color: var(--color-text);
+  font: 700 13px/1 var(--font-body);
+}
+.p7-cheat dl {
+  margin: 0;
+}
+.p7-cheat dl > div {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--color-divider);
+}
+.p7-cheat dt {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 24px;
+  line-height: 1;
+}
+.p7-cheat dd {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+/* ---------- 216: bez trudnych słów ---------- */
+.p7-simple {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: var(--space-3) 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+}
+.p7-simple b,
+.p7-simple div > span {
+  display: block;
+}
+.p7-reps {
+  width: 100%;
+}
+.p7-rep {
+  display: grid;
+  gap: 5px;
+}
+.p7-rep i {
+  height: 40px;
+  border-radius: 9px;
+  background: var(--color-text);
+}
+.p7-rep .is-spare {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--color-neutral-500);
+}
+.p7-rep-txt {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: 16px;
+}
+.p7-rep-txt b:last-child {
+  text-align: right;
+}
+.p7-tem {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+  margin: 0 auto;
+  fill: none;
+}
+.p7-tem path {
+  stroke: var(--color-text);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+}
+.p7-tem text {
+  fill: var(--color-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.p7-tem circle {
+  fill: var(--p7-dot);
+}
+.p7-simple-sw {
+  align-self: center;
+  min-height: 36px;
+}
+.p7-plain {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.p7-plain li {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 0;
+  border-top: 1px solid var(--color-divider);
+  line-height: 1.45;
+}
+.p7-plain span {
+  font-size: var(--fs-sm);
+}
+
+@media (max-width: 720px) {
+  .p7-vol {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .p7-sl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .p7-vol-body {
+    padding: 4px 12px 12px;
+  }
+  .p7-kb-grid {
+    grid-template-columns: minmax(0, 1fr) 42px 46px 54px 32px;
+    gap: 5px;
+  }
+  .p7-kb-grid.p7-kb-grid input.input.is-fill {
+    font-size: 16px;
+  }
+  .p7-kb-grid .icon-btn {
+    width: 32px;
+  }
+  .p7-kb-echo {
+    font-size: 56px;
+  }
+  .p7-kb-echo u {
+    height: 44px;
+  }
+  .p7-kb-echo.is-long {
+    font-size: 36px;
+  }
+  .p7-kb-echo.is-long u {
+    height: 28px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .p7-rule-row.is-on .p7-stairs:not(.is-dash) path {
+    stroke-dasharray: 100;
+    animation: p7-draw 0.7s var(--p7-ease) both;
+  }
+  .p7-step-n span,
+  .p7-roll span {
+    animation: p7-up 0.25s var(--p7-ease) both;
+  }
+  .p7-big .ln {
+    animation: p7-draw 0.9s 0.15s ease-in-out both;
+  }
+  .p7-big circle,
+  .p7-big .b,
+  .p7-big .nx {
+    animation: p7-fade 0.3s 0.95s both;
+  }
+  .p7-rg-t i {
+    animation: p7-sx 0.5s var(--p7-ease) both;
+    transform-origin: 0 0;
+  }
+  .p7-rul-sg i {
+    animation: p7-sg 0.25s calc(0.05s + var(--i) * 0.08s) ease-out both;
+  }
+  .p7-bl .is-gone {
+    animation: p7-drop 0.5s 0.5s var(--p7-ease) both;
+  }
+  .p7-bl .is-new {
+    animation: p7-rise 0.4s calc(0.6s + var(--i) * 0.1s) var(--p7-ease) both;
+  }
+  .p7-ext i + i {
+    animation: p7-sx 0.4s 0.9s var(--p7-ease) both;
+    transform-origin: 0 0;
+  }
+  .p7-kb-num.is-fill {
+    animation: p7-drop 0.3s var(--p7-ease) both;
+  }
+  .p7-kb-echo u {
+    animation: p7-blink 1s steps(2, jump-none) 6;
+  }
+  .p7-rep i {
+    animation: p7-fade 0.2s calc(var(--i) * 0.05s) both;
+  }
+  .p7-tem path {
+    animation: p7-draw1 1.6s 0.3s linear both;
+  }
+  .p7-tem circle {
+    animation: p7-fade 0.2s 1.9s both;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .p7-full i::after,
+  .p7-rg-t i,
+  .p7-rul-sg i {
+    transition: none;
+  }
+}
+@keyframes p7-draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes p7-draw1 { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes p7-fade { from { opacity: 0; } }
+@keyframes p7-up { from { transform: translateY(100%); } }
+@keyframes p7-sx { from { transform: scaleX(0); } }
+@keyframes p7-sg { from { transform: scaleX(0); opacity: 0; } }
+@keyframes p7-drop { from { transform: translateY(-14px); opacity: 1; } }
+@keyframes p7-rise { from { transform: translateY(14px); opacity: 0; } }
+@keyframes p7-blink { from { opacity: 1; } to { opacity: 0.15; } }

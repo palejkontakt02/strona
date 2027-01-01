@@ -62,6 +62,7 @@ import { WorkoutDone, type DoneInfo } from './WorkoutDone';
 import { TrainerDone, type CoachDone } from './TrainerDone';
 import { commaNum, showRunHelp, soloByDefault } from '../lib/playerView';
 import { Term } from '../components/Term';
+import { useSimpleWords } from './plan7/SimpleSet';
 import { CycleHint } from './Cycle';
 import { fmtVel } from '../lib/barSpeed';
 import '../styles/kamera.css';
@@ -198,6 +199,7 @@ function elapsedMinutes(startedAt: number): string {
 
 export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 'athlete', homeLabel = 'Wróć', appointmentId, onRest, onBack, startFinish }: Props) {
   const { db, apply, toast, ask, sendClientNote, sendClientMessage, saveHabitDay, saveClientEntry } = useStore();
+  const simple = useSimpleWords(client);
   // przerwa przeżywa odświeżenie / zamknięcie aplikacji (tylko ten sam trening i tylko, gdy jeszcze trwa)
   const restKey = `fitowa-rest:${client.id}`;
   const [rest, setRest] = useState<{ end: number; total: number; note?: string } | null>(() => {
@@ -2052,8 +2054,9 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
           finishLabel={editing ? 'Zapisz zmiany' : 'Zakończ trening'}
           renderRpe={(k, i) => {
             const st = run.ex[k].sets[i];
-            return <RpeField value={commaNum(st.rpe)} target={st.tRpe} placeholder={commaNum(st.tRpe) || 'RPE'} onChange={(v) => setSet(k, i, { rpe: v })} label={`RPE, ${run.ex[k].name}`} />;
+            return <RpeField value={commaNum(st.rpe)} target={st.tRpe} placeholder={commaNum(st.tRpe) || (simple.on ? '1–10' : 'RPE')} onChange={(v) => setSet(k, i, { rpe: v })} label={`RPE, ${run.ex[k].name}`} />;
           }}
+          simple={simple}
           classic={classicBlock ? (block.length === 1 ? single(block[0]) : superset(block)) : undefined}
         />
       )}

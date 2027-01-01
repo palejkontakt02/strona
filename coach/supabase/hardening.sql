@@ -5417,3 +5417,50 @@ end $$;
 revoke execute on function public.push_on_sessions() from public, anon, authenticated;
 
 notify pgrst, 'reload schema';
+
+-- ------------------------------------------------------------------------------------------------------------
+-- 71. Drobne ustawienia widoku podopiecznego zapisane na koncie (clients.data.uiPrefs): id ostatniej karty „Co się
+--     zmieniło w planie” zamkniętej przez „Jasne” (planNotice) i pełny zapis treningu mimo prostego opisu (fullWords).
+--     Zapisuje tylko sam podopieczny i tylko u siebie; anon i trener nic. Zapis profilu przez trenera tej listy nie
+--     nadpisuje (strażnik guard_client_entries71). Nowa funkcja, żadna istniejąca się nie zmienia. Można uruchomić ponownie.
+-- ------------------------------------------------------------------------------------------------------------
+create or replace function public.save_client_ui(p_client_id text, p_kind text, p_entry jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  k text;
+  v text;
+begin
+  perform set_config('fitowa.rpc', '1', true); -- zapis przez funkcję podopiecznego (jak save_day_extra)
+  if p_client_id is null or p_client_id not in (select my_client_ids()) then raise exception 'Brak dostępu'; end if;
+  if p_kind is distinct from 'uiPrefs' then raise exception 'Nieznany rodzaj wpisu: %', p_kind; end if;
+  if jsonb_typeof(p_entry) is distinct from 'object' then raise exception 'Nieprawidłowy wpis'; end if;
+  k := p_entry ->> 'id';
+  v := coalesce(p_entry ->> 'value', '');
+  if k is null or k not in ('planNotice', 'fullWords') then raise exception 'Nieznane ustawienie'; end if;
+  if v !~ '^[A-Za-z0-9_-]{0,64}$' then raise exception 'Zła wartość'; end if;
+  update clients
+  set data = jsonb_set(data, array['uiPrefs'],
+        coalesce((select jsonb_agg(x order by ord)
+                  from jsonb_array_elements(case when jsonb_typeof(data -> 'uiPrefs') = 'array' then data -> 'uiPrefs' else '[]'::jsonb end)
+                    with ordinality t(x, ord)
+                  where x ->> 'id' in ('planNotice', 'fullWords') and x ->> 'id' <> k), '[]'::jsonb)
+        || jsonb_build_array(jsonb_build_object('id', k, 'value', v))),
+      updated_at = now()
+  where id = p_client_id;
+end $$;
+revoke all on function public.save_client_ui(text, text, jsonb) from public, anon;
+grant execute on function public.save_client_ui(text, text, jsonb) to authenticated;
+
+-- Strażnik: listę uiPrefs zmienia tylko save_client_ui (zapis całego profilu przez trenera jej nie cofa).
+create or replace function public.guard_client_entries71() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if coalesce(current_setting('fitowa.rpc', true), '') = '1' then return new; end if;
+  new.data := (new.data - 'uiPrefs')
+    || case when old.data ? 'uiPrefs' then jsonb_build_object('uiPrefs', old.data -> 'uiPrefs') else '{}'::jsonb end;
+  return new;
+end $$;
+drop trigger if exists guard_client_entries71 on public.clients;
+create trigger guard_client_entries71 before update on public.clients
+  for each row execute function public.guard_client_entries71();
+notify pgrst, 'reload schema';

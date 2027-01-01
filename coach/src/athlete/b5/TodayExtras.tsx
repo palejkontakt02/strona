@@ -7,6 +7,8 @@ import type { Client, DayLog, ISODate } from '../../domain';
 import { fmtDay, fmtShort, fmtWeekday, plural } from '../../format';
 import { athleteWeek, fmtGymTime, fmtLifted, isSunday } from '../../lib/athleteWeek';
 import { localDay, todayISO, weekStart } from '../../lib/dates';
+import { openNotice } from '../../lib/planNotice';
+import { uiPref } from '../../lib/uiPrefs';
 import { extraOn, fmtSleep, foodScore, foodStreak, foodWeek, goalCount, simpleGoals, sleepGoal, SLEEP_MAX, SLEEP_MIN, STEPS_MAX, STEPS_STEP, tapGoal, weekAverages, type DayExtra } from '../../lib/dayExtra';
 import { doneOn, dueOn } from '../../lib/habits';
 import { karnetDaysText, karnetLeftText, karnetOf, karnetVisible } from '../../lib/karnet';
@@ -493,6 +495,9 @@ export function usePlanDot(clientId: string, onPlanTab: boolean): boolean {
       setSeen(ids);
     }
   }, [ids, onPlanTab, seen, key]);
+  // trener zmienił plan i zostawił kartę „Co się zmieniło” (do „Jasne”)
+  const ui = uiPref(db.clients.find((c) => c.id === clientId), 'planNotice');
+  if (db.plans.some((p) => p.clientId === clientId && p.active && openNotice(p, ui))) return true;
   if (seen == null) return false;
   const known = new Set(seen.split(','));
   return ids.split(',').some((id) => id && !known.has(id));

@@ -48,7 +48,7 @@ interface StoreValue {
   addMeasurement: (clientId: string, m: Measurement) => Promise<boolean>;
   saveIntake: (clientId: string, intake: Intake) => Promise<boolean>;
   /** Wpis podopiecznego: raport tygodniowy, zdjęcie sylwetki albo dzień makro / kroków. */
-  saveClientEntry: (clientId: string, kind: ClientEntryKind, entry: WeeklyReport | ProgressPhoto | DayLog | import('../domain').ConsentEntry | import('../domain').Absence | import('../domain').ExNote | import('../lib/dayExtra').DayExtra, okMessage?: string) => Promise<boolean>;
+  saveClientEntry: (clientId: string, kind: ClientEntryKind, entry: WeeklyReport | ProgressPhoto | DayLog | import('../domain').ConsentEntry | import('../domain').Absence | import('../domain').ExNote | import('../lib/dayExtra').DayExtra | import('../lib/uiPrefs').UiPref, okMessage?: string) => Promise<boolean>;
   saveHabitDay: (clientId: string, date: string, done: string[]) => Promise<void>;
   sendClientNote: (clientId: string, text: string, sessionId?: string) => Promise<boolean>;
   /** Wiadomość z kontekstem treningu / ćwiczenia i załącznikami (zdjęcie, wideo, głos). */
@@ -526,7 +526,7 @@ export function StoreProvider({
   );
 
   const saveClientEntry = useCallback(
-    async (clientId: string, kind: ClientEntryKind, entry: WeeklyReport | ProgressPhoto | DayLog | import('../domain').ConsentEntry | import('../domain').Absence | import('../domain').ExNote | import('../lib/dayExtra').DayExtra, okMessage?: string) => {
+    async (clientId: string, kind: ClientEntryKind, entry: WeeklyReport | ProgressPhoto | DayLog | import('../domain').ConsentEntry | import('../domain').Absence | import('../domain').ExNote | import('../lib/dayExtra').DayExtra | import('../lib/uiPrefs').UiPref, okMessage?: string) => {
       const ekey = (x: { id?: string; date?: string }) => x.id ?? x.date;
       if (kind === 'consents' && cloud && scopeRef.current.startsWith('trainer')) {
         // baza przyjmuje zgody (RODO) tylko z konta podopiecznego
@@ -552,7 +552,7 @@ export function StoreProvider({
         };
         setDb((cur) => (cur ? { ...cur, clients: cur.clients.map((c) => (c.id === clientId ? { ...c, [kind]: undo(c[kind]) } : c)) } : cur));
         const m = (e as Error).message;
-        toast(m === 'DB_OUTDATED' || m === 'DB_OUTDATED_22' ? `Nie zapisało się. Baza wymaga aktualizacji po stronie trenera (Supabase, sekcja ${m === 'DB_OUTDATED_22' ? '22' : kind === 'consents' ? '24' : kind === 'absences' || kind === 'exNotes' ? '26' : '19'} w hardening.sql).` : 'Nie udało się zapisać. Sprawdź połączenie i spróbuj ponownie.');
+        toast(m === 'DB_OUTDATED' || m === 'DB_OUTDATED_22' ? `Nie zapisało się. Baza wymaga aktualizacji po stronie trenera (Supabase, sekcja ${m === 'DB_OUTDATED_22' ? '22' : kind === 'consents' ? '24' : kind === 'absences' || kind === 'exNotes' ? '26' : kind === 'uiPrefs' ? '71' : '19'} w hardening.sql).` : 'Nie udało się zapisać. Sprawdź połączenie i spróbuj ponownie.');
         return false;
       }
     },
@@ -906,6 +906,7 @@ const ENTRY_LABEL: Record<ClientEntryKind, string> = {
   absences: 'Nieobecność',
   exNotes: 'Notatka do ćwiczenia',
   dayExtra: 'Sen i cele żywieniowe',
+  uiPrefs: 'Ustawienie widoku',
 };
 
 /** Wpisy z kolejki offline nałożone na dane z serwera (po przeładowaniu zostają na ekranie). */

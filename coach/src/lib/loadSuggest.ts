@@ -3,6 +3,7 @@ import { daysBetween } from './dates';
 import { num } from './parse';
 import { expandSets, nextWorkout, planSequence } from './plan';
 import { cardioByName, isTimed, loadPerOf } from './run';
+import { judgeRule, type RuleDay } from './loadRule';
 import { recentE1, resolveLoad, roundReal, stepLoad } from './strength';
 
 /** add — dołóż ciężar, hold — utrzymaj, cut — zmniejsz o 5%. */
@@ -112,6 +113,14 @@ function judge(sets: DoneSet[], groups: SetGroup[]): Verdict {
   return v;
 }
 
+/** Trening z ćwiczeniem w postaci dla zasady dokładania. */
+function ruleDay(sets: DoneSet[], groups: SetGroup[]): RuleDay {
+  const v = judge(sets, groups);
+  return { load: Math.max(...sets.map((x) => x.load)), sets: sets.length, planSets: sets.some((s) => s.summary) ? 0 : workSetCount(groups), hasGoal: !!v.topRange, missed: !!v.missed, top: v.top && !v.missed, maxRpe: v.maxRpe };
+}
+/** Własny krok trenera (np. 1 kg, 1,25 kg) zostaje dokładny, bez zaokrąglania do sprzętu. */
+const round25 = (v: number) => Math.round(v * 4) / 4;
+
 /**
  * Tydzień do sugestii: następny po tygodniu ostatnio wykonanej jednostki planu; po ostatnim tygodniu — pierwszy
  * (plan idzie w kółko, jak „następny trening”). Brak historii → null.
@@ -203,6 +212,8 @@ export function suggestLoads(plan: Plan, sessions: TrainingSession[], today: ISO
       const key = split ? `${step.workout.name}|${pe.name}` : pe.name;
       if (!strengthEx(pe) || seen.has(key)) continue;
       seen.add(key);
+      // zasada „Ręcznie”: ciężar zmienia tylko trener, aplikacja niczego nie proponuje
+      if (pe.rule?.kind === 'manual') continue;
       const wi = plan.weeks.indexOf(step.week);
       const all = sorted
         .filter((s) => daysBetween(s.date, today) <= 42)
@@ -243,6 +254,13 @@ export function suggestLoads(plan: Plan, sessions: TrainingSession[], today: ISO
       } else {
         why = vc.topRange ? `Powtórzenia w zakresie, jeszcze nie górna granica (${vc.topRange[1]}). Utrzymaj.` : 'Brak celu powtórzeń w planie. Utrzymaj.';
       }
+      // zasada wybrana przez trenera przy ćwiczeniu zastępuje domyślną ocenę (ból i lżejszy tydzień dalej wstrzymują)
+      const rule = pe.rule;
+      if (rule) {
+        const rv = judgeRule(rule, hist.map((h) => ruleDay(h.sets, targetGroups(plan, h.s, pe.name, pe.groups))));
+        kind = rv.kind;
+        why = rv.why;
+      }
       if (kind === 'add' && pain != null) {
         kind = 'hold';
         reason = 'pain';
@@ -259,21 +277,94 @@ export function suggestLoads(plan: Plan, sessions: TrainingSession[], today: ISO
         why = `Tydzień deload, bez dokładania${planned != null && planned !== last ? `, w planie ${fmt(planned)} kg` : ''}.`;
       }
       if (kind === 'add') {
-        next = stepLoad(last, pe.name, per, 1);
+        next = rule?.step ? round25(last + rule.step) : stepLoad(last, pe.name, per, 1);
+        if (rule) why = `${why} Czas na więcej (+${fmt(next - last)} kg).`;
         why = why.replace(/\. Czas na więcej\.$/, `. Czas na więcej (+${fmt(next - last)} kg).`);
       }
       if (kind === 'cut') {
-        next = round(last * 0.95);
+        next = round(last * (1 - (rule?.back?.pct ?? 5) / 100));
         if (next >= last) next = stepLoad(last, pe.name, per, -1);
       }
       // deload: zostaje ciężar z planu (zastosowanie nic nie podbija)
       if (reason === 'deload' && planned != null) next = planned;
       const applicable = pe.groups.some((g) => MAIN.has(g.type) && (ABS.test(g.load) || !g.load.trim()));
       const already = reason === 'deload' || (planned != null && ((kind === 'add' && planned >= next) || (kind === 'cut' && planned <= next) || (kind === 'hold' && planned === next)));
-      const tag = kind === 'add' ? `dodaj +${fmt(next - last)} kg` : kind === 'cut' ? `zmniejsz −5%${reason === 'pain' ? ' (ból)' : ''}` : reason === 'deload' ? 'utrzymaj (deload)' : reason === 'pain' ? 'utrzymaj (ból)' : 'utrzymaj';
+      const tag = kind === 'add' ? `dodaj +${fmt(next - last)} kg` : kind === 'cut' ? `zmniejsz −${fmt(rule?.back?.pct ?? 5)}%${reason === 'pain' ? ' (ból)' : ''}` : reason === 'deload' ? 'utrzymaj (deload)' : reason === 'pain' ? 'utrzymaj (ból)' : 'utrzymaj';
       items.push({ key, exercise: pe.name, workout: split ? step.workout.name : undefined, kind, last, planned, next, why, date: cur.s.date, applicable, already, weekIndex: wi, reason, tag });
     }
   return { weekIndex: weekIndex ?? nextWi, items };
+}
+
+/** Najwyższy ciężar w kg wpisany w seriach głównych; null — plan nie podaje kg (puste, %, −10%). */
+export function mainKg(groups: SetGroup[]): number | null {
+  const v = groups.filter((g) => MAIN.has(g.type) && ABS.test(g.load)).map((g) => num(g.load) ?? 0);
+  return v.length ? Math.max(...v) : null;
+}
+
+/** Serie ćwiczenia po ustawieniu ciężaru głównego na `next`: pozostałe serie z kg przesuwają się o tyle samo. */
+function shiftLoads(e: PlanExercise, next: number, fallback: number): SetGroup[] {
+  const round = (v: number) => (e.rule?.step ? round25(v) : roundReal(v, e.name, loadPerOf(e)));
+  const delta = next - (mainKg(e.groups) ?? fallback);
+  return e.groups.map((g) => {
+    if (g.type === 'Rozgrzewka') return g;
+    if (ABS.test(g.load)) return { ...g, load: String(Math.max(0, round((num(g.load) ?? 0) + delta))) };
+    if (MAIN.has(g.type) && !g.load.trim()) return { ...g, load: String(next) };
+    return g;
+  });
+}
+
+/** Zasada w trakcie treningu: ciężar na dziś, następny po dołożeniu i wcześniejsze schodki. */
+export interface RuleToday {
+  /** Ćwiczenie z ciężarem z zasady (bez zmian, gdy zasada dziś nie zmienia planu). */
+  exercise: PlanExercise;
+  /** Krótka podpowiedź przy pierwszej serii; puste — ciężar jest z planu. */
+  sug: string;
+  /** Wcześniejsze ciężary od najstarszego (kolejne treningi na tym samym ciężarze = jeden schodek). */
+  steps: { date: ISODate; load: number }[];
+  /** Ile treningów z rzędu na bieżącym ciężarze już spełniło warunek. */
+  streak: number;
+}
+
+/**
+ * Zasada przy ćwiczeniu w odtwarzaczu (podopieczny i trener na żywo): ta sama decyzja co w propozycjach trenera.
+ * Wygrywa jednak kg z planu, gdy: nie ma jeszcze treningu z tego planu, trener zmienił kg po ostatnim treningu
+ * (`kgAt`), jest lżejszy tydzień, a także gdy plan liczy ciężar z % albo zmienia go tylko trener.
+ */
+export function ruleToday(plan: Plan, workoutId: string, e: PlanExercise, sessions: TrainingSession[], today: ISODate): RuleToday | null {
+  const wi = plan.weeks.findIndex((w) => w.workouts.some((k) => k.id === workoutId));
+  const k = plan.weeks[wi]?.workouts.find((x) => x.id === workoutId);
+  if (!e.rule || e.rule.kind === 'manual' || !k || !strengthEx(e)) return null;
+  const unit = (s: TrainingSession) => (s.planId === plan.id && s.workoutId ? plan.weeks.flatMap((w) => w.workouts).find((x) => x.id === s.workoutId)?.name : undefined) ?? s.workoutName;
+  const split = new Set(plan.weeks.flatMap((w) => w.workouts.filter((x) => x.exercises.some((y) => y.name === e.name)).map((x) => x.name))).size > 1;
+  const all = [...sessions]
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || ''))
+    .flatMap((s) => {
+      const x = s.exercises.find((y) => y.name === e.name);
+      const sets = x ? doneSets(x) : [];
+      return sets.length ? [{ s, load: Math.max(...sets.map((y) => y.load)), sets }] : [];
+    });
+  const own = split ? all.filter((h) => unit(h.s) === k.name) : all;
+  const hist = own.length ? own : all;
+  const steps: RuleToday['steps'] = [];
+  for (const h of [...hist].reverse()) {
+    if (steps.at(-1)?.load === h.load) continue;
+    steps.push({ date: h.s.date, load: h.load });
+  }
+  const plain: RuleToday = { exercise: e, sug: '', steps: steps.slice(-3), streak: 0 };
+  const main = e.groups.find((g) => MAIN.has(g.type));
+  if (!main || (main.load.trim() && !ABS.test(main.load)) || !hist.length) return plain;
+  // sugestia tylko dla tej jednostki: plan zawężony do niej, a cele wcześniejszych treningów z całego planu
+  const it = suggestLoads(plan, sessions, today, wi)?.items.find((x) => x.exercise === e.name && (!x.workout || x.workout === k.name));
+  if (!it) return plain;
+  const days = hist.map((h) => ruleDay(h.sets, targetGroups(plan, h.s, e.name, e.groups)));
+  const streak = it.kind === 'add' ? 0 : judgeRule(e.rule, days).streak;
+  const last = hist[0].s;
+  const planKg = mainKg(e.groups);
+  const byTrainer = planKg != null && (last.planId !== plan.id || (!!e.kgAt && e.kgAt > (last.createdAt || `${last.date}T23:59:59`)));
+  if (byTrainer || it.reason === 'deload') return { ...plain, streak: 0 };
+  const diff = it.next - it.last;
+  const sug = it.kind === 'add' ? `zasada trenera: +${fmt(diff)} kg` : it.kind === 'cut' ? `zasada trenera: −${fmt(-diff)} kg` : 'zasada trenera: ten sam ciężar';
+  return { ...plain, streak, sug, exercise: { ...e, groups: shiftLoads(e, it.next, it.planned ?? it.last) } };
 }
 
 /**
@@ -292,16 +383,7 @@ export function applySuggestions(plan: Plan, weekIndex: number, items: (Pick<Loa
       if (it.workout && k.name !== it.workout) continue;
       for (const e of k.exercises) {
         if (e.name !== it.exercise) continue;
-        const round = (v: number) => roundReal(v, e.name, loadPerOf(e));
-        const mainKg = e.groups.filter((g) => MAIN.has(g.type) && ABS.test(g.load)).map((g) => num(g.load) ?? 0);
-        const anchor = mainKg.length ? Math.max(...mainKg) : (it.planned ?? it.last);
-        const delta = it.next - anchor;
-        e.groups = e.groups.map((g) => {
-          if (g.type === 'Rozgrzewka') return g;
-          if (ABS.test(g.load)) return { ...g, load: String(Math.max(0, round((num(g.load) ?? 0) + delta))) };
-          if (MAIN.has(g.type) && !g.load.trim()) return { ...g, load: String(it.next) };
-          return g;
-        });
+        e.groups = shiftLoads(e, it.next, it.planned ?? it.last);
       }
     }
   }

@@ -1,4 +1,5 @@
 import { Term } from './Term';
+import { ChangedDot } from './plan7/changed';
 import { plural } from '../format';
 import { SESSION_KIND_LABEL, sessionKind } from '../lib/dataColors';
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -660,6 +661,7 @@ function GridTable({
                 <th colSpan={1 + (noRest ? 0 : 1) + (cols.length + (side ? 1 : 0)) * span} scope="rowgroup">
                   <span className="ptab-exname">
                     <span className="ex-label">{r.label}</span> {r.name}
+                    <ChangedDot name={r.name} />
                     {(() => {
                       const rest = fmtRest(r.rest);
                       const extra = [r.loadPer && `kg: ${r.loadPer}`, rest && `${restWord} ${rest}`, r.notes && !r.notesVary && r.notes].filter(Boolean).join(' · ');
@@ -693,6 +695,7 @@ function GridTable({
                   {i === 0 && !stack && (
                     <th scope="row" className="ptab-ex" rowSpan={r.lines.length}>
                       <span className="ex-label">{r.label}</span> {r.name}
+                      <ChangedDot name={r.name} />
                       {r.loadPer && <span className="ptab-note">kg: {r.loadPer}</span>}
                       {noRest && rest && <span className="ptab-note">{restWord} {rest}</span>}
                       {!noRest && rest && <span className="ptab-restnote">{restWord} {rest}</span>}
