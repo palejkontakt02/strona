@@ -272,11 +272,24 @@ export function PhotoCompare({ client, coach }: { client: Client; coach?: boolea
 
 /* ---------- karta podopiecznego ---------- */
 
+const SENT_KEY = (id: string) => `fitowa-photos-sent:${id}`;
+/** Wiadomość do trenera o nowych zdjęciach sylwetki (zdjęcia są już w karcie, to tylko informacja w rozmowie). */
+export const photosNoteText = (date: string, n: number) => `Nowe zdjęcia sylwetki z ${fmtDay(date)} (${n} ${plural(n, 'zdjęcie', 'zdjęcia', 'zdjęć')}). Są już w mojej karcie, zerknij proszę.`;
+
 export function AthletePhotos({ client }: { client: Client }) {
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState(false);
   const visible = (client.progressPhotos ?? []).filter((p) => !p.hidden);
   const last = visible.reduce((a, p) => (p.date > a ? p.date : a), '');
+  const { sendClientNote } = useStore();
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(() => {
+    try {
+      return localStorage.getItem(SENT_KEY(client.id)) ?? '';
+    } catch {
+      return '';
+    }
+  });
   return (
     <section className="acard pp-card">
       <div className="between">
@@ -292,6 +305,29 @@ export function AthletePhotos({ client }: { client: Client }) {
         </button>
       )}
       {open && <PhotoCompare client={client} />}
+      {last && (
+        <button
+          type="button"
+          className="btn btn-secondary btn-block"
+          disabled={busy || sent === last}
+          onClick={async () => {
+            // samo zdjęcie już jest w karcie u trenera; to wiadomość w rozmowie, żeby na nie spojrzał
+            setBusy(true);
+            const n = visible.filter((p) => p.date === last).length;
+            const ok = await sendClientNote(client.id, photosNoteText(last, n));
+            setBusy(false);
+            if (!ok) return;
+            setSent(last);
+            try {
+              localStorage.setItem(SENT_KEY(client.id), last);
+            } catch {
+              // bez pamięci przeglądarki: do końca wizyty
+            }
+          }}
+        >
+          {sent === last ? `Wysłano trenerowi (${fmtDay(last)})` : busy ? 'Wysyłam…' : 'Wyślij trenerowi'}
+        </button>
+      )}
       {adding && <AddPhotos client={client} onClose={() => setAdding(false)} />}
     </section>
   );

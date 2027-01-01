@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { applyChanges, del, put } from '../data/db';
 import type { Appointment, Payment } from '../domain';
-import { emptyChanges, moveToTrash, purgeChanges, restoreChanges, restoreProblem, trashEntries, trashSub } from './trash';
+import { deleteSession } from '../data/ops';
+import { expiredEntries, trashVideoRefs, emptyChanges, moveToTrash, purgeChanges, restoreChanges, restoreProblem, trashEntries, trashSub } from './trash';
 import { fxClient, fxDb, fxPlan, fxSession } from './r10fixtures';
 
 const NOW = '2026-12-30T10:00:00.000Z';
@@ -68,5 +69,36 @@ describe('Kosz', () => {
   it('usunięcie bez rekordów nie tworzy wpisu', () => {
     const db = fxDb();
     expect(moveToTrash(db, { kind: 'plan', title: 'x' }, [del('plans', 'brak')]).changes).toHaveLength(1);
+  });
+  it('zapisany trening przez Kosz: wizyta wraca do zaplanowanej, a po „Cofnij” znów jest odbyta z tym treningiem', () => {
+    const ses = fxSession('s1', '2026-12-29', 'a1', [{ name: 'Przysiad', setsLog: [{ load: 100, reps: 5, video: 'idb:v1' }] }]);
+    const appt: Appointment = { id: 'a1', clientId: 'c1', date: '2026-12-29', time: '18:00', status: 'done', sessionId: 's1' };
+    const other: Appointment = { id: 'a0', clientId: 'c1', date: '2026-12-29', time: '08:00', status: 'planned' };
+    const db = fxDb({ sessions: [ses], appointments: [other, appt] });
+    const t = moveToTrash(db, { kind: 'session', title: 'Trening A', sub: 'Kacper Nowak', apptId: 'a1' }, deleteSession(db, 's1'), undefined, NOW);
+    const after = applyChanges(db, t.changes);
+    expect(after.sessions).toHaveLength(0);
+    expect(after.appointments.find((a) => a.id === 'a1')).toMatchObject({ status: 'planned' });
+    expect(after.appointments.find((a) => a.id === 'a1')!.sessionId).toBeUndefined();
+    const e = trashEntries(after, '2026-12-30')[0];
+    expect(trashSub(e)).toBe('trening · Kacper Nowak');
+    const back = applyChanges(after, restoreChanges(after, e));
+    expect(back.sessions[0]).toEqual(ses);
+    expect(back.appointments.find((a) => a.id === 'a1')).toMatchObject({ status: 'done', sessionId: 's1' });
+    // inna wizyta tego dnia zostaje nietknięta
+    expect(back.appointments.find((a) => a.id === 'a0')).toEqual(other);
+    // nagranie kasujemy dopiero po terminie
+    expect(trashVideoRefs(expiredEntries(after, '2026-12-31'))).toEqual([]);
+    expect(trashVideoRefs(expiredEntries(after, '2027-01-29'))).toEqual(['idb:v1']);
+  });
+  it('trening bez wizyty: po przywróceniu nie podpina się do przypadkowej wizyty tego dnia', () => {
+    const ses = fxSession('s1', '2026-12-29', 'a1', []);
+    const other: Appointment = { id: 'a0', clientId: 'c1', date: '2026-12-29', time: '08:00', status: 'planned' };
+    const db = fxDb({ sessions: [ses], appointments: [other] });
+    const t = moveToTrash(db, { kind: 'session', title: 'Trening', apptId: null }, deleteSession(db, 's1'), undefined, NOW);
+    const after = applyChanges(db, t.changes);
+    const back = applyChanges(after, restoreChanges(after, trashEntries(after, '2026-12-30')[0]));
+    expect(back.appointments[0]).toEqual(other);
+    expect(back.sessions).toHaveLength(1);
   });
 });

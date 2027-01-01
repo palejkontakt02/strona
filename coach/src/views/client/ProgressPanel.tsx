@@ -13,7 +13,7 @@ import { useTrainerProfile } from '../../data/trainerProfile';
 import { uid } from '../../format';
 import { addDays } from '../../lib/dates';
 import { GIRTHS, GOAL_KINDS, GOAL_STATE_LABEL, goalCurrent, goalFeasibility, goalProgress, goalTitle, goalUnit, goalValue, type DatedGoal, type GirthField, type GoalKind } from '../../lib/goals';
-import { buildReport, MAX_PICKS, monthTitle, monthWeights, nextMonthPlan, reportCandidates, reportMonth, suggestNote, withReport, type ReportPlanRow } from '../../lib/monthReport';
+import { buildReport, MAX_PICKS, monthTitle, monthWeights, nextMonthPlan, reportCandidates, reportMonth, reportReadAt, suggestNote, withReport, type ReportPlanRow } from '../../lib/monthReport';
 import { painFrom, painSeries, painSites } from '../../lib/painSite';
 import { applyFix, decisionOf, FIX_WEEKS, openPlateaus, plateauFixes, plateaus, schemeOf, withDecision, type FixKind, type Plateau } from '../../lib/plateau';
 import { nextWorkout } from '../../lib/plan';
@@ -43,6 +43,8 @@ export function TrainerProgress({ client }: { client: Client }) {
   const stalls = useMemo(() => openPlateaus(plateaus(data.sessions, today), client.plateau, today), [data.sessions, client.plateau, today]);
   const month = reportMonth(today);
   const sent = client.monthReports?.find((r) => r.id === month);
+  // podopieczny potwierdził przeczytanie (wiadomość zwrotna w rozmowie)
+  const readAt = sent ? reportReadAt(client.inbox, sent) : null;
   const removeGoal = (g: DatedGoal) => void apply([put('clients', { ...client, goals: goals.filter((x) => x.id !== g.id) })], 'Cel usunięty.');
 
   return (
@@ -51,7 +53,7 @@ export function TrainerProgress({ client }: { client: Client }) {
         title="Postęp"
         action={
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => setReport(true)}>
-            {sent ? `Raport za ${monthNameAcc(month)}: wysłany` : `Raport za ${monthNameAcc(month)}`}
+            {sent ? `Raport za ${monthNameAcc(month)}: ${readAt ? `przeczytany ${dShort(readAt.slice(0, 10))}` : 'wysłany'}` : `Raport za ${monthNameAcc(month)}`}
           </button>
         }
       >

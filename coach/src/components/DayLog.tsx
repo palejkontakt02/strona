@@ -19,7 +19,7 @@ const wdShort = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('pl-
 const MOVE_KEYS: MetricKey[] = ['steps', 'water'];
 
 /** Podopieczny: „Dziś” — kroki i woda względem celów trenera (+/− albo wpis), tydzień w skrócie. */
-export function DayLogCard({ client }: { client: Client }) {
+export function DayLogCard({ client, skip }: { client: Client; /** Pola wpisywane w innym miejscu ekranu (np. kroki suwakiem): ta karta ich nie pokazuje i nie nadpisuje. */ skip?: MetricKey[] }) {
   const { saveClientEntry } = useStore();
   const today = todayISO();
   const t = client.targets;
@@ -36,12 +36,13 @@ export function DayLogCard({ client }: { client: Client }) {
     if (d) void saveClientEntry(client.id, 'dayLog', d);
   };
   useEffect(() => () => flush(), []); // eslint-disable-line react-hooks/exhaustive-deps
-  const keys = METRICS.filter(([k]) => MOVE_KEYS.includes(k) && (t?.[k] ?? 0) > 0);
+  const moveKeys = MOVE_KEYS.filter((k) => !skip?.includes(k));
+  const keys = METRICS.filter(([k]) => moveKeys.includes(k) && (t?.[k] ?? 0) > 0);
   if (!keys.length) return null;
   const set = (k: MetricKey, v: number | undefined) => {
     // wpis dnia jest jeden: bierzemy aktualny zapis (np. jedzenie z karty obok) i podmieniamy tylko kroki / wodę
     const latest = (client.dayLog ?? []).find((l) => l.date === today);
-    const next: DayLog = { ...latest, ...Object.fromEntries(MOVE_KEYS.map((m) => [m, draft[m]])), date: today, [k]: v };
+    const next: DayLog = { ...latest, ...Object.fromEntries(moveKeys.map((m) => [m, draft[m]])), date: today, [k]: v };
     for (const key of Object.keys(next) as (keyof DayLog)[]) if (next[key] === undefined) delete next[key];
     setDraft(next);
     pending.current = next;
@@ -49,12 +50,12 @@ export function DayLogCard({ client }: { client: Client }) {
     // seria stuknięć +/− zapisuje się raz, po chwili
     timer.current = window.setTimeout(flush, 900);
   };
-  const sc = dayScore(draft, Object.fromEntries(MOVE_KEYS.map((m) => [m, t?.[m]])));
+  const sc = dayScore(draft, Object.fromEntries(moveKeys.map((m) => [m, t?.[m]])));
   const adh = adherence(client.dayLog, t, today, 7);
   return (
     <section className="acard dl-card">
       <div className="between">
-        <h3>Dziś: ruch i woda</h3>
+        <h3>{keys.length === 1 && keys[0][0] === 'water' ? 'Dziś: woda' : 'Dziś: ruch i woda'}</h3>
         <span className={`tag ${sc.hit === sc.total ? 'tag-ok' : 'tag-neutral'}`}>
           {sc.hit}/{sc.total} celów
         </span>

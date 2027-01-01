@@ -115,6 +115,7 @@ import { useAthleteUnread } from "../components/Chat";
 import { WeeklyReportCard } from "../components/WeeklyReport";
 import { DayLogCard } from "../components/DayLog";
 import { AthletePhotos } from "../components/ProgressPhotos";
+import { useProgressDot } from "./progress/useProgressDot";
 import { runFromStart, type RunStart } from "./start";
 import { AthleteRunCards, isRunner } from "../components/RunVolume"; // funkcje: bieg
 import { History, SessionSheet, upcomingVisits } from "./History";
@@ -1087,6 +1088,7 @@ function TabBar({
 }) {
   const unread = useAthleteUnread(client) + unseenMaterials(client);
   const planDot = usePlanDot(client.id, tab === "history");
+  const progressDot = useProgressDot(client, tab === "progress");
   return (
     <nav className="ath-tabbar b5-tabbar" aria-label="Zakładki">
       {TABS.map(([k, label]) => (
@@ -1105,6 +1107,7 @@ function TabBar({
               </span>
             )}
             {k === "history" && planDot && tab !== "history" && <span className="b5-tab-dot" aria-label="nowy plan" />}
+            {k === "progress" && progressDot && <span className="b5-tab-dot" aria-label={progressDot === "raport" ? "nowy raport od trenera" : "nowy rekord"} />}
           </span>
           <span>{label}</span>
         </button>
@@ -1839,7 +1842,8 @@ function TodayTab({
           <SimpleFoodCard client={client} readOnly={viewOnly} />
           <StepsSleepCard client={client} readOnly={viewOnly} />
           <NutritionCard client={client} />
-          <DayLogCard client={client} />
+          {/* kroki wpisuje się suwakiem wyżej (z celem od trenera); tu zostaje woda */}
+          <DayLogCard client={client} skip={["steps"]} />
         </TodayRow>
         <TodayRow title="Inny trening" hint="własny, powtórka, zaległy">
       {!run && !away && (nx || sessions[0]) && (

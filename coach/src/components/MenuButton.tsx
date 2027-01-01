@@ -62,14 +62,23 @@ export function MenuButton({
       if (!wrap.current?.contains(e.target as Node) && !list.current?.contains(e.target as Node)) setOpen(false);
     };
     const close = () => setOpen(false);
+    // Przewinięcie zamyka listę tylko wtedy, gdy przycisk faktycznie się przesunął. Samo zdarzenie „scroll” potrafi
+    // przyjść tuż po otwarciu (strona jeszcze dojeżdża po wejściu w kartę, rozpęd gładzika) i wtedy menu znikało
+    // od razu po pierwszym kliknięciu. Przewijanie wewnątrz samej listy też jej nie zamyka.
+    const at = btn.current?.getBoundingClientRect();
+    const scrolled = (e: Event) => {
+      if (e.target instanceof Node && list.current?.contains(e.target)) return;
+      const r = btn.current?.getBoundingClientRect();
+      if (!at || !r || Math.abs(r.top - at.top) > 2 || Math.abs(r.left - at.left) > 2) close();
+    };
     document.addEventListener('mousedown', down);
     window.addEventListener('resize', close);
-    window.addEventListener('scroll', close, true);
+    window.addEventListener('scroll', scrolled, true);
     list.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
     return () => {
       document.removeEventListener('mousedown', down);
       window.removeEventListener('resize', close);
-      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('scroll', scrolled, true);
     };
   }, [open, phone]);
   const toggle = () => {

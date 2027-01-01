@@ -978,3 +978,31 @@ button.lt-row:hover {
 .ex-tools.ex-tools-row > .ex-tool-swap {
   order: -1;
 }
+
+/* widok pary: notatka do serii i dodanie ćwiczenia pod kartą osoby */
+.pb-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  justify-content: center;
+  margin-top: 2px;
+}
+.pb-tool {
+  min-height: 30px;
+  padding: 4px 2px;
+  color: var(--color-neutral-400);
+}
+.pb-tool.has-note {
+  color: inherit;
+  font-weight: 600;
+}
+
+/* ukryta etykieta pola wyszukiwania (czytniki ekranu), jak .chat .sr-only */
+.lt-search .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

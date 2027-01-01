@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import type { RecentEx } from '../lib/liveCoach';
 import type { RunSet } from '../lib/run';
 
 /**
@@ -9,7 +10,9 @@ export type LiveCmd =
   | { cmd: 'done'; k: number; i: number }
   | { cmd: 'set'; k: number; i: number; patch: Partial<RunSet> }
   | { cmd: 'rest'; rest: { end: number; total: number } | null }
-  | { cmd: 'idx'; k: number };
+  | { cmd: 'idx'; k: number }
+  /** Szybkie dodanie ćwiczenia spoza planu z widoku pary (to samo co „Dodaj” w pełnym widoku osoby). */
+  | { cmd: 'add'; pick: { name: string; recent?: RecentEx }; where: 'end' | 'after' };
 
 const EVENT = 'fitowa-live-cmd';
 

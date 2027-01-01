@@ -164,3 +164,13 @@ export function latestReport(list: MonthReport[] | undefined, today: ISODate): M
   const r = [...(list ?? [])].sort((a, b) => b.sentAt.localeCompare(a.sentAt))[0];
   return r && r.sentAt.slice(0, 10) >= addDays(today, -45) ? r : null;
 }
+
+/** Wiadomość zwrotna po „Przeczytane” u podopiecznego: trafia do rozmowy, więc trener widzi ją także w chmurze. */
+export const reportReadText = (ym: YearMonth) => `Raport od trenera (${monthTitle(ym)}): przeczytane.`;
+
+/** Kiedy podopieczny potwierdził przeczytanie tej wersji raportu (wiadomość w rozmowie po wysłaniu raportu); null: jeszcze nie. */
+export function reportReadAt(inbox: { at: string; text: string; hidden?: boolean }[] | undefined, r: Pick<MonthReport, 'id' | 'sentAt'>): string | null {
+  const t = reportReadText(r.id);
+  const hit = (inbox ?? []).filter((n) => n.text.trim() === t && n.at >= r.sentAt).sort((a, b) => a.at.localeCompare(b.at))[0];
+  return hit ? hit.at : null;
+}

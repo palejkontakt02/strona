@@ -9,7 +9,8 @@ import { Icon } from '../../components/ui';
 import { useBack } from '../../lib/backStack';
 import { badges } from '../../lib/badges';
 import { goalProgress } from '../../lib/goals';
-import { latestReport, monthTitle } from '../../lib/monthReport';
+import { latestReport, monthTitle, reportReadAt, reportReadText } from '../../lib/monthReport';
+import { useStore } from '../../data/store';
 import { shownDecisions, type PlateauDecision } from '../../lib/plateau';
 import { kgPl, liftChange, liftDays, mainLifts, liftKey, signedPl, type RangeKey } from '../../lib/progressBase';
 import { bestNext, progressScore, snapshot, threeAnswers, type NextKind } from '../../lib/progressTrend';
@@ -32,6 +33,7 @@ const READ_KEY = (id: string) => `fitowa-report-read:${id}`;
 
 export function ProgressHub({ client, head, children, onMeasure, onGo }: { client: Client; /** Tytuł zakładki i przełącznik widoku. */ head: ReactNode; /** Dotychczasowe karty zakładki (pod spodem). */ children: ReactNode; onMeasure: () => void; onGo: (t: HubGo) => void }) {
   const p = useProgress(client);
+  const { sendClientNote } = useStore();
   const { data, today } = p;
   const [range, setRange] = useState<RangeKey>('8w');
   const [screen, setScreenState] = useState<HubScreen | null>(null);
@@ -110,6 +112,8 @@ export function ProgressHub({ client, head, children, onMeasure, onGo }: { clien
             read={readId === report.id}
             onRead={() => {
               markRead(report.id);
+              // potwierdzenie idzie do rozmowy z trenerem (raz na wersję raportu), więc trener widzi je także w chmurze
+              if (!reportReadAt(client.inbox, report)) void sendClientNote(client.id, reportReadText(report.id));
               close();
             }}
             onReply={() => onGo('trainer')}

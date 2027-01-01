@@ -151,8 +151,9 @@ export function startRestAudio(end: number, info: { title: string; subtitle?: st
 }
 
 /** Czy sygnał końca przerwy zagra z pliku (wtedy bez dodatkowego piknięcia w aplikacji). */
-export function restAudioPlaying(): boolean {
-  return !!el && !el.paused && playingEnd > 0;
+export function restAudioPlaying(end?: number): boolean {
+  // z `end`: plik gra do końca właśnie tej przerwy (w parze plik jest jeden, a przerwy osób mogą się różnić)
+  return !!el && !el.paused && playingEnd > 0 && (end == null || playingEnd === end);
 }
 
 /**

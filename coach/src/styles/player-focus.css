@@ -1086,3 +1086,55 @@
     min-height: 48px;
   }
 }
+
+/* 13: schemat wykonania (sylwetka z kresek) w arkuszu „Film i wskazówka”, gdy nie ma filmu */
+.mvf {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 132px) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3);
+  border-radius: var(--radius-lg, 16px);
+  background: var(--color-surface-2, var(--color-neutral-800, rgba(127, 127, 127, 0.08)));
+  border: 1px solid var(--color-divider);
+}
+.mvf svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.mvf-props line {
+  stroke: var(--color-divider);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.mvf-body polyline {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mvf-head {
+  fill: currentColor;
+}
+.mvf-weight {
+  fill: var(--color-surface, #fff);
+  stroke: var(--color-accent);
+  stroke-width: 5;
+}
+.mvf-body.is-ghost {
+  opacity: 0.25;
+}
+.mvf figcaption {
+  display: grid;
+  gap: 4px;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  min-width: 0;
+}
+.mvf-note {
+  color: var(--color-neutral-400);
+  font-size: 0.8rem;
+}

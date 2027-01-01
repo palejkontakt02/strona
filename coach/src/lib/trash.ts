@@ -21,6 +21,8 @@ export interface TrashEntry {
   items: { col: Collection; item: { id: string } & Record<string, unknown> }[];
   /** Usunięte wpłaty (są częścią rekordu podopiecznego). */
   payments?: { clientId: string; payment: Payment }[];
+  /** Usunięty trening: wizyta, która była z nim połączona (po przywróceniu wraca do „odbyła się”); null: nie było żadnej. */
+  apptId?: string | null;
 }
 
 export const TRASH_CLIENT = '__trash__';
@@ -31,14 +33,14 @@ const rowId = (id: string) => `${TRASH_CLIENT}:${id}`;
  * Usunięcie z odłożeniem do Kosza: do zmian `changes` (takich, jakie robiła aplikacja do tej pory) dokłada wpis
  * z kopią każdego usuwanego rekordu. `payments` — wpłaty wycięte z rekordu podopiecznego.
  */
-export function moveToTrash(db: Db, meta: { kind: TrashKind; title: string; sub?: string }, changes: Change[], payments?: { clientId: string; payment: Payment }[], now = new Date().toISOString()): { changes: Change[]; entry: TrashEntry } {
+export function moveToTrash(db: Db, meta: { kind: TrashKind; title: string; sub?: string; apptId?: string | null }, changes: Change[], payments?: { clientId: string; payment: Payment }[], now = new Date().toISOString()): { changes: Change[]; entry: TrashEntry } {
   const items: TrashEntry['items'] = [];
   for (const ch of changes) {
     if (ch.op !== 'del') continue;
     const item = (db[ch.col] as unknown as ({ id: string } & Record<string, unknown>)[]).find((x) => x.id === ch.id);
     if (item) items.push({ col: ch.col, item: structuredClone(item) });
   }
-  const entry: TrashEntry = { id: uid(), kind: meta.kind, title: meta.title, sub: meta.sub, at: now, items, ...(payments?.length ? { payments: structuredClone(payments) } : {}) };
+  const entry: TrashEntry = { id: uid(), kind: meta.kind, title: meta.title, sub: meta.sub, at: now, items, ...(payments?.length ? { payments: structuredClone(payments) } : {}), ...(meta.apptId !== undefined ? { apptId: meta.apptId } : {}) };
   if (!items.length && !payments?.length) return { changes, entry };
   return { changes: [...changes, put('trainer_notes', { id: rowId(entry.id), clientId: TRASH_CLIENT, trash: entry })], entry };
 }
@@ -68,6 +70,22 @@ function dropEntry(db: Pick<Db, 'trainer_notes'>, e: TrashEntry): Change[] {
 /** Wpisy starsze niż 30 dni: zmiany usuwające je na stałe. */
 export function purgeChanges(db: Pick<Db, 'trainer_notes'>, today: ISODate): Change[] {
   return rows(db).filter((n) => left(n.trash!, today) <= 0).flatMap((n) => dropEntry(db, n.trash!));
+}
+
+/** Wpisy, które `purgeChanges` usunie na stałe (po terminie). */
+export const expiredEntries = (db: Pick<Db, 'trainer_notes'>, today: ISODate): TrashEntry[] => rows(db).filter((n) => left(n.trash!, today) <= 0).map((n) => n.trash!);
+/** Wszystkie wpisy Kosza (także po terminie). */
+export const allTrashEntries = (db: Pick<Db, 'trainer_notes'>): TrashEntry[] => rows(db).map((n) => n.trash!);
+
+/** Nagrania serii z usuniętych treningów: pliki kasujemy dopiero, gdy trening znika z Kosza na stałe. */
+export function trashVideoRefs(entries: TrashEntry[]): string[] {
+  const out: string[] = [];
+  for (const e of entries)
+    for (const i of e.items) {
+      if (i.col !== 'sessions') continue;
+      for (const ex of (i.item as unknown as TrainingSession).exercises ?? []) for (const x of ex.setsLog ?? []) if (x.video) out.push(x.video);
+    }
+  return [...new Set(out)];
 }
 
 /** „Opróżnij Kosz teraz”. */
@@ -118,7 +136,8 @@ export function restoreChanges(db: Db, e: TrashEntry): Change[] {
   for (const i of e.items) {
     if (i.col !== 'sessions') continue;
     const s = i.item as unknown as TrainingSession;
-    const a = db.appointments.find((x: Appointment) => x.clientId === s.clientId && x.date === s.date && !x.sessionId && x.status === 'planned');
+    // wpis z zapamiętaną wizytą: dokładnie ta wizyta (albo żadna); starszy wpis: wizyta tego dnia
+    const a = db.appointments.find((x: Appointment) => (e.apptId !== undefined ? x.id === e.apptId : x.clientId === s.clientId && x.date === s.date) && !x.sessionId && x.status === 'planned');
     if (a && e.kind === 'session') out.push(put('appointments', { ...a, status: 'done', sessionId: s.id }));
   }
   out.push(del('trainer_notes', rowId(e.id)));
