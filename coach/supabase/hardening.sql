@@ -5417,3 +5417,49 @@ end $$;
 revoke execute on function public.push_on_sessions() from public, anon, authenticated;
 
 notify pgrst, 'reload schema';
+
+-- ------------------------------------------------------------------------------------------------------------
+-- 70. (styczeń 2027) „Źle się czuję”: znacznik przerwanego treningu (sessions.data.stopped) to informacja o zdrowiu,
+--     więc współpracownik bez podglądu zdrowia go nie dostaje.
+--     Podmienia staff_snapshot (ostatnia definicja: sekcja 49); jedyna zmiana to usunięcie pola „stopped” z treningów.
+--     Ta sama reguła jest w lib/staffPerms.ts (staffDbView). Uprawnień nie zmienia. Można uruchomić wiele razy.
+-- ------------------------------------------------------------------------------------------------------------
+create or replace function public.staff_snapshot() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  me staff := staff_me();
+  vis text[];
+  money boolean;
+begin
+  if me.id is null then raise exception 'Brak dostępu' using errcode = '42501'; end if;
+  select coalesce(array_agg(c.id), '{}') into vis from clients c
+  where me.role = 'asystent'
+     or exists (select 1 from staff_client_access a where a.staff_id = me.id and a.client_id = c.id and a.status = 'zgoda' and cardinality(a.areas) > 0);
+  money := has_staff_perm('payments', 'view', null);
+  return jsonb_build_object(
+    'me', jsonb_build_object('id', me.id, 'email', me.email, 'name', me.name, 'role', me.role, 'specialty', me.specialty,
+                             'perms', me.perms, 'status', me.status, 'createdAt', me.created_at),
+    'clients', coalesce((select jsonb_agg(staff_client_view(c.data, c.id) order by c.id) from clients c where c.id = any (vis)), '[]'::jsonb),
+    'plans', coalesce((select jsonb_agg(p.data order by p.id) from plans p
+                       where case when me.role = 'asystent' then has_staff_perm('plans', 'view', null)
+                                  else p.client_id = any (vis) and has_staff_perm('plans', 'view', p.client_id) end), '[]'::jsonb),
+    'sessions', coalesce((select jsonb_agg((case when has_staff_perm('payments', 'view', s.client_id) then s.data
+                                                 else s.data - 'clubRate' - 'paymentId' end)
+                                          - (case when has_staff_perm('health', 'view', s.client_id) then '{}'::text[] else array['stopped'] end) order by s.id)
+                          from sessions s where s.client_id = any (vis)
+                            and (has_staff_perm('plans', 'view', s.client_id) or has_staff_perm('calendar', 'view', s.client_id))), '[]'::jsonb),
+    'appointments', coalesce((select jsonb_agg(x.data order by x.id) from appointments x
+                              where x.client_id = any (vis) and has_staff_perm('calendar', 'view', x.client_id)), '[]'::jsonb),
+    'library', case when has_staff_perm('plans', 'view', null) then coalesce((select jsonb_agg(l.data order by l.id) from library l), '[]'::jsonb) else '[]'::jsonb end,
+    'locations', coalesce((select jsonb_agg(case when money then l.data else (l.data - 'clubRate') || '{"payouts": []}'::jsonb end order by l.id) from locations l), '[]'::jsonb),
+    'trainer_notes', coalesce((select jsonb_agg(jsonb_pick(n.data, staff_fields('notes_' || me.role)) order by n.id) from trainer_notes n
+                               where n.client_id = any (vis) and has_staff_perm('health', 'view', n.client_id)), '[]'::jsonb),
+    'access', coalesce((select jsonb_agg(jsonb_build_object('staffId', a.staff_id, 'clientId', a.client_id, 'areas', to_jsonb(a.areas),
+                                                            'status', a.status, 'requestedAt', a.requested_at, 'decidedAt', a.decided_at))
+                        from staff_client_access a where a.staff_id = me.id), '[]'::jsonb),
+    'notes', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'staffId', n.staff_id, 'author', n.author, 'clientId', n.client_id,
+                                                           'text', n.text, 'at', n.created_at) order by n.created_at desc)
+                       from (select * from staff_notes where staff_id = me.id order by created_at desc limit 300) n), '[]'::jsonb));
+end $$;
+
+notify pgrst, 'reload schema';

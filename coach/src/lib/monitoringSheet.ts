@@ -166,7 +166,7 @@ export function monitoringSheet(client: Client, all: TrainingSession[], today: s
     const load = sessionLoad(s);
     const km = runTotals(s, true)?.km;
     const spots = (s.painMap ?? []).filter((p) => p.level > 0).map((p) => `${painLabel(p)} ${p.level}`).join(', ') || null;
-    const notes = [s.stoppedForPain ? `przerwany przez ból (${s.stoppedForPain.level}/10)` : '', s.notes].filter(Boolean).join(' · ') || null;
+    const notes = [s.stoppedForPain ? `przerwany przez ból (${s.stoppedForPain.level}/10)` : s.stopped ? 'przerwany przed końcem' : '', s.notes].filter(Boolean).join(' · ') || null;
     rows.push(
       adv
         ? [

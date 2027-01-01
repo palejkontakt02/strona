@@ -200,6 +200,12 @@ describe('staffDbView', () => {
     expect(v.trainer_notes).toEqual([{ id: 'c1', clientId: 'c1', health: { meds: 'brak' } }]);
     expect(v.library).toHaveLength(1);
   });
+  it('„Źle się czuję” (stopped): bez podglądu zdrowia znacznika nie ma, ze zdrowiem jest', () => {
+    const base = db();
+    const d = { ...base, sessions: base.sessions.map((s) => ({ ...s, stopped: { at: '18:20', done: 1, of: 5 } })) };
+    expect(staffDbView(d, asia, []).sessions.every((s) => !s.stopped)).toBe(true);
+    expect(staffDbView(d, sylwia, [consent('zgoda')]).sessions[0].stopped).toEqual({ at: '18:20', done: 1, of: 5 });
+  });
   it('specjalista bez zgody: pusto', () => {
     const v = staffDbView(db(), sylwia, [consent('oczekuje')]);
     expect(v.clients).toEqual([]);

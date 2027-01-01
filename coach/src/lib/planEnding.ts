@@ -1,3 +1,4 @@
+import { isStopped } from './sessionMarks';
 /**
  * Kończący się plan: ostrzeżenie 7 dni przed końcem i trzy drogi do wyboru. Czyste funkcje, zwracają nowy plan.
  */
@@ -32,7 +33,7 @@ export function planEnding(plan: Plan | null | undefined, sessions: TrainingSess
   const daysLeft = daysBetween(today, st.endDate);
   if (daysLeft > ENDING_DAYS) return null;
   const ids = new Set(plan.weeks.flatMap((w) => w.workouts.map((k) => k.id)));
-  const done = new Set(sessions.filter((s) => s.planId === plan.id && s.workoutId && ids.has(s.workoutId) && !s.stoppedForPain).map((s) => s.workoutId));
+  const done = new Set(sessions.filter((s) => s.planId === plan.id && s.workoutId && ids.has(s.workoutId) && !isStopped(s)).map((s) => s.workoutId));
   return { endDate: st.endDate, daysLeft, week: (weekIndexAt(plan, today) ?? plan.weeks.length - 1) + 1, weeks: plan.weeks.length, done: done.size, total: ids.size };
 }
 

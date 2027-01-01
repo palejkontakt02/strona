@@ -244,7 +244,9 @@ export function staffDbView(db: Db, m: StaffMember, access: readonly ClientAcces
   const clients = db.clients.filter((c) => sees(c.id)).map((c) => staffClientView(c, m, access));
   const sessions: TrainingSession[] = db.sessions
     .filter((s) => sees(s.clientId) && (v('plans', s.clientId) || v('calendar', s.clientId)))
-    .map((s) => (v('payments', s.clientId) ? s : (Object.fromEntries(Object.entries(s).filter(([k]) => !SESSION_MONEY_FIELDS.includes(k))) as unknown as TrainingSession)));
+    .map((s) => (v('payments', s.clientId) ? s : (Object.fromEntries(Object.entries(s).filter(([k]) => !SESSION_MONEY_FIELDS.includes(k))) as unknown as TrainingSession)))
+    // trening przerwany przez „Źle się czuję” mówi o zdrowiu: bez podglądu zdrowia znacznika nie ma
+    .map((s) => (s.stopped && !v('health', s.clientId) ? { ...s, stopped: undefined } : s));
   return {
     clients,
     // asystent: wszystkie plany (także szablony); specjalista: tylko plany podopiecznych ze zgodą

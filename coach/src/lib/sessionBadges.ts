@@ -2,6 +2,7 @@ import type { PainSpot, PlanWorkout, RunProfile, SetGroup, SetLog, TrainingSessi
 import { painLabel } from './painMap';
 import { fmtDur, fmtKm, parseDur, parseKm, planRunTotals, runTotals } from './running';
 import { cardioByName } from './run';
+import { isStopped } from './sessionMarks';
 
 /**
  * Wspólne opisy i progi dla list treningów (Treningi u trenera, podgląd treningu, arkusz historii, nagrania).
@@ -50,8 +51,9 @@ export function stoppedSpot(s: Pick<TrainingSession, 'stoppedForPain' | 'painMap
 }
 
 /** „przerwany — ból 7/10 · kolano P” (null, gdy trening nie był przerwany). */
-export function stoppedLabel(s: Pick<TrainingSession, 'stoppedForPain' | 'painMap'>): string | null {
+export function stoppedLabel(s: Pick<TrainingSession, 'stoppedForPain' | 'painMap' | 'stopped'>): string | null {
   const st = s.stoppedForPain;
+  if (!st && s.stopped) return `przerwany o ${s.stopped.at}, ${s.stopped.done} z ${s.stopped.of} ćw.`;
   if (!st) return null;
   const where = stoppedSpot(s);
   return `przerwany, ból ${st.level}/10${where ? ` · ${where}` : ''}`;
@@ -158,7 +160,7 @@ export function matchesFilter(s: TrainingSession, f: SessionFilter, solo: boolea
     case 'video':
       return s.exercises.some((e) => e.setsLog?.some((x) => x.video));
     case 'stopped':
-      return !!s.stoppedForPain;
+      return isStopped(s);
     default:
       return true;
   }

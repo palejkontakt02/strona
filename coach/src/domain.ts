@@ -331,6 +331,8 @@ export interface Client {
   goals?: import('./lib/goals').DatedGoal[];
   /** Miesięczne raporty postępów od trenera (podopieczny czyta w Postępach) — lib/monthReport.ts. */
   monthReports?: import('./lib/monthReport').MonthReport[];
+  /** Próba maksa włączona przez trenera dla jednego ćwiczenia (brak = podopieczny jej nie widzi) — lib/maxTry.ts. */
+  maxTry?: import('./lib/maxTry').MaxTryGrant;
   /** Zastój w ćwiczeniu: decyzje trenera (zmiana w planie albo „nie teraz”) — lib/plateau.ts. */
   plateau?: import('./lib/plateau').PlateauDecision[];
 }
@@ -507,6 +509,8 @@ export interface PlanExercise {
   timed?: boolean;
   /** Cardio: w seriach „powt.” = czas (min), „ciężar” = dystans (km). */
   cardio?: boolean;
+  /** Najważniejsze ćwiczenie treningu: wchodzi do wersji minimum, gdy podopieczny ma mało czasu (lib/shortWorkout.ts). */
+  star?: boolean;
   groups: SetGroup[];
 }
 
@@ -675,6 +679,19 @@ export interface TrainingSession {
   withIds?: string[];
   /** Trening przerwany z powodu bólu w odtwarzaczu („Przerwij, bo boli”) — zapis częściowy, trener dostał wiadomość. */
   stoppedForPain?: { level: number; spots?: PainSpot[]; exName?: string; exIndex?: number };
+  /**
+   * Trening przerwany przed końcem („Źle się czuję”): godzina i ile ćwiczeń zrobiono. Bez powodu, bo zapis widzą też
+   * współpracownicy. Nie zalicza jednostki planu i nie liczy się do rekordów (lib/sessionMarks.ts).
+   */
+  stopped?: { at: string; done: number; of: number };
+  /** Ile serii trener zapisał zbiorczo („Wszystko zgodnie z planem”), a nie seria po serii. */
+  bulk?: number;
+  /** Trening skrócony w trakcie wizyty: ile minut zostało i co odpadło (plan bez zmian, lib/shortTime.ts). */
+  cut?: { min: number; dropped: string[] };
+  /** Wersja minimum: ile ćwiczeń z ilu w planie (lib/shortWorkout.ts). Liczy się do tygodnia jak pełny trening. */
+  short?: { done: number; of: number };
+  /** Próba maksa: id zgody trenera (Client.maxTry) i ćwiczenie (lib/maxTry.ts). */
+  maxTry?: { id: string; exercise: string };
   /** Rozgrzewka z planu: ile pozycji odhaczono (lib/warmupLibrary.ts). */
   warmup?: { name: string; done: number; total: number };
   /** Ocena treningu podopiecznego, dodatek do skali wysiłku: co najtrudniejsze, energia 1–5, dopiski (lib/playerFocus.ts). */
@@ -1034,6 +1051,10 @@ export interface GroupClass {
   workoutId?: string;
   cancelled?: boolean;
   note?: string;
+  /** Układ przeniesiony z poprzednich zajęć („Powtórz te zajęcia”): rundy, przerwa i stacje, od których startuje prowadzenie na żywo — lib/repeatClass.ts. */
+  format?: import('./lib/repeatClass').ClassFormat;
+  /** Zajęcia powtórzone z wcześniejszych. */
+  repeatOf?: { classId: string; date: ISODate };
   /** Podsumowanie zajęć prowadzonych na żywo (obecni, wyniki, rekordy): tylko u trenera (lib/groupLive.ts). */
   summary?: import('./lib/groupLive').ClassSummary;
   /** Tylko u podopiecznego: zajęte miejsca, długość listy rezerwowej, imiona zapisanych (gdy sam jest na liście). */

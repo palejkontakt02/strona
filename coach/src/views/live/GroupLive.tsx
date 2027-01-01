@@ -52,7 +52,7 @@ const shortName = (name: string) => {
  * osoby (91), goście (94), pary i drużyny (86), połączenie z ekranem sali i telefonami (83, 87, 90), podsumowanie (93).
  * Stan zajęć leży na tym urządzeniu (przetrwa odświeżenie); do bazy idzie obecność, treningi osób i podsumowanie.
  */
-export function GroupLive({ group, cls, onExit }: { /** Brak: zajęcia jednorazowe bez stałej grupy. */ group?: Group; cls: GroupClass; onExit: () => void }) {
+export function GroupLive({ group, cls, onExit, onOpenClass }: { onOpenClass?: (id: string) => void; /** Brak: zajęcia jednorazowe bez stałej grupy. */ group?: Group; cls: GroupClass; onExit: () => void }) {
   const { db, apply, ask } = useStore();
   const wide = useWide();
   const [s, setS] = useState<LiveState>(() => {
@@ -228,6 +228,7 @@ export function GroupLive({ group, cls, onExit }: { /** Brak: zajęcia jednorazo
             live={s.phase === 'done' ? s : undefined}
             wide={wide}
             onBack={onExit}
+            onOpenClass={onOpenClass}
             onReopen={
               s.phase === 'done'
                 ? () => {

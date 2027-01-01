@@ -1,3 +1,4 @@
+import { isStopped } from './sessionMarks';
 import type { ISODate, Plan, TrainingSession } from '../domain';
 import { fmtShort, uid } from '../format';
 import { addDays, daysBetween, todayISO, weekStart } from './dates';
@@ -19,14 +20,14 @@ export function planDates(plan: Plan): { wi: number; ki: number; date: ISODate }
 }
 
 /** Id jednostek tego planu, które już mają zapisany trening (nie przesuwamy ich i nie liczymy). Przerwane z bólu się nie liczą. */
-export function doneWorkoutIds(plan: Plan, sessions?: (Pick<TrainingSession, 'planId' | 'workoutId' | 'stoppedForPain'> & { date?: string; createdAt?: string })[]): Set<string> {
+export function doneWorkoutIds(plan: Plan, sessions?: (Pick<TrainingSession, 'planId' | 'workoutId' | 'stoppedForPain' | 'stopped'> & { date?: string; createdAt?: string })[]): Set<string> {
   const out = new Set<string>();
-  for (const s of sessions ?? []) if (s.planId === plan.id && s.workoutId && !s.stoppedForPain && inPlanPass(plan, s)) out.add(s.workoutId);
+  for (const s of sessions ?? []) if (s.planId === plan.id && s.workoutId && !isStopped(s) && inPlanPass(plan, s)) out.add(s.workoutId);
   return out;
 }
 
 /** Daty planu do przesunięcia: bez jednostek już wykonanych. */
-function movable(plan: Plan, sessions?: Pick<TrainingSession, 'planId' | 'workoutId' | 'stoppedForPain'>[]) {
+function movable(plan: Plan, sessions?: Pick<TrainingSession, 'planId' | 'workoutId' | 'stoppedForPain' | 'stopped'>[]) {
   const done = doneWorkoutIds(plan, sessions);
   return planDates(plan).filter((x) => !done.has(plan.weeks[x.wi].workouts[x.ki].id));
 }

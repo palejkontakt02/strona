@@ -1,3 +1,4 @@
+import { sessionMarks } from '../lib/sessionMarks';
 import { localDay } from '../lib/dates';
 import { downloadXlsx } from '../lib/xlsxWrite';
 import { SetComments } from '../components/SetComments';
@@ -191,6 +192,8 @@ export function ReviewModal({ m }: { m: { sessionId: string; exIndex?: number } 
             s.duration != null && `${s.duration} min`,
             s.srpe != null && `sRPE ${fnum(s.srpe)}`,
             solo ? 'samodzielnie' : 'z trenerem',
+            s.stopped && `przerwany o ${s.stopped.at}, ${s.stopped.done} z ${s.stopped.of} ćwiczeń`,
+            ...sessionMarks(s).map((m) => m.text),
           ]
             .filter(Boolean)
             .join(' · ')}

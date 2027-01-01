@@ -7,6 +7,7 @@ import { useStore } from '../data/store';
 import { fmtDay, fmtWeekday, plural, uid } from '../format';
 import { useNav } from '../nav';
 import { GroupLive, liveInProgress } from './live/GroupLive';
+import { RepeatClassCard } from './live/RepeatClass';
 import { addDays, todayISO, localDay } from '../lib/dates';
 import { pastForm } from '../lib/gender';
 import { planWeek } from '../lib/groupPlan';
@@ -165,9 +166,9 @@ export function GroupsView({ onPeople }: { onPeople: () => void }) {
             {screen.k === 'blocks' ? (
               <ClassBuilder classId={soloCls.id} onBack={() => setScreen({ k: 'class', classId: soloCls.id })} />
             ) : screen.k === 'live' ? (
-              <LiveHost classId={soloCls.id} onExit={() => setScreen({ k: 'class', classId: soloCls.id })} />
+              <LiveHost classId={soloCls.id} onOpenClass={openSolo} onExit={() => setScreen({ k: 'class', classId: soloCls.id })} />
             ) : (
-              <ClassView key={soloCls.id} classId={soloCls.id} onBack={() => setSolo(null)} onBlocks={() => setScreen({ k: 'blocks', classId: soloCls.id })} onLive={() => setScreen({ k: 'live', classId: soloCls.id })} onEdit={() => setSoloEdit(soloCls)} />
+              <ClassView key={soloCls.id} classId={soloCls.id} onOpenClass={openSolo} onBack={() => setSolo(null)} onBlocks={() => setScreen({ k: 'blocks', classId: soloCls.id })} onLive={() => setScreen({ k: 'live', classId: soloCls.id })} onEdit={() => setSoloEdit(soloCls)} />
             )}
           </div>
         ) : !group ? (
@@ -179,8 +180,8 @@ export function GroupsView({ onPeople }: { onPeople: () => void }) {
             {screen.k === 'att' && <AttendanceView group={group} onBack={toCard} />}
             {screen.k === 'ann' && <AnnouncementsView group={group} onBack={toCard} />}
             {screen.k === 'blocks' && <ClassBuilder group={group} classId={screen.classId} onBack={() => (screen.classId ? setScreen({ k: 'class', classId: screen.classId }) : toCard())} />}
-            {screen.k === 'class' && <ClassView group={group} classId={screen.classId} onBack={toCard} onBlocks={() => setScreen({ k: 'blocks', classId: screen.classId })} onLive={() => setScreen({ k: 'live', classId: screen.classId })} />}
-            {screen.k === 'live' && <LiveHost group={group} classId={screen.classId} onExit={toCard} />}
+            {screen.k === 'class' && <ClassView group={group} classId={screen.classId} onOpenClass={openSolo} onBack={toCard} onBlocks={() => setScreen({ k: 'blocks', classId: screen.classId })} onLive={() => setScreen({ k: 'live', classId: screen.classId })} />}
+            {screen.k === 'live' && <LiveHost group={group} classId={screen.classId} onOpenClass={openSolo} onExit={toCard} />}
           </div>
         )}
       </section>
@@ -213,12 +214,12 @@ export function GroupsView({ onPeople }: { onPeople: () => void }) {
 /* ---------- karta grupy (95) ---------- */
 
 /** Zajęcia na żywo (views/live/GroupLive.tsx): termin wyliczony tak samo jak na ekranie zajęć. */
-function LiveHost({ group, classId, onExit }: { group?: Group; classId: string; onExit: () => void }) {
+function LiveHost({ group, classId, onExit, onOpenClass }: { onOpenClass: (id: string) => void; group?: Group; classId: string; onExit: () => void }) {
   const { db } = useStore();
   const today = todayISO();
   const cls = findClass(group, db.group_classes ?? [], classId, today);
   if (!cls) return <GroupTop back={group?.name ?? 'Grupy'} onBack={onExit} title="Zajęcia" sub="Tych zajęć już nie ma (zmienił się stały termin grupy)." />;
-  return <GroupLive group={group} cls={cls} onExit={onExit} />;
+  return <GroupLive group={group} cls={cls} onExit={onExit} onOpenClass={onOpenClass} />;
 }
 
 function GroupCardView({ group, onBack, onEdit, go }: { group: Group; onBack: () => void; onEdit: () => void; go: (s: Screen) => void }) {
@@ -542,7 +543,7 @@ function GroupEditModal({ group, onClose, onSaved }: { group?: Group; onClose: (
 /* ---------- zajęcia: lista zapisanych i lista obecności (36) ---------- */
 
 /** Bez `group`: zajęcia jednorazowe (wtedy `onEdit` otwiera edycję terminu). */
-function ClassView({ group, classId, onBack, onBlocks, onLive, onEdit }: { group?: Group; classId: string; onBack: () => void; onBlocks: () => void; onLive: () => void; onEdit?: () => void }) {
+function ClassView({ group, classId, onBack, onBlocks, onLive, onEdit, onOpenClass }: { onOpenClass: (id: string) => void; group?: Group; classId: string; onBack: () => void; onBlocks: () => void; onLive: () => void; onEdit?: () => void }) {
   const { db, apply, ask, toast } = useStore();
   const today = todayISO();
   const cls = findClass(group, db.group_classes ?? [], classId, today);
@@ -670,6 +671,8 @@ function ClassView({ group, classId, onBack, onBlocks, onLive, onEdit }: { group
           {cls.summary ? 'Podsumowanie zajęć' : liveInProgress(cls.id) ? 'Wróć do zajęć' : 'Zacznij zajęcia'}
         </button>
       )}
+      {!cls.cancelled && (!!cls.summary || classEnd(cls).getTime() <= Date.now()) && <RepeatClassCard cls={cls} group={group} onOpenClass={onOpenClass} />}
+      {cls.repeatOf && !cls.summary && <p className="small muted">Powtórka zajęć z {fmtDay(cls.repeatOf.date)}{cls.format ? `: ${cls.format.rounds} ${plural(cls.format.rounds, 'runda', 'rundy', 'rund')}, ${cls.format.stations.length} ${plural(cls.format.stations.length, 'stacja', 'stacje', 'stacji')}` : ''}.</p>}
       <div className="card grp-nav">
         <NavRow label="Układ i sprzęt na te zajęcia" hint={cls.blocks ? 'własny układ' : group?.blocks?.length ? 'domyślny grupy' : 'brak układu'} onClick={onBlocks} />
         {!group && r.in.length + r.wait.length > 0 && <NavRow label="Napisz do zapisanych" hint={osob(r.in.length + r.wait.length)} onClick={() => setWriting(true)} />}

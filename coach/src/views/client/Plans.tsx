@@ -1,3 +1,4 @@
+import { ShortTrendCard } from './ShortTrendCard';
 import { useCan } from '../../data/access';
 import { planLate } from '../../lib/dashboard';
 import { downloadXlsx } from '../../lib/xlsxWrite';
@@ -236,6 +237,7 @@ export function ClientPlans({ client }: { client: Client }) {
           </button>
         </div>}
       </div>
+      <ShortTrendCard sessions={sessions} />
       {plans.length === 0 && <Empty>Ten podopieczny nie ma jeszcze planu treningowego.</Empty>}
       <div className="stack">
         {plans.map((p) => {

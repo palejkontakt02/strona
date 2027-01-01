@@ -703,7 +703,7 @@ export function sessionsWorkbook(sessions: TrainingSession[], withTrainer?: (s: 
     { head: 'Tonaż [kg]', get: (s) => (tonnage(s) ? Math.round(tonnage(s)) : null), w: 11 },
     { head: 'Dystans [km]', get: (s) => { const r = runTotals(s); return r && r.km ? Math.round(r.km * 100) / 100 : null; }, w: 12 },
     { head: 'Ból [0–10]', get: (s) => s.pain ?? null, w: 10 },
-    { head: 'Przerwany', get: (s) => (s.stoppedForPain ? 'tak' : null), w: 10 },
+    { head: 'Przerwany', get: (s) => (s.stoppedForPain || s.stopped ? 'tak' : null), w: 10 },
     { head: 'Notatki', get: (s) => s.notes || null, w: 40 },
   ];
   // kolumny puste we wszystkich treningach — pomijamy

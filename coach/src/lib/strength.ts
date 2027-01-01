@@ -1,5 +1,6 @@
 import type { SessionExercise, SetLog, TrainingSession } from '../domain';
 import { num, repsN } from './parse';
+import { forRecords } from './sessionMarks';
 
 export const round25 = (v: number) => Math.round(v / 2.5) * 2.5;
 const defaultRound = round25;
@@ -134,7 +135,7 @@ export interface PersonalRecord {
  * Pierwszy wynik ćwiczenia ustala punkt odniesienia (nie jest rekordem). Wynik: od najnowszych.
  */
 export function records(sessions: TrainingSession[]): PersonalRecord[] {
-  const asc = [...sessions].sort((a, b) => a.date.localeCompare(b.date));
+  const asc = forRecords(sessions).sort((a, b) => a.date.localeCompare(b.date));
   const best: Record<string, number> = {};
   const out: PersonalRecord[] = [];
   for (const s of asc) {
@@ -155,7 +156,7 @@ export function records(sessions: TrainingSession[]): PersonalRecord[] {
 /** Przebieg e1RM ćwiczenia w czasie (max dzienny, 0,1 kg). */
 export function e1Series(sessions: TrainingSession[], name: string): { x: string; y: number }[] {
   const by: Record<string, number> = {};
-  for (const s of sessions) {
+  for (const s of forRecords(sessions)) {
     for (const e of s.exercises) {
       if (e.name !== name) continue;
       const v = exerciseE1(e);
@@ -170,7 +171,7 @@ export function e1Series(sessions: TrainingSession[], name: string): { x: string
 /** Najlepszy dotychczasowy e1RM ćwiczenia (do podpowiedzi ciężaru). */
 export function bestE1(sessions: TrainingSession[], name: string): number | null {
   let best: number | null = null;
-  for (const s of sessions)
+  for (const s of forRecords(sessions))
     for (const e of s.exercises) {
       if (e.name !== name) continue;
       const v = exerciseE1(e);
@@ -194,7 +195,7 @@ function hintE1(load: unknown, reps: unknown, rpe: unknown): number | null {
  * treningu tego ćwiczenia), tylko z wiarygodnych serii (do 10 powtórzeń, bez RPE z zapasem 1 powtórzenia).
  */
 export function recentE1(sessions: TrainingSession[], name: string, weeks = 6): number | null {
-  const withEx = sessions.filter((s) => s.exercises.some((e) => e.name === name));
+  const withEx = forRecords(sessions).filter((s) => s.exercises.some((e) => e.name === name));
   if (!withEx.length) return null;
   const last = withEx.reduce((a, s) => (s.date > a ? s.date : a), withEx[0].date);
   const from = new Date(new Date(`${last}T12:00:00`).getTime() - weeks * 7 * 864e5).toISOString().slice(0, 10);
@@ -326,7 +327,7 @@ export interface LiftSet {
 /** Serie robocze ćwiczenia z historii (z zapisu serii albo z podsumowania), od najstarszych. */
 function liftSets(sessions: TrainingSession[], name: string): (LiftSet & { date: string })[] {
   const out: (LiftSet & { date: string })[] = [];
-  for (const s of [...sessions].sort((a, b) => a.date.localeCompare(b.date)))
+  for (const s of forRecords(sessions).sort((a, b) => a.date.localeCompare(b.date)))
     for (const e of s.exercises) {
       if (e.name !== name || e.cardio || e.timed) continue;
       if (e.setsLog?.length) for (const x of workSets(e)) out.push({ load: x.load, reps: x.reps, rpe: x.rpe, date: s.date });

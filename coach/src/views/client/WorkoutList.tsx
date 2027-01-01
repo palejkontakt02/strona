@@ -8,6 +8,7 @@ import { currentPlan, inPlanPass, madeInPass, skippedInPass, nextDate, nextWorko
 import { fmtWeekdayDate } from '../../lib/planGrid';
 import { addDays, daysBetween, todayISO } from '../../lib/dates';
 import { planWorkoutSummary } from '../../lib/sessionBadges';
+import { isStopped } from '../../lib/sessionMarks';
 import { useNav } from '../../nav';
 import { useState } from 'react';
 import type { PlanWorkout, TrainingSession } from '../../domain';
@@ -66,7 +67,7 @@ export function WorkoutList({ client }: { client: Client }) {
   // Treningi zrobione bez planu (np. wklejone z notatki, „pusty trening”) — też do podglądu i powtórki.
   const adhoc = sessions.filter((s) => !s.planId || !db.plans.some((p) => p.id === s.planId)).slice(0, 12);
   // ostatnie zaliczone wykonanie (bez przerwanych z bólu) i ostatnie w ogóle
-  const lastSession = (p: Plan, id: string) => sessions.find((s) => s.planId === p.id && s.workoutId === id && !s.stoppedForPain && inPlanPass(p, s));
+  const lastSession = (p: Plan, id: string) => sessions.find((s) => s.planId === p.id && s.workoutId === id && !isStopped(s) && inPlanPass(p, s));
   const lastAny = (p: Plan, id: string) => sessions.find((s) => s.planId === p.id && s.workoutId === id && inPlanPass(p, s));
   const last = (p: Plan, id: string) => lastSession(p, id)?.date;
   const doneExtraN = extra ? extra.weeks.flatMap((w) => w.workouts).filter((k) => k.date && extraState(k, extra.id, sessions, today).state === 'done').length : 0;
@@ -114,7 +115,7 @@ export function WorkoutList({ client }: { client: Client }) {
                 // plan: zrobione tylko w bieżącym przejściu (jak w zakładce Plan); poza planem — dowolne wykonanie
                 const dn = g.plan.extra || inPass.has(k.id) ? last(g.plan, k.id) : undefined;
                 const la = lastAny(g.plan, k.id);
-                const stopped = !dn && la?.stoppedForPain ? la : undefined;
+                const stopped = !dn && la && isStopped(la) ? la : undefined;
                 const when = isNext ? nextDate(g.plan, nx, today) : !dn && !stopped ? upcomingDate(g, k) : undefined;
                 return (
                   <li key={k.id} className={`row wl-row ${isNext ? 'is-next' : ''}`}>
@@ -123,7 +124,7 @@ export function WorkoutList({ client }: { client: Client }) {
                       {isNext && <Tag tone="accent">następny</Tag>}{' '}
                       {stopped ? (
                         <Tag tone="warn">
-                          <span title="Trening przerwany z powodu bólu. Jednostka niezaliczona">przerwany {fmtDate(stopped.date)}</span>
+                          <span title={stopped.stoppedForPain ? 'Trening przerwany z powodu bólu. Jednostka niezaliczona' : 'Trening przerwany. Jednostka niezaliczona'}>przerwany {fmtDate(stopped.date)}</span>
                         </Tag>
                       ) : !g.plan.extra && k.skipped && skippedNow.has(k.id) && !dn ? (
                         <Tag tone="warn">
@@ -175,7 +176,7 @@ export function WorkoutList({ client }: { client: Client }) {
               <li key={s.id} className="row wl-row">
                 <div className="grow">
                   <strong>{s.workoutName || 'Trening'}</strong>{' '}
-                  {s.stoppedForPain ? <Tag tone="warn">przerwany {fmtDate(s.date)}</Tag> : <Tag tone="ok"><Icon name="check" size={12} /> {fmtDate(s.date)}</Tag>}
+                  {isStopped(s) ? <Tag tone="warn">przerwany {fmtDate(s.date)}</Tag> : <Tag tone="ok"><Icon name="check" size={12} /> {fmtDate(s.date)}</Tag>}
                   <div className="muted small">
                     {(() => {
                       const ex = s.exercises.length;

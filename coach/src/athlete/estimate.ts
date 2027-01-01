@@ -19,7 +19,7 @@ const MIN_REAL_MIN = 15;
  */
 export function workoutMinutes(
   k: Pick<PlanWorkout, 'id' | 'exercises'> & { name?: string },
-  sessions: { workoutId?: string; planId?: string; duration?: number; date: string; stoppedForPain?: unknown }[],
+  sessions: { workoutId?: string; planId?: string; duration?: number; date: string; stoppedForPain?: unknown; stopped?: unknown; cut?: unknown; short?: unknown }[],
   run?: RunProfile,
   plan?: Pick<Plan, 'id' | 'weeks'> | null,
 ): number | null {
@@ -27,9 +27,9 @@ export function workoutMinutes(
   const nameOf = new Map((plan?.weeks ?? []).flatMap((w) => w.workouts.map((x) => [x.id, x.name] as const)));
   const sameUnit = (s: { workoutId?: string; planId?: string }) =>
     s.workoutId === k.id || (!!plan && !!k.name && s.planId === plan.id && !!s.workoutId && nameOf.get(s.workoutId) === k.name);
-  // mediana z 3 ostatnich pełnych treningów tej jednostki (bez przerwanych i bardzo krótkich wpisów)
+  // mediana z 3 ostatnich pełnych treningów tej jednostki (bez przerwanych, skróconych i bardzo krótkich wpisów)
   const recent = sessions
-    .filter((s) => sameUnit(s) && (s.duration ?? 0) >= MIN_REAL_MIN && !s.stoppedForPain)
+    .filter((s) => sameUnit(s) && (s.duration ?? 0) >= MIN_REAL_MIN && !s.stoppedForPain && !s.stopped && !s.cut && !s.short)
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 3)
     .map((s) => s.duration!)

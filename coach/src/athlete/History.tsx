@@ -25,6 +25,7 @@ import { todayISO } from '../lib/dates';
 import { sessionLoad, tonnage } from '../lib/load';
 import { num, repsN } from '../lib/parse';
 import { fmtDur, fmtKm, paceText, runTotals } from '../lib/running';
+import { isStopped, sessionMarks } from '../lib/sessionMarks';
 import { fmtTon, isAsym, painTextClass, repsLabel, spotsText, stoppedLabel } from '../lib/sessionBadges';
 
 /** Najbliższe zaplanowane wizyty klienta. */
@@ -215,7 +216,7 @@ function HistRow({ s, record, withTrainer, plain, onOpen }: { s: TrainingSession
             {withTrainer && <span className="tag">z trenerem</span>}
           </span>
         )}
-        {s.stoppedForPain && <span className="sb-stop small">{stoppedLabel(s)}</span>}
+        {isStopped(s) && <span className="sb-stop small">{stoppedLabel(s)}</span>}
       </span>
       <span className="wo-go"><Icon name="chevR" size={16} /></span>
     </button>
@@ -287,6 +288,20 @@ export function SessionSheet({
             )}
           </div>
         )}
+        {s.stopped && (
+          <div className="sb-stop-box" role="note">
+            <b>{plain ? 'Trening przerwany przed końcem' : 'Trening przerwany przez podopiecznego'}</b>
+            <span>
+              o {s.stopped.at}, zrobione {s.stopped.done} z {s.stopped.of} ćwiczeń. Nie liczy się do rekordów ani do planu.
+            </span>
+          </div>
+        )}
+        {/* zapis zbiorczy to sprawa trenera: podopieczny widzi wynik bez tego dopisku */}
+        {sessionMarks(athleteView ? { ...s, bulk: undefined } : s).map((m) => (
+          <p key={m.text} className="muted small">
+            {m.title}
+          </p>
+        ))}
         {s.coachNote && (
           <div className="coach-note">
             <span className="eyebrow">Komentarz trenera</span>

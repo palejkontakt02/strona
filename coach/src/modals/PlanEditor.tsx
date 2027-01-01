@@ -38,6 +38,8 @@ const freeName = (taken: string[]) => {
 };
 import { exerciseLabels, moveInBlocks, removeFromBlocks, setCountLabel, undatedWorkouts, WEEKDAYS, workoutDate } from '../lib/plan';
 import { useNav, type ModalState } from '../nav';
+import { hasShort, shortMinutes, starred } from '../lib/shortWorkout';
+import '../styles/budowa7-a.css';
 
 /**
  * Wpis w serii uzupełnia kolejne puste serie tego samego typu („3 × 10” wpisuje się raz):
@@ -389,6 +391,16 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
                       <span className="muted small nowrap">{(e.cardio ?? cardioByName(e.name)) ? segmentsLabel(e.groups) : setCountLabel(e.groups)}</span>
                       <button
                         type="button"
+                        className={`icon-btn a7-star ${e.star ? 'on' : ''}`}
+                        aria-pressed={!!e.star}
+                        aria-label={`Najważniejsze: ${e.name || 'ćwiczenie'}`}
+                        title="Najważniejsze: zostaje w krótkiej wersji treningu (zaznacz 2 albo 3)"
+                        onClick={() => setEx((x) => void (x.star = x.star ? undefined : true))}
+                      >
+                        <Icon name="star" />
+                      </button>
+                      <button
+                        type="button"
                         className="icon-btn"
                         aria-label="Przesuń ćwiczenie w górę"
                         title="Przesuń ćwiczenie w górę"
@@ -537,6 +549,13 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
                   </div>
                 );
               })}
+              {starred(k).length > 0 && (
+                <p className="muted small">
+                  {hasShort(k)
+                    ? `Krótka wersja: ${starred(k).length} ${plural(starred(k).length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} z gwiazdką${shortMinutes(k, client?.run) ? `, ok. ${shortMinutes(k, client?.run)} min` : ''}. Podopieczny wybierze ją na ekranie Dziś.`
+                    : 'Gwiazdkę mają wszystkie ćwiczenia, więc krótkiej wersji nie będzie. Zostaw ją przy dwóch albo trzech.'}
+                </p>
+              )}
               <div className="actions pe-add-row">
                 <button type="button" className="btn pe-add" onClick={() => upd((d) => void findWorkout(d, wi, ki).exercises.push(newExercise()))}>
                   + Ćwiczenie

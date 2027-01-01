@@ -2,12 +2,15 @@ import type { Db } from '../data/db';
 import { plansOf, sessionsOf } from '../data/ops';
 import { currentPlan, nextWorkout, planSequence } from '../lib/plan';
 import { buildRun, repeatRun, type Run } from '../lib/run';
+import { hasShort, shortVersion } from '../lib/shortWorkout';
 
 /** Co uruchomić: jednostkę z planu albo powtórkę zapisanego treningu. */
 export interface RunStart {
   planId?: string;
   workoutId?: string;
   repeatSessionId?: string;
+  /** Wersja minimum: same ćwiczenia z gwiazdką (lib/shortWorkout.ts). */
+  short?: boolean;
 }
 
 /** Buduje trening do rozpoczęcia; zwraca komunikat, gdy się nie da. */
@@ -40,7 +43,9 @@ export function runFromStart(db: Db, clientId: string, st: RunStart, date: strin
   if (!plan || !step) return 'Nie znaleziono treningu w planie.';
   if (!step.workout.exercises.some((e) => e.name)) return 'Ten trening nie ma jeszcze ćwiczeń.';
   const videos = Object.fromEntries(db.library.map((e) => [e.name, e.video]));
-  const r = buildRun(plan, step.week.name, step.workout, sessions, videos, date, Date.now(), db.clients.find((c) => c.id === clientId)?.tests ?? []);
+  const short = !!st.short && hasShort(step.workout);
+  const built = buildRun(plan, step.week.name, short ? shortVersion(step.workout) : step.workout, sessions, videos, date, Date.now(), db.clients.find((c) => c.id === clientId)?.tests ?? []);
+  const r: Run = short ? { ...built, short: { of: step.workout.exercises.filter((e) => e.name.trim()).length } } : built;
   if (plan.extra) {
     // zadany trening = kopia następnej jednostki planu (ta sama nazwa) — zalicza też plan (bez robienia go dwa razy)
     const cur = currentPlan(plans);

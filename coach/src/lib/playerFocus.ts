@@ -16,8 +16,8 @@ const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
 
 /** Czas pracy jednej serii siłowej (s) i zmiany ćwiczenia (s) — te same założenia co szacunek na ekranie Dziś. */
 const SET_WORK_SEC = 40;
-const SWITCH_SEC = 60;
-const DEFAULT_REST_SEC = 90;
+export const SWITCH_SEC = 60;
+export const DEFAULT_REST_SEC = 90;
 
 /* ---------- która seria jest teraz ---------- */
 
@@ -93,7 +93,7 @@ export interface RunProgress {
   minLeft: number;
 }
 
-function workSec(e: RunExercise, s: RunSet): number {
+export function workSec(e: RunExercise, s: RunSet): number {
   if (e.cardio) return Math.round((parseDur(s.reps) ?? 0) * 60) || SET_WORK_SEC;
   if (s.unit) {
     const side = sidesOf(s.reps);

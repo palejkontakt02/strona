@@ -78,6 +78,11 @@ import { BigHold } from './BigHold';
 import { FinishDetail } from './FinishDetail';
 import { betterThanLast, cleanFeel, feelText, setTargetText, type WorkoutFeel } from '../lib/playerFocus';
 import { nextDate } from '../lib/plan';
+import { ShortTimeSheet } from './ShortTimeSheet';
+import { BulkSaveSheet } from './BulkSaveSheet';
+import { UnwellScreen } from './UnwellScreen';
+import { cutMark, restoreCut } from '../lib/shortTime';
+import { bulkSets, undoBulk } from '../lib/bulkSave';
 
 /** Kamera przy ćwiczeniu (licznik powtórzeń, prędkość sztangi) — osobna paczka, ładowana po „Licz kamerą”. */
 const CameraCoach = lazy(() => import('./CameraCoach').then((m) => ({ default: m.CameraCoach })));
@@ -224,6 +229,9 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   const [rowNote, setRowNote] = useState<{ k: number; i: number; num: string } | null>(null);
   const [swapFor, setSwapFor] = useState<number | null>(null);
   const [timerOpen, setTimerOpen] = useState(false);
+  // trener: „Mało czasu” (152) i „Wszystko zgodnie z planem” (159)
+  const [shortOpen, setShortOpen] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
   // polecenia z widoku pary (zaliczenie serii, wynik, przerwa) trafiają do tych samych funkcji co dotknięcia tutaj
   const cmdRef = useRef<(c: import('./liveCmd').LiveCmd) => void>(() => {});
   useLiveCmd(mode === 'trainer', client.id, (c) => cmdRef.current(c));
@@ -517,7 +525,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     lastTick.current = { at: Date.now(), key };
     if (wasDone) {
       // cofnięcie serii zatrzymuje też odliczanie przerwy
-      update((r) => void (r.ex[k].sets = completeSet(r.ex[k], i).sets.map((x, j) => (j === i ? { ...x, pr: undefined } : x))));
+      update((r) => void (r.ex[k].sets = completeSet(r.ex[k], i).sets.map((x, j) => (j === i ? { ...x, pr: undefined, bulk: undefined } : x))));
       setRest(null);
       setHintNext(null);
       setNextSet(null);
@@ -678,6 +686,60 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       setSaving(false);
     }
   };
+  const marksOf = (e: RunExercise) => e.sets.some((x) => x.done);
+  /** Znaczniki zapisu wynikające z przebiegu treningu (domain.ts: TrainingSession). */
+  const runMarks = (): Pick<TrainingSession, 'short' | 'cut' | 'bulk'> => {
+    const cut = cutMark(run);
+    const bulk = bulkSets(run);
+    return { ...(run.short ? { short: { done: run.ex.filter((e) => e.planExId && marksOf(e)).length, of: run.short.of } } : {}), ...(cut ? { cut } : {}), ...(bulk ? { bulk } : {}) };
+  };
+  /* ---------- „Źle się czuję” (192) ---------- */
+  const openUnwell = () => {
+    setMoreOpen(false);
+    setRest(null);
+    setHold(null);
+    setFlash(null);
+    // id zarezerwowane od razu: odświeżenie i ponowiony zapis nie zrobią drugiego treningu
+    painSidRef.current ??= uid();
+    keepPain();
+    update((r) => void (r.unwell = { at: Date.now(), step: 'help' }));
+  };
+  /** Zapis przerwanego treningu: bez oceny wysiłku, także bez zaliczonej serii; potem od razu „Dziś”. */
+  const saveUnwell = async (note: string | null) => {
+    const u = run.unwell;
+    if (!u || savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      const d = new Date(u.at);
+      const minutes = Math.round((u.at - run.startedAt) / 60000);
+      const session: TrainingSession = {
+        id: (painSidRef.current ??= uid()),
+        clientId: client.id,
+        date: run.date,
+        workoutName: run.name,
+        charge: 'brak',
+        duration: minutes >= 1 && minutes <= 600 ? minutes : undefined,
+        planId: run.planId,
+        workoutId: run.workoutId,
+        ...(run.extraOf ? { extraOf: run.extraOf } : {}),
+        ...(run.repeatOf ? { repeatOf: run.repeatOf } : {}),
+        ...(warmSummary(run.warm) ? { warmup: warmSummary(run.warm) } : {}),
+        ...runMarks(),
+        exercises: runToExercises(run),
+        solo: soloByDefault(db.appointments, client.id, run.date, run.startedAt),
+        stopped: { at: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, done: run.ex.filter(marksOf).length, of: run.ex.length },
+      };
+      const { changes } = saveSession(db, { session, isNew: true });
+      if (!(await apply(changes, 'Trening zapisany jako przerwany.'))) return; // ekran zostaje: można ponowić zapis
+      if (note) void sendClientMessage(client.id, `${note} („${run.name}”)`, { sessionId: session.id, ref: { sessionId: session.id, workout: run.name, date: run.date } });
+      dropDrafts();
+      onSaved();
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
   const doSave = async () => {
     if (!finish) return;
     if (finish.srpe === '') {
@@ -745,6 +807,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       ...(run.extraOf ? { extraOf: run.extraOf } : {}),
       ...(run.repeatOf ? { repeatOf: run.repeatOf } : {}),
       ...(warmSummary(run.warm) ? { warmup: warmSummary(run.warm) } : {}),
+      // dopiski do zapisu: wersja minimum, skrócony na tej wizycie, serie zapisane zbiorczo
+      ...runMarks(),
       exercises: runToExercises(run),
       solo: finish.solo,
       withIds: run.pairWith?.filter((id) => id !== client.id).length ? run.pairWith.filter((id) => id !== client.id) : undefined,
@@ -832,7 +896,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     setFinish(null);
     // podsumowanie trenera (liczby, notatka do karty, wiadomość): także w treningu pary, zanim przejdziemy do kolejnej osoby
     if (trainer && (onBack || run.pairWith?.length)) {
-      const rows: CoachDone['rows'] = run.ex
+      const rows: CoachDone['rows'] = [...run.ex
         .filter((e) => e.name)
         .map((e) => {
           const work = e.sets.filter((x) => !x.warmup);
@@ -846,9 +910,9 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             name: e.name,
             plan: [work[0]?.reps ? `${work.length} × ${work[0].reps}${unit}` : `${work.length} ${work.length === 1 ? 'seria' : work.length < 5 ? 'serie' : 'serii'}`, spec, tRpe && `RPE ${tRpe}`].filter(Boolean).join(' · '),
             done: did.length ? `${did.length}/${work.length}${best ? ` · ${best.reps}${unit}${best.load ? ` × ${best.load} kg` : ''}` : ''}` : /Pominięte/.test(e.notes ?? '') ? 'pominięte' : 'nie zrobione',
-            state: did.length === 0 ? 'skip' : did.length < work.length ? 'part' : 'ok',
+            state: (did.length === 0 ? 'skip' : did.length < work.length ? 'part' : 'ok') as CoachDone['rows'][number]['state'],
           };
-        });
+        }), ...(session.cut?.dropped ?? []).map((name) => ({ name, plan: 'w planie', done: 'odpadło, mało czasu', state: 'skip' as const }))];
       setRest(null);
       setHold(null);
       setRun({ ...run, editSessionId: session.id });
@@ -1684,6 +1748,23 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       window.scrollTo(0, 0);
     }
   };
+  /** Trening do tabeli zbiorczej: puste kg przy ćwiczeniu z ciężarem uzupełnione jak przy zaliczaniu serii (ostatni wynik). */
+  const bulkBase = (): Run => ({
+    ...run,
+    ex: run.ex.map((e, k) => {
+      if (e.cardio || noLoad(k)) return e;
+      const prev = lastOf(e.name);
+      return {
+        ...e,
+        sets: e.sets.map((x, i) => {
+          if (x.done || x.warmup || x.unit || x.load.trim()) return x;
+          const wi = workIndex(e.sets, i);
+          const kg = (wi != null ? prev[wi]?.load : undefined) ?? prev.find((p) => p.load != null)?.load;
+          return kg ? { ...x, load: String(kg).replace('.', ',') } : x;
+        }),
+      };
+    }),
+  });
   /** Powrót z podsumowania do ćwiczeń: przerwanie z bólu staje się zwykłym zgłoszeniem (trening trwa dalej). */
   const closeFinish = () => {
     setFinish(null);
@@ -1879,6 +1960,21 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       </div>
     );
 
+  if (run.unwell && !trainer)
+    return (
+      <div className="player">
+        <UnwellScreen
+          run={run}
+          done={run.ex.filter(marksOf).length}
+          total={run.ex.length}
+          saving={saving}
+          onBetter={() => update((r) => void (r.unwell = { ...r.unwell!, step: 'end' }))}
+          onBack={() => update((r) => void delete r.unwell)}
+          onSave={(note) => void saveUnwell(note)}
+        />
+      </div>
+    );
+
   // podopieczny: „+ Dodaj ćwiczenie” na wierzchu tylko w treningu własnym; w treningu z planu — w menu „Więcej”
   const addInline = trainer || !run.planId;
   // podopieczny: jedno ćwiczenie na ekranie (poprawki zapisanego treningu i trener zostają przy tabeli serii)
@@ -1956,6 +2052,16 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
               <Icon name="timer" size={16} /> <span className="btn-txt">Stoper</span>
             </button>
           )}
+          {trainer && !editing && run.ex.length > 0 && workLeft > 0 && (
+            <button type="button" className="btn btn-ghost btn-sm a7-short-btn" aria-label="Mało czasu: skróć dzisiejszy trening" onClick={() => setShortOpen(true)}>
+              <Icon name="watch" size={16} /> <span className="btn-txt">Mało czasu</span>
+            </button>
+          )}
+          {!trainer && !editing && (
+            <button type="button" className="btn btn-ghost btn-sm a7-unwell-btn" onClick={openUnwell}>
+              Źle się czuję
+            </button>
+          )}
           {!trainer && !editing && view === 'table' && block.length > 0 && (
             <button className="btn btn-ghost btn-sm" onClick={() => setView('focus')}>
               Jedno ćwiczenie
@@ -1976,7 +2082,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         <p className="muted small">
           {[editing ? `Poprawki treningu z ${fmtDay(run.date)}` : run.date < todayISO() ? `Zaległy trening z ${fmtDay(run.date)}` : '', run.planName, run.weekName, `${workDone}/${workTotal} serii roboczych`].filter(Boolean).join(' · ')}
         </p>
-        {cb && !cb.full && !editing && (
+        {cb && !cb.full && !editing && !run.cut && (
           <div className="comeback-bar" role="status">
             <Icon name="alert" size={18} />
             <span className="comeback-text">{comebackText(cb.c)}</span>
@@ -2019,6 +2125,34 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         </div>
       )}
       </div>
+      )}
+      {run.cut && !editing && (
+        <div className="a7-note" role="status">
+          <span>
+            Skrócony do {run.cut.min} min, tylko dziś.
+            {cutMark(run)!.dropped.length ? ` Odpadło: ${cutMark(run)!.dropped.join(', ')}.` : ''}
+          </span>
+          {trainer && (
+            <button type="button" className="link small" onClick={() => { setNextSet(null); setHintNext(null); setRun(restoreCut(run)); }}>
+              Cofnij
+            </button>
+          )}
+        </div>
+      )}
+      {run.short && !editing && (
+        <div className="a7-note">
+          <span>Krótka wersja: {run.ex.filter((e) => e.planExId).length} z {run.short.of} ćwiczeń. Też się liczy do tygodnia.</span>
+        </div>
+      )}
+      {trainer && !editing && bulkSets(run) > 0 && (
+        <div className="a7-note" role="status">
+          <span>
+            Zapis zbiorczy: {bulkSets(run)} {plural(bulkSets(run), 'seria', 'serie', 'serii')}.
+          </span>
+          <button type="button" className="link small" onClick={() => setRun(undoBulk(run))}>
+            Cofnij
+          </button>
+        </div>
       )}
       {blocks.length === 0 && <p className="muted">Dodaj pierwsze ćwiczenie przyciskiem poniżej.</p>}
 
@@ -2115,6 +2249,16 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         )
       )}
 
+      {trainer && !editing && workLeft > 0 && !adding && (
+        <div className="a7-foot-acts">
+          <button type="button" className="btn btn-secondary a7-foot-short" onClick={() => setShortOpen(true)}>
+            <Icon name="watch" size={16} /> Mało czasu
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={() => setBulkOpen(true)}>
+            <Icon name="check" size={16} /> Wszystko zgodnie z planem
+          </button>
+        </div>
+      )}
       {!trainer && !focus && !last && blocks[bi + 1] && (
         <div className="acard nextup">
           <span className="muted small">Dalej</span> {blockName(blocks[bi + 1])}
@@ -2251,6 +2395,40 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         />
       )}
 
+      {shortOpen && (
+        <ShortTimeSheet
+          name={client.name}
+          run={run}
+          visit={db.appointments.find((a) => a.id === appointmentId) ?? db.appointments.find((a) => a.clientId === client.id && a.date === run.date && !a.kind && a.status !== 'cancel')}
+          stars={new Set((db.plans.find((p) => p.id === run.planId)?.weeks.flatMap((w) => w.workouts).find((k) => k.id === run.workoutId)?.exercises ?? []).filter((e) => e.star).map((e) => e.id))}
+          onApply={(next) => {
+            setShortOpen(false);
+            setNextSet(null);
+            setHintNext(null);
+            setRun(next);
+            window.scrollTo(0, 0);
+            toast(next.cut ? `Skrócone do ${next.cut.min} min. Plan na kolejne tygodnie bez zmian.` : 'Pełny trening, bez skracania.');
+          }}
+          onClose={() => setShortOpen(false)}
+        />
+      )}
+      {bulkOpen && (
+        <BulkSaveSheet
+          run={bulkBase()}
+          title={[client.name, run.name].filter(Boolean).join(', ')}
+          onSave={(next) => {
+            setBulkOpen(false);
+            setRest(null);
+            setHold(null);
+            setNextSet(null);
+            setHintNext(null);
+            setRun(next);
+            showFinish();
+          }}
+          onClose={() => setBulkOpen(false)}
+        />
+      )}
+
       {moreOpen && (
         <Sheet label="Więcej" onClose={() => setMoreOpen(false)}>
           <h2>Więcej</h2>
@@ -2290,6 +2468,18 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
                 }}
               >
                 <Icon name="timer" size={16} /> Stoper: EMOM, AMRAP, tabata, tempo
+              </button>
+            )}
+            {trainer && !editing && workLeft > 0 && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-block"
+                onClick={() => {
+                  setMoreOpen(false);
+                  setShortOpen(true);
+                }}
+              >
+                <Icon name="watch" size={16} /> Mało czasu
               </button>
             )}
             <span className="eyebrow more-group">Podczas treningu</span>
@@ -2368,6 +2558,11 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
                 }}
               >
                 Coś boli
+              </button>
+            )}
+            {!trainer && !editing && (
+              <button type="button" className="btn btn-secondary btn-block" onClick={openUnwell}>
+                Źle się czuję
               </button>
             )}
             {!trainer && <RefComment clientId={client.id} sessionId={run.editSessionId} label="Komentarz do treningu" />}
@@ -2550,7 +2745,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       {warmOpen && <WarmupSheet kg={warmOpen.kg} title={warmOpen.title} onClose={() => setWarmOpen(null)} />}
       {layoutOpen && (
         <LayoutSheet
-          canSavePlan={trainer}
+          canSavePlan={trainer && !run.cut}
           run={run}
           setRun={setRun}
           onClose={() => setLayoutOpen(false)}

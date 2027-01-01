@@ -1,4 +1,5 @@
 import { ComebackSettings } from './ComebackSettings';
+import { MaxTrySettings } from './MaxTrySettings';
 import { useTrash } from '../../components/Trash';
 import { dropHistory } from '../../lib/planHistory';
 import { ReturnPlanCard } from './ReturnPlanCard';
@@ -402,6 +403,7 @@ export function ClientProfile({ client }: { client: Client }) {
       <ComebackSettings client={client} />
       {(isFemale(client) || client.cycleRule) && <CycleRuleSettings client={client} />}
       <VbtSettings client={client} />
+      <MaxTrySettings client={client} />
       {ending && <EndClientModal client={client} s={ending} onClose={() => setEnding(null)} onConfirm={finishEnd} />}
 
       <Card className="section-gap" title="Dane osobowe (RODO)">

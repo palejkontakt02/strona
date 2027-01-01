@@ -4,6 +4,7 @@ import { daysBetween } from './dates';
 import { fmtLoad, memberCell, setLoad } from './groupPlan';
 import { firstName, roster } from './groups';
 import { lastExerciseLog } from './lastResult';
+import { formatFromLive, type ClassFormat } from './repeatClass';
 
 /*
  * Prowadzenie zajęć grupowych na żywo (makiety 27, 81–94): obecność przed startem, lista z odhaczaniem serii,
@@ -200,7 +201,9 @@ export function defaultWorkoutId(group: Group | undefined, cls: GroupClass, clas
 /** Nowy stan zajęć: lista z modelu grup, ćwiczenia i ciężary z planu grupy. */
 export function initLive(cls: GroupClass, group: Group | undefined, clients: Pick<Client, 'id' | 'name'>[], workoutId?: string): LiveState {
   const ids = roster(cls, group).in;
-  const p = exFromPlan(group?.plan, workoutId);
+  // zajęcia powtórzone z wcześniejszych: stacje, rundy i przerwa z zapisanego układu
+  const f = cls.format;
+  const p = f ? { ex: f.stations.map((e) => ({ ...e })), workoutId: undefined, workoutName: undefined } : exFromPlan(group?.plan, workoutId);
   const people = ids.map((id): LivePerson | null => {
     const c = clients.find((x) => x.id === id);
     return c ? { id, name: c.name, mark: cls.attendance ? (cls.attendance[id] ? 'in' : 'out') : 'in' } : null;
@@ -218,14 +221,14 @@ export function initLive(cls: GroupClass, group: Group | undefined, clients: Pic
     phase: 'checkin',
     people,
     ex: p.ex,
-    cells: cellsFor(group?.plan, p.workoutId, people.map((x) => x.id)),
-    tab: 'list',
+    cells: f ? Object.fromEntries(people.map((x) => [x.id, Object.fromEntries(p.ex.map((e) => [e.id, { load: '', log: [] } as LiveCell]))])) : cellsFor(group?.plan, p.workoutId, people.map((x) => x.id)),
+    tab: f?.mode === 'circuit' ? 'stations' : 'list',
     exIdx: 0,
     setNo: 1,
     confirmed: [],
     stations: p.ex.map((e) => e.id),
     start: {},
-    timer: { ...DEFAULT_SHARED, circuit: { ...DEFAULT_SHARED.circuit, stations: Math.max(1, p.ex.length) } },
+    timer: { ...DEFAULT_SHARED, circuit: { ...DEFAULT_SHARED.circuit, ...(f?.mode === 'circuit' ? { work: f.work ?? DEFAULT_SHARED.circuit.work, rest: f.rest, rounds: f.rounds } : {}), stations: Math.max(1, p.ex.length) } },
     clock: ZERO_CLOCK,
     logged: 0,
     results: [],
@@ -944,6 +947,8 @@ export interface ClassSummary {
   people: SummaryPerson[];
   results: SummaryResult[];
   records: { id: string; name: string; what: string; text: string }[];
+  /** Jak wyglądały zajęcia (rundy, przerwa, stacje), żeby dało się je powtórzyć (lib/repeatClass.ts). */
+  format?: ClassFormat;
   /** Do zrobienia po zajęciach. */
   todo: string[];
   messageAt?: string;
@@ -1016,7 +1021,8 @@ export function buildSummary(s: LiveState, sessions: TrainingSession[], classes:
     ...Object.entries(s.pain).map(([id, x]) => `${firstName(person(s, id)?.name ?? '')}: zapytaj jutro, jak się czuje (${x.note})`),
     ...s.people.filter((p) => p.guest && p.mark === 'in').map((p) => `${firstName(p.name)} (gość): zaproś na tydzień próbny`),
   ];
-  return { startedAt: new Date(t0).toISOString(), endedAt: new Date(t1).toISOString(), minutes: Math.max(1, Math.round((t1 - t0) / 60000)), ...(s.workoutName ? { workoutName: s.workoutName } : {}), people, results, records, todo };
+  const format = formatFromLive(s);
+  return { ...(format ? { format } : {}), startedAt: new Date(t0).toISOString(), endedAt: new Date(t1).toISOString(), minutes: Math.max(1, Math.round((t1 - t0) / 60000)), ...(s.workoutName ? { workoutName: s.workoutName } : {}), people, results, records, todo };
 }
 
 /** Co gość dziś zrobił (do zaproszenia): ćwiczenia z ciężarem i wyniki. */

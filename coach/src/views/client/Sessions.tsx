@@ -16,6 +16,7 @@ import { currentPlan, nextDate, nextWorkout } from '../../lib/plan';
 import { addDays, todayISO } from '../../lib/dates';
 import { fmtWeekdayDate } from '../../lib/planGrid';
 import { records } from '../../lib/strength';
+import { isStopped, sessionMarks } from '../../lib/sessionMarks';
 import { fmtTon, matchesFilter, painTone, planCoverage, runRowText, SESSION_FILTERS, stoppedLabel, type SessionFilter } from '../../lib/sessionBadges';
 import { useNav } from '../../nav';
 import { CHARGE_SHORT, LocationTag } from '../../components/location';
@@ -60,6 +61,11 @@ export function SessionBadges({ s, info }: { s: TrainingSession; info?: SessionI
           <span className="sb-stop-tag">{stop}</span>
         </Tag>
       )}
+      {sessionMarks(s).map((m) => (
+        <Tag key={m.text} tone="muted">
+          <span title={m.title}>{m.text}</span>
+        </Tag>
+      ))}
       {info && info.comments > 0 && (
         <Tag tone="warn">
           <span title="Komentarz podopiecznego do treningu" aria-label="komentarz podopiecznego">
@@ -229,7 +235,7 @@ export function ClientSessions({ client }: { client: Client }) {
               const load = sessionLoad(s);
               const lv = s.stoppedForPain ? null : s.pain;
               return (
-                <li key={s.id} className={`row row-top${s.stoppedForPain ? ' sess-stopped' : ''}`}>
+                <li key={s.id} className={`row row-top${isStopped(s) ? ' sess-stopped' : ''}`}>
                   <button className="grow sess-open" onClick={() => setShown(s)}>
                     <strong>{s.workoutName || 'Trening'}</strong>
                     {s.repeatOf && <span className="muted small"> · powtórka z {fmtDay(s.repeatOf.date)}</span>}
@@ -287,7 +293,7 @@ export function ClientSessions({ client }: { client: Client }) {
                   const ton = tonnage(s);
                   const run = runRowText(s);
                   return (
-                    <tr key={s.id} className={`tr-click${s.stoppedForPain ? ' sess-stopped' : ''}`} onClick={(e) => !(e.target as HTMLElement).closest('button') && setShown(s)}>
+                    <tr key={s.id} className={`tr-click${isStopped(s) ? ' sess-stopped' : ''}`} onClick={(e) => !(e.target as HTMLElement).closest('button') && setShown(s)}>
                       <td className="nowrap">{fmtDate(s.date)}</td>
                       <td className="sess-name">
                         <span className="sess-title">

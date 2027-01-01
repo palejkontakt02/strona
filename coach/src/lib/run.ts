@@ -47,6 +47,8 @@ export interface RunSet {
   vel?: string;
   /** Szybka notatka trenera do serii (zapis w SetLog.note). */
   note?: string;
+  /** Zaliczona zbiorczo („Wszystko zgodnie z planem”), a nie pojedynczo. */
+  bulk?: boolean;
   /** Komentarz trenera do tej serii z zapisanego treningu (SetLog.coachNote): przy poprawkach zostaje przy swojej serii. */
   coachNote?: { text: string; at: string };
 }
@@ -72,6 +74,8 @@ export interface RunExercise {
   timed?: boolean;
   /** Cardio: wiersz = odcinek (min, km, tętno, RPE). */
   cardio?: boolean;
+  /** Skrócony trening: które to ćwiczenie w pełnym układzie (Run.cut.full). */
+  cutKey?: number;
   sets: RunSet[];
 }
 
@@ -133,6 +137,12 @@ export interface Run {
   repeatOf?: { sessionId: string; date: string };
   /** Rozgrzewka z planu do odhaczenia (lib/warmupLibrary.ts) — osobno od ćwiczeń. */
   warm?: RunWarm;
+  /** „Mało czasu”: trening skrócony na tę jedną wizytę. `full` to układ sprzed skrócenia (do przywrócenia), lib/shortTime.ts. */
+  cut?: { min: number; full: RunExercise[] };
+  /** Wersja minimum: z ilu ćwiczeń planu wybrano te z gwiazdką (lib/shortWorkout.ts). */
+  short?: { of: number };
+  /** „Źle się czuję”: kiedy zatrzymano zegar i na którym ekranie jest podopieczny (przeżywa odświeżenie). */
+  unwell?: { at: number; step: 'help' | 'end' };
 }
 
 const TEMPO_RE = /[0-9xX]\s*-\s*[0-9xX]\s*-\s*[0-9xX]\s*-\s*[0-9xX]/;

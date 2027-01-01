@@ -1,3 +1,4 @@
+import { isStopped } from './sessionMarks';
 import { addDays, daysBetween, todayISO, weekStart } from './dates';
 import type { Plan, PlanWeek, PlanWorkout, SetGroup, TrainingSession } from '../domain';
 import { repsN } from './parse';
@@ -64,8 +65,8 @@ export function currentPlan(plans: Plan[], today: string = todayISO()): Plan | n
   return dueBlock(main, today) || main.find((p) => p.active) || main.find((p) => p.active === undefined && !p.extra && !p.template) || null;
 }
 
-/** Trening przerwany z powodu bólu nie zalicza jednostki planu (trener decyduje, co dalej). */
-const counts = (s: TrainingSession) => !s.stoppedForPain;
+/** Trening przerwany (ból, „Źle się czuję”) nie zalicza jednostki planu (trener decyduje, co dalej). */
+const counts = (s: TrainingSession) => !isStopped(s);
 /** Trening należy do bieżącego przejścia planu (po „Ustaw daty od nowa” liczą się tylko nowsze). */
 export const inPlanPass = (plan: Pick<Plan, 'passFrom' | 'passFromAt'>, s: { date?: string; createdAt?: string }) =>
   !plan.passFrom || (s.date ?? '') > plan.passFrom || (s.date === plan.passFrom && (!plan.passFromAt || !s.createdAt || s.createdAt >= plan.passFromAt));
@@ -223,7 +224,7 @@ export const skipDay = (k: PlanWorkout): string => (k.skipped ? todayISO(new Dat
 export function skipStands(plan: Plan, k: PlanWorkout, sessions: TrainingSession[]): boolean {
   if (!k.skipped) return false;
   const d = skipDay(k);
-  return !sessions.some((s) => s.planId === plan.id && s.workoutId === k.id && s.date >= d && !s.stoppedForPain);
+  return !sessions.some((s) => s.planId === plan.id && s.workoutId === k.id && s.date >= d && !isStopped(s));
 }
 
 /** Odpuszczone jednostki planu z datą odpuszczenia od `since` (do licznika i „Wymaga uwagi”). */

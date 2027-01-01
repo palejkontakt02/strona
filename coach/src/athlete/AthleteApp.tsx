@@ -118,6 +118,9 @@ import { WeeklyReportCard } from "../components/WeeklyReport";
 import { DayLogCard } from "../components/DayLog";
 import { AthletePhotos } from "../components/ProgressPhotos";
 import { useProgressDot } from "./progress/useProgressDot";
+import { MaxTryCard, MaxTryScreen, maxTryRunning } from "./MaxTry";
+import { tryDone } from "../lib/maxTry";
+import { hasShort, shortMinutes, shortNames, shortVersion, starred } from "../lib/shortWorkout";
 import { runFromStart, type RunStart } from "./start";
 import { AthleteRunCards, isRunner } from "../components/RunVolume"; // funkcje: bieg
 import { History, SessionSheet, upcomingVisits } from "./History";
@@ -374,8 +377,12 @@ function AthleteScreens({
       intakeFullDue(readLater(clientId))
     )
       return "intake";
+    // „Źle się czuję” w trakcie treningu: po odświeżeniu od razu ten sam ekran, nie „Dziś”
+    if (!readOnly && loadRun(clientId)?.unwell) return "run";
     return "home";
   });
+  // próba maksa (włączona przez trenera): rozpoczęta otwiera się sama po odświeżeniu
+  const [maxOpen, setMaxOpen] = useState(() => !readOnly && maxTryRunning(client));
   const [tab, setTabState] = useState<Tab>(() => loadTab(clientId));
   const [planId, setPlanId] = useState<string | null>(null);
   // po północy (aplikacja otwarta albo wraca z tła) ekran przelicza się na nowy dzień
@@ -632,7 +639,7 @@ function AthleteScreens({
     if (dup && !(await ask(dupText(dup), { confirm: "Zapisz drugi raz", danger: false }))) return;
     void replaceRun(r);
   };
-  const start = async (workoutId?: string) => {
+  const start = async (workoutId?: string, short?: boolean) => {
     if (!plan) return startOwn();
     const nx = nextWorkout(plan, sessions);
     const id = workoutId ?? nx?.workout.id;
@@ -652,7 +659,7 @@ function AthleteScreens({
       ))
     )
       return;
-    startFrom({ planId: plan.id, workoutId: id });
+    startFrom({ planId: plan.id, workoutId: id, ...(short ? { short } : {}) });
   };
   const undo = async (s: TrainingSession) => {
     if (
@@ -852,6 +859,7 @@ function AthleteScreens({
           onClose={() => setAbsOpen(false)}
         />
       )}
+      {maxOpen && !readOnly && <MaxTryScreen client={client} onClose={() => setMaxOpen(false)} />}
       {pre && (
         <PreCheckin
           client={client}
@@ -959,6 +967,7 @@ function AthleteScreens({
                 setFinishNow(false);
                 setScreen("run");
               }}
+              onMaxTry={() => (readOnly ? toast("To tylko podgląd. Próbę zaczyna podopieczny w swojej aplikacji.") : setMaxOpen(true))}
               onIntake={openIntake}
               onAbsence={() => setAbsOpen(true)}
               onLate={() => setLateOpen(true)}
@@ -1191,9 +1200,12 @@ function TodayTab({
   onIntake,
   onAbsence,
   onLate,
+  onMaxTry,
   notify,
   viewOnly,
 }: {
+  /** Karta „Próba maksa” (widoczna tylko po włączeniu przez trenera). */
+  onMaxTry: () => void;
   onAbsence: () => void;
   onLate: () => void;
   notify: boolean;
@@ -1202,7 +1214,7 @@ function TodayTab({
   clientId: string;
   plan: ReturnType<typeof currentPlan>;
   run: Run | null;
-  onStart: (workoutId?: string) => void;
+  onStart: (workoutId?: string, short?: boolean) => void;
   onOwn: () => void;
   onRepeat: (s: TrainingSession) => void;
   onStartFrom: (st: RunStart) => void;
@@ -1461,7 +1473,7 @@ function TodayTab({
                   .find((k) => k.id === run.workoutId)
               : undefined;
             if (!pw) return null;
-            const now = pw.exercises
+            const now = (run.short ? shortVersion(pw) : pw).exercises
               .filter((e) => e.name.trim())
               .map((e) => e.name.trim())
               .join("|");
@@ -1483,6 +1495,7 @@ function TodayTab({
                     onStartFrom({
                       planId: run.planId,
                       workoutId: run.workoutId,
+                      ...(run.short ? { short: true } : {}),
                     })
                   }
                 >
@@ -1685,6 +1698,25 @@ function TodayTab({
               </button>
             )}
           </div>
+          {hasShort(nx.workout) &&
+            (() => {
+              const m = shortMinutes(nx.workout, client.run);
+              return (
+                <div className="a7-minv">
+                  <div>
+                    <span className="a7-disp">{m || starred(nx.workout).length}</span>
+                    <p>
+                      <b>{m ? "minut, najważniejsze" : "najważniejsze"}</b>
+                      <span>{shortNames(nx.workout)}</span>
+                    </p>
+                  </div>
+                  <button type="button" className="btn btn-secondary" onClick={() => onStart(nx.workout.id, true)}>
+                    {m ? `Mam ${m} minut` : "Krótka wersja"}
+                  </button>
+                  <small>Krótszy też się liczy do tygodnia.</small>
+                </div>
+              );
+            })()}
           {peek &&
             (() => {
               const last = sessions.find(
@@ -1762,6 +1794,8 @@ function TodayTab({
           </button>
         </section>
       )}
+
+      {!run && !away && client.maxTry && !tryDone(sessions, client.maxTry) && <MaxTryCard grant={client.maxTry} onOpen={onMaxTry} />}
 
       {otherVisit && (
         <section className="acard next-visit" aria-label={`Następna wizyta: ${otherVisit.kind}`}>

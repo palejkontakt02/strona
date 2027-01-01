@@ -13,6 +13,7 @@ import { newLead, newLeadId } from '../../lib/leads';
 import { encodeQr, qrSvgPath } from '../../lib/qr';
 import { defaultTrialWorkout, formatTrialCode, trialLink, type TrialWorkout } from '../../lib/trial';
 import { classWhen } from '../groupBits';
+import { RepeatClassCard } from './RepeatClass';
 import { SheetTop, Who } from './bits';
 
 const APP_ORIGIN = 'https://sebastianpalej.pl';
@@ -23,7 +24,7 @@ const pl = (n: number, a: string, b: string, c: string) => (n === 1 ? a : n % 10
  * Podsumowanie zajęć (93): liczby, rekordy, kto ile zrobił, tabele wyników, jedna wiadomość do uczestników
  * oraz zaproszenie gościa na tydzień próbny (94).
  */
-export function LiveSummary({ group, cls, live, wide, onBack, onReopen }: { group?: Group; cls: GroupClass; live?: LiveState; wide: boolean; onBack: () => void; onReopen?: () => void }) {
+export function LiveSummary({ group, cls, live, wide, onBack, onReopen, onOpenClass }: { /** Powtórzone zajęcia: otwiera nowy termin. */ onOpenClass?: (id: string) => void; group?: Group; cls: GroupClass; live?: LiveState; wide: boolean; onBack: () => void; onReopen?: () => void }) {
   const { db, apply } = useStore();
   const sum = cls.summary as ClassSummary | undefined;
   const [opts, setOpts] = useState<MessageOpts>({ records: true, next: true, table: false });
@@ -203,6 +204,7 @@ export function LiveSummary({ group, cls, live, wide, onBack, onReopen }: { grou
           )}
         </div>
       </div>
+      {onOpenClass && <RepeatClassCard cls={cls} group={group} onOpenClass={onOpenClass} />}
       <button type="button" className="btn btn-secondary btn-lg btn-block" onClick={onBack}>
         Gotowe
       </button>

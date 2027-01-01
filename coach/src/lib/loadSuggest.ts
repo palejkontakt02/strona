@@ -205,7 +205,8 @@ export function suggestLoads(plan: Plan, sessions: TrainingSession[], today: ISO
       seen.add(key);
       const wi = plan.weeks.indexOf(step.week);
       const all = sorted
-        .filter((s) => daysBetween(s.date, today) <= 42)
+        // przerwany w połowie („Źle się czuję”) nie mówi nic o doborze ciężaru
+        .filter((s) => !s.stopped && daysBetween(s.date, today) <= 42)
         .flatMap((s) => {
           const e = s.exercises.find((x) => x.name === pe.name);
           const sets = e ? doneSets(e) : [];
