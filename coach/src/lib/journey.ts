@@ -45,7 +45,10 @@ export function agoRows(sessions: TrainingSession[], ms: Measurement[], today: I
   const w = weightTrend(ms.filter((m) => m.date <= today && !m.hidden)).avg;
   const wa = [...w].reverse().find((p) => p.x <= addDays(then, 21) && p.x >= addDays(then, -30));
   if (wa && w.length && w[w.length - 1].x > wa.x) out.push({ label: 'Masa ciała', then: `${nf(wa.y)} kg`, now: `${nf(w[w.length - 1].y)} kg` });
-  if (upTo.some((s) => s.date <= then)) out.push({ label: 'Treningi na tydzień', then: nf(perWeek(upTo, then)), now: nf(perWeek(upTo, today)) });
+  // „wtedy” przy samym początku historii: pierwsze 4 tygodnie zamiast 4 tygodni sprzed startu (wychodziło 0,3)
+  const firstDay = upTo.reduce((m, s) => (s.date < m ? s.date : m), today);
+  const thenTo = firstDay > addDays(then, -27) ? addDays(firstDay, 27) : then;
+  if (firstDay <= then && thenTo < today) out.push({ label: 'Treningi na tydzień', then: nf(perWeek(upTo, thenTo)), now: nf(perWeek(upTo, today)) });
   return out;
 }
 

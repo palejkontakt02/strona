@@ -1,3 +1,4 @@
+import { stopInPreview } from '../lib/previewStorage';
 import type { MsgMedia } from '../domain';
 import { extFor } from '../lib/chat';
 import { cloudMode } from './config';
@@ -58,6 +59,7 @@ export async function shrinkPhoto(file: Blob, max = 1600): Promise<Blob> {
 
 /** Zapisuje plik do wiadomości i zwraca załącznik. Wideo musi już mieścić się w limicie (fitVideoFile w SetVideo). `trainerOnly`: zdjęcie / nagranie głosowe widoczne tylko dla trenera. */
 export async function saveChatMedia(blob: Blob, kind: MsgMedia['kind'], clientId: string, dur?: number, opts: { trainerOnly?: boolean; name?: string } = {}): Promise<MsgMedia> {
+  stopInPreview();
   const extra = { ...(dur != null && Number.isFinite(dur) ? { dur: Math.round(dur * 10) / 10 } : {}), ...(opts.name ? { name: opts.name.slice(0, 120) } : {}) };
   if (kind === 'video') {
     const file = blob instanceof File ? blob : new File([blob], `film.${extFor(blob.type)}`, { type: blob.type || 'video/mp4' });

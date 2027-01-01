@@ -220,7 +220,7 @@ export function TrainerTab({ client, mode }: { client: Client; mode: 'client' | 
   const { profile } = useTrainerProfile();
   return (
     <div className="trainer-tab">
-      {!preview && <ClassLiveCard client={client} />}
+      <ClassLiveCard client={client} />
       <TrainerCard />
       <VacationBanner profile={profile} />
       {/* rozmowa to główny powód wejścia — skrót na samej górze (płatności i wizyty niżej) */}

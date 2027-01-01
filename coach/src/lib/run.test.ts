@@ -21,6 +21,9 @@ describe('buildRunExercise', () => {
     const r = buildRunExercise(ex([g({ load: '100' }), g({ type: 'Drop set', load: '-10%' }), g({ type: 'Drop set', load: '-10%' })]), []);
     expect(r.sets.map((s) => s.load)).toEqual(['100', '90', '80']);
   });
+  it('po wycięciu tempa nie zostaje kropka na początku wskazówki', () => {
+    expect(buildRunExercise(ex([g({})], 'tempo 3-1-X-0. Trzymaj plecy'), []).notes).toBe('Trzymaj plecy');
+  });
   it('extracts tempo from notes', () => {
     const r = buildRunExercise(ex([g({})], 'Tempo 3-1-X-0, pauza'), []);
     expect(r.tempo).toEqual([3, 1, 1, 0]);

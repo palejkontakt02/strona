@@ -4,7 +4,7 @@ import type { Client } from '../../domain';
 import { plural } from '../../format';
 import { absentWeek } from '../../lib/absence';
 import { badges } from '../../lib/badges';
-import { addDays } from '../../lib/dates';
+import { addDays, localDay } from '../../lib/dates';
 import { monthTitle, monthWeights, type MonthReport } from '../../lib/monthReport';
 import { signedPl } from '../../lib/progressBase';
 import { attendance, mostMissed, quarterGrid, weekRun, yearGrid, type DayState, type YearWeekState } from '../../lib/regularity';
@@ -298,7 +298,7 @@ export function ReportPage({ top, report, firstName, weights, nextYm, foot }: { 
           <p className="mp-quote">{report.note}</p>
           <p className="mp-sign">
             {report.by ? `${report.by} · ` : ''}
-            {dLong(report.sentAt.slice(0, 10))}
+            {dLong(localDay(report.sentAt))}
           </p>
         </div>
       )}

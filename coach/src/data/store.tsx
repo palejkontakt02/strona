@@ -9,8 +9,8 @@ import { emailTrainer } from './mail';
 import { useDialog } from '../components/useDialog';
 import { applyChanges, revertChanges, withEntry, type Change, type ClientEntryKind, type Db, type Repository } from './db';
 import { createEmpty, createSeed } from './seed';
-import { Outbox, isNetworkError } from './outbox';
-import { changeLabel, enqueueCall, errorText, readCalls, readRejected, writeCalls, writeRejected, type QueuedCall, type Rejected } from './callQueue';
+import { APPLY_TIMEOUT_MS, Outbox, isNetworkError, withTimeout } from './outbox';
+import { changeLabel, enqueueCall, errorText, journal, readCalls, readRejected, writeCalls, writeRejected, type QueuedCall, type Rejected } from './callQueue';
 import { vacationAutoReply } from '../lib/trainerProfile';
 import { getTrainerProfileCache } from './trainerProfile';
 import { setMuscleLibrary } from '../lib/progressMuscles';
@@ -137,6 +137,9 @@ export function StoreProvider({
   // wpisy podopiecznego bez zasięgu (funkcje bazy) i lista odrzuconych przez bazę
   const scopeRef = useRef('local');
   const callsRef = useRef<QueuedCall[]>([]);
+  /** Wpisy wysyłane właśnie wprost do bazy (też zapisane na urządzeniu, zob. journal). */
+  const inflightRef = useRef<QueuedCall[]>([]);
+  const directChain = useRef<Promise<unknown>>(Promise.resolve());
   const [callCount, setCallCount] = useState(0);
   const [rejected, setRejectedState] = useState<Rejected[]>([]);
   const rejectedRef = useRef<Rejected[]>([]);
@@ -148,7 +151,7 @@ export function StoreProvider({
   const addRejected = useCallback((r: Omit<Rejected, 'id' | 'at'>) => setRejected([...rejectedRef.current, { ...r, id: uid(), at: new Date().toISOString() }]), [setRejected]);
   const setCalls = useCallback((list: QueuedCall[]) => {
     callsRef.current = list;
-    writeCalls(scopeRef.current, list);
+    writeCalls(scopeRef.current, journal(list, inflightRef.current));
     setCallCount(list.length);
   }, []);
 
@@ -198,7 +201,7 @@ export function StoreProvider({
       }
       // zapisy offline, które jeszcze nie doszły do serwera, zostają na ekranie
       recent.current = recent.current.filter((r) => r.at > t0 - 20_000);
-      const merged = applyCalls(outbox.current.merge(next), callsRef.current);
+      const merged = applyCalls(outbox.current.merge(next), journal(callsRef.current, inflightRef.current));
       shownSeq.current = seq;
       setDb(recent.current.reduce((d, r) => (r.fx ? r.fx(d) : applyChanges(d, r.changes ?? [])), merged));
       if (!repo.stale) setFresh(true);
@@ -299,7 +302,8 @@ export function StoreProvider({
   }, []);
 
   /** Wysyła czekające zapisy offline (po kolei); po sukcesie — powiadomienie. */
-  const runCall = useCallback((c: QueuedCall) => (repo[c.method] as (...a: unknown[]) => Promise<void>).apply(repo, c.args), [repo]);
+  // bez odpowiedzi w kilkanaście sekund = brak sieci (kolejka), ekran nie czeka w nieskończoność
+  const runCall = useCallback((c: QueuedCall) => withTimeout((repo[c.method] as (...a: unknown[]) => Promise<void>).apply(repo, c.args), cloud ? APPLY_TIMEOUT_MS : 0), [repo, cloud]);
   const flushingCalls = useRef<Promise<{ sent: number; failed: number }> | null>(null);
   const flushCalls = useCallback(() => {
     if (flushingCalls.current) return flushingCalls.current;
@@ -333,21 +337,38 @@ export function StoreProvider({
     async (call: Omit<QueuedCall, 'at'>): Promise<'sent' | 'queued'> => {
       const c: QueuedCall = { ...call, at: new Date().toISOString() };
       if (!cloud) return (await runCall(c), 'sent');
-      if (callsRef.current.length) {
-        // starsze wpisy czekają — nowy staje za nimi (kolejność zapisów zostaje)
-        setCalls(enqueueCall(callsRef.current, c));
-        void flushCalls();
-        return 'queued';
-      }
-      try {
-        await runCall(c);
-        keep((d) => applyCalls(d, [c]));
-        return 'sent';
-      } catch (e) {
-        if (!isNetworkError(e)) throw e;
-        setCalls(enqueueCall(callsRef.current, c));
-        return 'queued';
-      }
+      const mark = (list: QueuedCall[]) => {
+        inflightRef.current = list;
+        writeCalls(scopeRef.current, journal(callsRef.current, list));
+      };
+      mark([...inflightRef.current, c]);
+      // po kolei: dwie wersje tego samego wpisu w locie mogłyby dojść do bazy w odwrotnej kolejności
+      const job = directChain.current.then(async (): Promise<'sent' | 'queued'> => {
+        const done = () => inflightRef.current.filter((x) => x !== c);
+        if (callsRef.current.length) {
+          // starsze wpisy czekają — nowy staje za nimi (kolejność zapisów zostaje)
+          inflightRef.current = done();
+          setCalls(enqueueCall(callsRef.current, c));
+          void flushCalls();
+          return 'queued';
+        }
+        try {
+          await runCall(c);
+          keep((d) => applyCalls(d, [c]));
+          mark(done());
+          return 'sent';
+        } catch (e) {
+          if (!isNetworkError(e)) {
+            mark(done());
+            throw e;
+          }
+          inflightRef.current = done();
+          setCalls(enqueueCall(callsRef.current, c));
+          return 'queued';
+        }
+      });
+      directChain.current = job.catch(() => undefined);
+      return job;
     },
     [cloud, runCall, setCalls, flushCalls, keep],
   );
@@ -495,6 +516,11 @@ export function StoreProvider({
   const saveClientEntry = useCallback(
     async (clientId: string, kind: ClientEntryKind, entry: WeeklyReport | ProgressPhoto | DayLog | import('../domain').ConsentEntry | import('../domain').Absence | import('../domain').ExNote | import('../lib/dayExtra').DayExtra, okMessage?: string) => {
       const ekey = (x: { id?: string; date?: string }) => x.id ?? x.date;
+      if (kind === 'consents' && cloud && scopeRef.current.startsWith('trainer')) {
+        // baza przyjmuje zgody (RODO) tylko z konta podopiecznego
+        toast('Zgodę może dać albo cofnąć tylko podopieczny, po zalogowaniu na swoim telefonie.');
+        return false;
+      }
       const prevEntry = ((db?.clients.find((c) => c.id === clientId)?.[kind] ?? []) as { id?: string; date?: string }[]).find((x) => ekey(x) === ekey(entry as { id?: string; date?: string }));
       const upd = (list: unknown) => withEntry((list ?? []) as { id?: string; date?: string }[], entry as { id?: string; date?: string });
       setDb((cur) => (cur ? { ...cur, clients: cur.clients.map((c) => (c.id === clientId ? { ...c, [kind]: upd(c[kind]) } : c)) } : cur));
@@ -518,7 +544,7 @@ export function StoreProvider({
         return false;
       }
     },
-    [db, viaQueue, toast],
+    [db, viaQueue, toast, cloud],
   );
 
   // odhaczenia zapisywane po kolei — szybkie stuknięcia nie wyprzedzają się w sieci
@@ -664,6 +690,11 @@ export function StoreProvider({
   const classSignup = useCallback(
     async (clientId: string, ref: import('../lib/groups').ClassRef, on: boolean) => {
       if (!repo.classSignup) return null;
+      if (cloud && scopeRef.current.startsWith('trainer')) {
+        // podgląd trybu podopiecznego u trenera: baza przyjmuje ten zapis tylko z konta podopiecznego
+        toast('Tutaj zapisuje się tylko sam podopieczny. Ty dopiszesz go w Kalendarzu, na liście tych zajęć.');
+        return null;
+      }
       try {
         const saved = await repo.classSignup(clientId, ref, on);
         const fx = (cur: Db): Db => applyChanges(cur, [{ op: 'put', col: 'group_classes', item: saved }]);
@@ -676,7 +707,7 @@ export function StoreProvider({
         return null;
       }
     },
-    [repo, toast, keep],
+    [repo, toast, keep, cloud],
   );
   const markAnn = useCallback(
     async (clientId: string, groupId: string, annId: string, reply?: string) => {
@@ -939,6 +970,8 @@ export function ReadOnlyStore({ children, message = 'To tylko podgląd. Nic się
     };
     return {
       ...v,
+      // pliki nie są w podglądzie wysyłane (lib/previewStorage.ts): zamiast „sprawdź połączenie” prawdziwy powód
+      toast: (m, action) => v.toast(/^Nie udało się (wysłać|zapisać)/.test(m) ? message : m, action),
       apply: no,
       reset: noVoid,
       importDb: noVoid,

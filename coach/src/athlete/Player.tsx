@@ -152,6 +152,15 @@ interface Finish {
 /** Ćwiczenie na stronę: czas zmiany strony między lewą a prawą (s). */
 const SWITCH_SEC = 5;
 
+/** Ból zgłoszony w trakcie treningu (`stop` — trening przerwany). */
+interface PainStop {
+  level: number;
+  spots: PainSpot[];
+  exName: string;
+  exIndex: number;
+  stop: boolean;
+}
+
 interface Hold {
   end: number;
   total: number;
@@ -232,27 +241,53 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   // podsumowanie (wysiłek, ból, notatka) przeżywa odświeżenie strony / zamknięcie aplikacji — szkic na tym urządzeniu
   const finishKey = `fitowa-finish:${client.id}`;
   const finishTag = `${run.startedAt}|${run.editSessionId ?? ''}|${mode}`;
+  // id nowego treningu ustalone przy otwarciu podsumowania (i zapisane w szkicu) — ponowiony zapis nadpisuje ten sam trening, nie dubluje
+  const newIdRef = useRef<string | null>(null);
   const [finish, setFinish] = useState<Finish | null>(() => {
     try {
-      const v = JSON.parse(localStorage.getItem(finishKey) || 'null') as { tag?: string; f?: Finish } | null;
-      return v?.tag === finishTag && v.f ? v.f : null;
+      const v = JSON.parse(localStorage.getItem(finishKey) || 'null') as { tag?: string; f?: Finish; sid?: string } | null;
+      if (v?.tag !== finishTag || !v.f) return null;
+      newIdRef.current = v.sid ?? null;
+      return v.f;
     } catch {
       return null;
     }
   });
   useEffect(() => {
     try {
-      if (finish) localStorage.setItem(finishKey, JSON.stringify({ tag: finishTag, f: finish }));
+      if (finish) localStorage.setItem(finishKey, JSON.stringify({ tag: finishTag, f: finish, sid: newIdRef.current ?? undefined }));
       else localStorage.removeItem(finishKey);
     } catch {
       // bez szkicu
     }
   }, [finish, finishKey, finishTag]);
+  // zgłoszony w trakcie ból i id zarezerwowane dla tego treningu (wiadomość do trenera już na nie wskazuje) też przeżywają odświeżenie
+  const painKey = `fitowa-painstop:${client.id}`;
+  const painTag = `${run.startedAt}|${mode}`;
+  const painDraft = useRef<{ ps?: PainStop; sid?: string } | null | undefined>(undefined);
+  if (painDraft.current === undefined) {
+    try {
+      const v = JSON.parse(localStorage.getItem(painKey) || 'null') as { tag?: string; ps?: PainStop; sid?: string } | null;
+      painDraft.current = v?.tag === painTag ? v : null;
+    } catch {
+      painDraft.current = null;
+    }
+  }
+  // id treningu zarezerwowane przy „Przerwij, bo boli” / pytaniu do trenera — wiadomość wskazuje na ten zapis
+  const painSidRef = useRef<string | null>(painDraft.current?.sid ?? null);
+  const keepPain = () => {
+    try {
+      if (!run.editSessionId && (painStop || painSidRef.current)) localStorage.setItem(painKey, JSON.stringify({ tag: painTag, ps: painStop ?? undefined, sid: painSidRef.current ?? undefined }));
+    } catch {
+      // bez zapamiętania
+    }
+  };
   /** Koniec treningu: szkice na tym urządzeniu nie są już potrzebne (komponent zaraz znika, efekty nie zdążą). */
   const dropDrafts = () => {
     try {
       localStorage.removeItem(finishKey);
       localStorage.removeItem(restKey);
+      localStorage.removeItem(painKey);
     } catch {
       /* ignoruj */
     }
@@ -316,7 +351,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   const [painFor, setPainFor] = useState<number | null>(null);
   // po zgłoszeniu bólu bez przerywania: krótka informacja, co dalej
   const [painAck, setPainAck] = useState<{ level: number; skipped: boolean } | null>(null);
-  const [painStop, setPainStop] = useState<{ level: number; spots: PainSpot[]; exName: string; exIndex: number; stop: boolean } | null>(null);
+  const [painStop, setPainStop] = useState<PainStop | null>(() => painDraft.current?.ps ?? null);
+  useEffect(() => keepPain(), [painStop]); // eslint-disable-line react-hooks/exhaustive-deps
   // notatka podopiecznego do ćwiczenia (indeks ćwiczenia w edycji)
   const [noteFor, setNoteFor] = useState<number | null>(null);
   // widok „jedno ćwiczenie na ekranie” (podopieczny); „table” = tabela wszystkich serii
@@ -631,10 +667,6 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   // jeden zapis naraz: przy słabym zasięgu zapis trwa, a kolejne naciśnięcia nie mogą tworzyć kolejnych treningów
   const savingRef = useRef(false);
   const [saving, setSaving] = useState(false);
-  // id nowego treningu ustalone przy otwarciu podsumowania — ponowiony zapis nadpisuje ten sam trening, nie dubluje
-  const newIdRef = useRef<string | null>(null);
-  // id treningu zarezerwowane przy „Przerwij, bo boli” — wiadomość do trenera wskazuje na ten zapis
-  const painSidRef = useRef<string | null>(null);
   const save = async () => {
     if (savingRef.current) return;
     savingRef.current = true;
@@ -828,6 +860,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       // na tym ekranie i powrót nie zapisze go drugi raz
       setRest(null);
       setHold(null);
+      dropDrafts();
       setRun({ ...run, editSessionId: session.id });
       setDoneInfo(summary);
       return;
@@ -865,7 +898,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     showFinish();
   };
   const showFinish = (ps = painStop) => {
-    newIdRef.current = painSidRef.current; // nowe podsumowanie = nowy trening (albo zarezerwowany przy zgłoszeniu bólu)
+    newIdRef.current = painSidRef.current ?? uid(); // nowe podsumowanie = nowy trening (albo zarezerwowany przy zgłoszeniu bólu)
     const charge = defaultCharge(client, sessionsOf(db, client.id));
     if (editing) {
       setFinish({
@@ -2008,6 +2041,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
           onAsk={(k, i) => {
             // pytanie trafia do rozmowy z odnośnikiem do tego treningu (id zarezerwowane jak przy zgłoszeniu bólu)
             if (!run.editSessionId) painSidRef.current ??= uid();
+            keepPain();
             setAskFor({ k, i });
           }}
           onCant={setCantFor}
@@ -2171,6 +2205,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             const k = helpFor;
             setHelpFor(null);
             if (!run.editSessionId) painSidRef.current ??= uid();
+            keepPain();
             setAskFor({ k, i: Math.max(0, run.ex[k].sets.findIndex((x) => !x.done)) });
           }}
         />
@@ -3002,10 +3037,12 @@ function AddExercise({
   );
   const [name, setName] = useState('');
   const [sets, setSets] = useState('3');
-  const [reps, setReps] = useState('8');
+  const [repsIn, setReps] = useState<string | null>(null);
   const [timedOverride, setTimed] = useState<boolean | null>(null);
   // „na czas” — z nazwy (deska, wall sit…), chyba że zmienione ręcznie
   const timedMode = timedOverride ?? timedByName(name);
+  // dopóki nikt nic nie wpisał: 8 powtórzeń albo 30 s (też gdy „na czas” wynika z nazwy, np. „Plank”)
+  const reps = repsIn ?? (timedMode ? '30' : '8');
   const [load, setLoad] = useState('');
   const [linked, setLinked] = useState(false);
   const [bouts, setBouts] = useState('1');
@@ -3123,8 +3160,6 @@ function AddExercise({
             className={timedMode === v ? 'active' : ''}
             onClick={() => {
               setTimed(v);
-              if (v && reps === '8') setReps('30');
-              if (!v && reps === '30') setReps('8');
             }}
           >
             {v ? <><Icon name="timer" size={15} /> Na czas</> : 'Powtórzenia'}

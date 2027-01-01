@@ -7,6 +7,7 @@ import type { SetLog, TrainingSession } from '../domain';
 import { plural } from '../format';
 import { lastExerciseLog } from './lastResult';
 import { num, parseRest, secOf, sidesOf } from './parse';
+import { parseDur } from './running';
 import { nextBlockSet, runBlocks, type Run, type RunExercise, type RunSet } from './run';
 
 const nf = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 2 });
@@ -46,6 +47,8 @@ export function focusTarget(run: Run, block: number[], prefer?: { k: number; i: 
   };
   if (prefer && block.includes(prefer.k)) {
     const p = of(prefer.k, prefer.i);
+    // superseria: runda także przy serii wskazanej przez odtwarzacz (numer serii roboczej = numer rundy)
+    if (p && block.length > 1 && p.n != null) return { ...p, round: p.n - 1, rounds: Math.max(...block.map((k) => run.ex[k].sets.filter((x) => !x.warmup).length)) };
     if (p) return p;
   }
   if (block.length > 1) {
@@ -91,7 +94,7 @@ export interface RunProgress {
 }
 
 function workSec(e: RunExercise, s: RunSet): number {
-  if (e.cardio) return Math.round((num(s.reps) ?? 0) * 60) || SET_WORK_SEC;
+  if (e.cardio) return Math.round((parseDur(s.reps) ?? 0) * 60) || SET_WORK_SEC;
   if (s.unit) {
     const side = sidesOf(s.reps);
     const one = side ? side[0] + side[1] : (s.unit === 'min' ? (num(s.reps) ?? 0) * 60 : secOf(s.reps) ?? num(s.reps) ?? 0);

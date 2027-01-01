@@ -14,6 +14,13 @@ export function isAthleteDeviceKey(key: string, clientId: string): boolean {
   return (!!clientId && key.includes(clientId)) || ATHLETE_PREFIXES.some((p) => key.startsWith(p));
 }
 
+/** Trwa podgląd „Zobacz jako”: pliki podopiecznego (zdjęcia, nagrania, badania) nie są wysyłane ani kasowane. */
+export const isPreviewing = (): boolean => activeId != null;
+/** Wysyłka pliku w podglądzie: przerwana, zanim cokolwiek trafi do magazynu. */
+export function stopInPreview(): void {
+  if (isPreviewing()) throw new Error('PREVIEW');
+}
+
 type StorageLike = { setItem(key: string, value: string): void; removeItem(key: string): void };
 
 let patched: StorageLike | null = null;

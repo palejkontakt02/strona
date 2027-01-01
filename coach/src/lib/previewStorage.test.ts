@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isAthleteDeviceKey, setPreviewClient } from './previewStorage';
+import { isAthleteDeviceKey, setPreviewClient, isPreviewing, stopInPreview } from './previewStorage';
 
 const fake = () => {
   const data = new Map<string, string>();
@@ -48,5 +48,14 @@ describe('podgląd „Zobacz jako”: nic nie zapisuje się na urządzeniu', () 
     expect(data.get('fitowa-streak:abc')).toBe('5');
     expect(data.has('fitowa-streak:xyz')).toBe(false);
     setPreviewClient(null, proto);
+  });
+  it('w podglądzie pliki nie są wysyłane, po zamknięciu znowu tak', () => {
+    const { proto } = fake();
+    setPreviewClient('abc', proto);
+    expect(isPreviewing()).toBe(true);
+    expect(() => stopInPreview()).toThrow('PREVIEW');
+    setPreviewClient(null, proto);
+    expect(isPreviewing()).toBe(false);
+    expect(() => stopInPreview()).not.toThrow();
   });
 });

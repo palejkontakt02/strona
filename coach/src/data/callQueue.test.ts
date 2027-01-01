@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeLabel, enqueueCall, readCalls, writeCalls, type QueuedCall } from './callQueue';
+import { changeLabel, enqueueCall, journal, readCalls, writeCalls, type QueuedCall } from './callQueue';
 import { applyCalls } from './store';
 import { createEmpty } from './seed';
 import type { Client } from '../domain';
@@ -11,6 +11,17 @@ const mem = () => {
 const call = (key: string, method: QueuedCall['method'], args: unknown[]): QueuedCall => ({ key, method, args, label: key, at: '2026-11-29T10:00:00Z' });
 
 describe('kolejka wpisów podopiecznego', () => {
+  it('wpis w trakcie wysyłania zostaje na urządzeniu; nowsza wersja z kolejki wygrywa', () => {
+    const fly = call('meas:1', 'addMeasurement', ['c', { id: '1' }]);
+    const old = call('habit:c:2026-11-29', 'saveHabitDay', ['c', '2026-11-29', ['x']]);
+    const newer = call('habit:c:2026-11-29', 'saveHabitDay', ['c', '2026-11-29', ['x', 'y']]);
+    const st = mem();
+    writeCalls('client:1', journal([newer], [fly, old]), st);
+    // zamknięcie aplikacji w trakcie wysyłania: po starcie pomiar dalej czeka
+    expect(readCalls('client:1', st)).toEqual([fly, newer]);
+    writeCalls('client:1', journal([], []), st);
+    expect(readCalls('client:1', st)).toEqual([]);
+  });
   it('ten sam klucz — nowsza wersja w miejscu starszej', () => {
     const a = call('habit:c:2026-11-29', 'saveHabitDay', ['c', '2026-11-29', ['x']]);
     const b = call('note:1', 'addClientNote', ['c', { id: '1', text: 'hej', at: '' }]);

@@ -1,3 +1,4 @@
+import { isPreviewing, stopInPreview } from '../lib/previewStorage';
 import { cloudMode } from './config';
 import { supabase } from './supabase';
 
@@ -64,6 +65,7 @@ async function shrinkImage(file: File): Promise<Blob> {
 
 /** Zapisuje plik i zwraca odnośnik, typ i rozmiar po zmniejszeniu. */
 export async function saveClientFile(file: File, clientId: string): Promise<{ ref: string; type: string; size: number }> {
+  stopInPreview();
   const blob = isImage(file.type, file.name) ? await shrinkImage(file) : file;
   const type = blob.type || file.type || (isPdf('', file.name) ? 'application/pdf' : 'image/jpeg');
   const ext = type === 'application/pdf' ? 'pdf' : type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : /hei[cf]/i.test(type + file.name) ? 'heic' : 'jpg';
@@ -95,6 +97,7 @@ export async function fileUrl(ref: string): Promise<string> {
 
 /** Usuwa plik z magazynu (błąd pomijany — odnośnik i tak znika z ankiety). */
 export async function deleteClientFile(ref: string): Promise<void> {
+  if (isPreviewing()) return; // podgląd „Zobacz jako”: plik podopiecznego zostaje
   try {
     if (ref.startsWith('sb:')) await supabase.storage.from(FILE_BUCKET).remove([ref.slice(3)]);
     else if (ref.startsWith('idb:')) await idbDo('readwrite', (s) => s.delete(ref.slice(4)));

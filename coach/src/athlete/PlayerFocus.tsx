@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Sheet } from '../components/Sheet';
 import { Icon } from '../components/ui';
 import type { SetLog } from '../domain';
@@ -192,6 +192,12 @@ export interface FocusProps {
   /** Dotychczasowy widok bloku (cardio: czas, dystans, tętno), gdy bloku nie da się pokazać dużymi liczbami. */
   classic?: ReactNode;
 }
+
+/** Duża liczba mieści się w polu: im dłuższy wpis, tym mniejsze cyfry (przecinek liczy się za pół). */
+const fitDigits = (v: string): CSSProperties | undefined => {
+  const n = v.length - (v.match(/[.,:/]/g)?.length ?? 0) / 2;
+  return n > 3.5 ? ({ ['--pf-k' as string]: Math.max(0.35, 3.1 / n).toFixed(2) }) : undefined;
+};
 
 export function PlayerFocus(p: FocusProps) {
   const { run, blocks, bi, block, rest } = p;
@@ -440,6 +446,7 @@ export function PlayerFocus(p: FocusProps) {
             <input
               className={`pf-in ${s.sug && !s.edited ? 'is-sug' : ''}`}
               inputMode="decimal"
+              style={fitDigits(commaNum(s.load) || (kgBase > 0 ? kgText(kgBase) : ''))}
               value={commaNum(s.load)}
               placeholder={kgBase > 0 ? kgText(kgBase) : '0'}
               onFocus={(ev) => ev.currentTarget.select()}
@@ -458,6 +465,7 @@ export function PlayerFocus(p: FocusProps) {
           <input
             className="pf-in"
             inputMode={plainReps && !e.perSide ? 'numeric' : 'text'}
+            style={fitDigits(s.reps)}
             value={s.reps}
             placeholder="0"
             onFocus={(ev) => ev.currentTarget.select()}
