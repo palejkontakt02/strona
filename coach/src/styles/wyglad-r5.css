@@ -1408,3 +1408,21 @@
   color: var(--color-text);
   opacity: 1;
 }
+
+/* Komputer: lista podopiecznych jest wąska, więc imię i nazwisko zawija się do drugiej linii zamiast się ucinać. */
+@media (min-width: 900px) {
+  :root:is([data-style='ios'], [data-style='sport']) .client-list .client-card .client-card-top strong {
+    white-space: normal;
+    overflow: visible;
+    font-size: 14px;
+    line-height: 1.2;
+  }
+  :root:is([data-style='ios'], [data-style='sport']) .client-list .client-card {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+  :root:is([data-style='ios'], [data-style='sport']) .client-list .client-right b:is(.cr-red, .cr-warn, .cr-today) {
+    padding: 2px 8px;
+    font-size: 11.5px;
+  }
+}
