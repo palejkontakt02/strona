@@ -5417,3 +5417,110 @@ end $$;
 revoke execute on function public.push_on_sessions() from public, anon, authenticated;
 
 notify pgrst, 'reload schema';
+
+-- ------------------------------------------------------------------------------------------------------------
+-- 74. (styczeń 2027) Ustawienia podopiecznego i „Co było inaczej”. Można uruchomić ponownie.
+--     a) clients.data.prefs: krótkie wybory podopiecznego, po jednym wpisie na rodzaj (id):
+--          newStart   { from, praise, showLife }   data nowego startu rekordów (bez powodu)
+--          hideWeight { on }                       „Nie pokazuj mi wagi”
+--          illness    { absence, step, at, done }  krok powrotu po chorobie (bez odpowiedzi na pytania)
+--        Zapisuje podopieczny (tylko u siebie) albo trener: save_athlete_pref. Zapis całego profilu przez
+--        trenera tej listy nie cofa (strażnik guard_client_entries74). Współpracownicy jej nie dostają
+--        (staff_client_view oddaje tylko wymienione pola, prefs wśród nich nie ma).
+--     b) client_day_tags: znaczniki dnia (alkohol, podróż, nocna zmiana, stres) w OSOBNEJ tabeli, bo clients
+--        trener czyta w całości. Czyta i pisze tylko sam podopieczny. Trener dostaje je wyłącznie z funkcji
+--        day_tags_for_trainer: zwykłe znaczniki, gdy share = true, alkohol tylko przy osobnej zgodzie
+--        (share_alcohol = true, domyślnie false). Dzień, w którym jest tylko ukryty alkohol, w ogóle nie
+--        wychodzi z bazy, więc trener nie wie nawet, że coś ukryto.
+-- ------------------------------------------------------------------------------------------------------------
+create or replace function public.save_athlete_pref(p_client_id text, p_kind text, p_entry jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  k text;
+  e jsonb;
+begin
+  perform set_config('fitowa.rpc', '1', true); -- zapis przez funkcję podopiecznego (jak save_day_extra)
+  if not (coalesce(is_trainer(), false) or p_client_id in (select my_client_ids())) then raise exception 'Brak dostępu'; end if;
+  if p_kind is distinct from 'prefs' then raise exception 'Nieznany rodzaj wpisu: %', p_kind; end if;
+  if jsonb_typeof(p_entry) is distinct from 'object' or pg_column_size(p_entry) > 2048 then raise exception 'Nieprawidłowy wpis'; end if;
+  k := p_entry ->> 'id';
+  if k = 'newStart' then
+    e := jsonb_build_object('id', k);
+    if jsonb_typeof(p_entry -> 'from') = 'string' then
+      if (p_entry ->> 'from') !~ '^\d{4}-\d{2}-\d{2}$' or (p_entry ->> 'from')::date > current_date + 1 then raise exception 'Zła data'; end if;
+      e := e || jsonb_build_object('from', p_entry ->> 'from',
+        'praise', coalesce(p_entry -> 'praise' <> 'false'::jsonb, true),
+        'showLife', coalesce(p_entry -> 'showLife' <> 'false'::jsonb, true));
+    end if;
+  elsif k = 'hideWeight' then
+    e := jsonb_build_object('id', k, 'on', coalesce(p_entry -> 'on' = 'true'::jsonb, false));
+  elsif k = 'illness' then
+    if coalesce(p_entry ->> 'absence', '') !~ '^[A-Za-z0-9_-]{1,64}$' or coalesce(p_entry ->> 'step', '') !~ '^[123]$'
+       or coalesce(p_entry ->> 'at', '') !~ '^\d{4}-\d{2}-\d{2}$' or (p_entry ->> 'at')::date > current_date + 1 then
+      raise exception 'Nieprawidłowy krok powrotu'; end if;
+    e := jsonb_build_object('id', k, 'absence', p_entry ->> 'absence', 'step', (p_entry ->> 'step')::int, 'at', p_entry ->> 'at',
+      'done', coalesce(p_entry -> 'done' = 'true'::jsonb, false));
+  else
+    raise exception 'Nieznane ustawienie';
+  end if;
+  update clients
+  set data = jsonb_set(data, array['prefs'],
+        coalesce((select jsonb_agg(x order by ord)
+                  from jsonb_array_elements(case when jsonb_typeof(data -> 'prefs') = 'array' then data -> 'prefs' else '[]'::jsonb end) with ordinality t(x, ord)
+                  where x ->> 'id' in ('newStart', 'hideWeight', 'illness') and x ->> 'id' <> k), '[]'::jsonb)
+        || jsonb_build_array(e)),
+      updated_at = now()
+  where id = p_client_id;
+end $$;
+revoke all on function public.save_athlete_pref(text, text, jsonb) from public, anon;
+grant execute on function public.save_athlete_pref(text, text, jsonb) to authenticated;
+
+-- Strażnik: listę prefs zmienia tylko save_athlete_pref.
+create or replace function public.guard_client_entries74() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if coalesce(current_setting('fitowa.rpc', true), '') = '1' then return new; end if;
+  new.data := (new.data - 'prefs')
+    || case when old.data ? 'prefs' then jsonb_build_object('prefs', old.data -> 'prefs') else '{}'::jsonb end;
+  return new;
+end $$;
+revoke all on function public.guard_client_entries74() from public, anon, authenticated;
+drop trigger if exists guard_client_entries74 on public.clients;
+create trigger guard_client_entries74 before update on public.clients
+  for each row execute function public.guard_client_entries74();
+
+create table if not exists public.client_day_tags (
+  client_id text not null references public.clients(id) on delete cascade,
+  date date not null check (date >= date '2020-01-01'),
+  tags text[] not null default '{}' check (tags <@ array['alkohol', 'podroz', 'nocna', 'stres']::text[] and cardinality(tags) <= 4),
+  share boolean not null default true,
+  share_alcohol boolean not null default false,
+  updated_at timestamptz not null default now(),
+  primary key (client_id, date)
+);
+alter table public.client_day_tags enable row level security;
+drop policy if exists trainer_all on public.client_day_tags;
+drop policy if exists own_day_tags on public.client_day_tags;
+create policy own_day_tags on public.client_day_tags for all to authenticated
+  using (client_id in (select public.my_client_ids()))
+  with check (client_id in (select public.my_client_ids()));
+revoke all on public.client_day_tags from public, anon, authenticated;
+grant select, insert, update, delete on public.client_day_tags to authenticated;
+-- połączone aplikacje (sekcja 33) tylko czytają, także tę tabelę
+drop trigger if exists zz_block_oauth_writes on public.client_day_tags;
+create trigger zz_block_oauth_writes before insert or update or delete on public.client_day_tags
+  for each row execute function public.block_oauth_writes();
+
+create or replace function public.day_tags_for_trainer(p_client_id text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('date', d.date, 'tags', to_jsonb(d.seen)) order by d.date), '[]'::jsonb)
+  from (
+    select t.date, array(select x from unnest(t.tags) x where case when x = 'alkohol' then t.share_alcohol else t.share end) as seen
+    from client_day_tags t
+    where t.client_id = p_client_id and t.date > current_date - 400 and (select public.is_trainer())
+  ) d
+  where cardinality(d.seen) > 0;
+$$;
+revoke all on function public.day_tags_for_trainer(text) from public, anon;
+grant execute on function public.day_tags_for_trainer(text) to authenticated;
+notify pgrst, 'reload schema';

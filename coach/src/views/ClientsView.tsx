@@ -15,7 +15,7 @@ import { needsReview } from '../data/videos';
 import { ago, ageOf, fmtDay, fmtWeekday, normalize, yearsText } from '../format';
 import { clientAlerts } from '../lib/alerts';
 import { skipAlerts } from '../lib/plan';
-import { healthFlags, trainerNotesOf } from './client/Health';
+import { notesFlags, trainerNotesOf } from './client/Health';
 import { todayISO } from '../lib/dates';
 import { trainerUnread } from '../lib/comms';
 import { useNav, type ClientTab } from '../nav';
@@ -108,7 +108,7 @@ export function ClientsView() {
       filter === 'Aktywni'
         ? !!q || c.status === 'aktywny'
         : filter === 'Z alertem'
-          ? c.status === 'aktywny' && clientAlerts(c, sessionsOf(db, c.id), today, [...healthFlags(trainerNotesOf(db.trainer_notes, c.id).health, c.intake), ...skipAlerts(plansOf(db, c.id), today, sessionsOf(db, c.id))]).length > 0
+          ? c.status === 'aktywny' && clientAlerts(c, sessionsOf(db, c.id), today, [...notesFlags(trainerNotesOf(db.trainer_notes, c.id), c.intake), ...skipAlerts(plansOf(db, c.id), today, sessionsOf(db, c.id))]).length > 0
           : filter === 'Dziś'
             ? db.appointments.some((a) => a.clientId === c.id && a.date === today && a.status !== 'cancel')
             : true,
@@ -164,7 +164,7 @@ export function ClientsView() {
         ) : (
         <ul className="client-list">
           {list.map((c) => {
-            const alerts = c.status === 'aktywny' ? clientAlerts(c, sessionsOf(db, c.id), today, [...healthFlags(trainerNotesOf(db.trainer_notes, c.id).health, c.intake), ...skipAlerts(plansOf(db, c.id), today, sessionsOf(db, c.id))]) : [];
+            const alerts = c.status === 'aktywny' ? clientAlerts(c, sessionsOf(db, c.id), today, [...notesFlags(trainerNotesOf(db.trainer_notes, c.id), c.intake), ...skipAlerts(plansOf(db, c.id), today, sessionsOf(db, c.id))]) : [];
             const red = alerts.some((a) => a.level === 'red');
             // najbliższa zaplanowana wizyta — tylko do wyświetlenia na karcie
             const next = db.appointments

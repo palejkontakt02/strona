@@ -1,4 +1,5 @@
 /** Podekrany: ciało na jednej osi czasu (148), porównanie wtedy i dziś (50), moje cele (52), moja droga (150). */
+import { HideWeightSwitch } from './NoWeight';
 import { useMemo, useState } from 'react';
 import type { Client } from '../../domain';
 import { plural, uid } from '../../format';
@@ -137,6 +138,7 @@ export function BodyScreen({ client, onBack, onMeasure }: Common & { onMeasure: 
           </button>
         </div>
       )}
+      <HideWeightSwitch client={client} />
     </>
   );
 }

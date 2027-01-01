@@ -1,3 +1,4 @@
+import { weightHidden } from '../lib/athletePrefs';
 import { hasConsent } from '../lib/rodo';
 import { useEffect, useState } from 'react';
 import type { Client, WeeklyReport } from '../domain';
@@ -55,6 +56,7 @@ function ReportForm({ client, onClose }: { client: Client; onClose: () => void }
   const [steps, setSteps] = useState(draft?.steps ?? '');
   const [files, setFiles] = useState<PoseFiles>({});
   const [busy, setBusy] = useState(false);
+  const [hidden, setHidden] = useState(!!draft?.weight);
   const questions = [...new Set((client.reportQuestions ?? []).map((q) => q.trim()).filter(Boolean))].slice(0, 10);
   // odpowiedzi po treści pytania — zmiana listy pytań w trakcie wypełniania nie przestawia odpowiedzi
   const [ans, setAns] = useState<Record<string, string>>(draft?.ans ?? {});
@@ -116,7 +118,8 @@ function ReportForm({ client, onClose }: { client: Client; onClose: () => void }
         <div className="wr-two">
           <label className="field">
             <span>Waga (kg)</span>
-            <input className="input" inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} placeholder={prev?.weight != null ? `ostatnio ${fnum(prev.weight)}` : 'np. 72,4'} aria-label="Waga (kg)" />
+            {/* „Nie pokazuj mi wagi”: po wpisaniu liczba zamienia się w kropki */}
+            <input className="input" inputMode="decimal" type={weightHidden(client) && hidden ? 'password' : 'text'} autoComplete="off" onFocus={() => setHidden(false)} onBlur={() => setHidden(!!weight.trim())} value={weight} onChange={(e) => setWeight(e.target.value)} placeholder={prev?.weight != null ? `ostatnio ${fnum(prev.weight)}` : 'np. 72,4'} aria-label="Waga (kg)" />
           </label>
           <label className="field">
             <span>Kroki dziennie (średnio)</span>
@@ -158,7 +161,7 @@ function ReportForm({ client, onClose }: { client: Client; onClose: () => void }
         </label>
         <div className="field">
           <span>Zdjęcia sylwetki (opcjonalnie)</span>
-          <PosePicker files={files} onChange={setFiles} />
+          <PosePicker files={files} onChange={setFiles} client={client} />
         </div>
       </div>
       <button className="btn btn-primary btn-block" disabled={busy || (!filled && !weight.trim() && !r.comment?.trim() && !win.trim() && !help.trim() && !answers.length)} onClick={() => void save()}>

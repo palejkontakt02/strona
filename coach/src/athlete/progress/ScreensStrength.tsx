@@ -1,4 +1,10 @@
 /** Podekrany siły w Postępach: wynik postępu (142), tablica rekordów (143), wykres ćwiczenia (58), mapa siły (144). */
+import { TagPath } from '../DayTags';
+import { useOwnApp } from '../ownApp';
+import { useDayTags } from '../../data/dayTags';
+import { newStartOf } from '../../lib/athletePrefs';
+import { markText, marksFor, TAG_LABEL, trendWord } from '../../lib/dayTags';
+import { NewStartSetup, ReturnBoard, ReturnDetail } from './NewStart';
 import { useMemo, useState } from 'react';
 import type { Client } from '../../domain';
 import { Icon } from '../../components/ui';
@@ -140,7 +146,14 @@ export function RecordsScreen({ client, onBack, near, nextName, onChart }: Commo
   const [mode, setMode] = useState<'top' | 'e1'>('top');
   const [detail, setDetail] = useState<string | null>(null);
   const [share, setShare] = useState(false);
+  const [setup, setSetup] = useState(false);
+  const [reps, setReps] = useState(false);
+  const start0 = newStartOf(client);
   const rows = useMemo(() => recordBoard(data.sessions, today, 8), [data.sessions, today]);
+  if (setup) return <NewStartSetup client={client} onBack={() => setSetup(false)} />;
+  // 193: po nowym starcie ćwiczenie pokazuje najlepszy wynik od powrotu, rekord życia niżej
+  if (detail && start0 && !reps) return <ReturnDetail name={detail} client={client} back="Moje rekordy" onBack={() => setDetail(null)} onEdit={() => setSetup(true)} onAll={() => setReps(true)} />;
+  if (detail && start0) return <RepsDetail name={detail} client={client} onBack={() => setReps(false)} onChart={() => onChart(detail)} />;
   if (detail) return <RepsDetail name={detail} client={client} onBack={() => setDetail(null)} onChart={() => onChart(detail)} />;
   const start = data.sessions.length ? [...data.sessions].sort((a, b) => a.date.localeCompare(b.date))[0].date : null;
   return (
@@ -158,7 +171,19 @@ export function RecordsScreen({ client, onBack, near, nextName, onChart }: Commo
         }
       />
       {share && <RecordsShareSheet rows={rows} firstName={client.name.trim().split(/\s+/)[0]} onClose={() => setShare(false)} />}
-      <h2 className="mp-title">Moje rekordy</h2>
+      <div className="between">
+        <h2 className="mp-title">Moje rekordy</h2>
+        <button type="button" className="mp-toplink zd-edit" onClick={() => setSetup(true)}>
+          <Icon name="edit" size={16} /> nowy start
+        </button>
+      </div>
+      {start0 ? (
+        <>
+          <p className="mp-muted mp-lead">liczone od {dLong(start0.from, true)}</p>
+          <ReturnBoard client={client} onPick={setDetail} />
+        </>
+      ) : (
+        <>
       <Pick
         options={[
           ['top', 'najcięższa seria'],
@@ -203,6 +228,8 @@ export function RecordsScreen({ client, onBack, near, nextName, onChart }: Commo
         </div>
       )}
       {mode === 'e1' && rows.length > 0 && <p className="mp-muted mp-small">Szacowane maksimum to wyliczenie z ciężaru i powtórzeń najlepszej serii, nie próba na jedno powtórzenie.</p>}
+        </>
+      )}
       {near && (
         <div className="mp-card mp-near">
           <div className="mp-stall-head">
@@ -283,7 +310,7 @@ function RepsDetail({ name, client, onBack, onChart }: { name: string; client: C
 
 /* ---------- 58: wykres jednego ćwiczenia ---------- */
 
-const CHART_RANGES: RangeKey[] = ['3m', '6m', '12m'];
+const CHART_RANGES: RangeKey[] = ['4w', '3m', '6m', '12m'];
 
 export function ExerciseChartScreen({ client, onBack, name, onName }: Common & { name: string | null; onName: (n: string) => void }) {
   const { data, today } = useProgress(client);
@@ -301,6 +328,10 @@ export function ExerciseChartScreen({ client, onBack, name, onName }: Common & {
   const from = rangeFrom(range, today);
   const ch = useMemo(() => (ex ? exerciseChart(data.sessions, ex, from, today) : null), [data.sessions, ex, from, today]);
   const day = ch?.pts.find((p) => p.date === sel) ?? null;
+  // 195: znaczniki „co było inaczej” pod wykresem; trener w podglądzie widzi tylko udostępnione
+  const tags = useDayTags(client.id, !useOwnApp());
+  const flags = useMemo(() => marksFor(ch?.pts.map((p) => p.date) ?? [], tags), [ch, tags]);
+  const flag = flags.find((f) => f.date === sel) ?? (sel ? undefined : flags[flags.length - 1]);
   return (
     <>
       <ScreenTop
@@ -331,16 +362,28 @@ export function ExerciseChartScreen({ client, onBack, name, onName }: Common & {
             }}
           />
           <div className="mp-card">
+            {flags.length > 0 && <p className="zd-trend">{trendWord(ch.pts)}</p>}
             <TrendChart
+              flags={flags.map((f) => ({ x: f.date, icon: <TagPath tag={f.tags[0]} />, label: f.tags.map((t) => TAG_LABEL[t]).join(', ') }))}
+              onFlag={setSel}
+              height={flags.length ? 206 : 170}
               pts={ch.pts.map((p) => ({ x: p.date, y: p.load }))}
               from={from}
               to={today}
               marks={ch.best ? [{ x: ch.best.date, y: ch.best.load, text: `${kgPl(ch.best.load)} kg · ${dShort(ch.best.date)}`, pill: true }] : []}
-              selected={sel ?? ch.best?.date}
+              selected={sel ?? flag?.date ?? ch.best?.date}
               onSelect={setSel}
               label={`${ex}: najcięższa seria z każdego treningu, ${rangeAgo(range)}`}
             />
           </div>
+          {flag && (
+            <div className="mp-card" key={flag.date} role="status">
+              <b>
+                {dLong(flag.date)}, {kgPl(ch.pts.find((p) => p.date === flag.date)!.load)} kg
+              </b>
+              <p className="mp-q-text">{markText(flag, ch.pts)}</p>
+            </div>
+          )}
           {ch.first && ch.best && ch.last ? (
             <>
               <div className="mp-stats">

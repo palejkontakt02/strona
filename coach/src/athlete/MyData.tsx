@@ -3,7 +3,8 @@ import { downloadXlsx } from '../lib/xlsxWrite';
 import { sessionsWorkbook, xlsxName } from '../lib/excelExport';
 import { useState } from 'react';
 import type { Client } from '../domain';
-import { useStore } from '../data/store';
+import { useRawDb, useStore } from '../data/store';
+import { useDayTags } from '../data/dayTags';
 import { sessionsOf } from '../data/ops';
 import { todayISO } from '../lib/dates';
 import { Consents } from '../components/Consents';
@@ -28,7 +29,10 @@ function download(name: string, text: string, type: string) {
  * (JSON + CSV treningów) i prośba o usunięcie konta (usuwa trener — konto podopiecznego nie ma do tego uprawnień).
  */
 export function MyData({ client, readOnly }: { client: Client; /** Podgląd trenera: bez zmian zgód i próśb. */ readOnly?: boolean }) {
-  const { db, ask, toast, saveClientEntry, sendClientNote } = useStore();
+  const { ask, toast, saveClientEntry, sendClientNote } = useStore();
+  // pełne dane, także masa ciała ukryta na ekranach (197)
+  const db = useRawDb();
+  const tags = useDayTags(client.id, readOnly);
   const [busy, setBusy] = useState(false);
   const er = erasureStatus(client);
   const nSessions = sessionsOf(db, client.id).length;
@@ -38,7 +42,7 @@ export function MyData({ client, readOnly }: { client: Client; /** Podgląd tren
     const data = exportData(db, client.id);
     if (!data) return;
     // cykl (jeśli śledzony) jest zapisany osobno od reszty danych (data/cycle.ts)
-    const out = cycle && !readOnly ? { ...data, cycle } : data;
+    const out = readOnly ? data : { ...data, ...(cycle ? { cycle } : {}), ...(tags.length ? { dayTags: tags } : {}) };
     download(exportFileName(client.name, 'json', todayISO()), JSON.stringify(out, null, 2), 'application/json');
     toast('Plik z Twoimi danymi zapisany na urządzeniu.');
   };

@@ -6,6 +6,7 @@
 import type { ISODate, TrainingSession } from '../domain';
 import { addDays, daysBetween } from './dates';
 import { liftDays, mainLifts, plainE1, type LiftDay, type LiftSetRow } from './progressBase';
+import { countedSessions } from './recordStart';
 import { roundLoad } from './strength';
 
 export interface BoardRow {
@@ -54,7 +55,7 @@ export function boardRow(days: LiftDay[], name: string, today: ISODate): BoardRo
 
 /** Tablica: główne ćwiczenia (najwyżej `n`), kolejność jak w `mainLifts`. */
 export function recordBoard(sessions: TrainingSession[], today: ISODate, n = 6): BoardRow[] {
-  const upTo = sessions.filter((s) => s.date <= today);
+  const upTo = countedSessions(sessions).filter((s) => s.date <= today);
   return mainLifts(upTo, today, n)
     .map((name) => boardRow(liftDays(upTo, name), name, today))
     .filter((r): r is BoardRow => !!r);
@@ -86,7 +87,7 @@ export function nextLoad(load: number, name: string): number {
  * najlepiej z zapasem. `prefer` — ćwiczenia z najbliższego treningu z planu (mają pierwszeństwo).
  */
 export function nearestRecord(sessions: TrainingSession[], today: ISODate, prefer: string[] = []): NearRecord | null {
-  const upTo = sessions.filter((s) => s.date <= today);
+  const upTo = countedSessions(sessions).filter((s) => s.date <= today);
   const pref = new Set(prefer.map((p) => p.trim().toLocaleLowerCase('pl')));
   let best: (NearRecord & { score: number }) | null = null;
   for (const name of mainLifts(upTo, today, 8)) {

@@ -10,7 +10,7 @@ import type { Change } from './db';
  * można je ponowić, pobrać albo odrzucić.
  */
 
-export type CallMethod = 'saveCheckin' | 'saveHabitDay' | 'addClientNote' | 'addMeasurement' | 'saveIntake' | 'saveClientEntry';
+export type CallMethod = 'saveCheckin' | 'saveHabitDay' | 'addClientNote' | 'addMeasurement' | 'saveIntake' | 'saveClientEntry' | 'saveDayTags';
 
 export interface QueuedCall {
   key: string;

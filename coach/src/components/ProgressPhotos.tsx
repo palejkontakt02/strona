@@ -12,6 +12,7 @@ import { photoDelta } from '../lib/bodyTimeline';
 import { signedPl } from '../lib/progressBase';
 import '../styles/zdjecia-liczby.css';
 import { Sheet } from './Sheet';
+import { PoseCamera } from './PoseCamera';
 import { Icon } from './ui';
 
 /* ---------- adresy plików (pamięć podręczna na czas sesji) ---------- */
@@ -57,8 +58,14 @@ export function PhotoImg({ photo, alt, className = '' }: { photo?: ProgressPhoto
 
 export type PoseFiles = Partial<Record<ProgressPhoto['pose'], File>>;
 
-export function PosePicker({ files, onChange }: { files: PoseFiles; onChange: (f: PoseFiles) => void }) {
+export function PosePicker({ files, onChange, client }: { files: PoseFiles; onChange: (f: PoseFiles) => void; /** Z podopiecznym: aparat z obrysem jego poprzedniego zdjęcia (198). */ client?: Client }) {
   const { toast } = useStore();
+  const [cam, setCam] = useState<ProgressPhoto['pose'] | null>(null);
+  const camera = !!client && !!navigator.mediaDevices?.getUserMedia;
+  const prevOf = (pose: ProgressPhoto['pose']) => {
+    const d = photoDates(client?.progressPhotos, pose)[0];
+    return d ? photoAt(client?.progressPhotos, pose, d) : undefined;
+  };
   const [previews, setPreviews] = useState<Partial<Record<string, string>>>({});
   useEffect(() => {
     const next: Record<string, string> = {};
@@ -72,7 +79,7 @@ export function PosePicker({ files, onChange }: { files: PoseFiles; onChange: (f
         <label key={pose} className={`pp-slot ${files[pose] ? 'has' : ''}`}>
           {previews[pose] ? <img src={previews[pose]} alt={`Zdjęcie: ${pose}`} /> : <Icon name="cam" size={22} />}
           <span className="first-cap">{pose}</span>
-          <input
+          {camera ? <button type="button" className="pp-cam" aria-label={`Zrób zdjęcie: ${pose}`} onClick={() => setCam(pose)} /> : <input
             type="file"
             accept="image/*"
             aria-label={`Zdjęcie: ${pose}`}
@@ -84,7 +91,7 @@ export function PosePicker({ files, onChange }: { files: PoseFiles; onChange: (f
               if (err) return toast(err);
               onChange({ ...files, [pose]: f });
             }}
-          />
+          />}
           {files[pose] && (
             <button
               type="button"
@@ -102,6 +109,17 @@ export function PosePicker({ files, onChange }: { files: PoseFiles; onChange: (f
           )}
         </label>
       ))}
+      {cam && (
+        <PoseCamera
+          pose={cam}
+          prev={prevOf(cam)}
+          onClose={() => setCam(null)}
+          onDone={(f) => {
+            onChange({ ...files, [cam]: f });
+            setCam(null);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -144,7 +162,7 @@ function AddPhotos({ client, onClose }: { client: Client; onClose: () => void })
         <span>Data</span>
         <input className="input" type="date" value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} />
       </label>
-      <PosePicker files={files} onChange={setFiles} />
+      <PosePicker files={files} onChange={setFiles} client={client} />
       <button
         className="btn btn-primary btn-block"
         disabled={!n || busy || !date}

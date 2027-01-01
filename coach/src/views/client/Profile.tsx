@@ -5,6 +5,7 @@ import { ReturnPlanCard } from './ReturnPlanCard';
 import { CycleRuleSettings } from './CycleRule';
 import { isFemale } from '../../lib/gender';
 import { VbtSettings } from './VbtSettings';
+import { LimitsCard } from '../../components/HealthLimits';
 import { ClientHealth, ClientIntakeCard, trainerNotesOf } from './Health';
 import { useEffect, useRef, useState } from 'react';
 import { Card, Empty, Field, Icon, IconBtn, Modal, Tag } from '../../components/ui';
@@ -342,6 +343,7 @@ export function ClientProfile({ client }: { client: Client }) {
       <AccountStatusCard client={client} />
       <ClientIntakeCard client={client} />
       <div id="client-health" className="scroll-anchor">
+        <LimitsCard client={client} />
         <ClientHealth client={client} />
       </div>
       <form

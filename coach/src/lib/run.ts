@@ -48,7 +48,7 @@ export interface RunSet {
   /** Szybka notatka trenera do serii (zapis w SetLog.note). */
   note?: string;
   /** Komentarz trenera do tej serii z zapisanego treningu (SetLog.coachNote): przy poprawkach zostaje przy swojej serii. */
-  coachNote?: { text: string; at: string };
+  coachNote?: SetLog['coachNote'];
 }
 
 export interface RunExercise {

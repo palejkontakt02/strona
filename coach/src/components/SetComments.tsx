@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import type { SessionExercise, TrainingSession } from '../domain';
 import { put } from '../data/db';
+import { deleteClientFile } from '../data/files';
 import { useStore } from '../data/store';
 import { MAX_SET_NOTE, setNoteId, setShort, withPrivateSetNote, withSetComment, workNo } from '../lib/setComments';
 import { Icon } from './ui';
@@ -42,7 +43,11 @@ export function SetComments({ session, exIndex, e }: { session: TrainingSession;
     ];
     if (!changes.length) return setOpen(null);
     const msg = !value.trim() ? 'Komentarz usunięty.' : mode === 'next' ? 'Zapisano. Podopieczny zobaczy to przy tym ćwiczeniu następnym razem.' : 'Zapisano w prywatnych notatkach.';
-    if (await apply(changes, msg)) setOpen(null);
+    const img = log[i].coachNote?.img;
+    if (await apply(changes, msg)) {
+      if (img && !pub.trim()) void deleteClientFile(img);
+      setOpen(null);
+    }
   };
   const noted = log.map((x, i) => ({ i, pub: x.coachNote?.text, pr: priv(i)?.text })).filter((x) => x.pub || x.pr);
   return (
@@ -51,7 +56,7 @@ export function SetComments({ session, exIndex, e }: { session: TrainingSession;
         open === x.i ? null : (
           <button key={x.i} type="button" className="r10-sc-note" onClick={() => start(x.i)} aria-label={`Zmień komentarz: ${label(x.i)}`}>
             <span className="eyebrow">
-              {label(x.i)} · {x.pub ? 'zobaczy następnym razem' : 'prywatny'}
+              {label(x.i)}{log[x.i].coachNote?.img ? ' · z rysunkiem' : ''} · {x.pub ? 'zobaczy następnym razem' : 'prywatny'}
             </span>
             <span>{x.pub ?? x.pr}</span>
           </button>

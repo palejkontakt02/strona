@@ -1,3 +1,4 @@
+import { setNewStarts } from '../lib/recordStart';
 import { moveWorkoutInPlan, skipWorkoutInPlan, unskipWorkoutInPlan } from '../lib/plan';
 import { BootSkeleton } from '../components/BootSkeleton';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -48,7 +49,9 @@ interface StoreValue {
   addMeasurement: (clientId: string, m: Measurement) => Promise<boolean>;
   saveIntake: (clientId: string, intake: Intake) => Promise<boolean>;
   /** Wpis podopiecznego: raport tygodniowy, zdjęcie sylwetki albo dzień makro / kroków. */
-  saveClientEntry: (clientId: string, kind: ClientEntryKind, entry: WeeklyReport | ProgressPhoto | DayLog | import('../domain').ConsentEntry | import('../domain').Absence | import('../domain').ExNote | import('../lib/dayExtra').DayExtra, okMessage?: string) => Promise<boolean>;
+  saveClientEntry: (clientId: string, kind: ClientEntryKind, entry: WeeklyReport | ProgressPhoto | DayLog | import('../domain').ConsentEntry | import('../domain').Absence | import('../domain').ExNote | import('../lib/dayExtra').DayExtra | import('../lib/athletePrefs').AthletePref, okMessage?: string) => Promise<boolean>;
+  /** „Co było inaczej” (data/dayTags.ts): osobny zapis, nie trafia do `db`. 'sent' | 'queued' albo wyjątek. */
+  saveDayTags: (clientId: string, entry: import('../lib/dayTags').DayTags) => Promise<'sent' | 'queued'>;
   saveHabitDay: (clientId: string, date: string, done: string[]) => Promise<void>;
   sendClientNote: (clientId: string, text: string, sessionId?: string) => Promise<boolean>;
   /** Wiadomość z kontekstem treningu / ćwiczenia i załącznikami (zdjęcie, wideo, głos). */
@@ -526,7 +529,7 @@ export function StoreProvider({
   );
 
   const saveClientEntry = useCallback(
-    async (clientId: string, kind: ClientEntryKind, entry: WeeklyReport | ProgressPhoto | DayLog | import('../domain').ConsentEntry | import('../domain').Absence | import('../domain').ExNote | import('../lib/dayExtra').DayExtra, okMessage?: string) => {
+    async (clientId: string, kind: ClientEntryKind, entry: WeeklyReport | ProgressPhoto | DayLog | import('../domain').ConsentEntry | import('../domain').Absence | import('../domain').ExNote | import('../lib/dayExtra').DayExtra | import('../lib/athletePrefs').AthletePref, okMessage?: string) => {
       const ekey = (x: { id?: string; date?: string }) => x.id ?? x.date;
       if (kind === 'consents' && cloud && scopeRef.current.startsWith('trainer')) {
         // baza przyjmuje zgody (RODO) tylko z konta podopiecznego
@@ -552,11 +555,16 @@ export function StoreProvider({
         };
         setDb((cur) => (cur ? { ...cur, clients: cur.clients.map((c) => (c.id === clientId ? { ...c, [kind]: undo(c[kind]) } : c)) } : cur));
         const m = (e as Error).message;
-        toast(m === 'DB_OUTDATED' || m === 'DB_OUTDATED_22' ? `Nie zapisało się. Baza wymaga aktualizacji po stronie trenera (Supabase, sekcja ${m === 'DB_OUTDATED_22' ? '22' : kind === 'consents' ? '24' : kind === 'absences' || kind === 'exNotes' ? '26' : '19'} w hardening.sql).` : 'Nie udało się zapisać. Sprawdź połączenie i spróbuj ponownie.');
+        toast(m === 'DB_OUTDATED' || m === 'DB_OUTDATED_22' ? `Nie zapisało się. Baza wymaga aktualizacji po stronie trenera (Supabase, sekcja ${m === 'DB_OUTDATED_22' ? '22' : kind === 'consents' ? '24' : kind === 'absences' || kind === 'exNotes' ? '26' : kind === 'prefs' ? '74' : '19'} w hardening.sql).` : 'Nie udało się zapisać. Sprawdź połączenie i spróbuj ponownie.');
         return false;
       }
     },
     [db, viaQueue, toast, cloud],
+  );
+
+  const saveDayTags = useCallback(
+    (clientId: string, entry: import('../lib/dayTags').DayTags) => viaQueue({ key: `tags:${clientId}:${entry.date}`, method: 'saveDayTags', args: [clientId, entry], label: `Co było inaczej · ${entry.date}` }),
+    [viaQueue],
   );
 
   // odhaczenia zapisywane po kolei — szybkie stuknięcia nie wyprzedzają się w sieci
@@ -835,12 +843,15 @@ export function StoreProvider({
     [toast, repo, setCalls],
   );
 
+  // rekordy liczone od nowego startu (193): przed ekranami, które je liczą
+  const people = db?.clients;
+  useMemo(() => setNewStarts(people ?? []), [people]);
   const value = useMemo(
     () =>
       db
-        ? { db, latestDb, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, classSignup, markAnn, myReferrals, leads, saveLead, deleteLead, cloud, fresh, signOut, pending: pending + callCount, sendPending: () => void sendPending(), rejected, retryRejected, dropRejected }
+        ? { db, latestDb, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveDayTags, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, classSignup, markAnn, myReferrals, leads, saveLead, deleteLead, cloud, fresh, signOut, pending: pending + callCount, sendPending: () => void sendPending(), rejected, retryRejected, dropRejected }
         : null,
-    [db, latestDb, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, classSignup, markAnn, myReferrals, leads, saveLead, deleteLead, cloud, fresh, signOut, pending, callCount, sendPending, rejected, retryRejected, dropRejected],
+    [db, latestDb, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveDayTags, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, classSignup, markAnn, myReferrals, leads, saveLead, deleteLead, cloud, fresh, signOut, pending, callCount, sendPending, rejected, retryRejected, dropRejected],
   );
   if (loadError)
     return (
@@ -906,6 +917,7 @@ const ENTRY_LABEL: Record<ClientEntryKind, string> = {
   absences: 'Nieobecność',
   exNotes: 'Notatka do ćwiczenia',
   dayExtra: 'Sen i cele żywieniowe',
+  prefs: 'Ustawienie',
 };
 
 /** Wpisy z kolejki offline nałożone na dane z serwera (po przeładowaniu zostają na ekranie). */
@@ -993,6 +1005,7 @@ export function ReadOnlyStore({ children, message = 'To tylko podgląd. Nic się
       addMeasurement: no,
       saveIntake: no,
       saveClientEntry: no,
+      saveDayTags: () => Promise.reject(new Error('PREVIEW')),
       saveHabitDay: noVoid,
       sendClientNote: no,
       sendClientMessage: no,
@@ -1009,4 +1022,29 @@ export function ReadOnlyStore({ children, message = 'To tylko podgląd. Nic się
     };
   }, [v, message]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+/** Dane sprzed przekształcenia przez MappedStore (np. kopia danych podopiecznego musi być pełna). */
+const RawDb = createContext<Db | null>(null);
+
+/**
+ * Te same zapisy i powiadomienia, ale ekrany poniżej dostają przekształcone dane (`map`), np. bez masy ciała,
+ * gdy podopieczny nie chce jej widzieć (lib/hideWeight.ts). Dane w bazie się nie zmieniają.
+ */
+export function MappedStore({ map, children }: { map: (db: Db) => Db; children: ReactNode }) {
+  const v = useStore();
+  const db = useMemo(() => map(v.db), [map, v.db]);
+  const value = useMemo<StoreValue>(() => ({ ...v, db, latestDb: () => map(v.latestDb()) }), [v, db, map]);
+  return (
+    <RawDb.Provider value={v.db}>
+      <Ctx.Provider value={value}>{children}</Ctx.Provider>
+    </RawDb.Provider>
+  );
+}
+
+/** Pełne dane także wewnątrz MappedStore. */
+export function useRawDb(): Db {
+  const raw = useContext(RawDb);
+  const { db } = useStore();
+  return raw ?? db;
 }

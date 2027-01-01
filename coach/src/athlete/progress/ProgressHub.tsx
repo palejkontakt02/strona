@@ -3,6 +3,8 @@
  * informacja o zastoju (dopiero z rozwiązaniem) i wejścia do podekranów: rekordy, mapa siły, regularność, ciało,
  * porównanie, cele, droga, odznaki. Logika w src/lib (progressTrend, plateau, monthReport…); tu tylko widok.
  */
+import { weightHidden } from '../../lib/athletePrefs';
+import { NoWeightScreen } from './NoWeight';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Client } from '../../domain';
 import { Icon } from '../../components/ui';
@@ -100,7 +102,7 @@ export function ProgressHub({ client, head, children, onMeasure, onGo }: { clien
         {screen === 'chart' && <ExerciseChartScreen {...common} name={chartEx} onName={setChartEx} />}
         {screen === 'map' && <StrengthMapScreen {...common} />}
         {screen === 'regular' && <RegularityScreen {...common} />}
-        {screen === 'body' && <BodyScreen {...common} onMeasure={onMeasure} />}
+        {screen === 'body' && (weightHidden(client) ? <NoWeightScreen {...common} onMeasure={onMeasure} /> : <BodyScreen {...common} onMeasure={onMeasure} />)}
         {screen === 'compare' && <CompareScreen {...common} />}
         {screen === 'goals' && <GoalsScreen {...common} />}
         {screen === 'journey' && <JourneyScreen {...common} />}
@@ -128,7 +130,7 @@ export function ProgressHub({ client, head, children, onMeasure, onGo }: { clien
     { key: 'chart', title: 'Wykres ćwiczenia', sub: 'jedna linia, zakres jednym dotknięciem' },
     { key: 'map', title: 'Mapa siły', sub: 'co rośnie, co stoi' },
     { key: 'regular', title: 'Regularność', sub: run.current ? `seria ${run.current} tyg.` : 'kalendarz kwartału i roku' },
-    { key: 'body', title: 'Ciało', sub: 'pomiary na jednej osi czasu' },
+    { key: 'body', title: 'Ciało', sub: weightHidden(client) ? 'obwody, siła i samopoczucie, bez wagi' : 'pomiary na jednej osi czasu' },
     { key: 'compare', title: 'Porównanie', sub: 'Ty dziś i kilka miesięcy temu' },
     { key: 'goals', title: 'Moje cele', sub: goals.length ? `${goalsOk} z ${goals.length} zgodnie z planem` : 'cel z datą i prognozą' },
     { key: 'journey', title: 'Moja droga', sub: 'rok temu o tej porze i co dalej' },

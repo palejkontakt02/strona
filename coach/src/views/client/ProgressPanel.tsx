@@ -3,6 +3,9 @@
  * cele z datą i oceną realności (52), wykrywanie zastoju z trzema wyjściami wpisywanymi do planu (147),
  * miesięczny raport (149) i wykres bólu jednego miejsca (74). Logika w src/lib, tu widok i zapis.
  */
+import { TagPath } from '../../athlete/DayTags';
+import { useDayTags } from '../../data/dayTags';
+import { marksFor, markText } from '../../lib/dayTags';
 import { useMemo, useState } from 'react';
 import type { Client } from '../../domain';
 import { Card, Modal } from '../../components/ui';
@@ -156,6 +159,9 @@ function PlateauCard({ p, client }: { p: Plateau; client: Client }) {
   const { db, apply, toast } = useStore();
   const { data, plan } = useProgress(client);
   const { profile } = useTrainerProfile();
+  // 195: znaczniki dnia udostępnione przez podopiecznego
+  const tags = useDayTags(client.id, true);
+  const flags = marksFor(p.chart.map((d) => d.date), tags);
   const alts = useMemo(() => {
     const main = musclesOf(p.name).primary;
     if (!main.length) return [];
@@ -207,7 +213,8 @@ function PlateauCard({ p, client }: { p: Plateau; client: Client }) {
             pts={p.chart.map((d) => ({ x: d.date, y: d.load }))}
             band={{ from: p.since, to: p.run[p.run.length - 1].date, label: 'bez zmian' }}
             marks={[{ x: p.run[p.run.length - 1].date, y: p.load, text: `${kgPl(p.load)} kg × ${p.reps}`, below: true }]}
-            height={150}
+            flags={flags.map((f) => ({ x: f.date, icon: <TagPath tag={f.tags[0]} />, label: markText(f, p.chart) }))}
+            height={flags.length ? 186 : 150}
             label={`${p.name}: najcięższa seria, ostatnie treningi`}
           />
           <p className="muted small">

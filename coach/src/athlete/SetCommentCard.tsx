@@ -7,6 +7,7 @@ import { sessionsOf } from '../data/ops';
 import { useStore } from '../data/store';
 import { fmtShort } from '../format';
 import { commentsForExercise } from '../lib/setComments';
+import { NoteCard } from '../components/SetNotes';
 import '../styles/r10-plany.css';
 
 const KEY = 'coach.setCommentsSeen.v1';
@@ -36,7 +37,9 @@ export function SetCommentCard({ clientId, name, excludeId, before, trainer }: {
   return (
     <aside className="r10-setnote" aria-label="Uwaga trenera z ostatniego treningu">
       <span className="eyebrow">{trainer ? 'Twoja uwaga' : 'Trener'} · do treningu z {fmtShort(list[0].sessionDate)}</span>
-      {list.map((c) => (
+      {list.map((c) => c.img ? (
+        <NoteCard key={c.key} x={{ coachNote: { text: c.text, at: c.at, img: c.img }, video: c.video }} title={`${name}, ${c.setNo == null ? 'rozgrzewka' : `seria ${c.setNo}`}`} />
+      ) : (
         <p key={c.key}>
           <span className="muted small">
             {c.setNo == null ? 'Rozgrzewka' : `Seria ${c.setNo}`} ({c.setText}):

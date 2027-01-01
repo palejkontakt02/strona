@@ -1,3 +1,4 @@
+import { LimitQuestions } from "../components/HealthLimits";
 import { useEffect, useState, type ReactNode } from "react";
 import { BackupReminder } from "../components/MoneyExtras";
 import { AttentionCard, DaySpanLine, VisitBriefLine, WeekReviewCard } from "./dash/DashExtras";
@@ -1489,6 +1490,7 @@ export function Dashboard() {
         <div className="dash-stack">
           <BackupReminder onOpen={() => openModal({ kind: "data" })} />
           <WeekReviewCard />
+          <LimitQuestions />
           {todayCard}
           <AttentionCard limit={4} />
           <SheetPendingCard />
@@ -1600,6 +1602,7 @@ export function Dashboard() {
           <div className="dash-col dash-col-main">
             <BackupReminder onOpen={() => openModal({ kind: "data" })} />
             <WeekReviewCard />
+            <LimitQuestions />
             {todayCard}
             <SheetPendingCard />
             <UrgentDashCard />

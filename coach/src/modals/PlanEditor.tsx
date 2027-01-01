@@ -1,3 +1,4 @@
+import { limitHits } from '../lib/healthLimits';
 import { cardioByName, isTimed, loadPerOf, perSideByName } from '../lib/run';
 import { WeekGoalField } from '../components/CycleAxis';
 import { recordVersion } from '../lib/planHistory';
@@ -148,6 +149,8 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
       }
     // „Sprawdź przed wysłaniem”: uwagi do objętości i rozkładu — arkusz z „Popraw” / „Zapisz mimo to” (da się wyłączyć w Ustawieniach)
     if (!clean.extra && planCheckOn() && checkPlan(clean, previousBlock(clean, db.plans)).issues.length) return setChecking(clean);
+    // ćwiczenie z listy ograniczeń podopiecznego: ostrzeżenie zawsze, także dla treningów poza planem
+    if (!tpl && limitHits(clean, db.trainer_notes.find((n) => n.clientId === clean.clientId)).length) return setChecking(clean);
     await finish(clean);
   };
 

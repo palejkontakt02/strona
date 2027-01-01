@@ -2,6 +2,7 @@
  * Wykres jednej linii w czasie dla ekranów postępu: linia trendu, szare kropki pojedynczych pomiarów, linia celu,
  * przerywana prognoza, podpisy na wykresie, zaznaczony okres i kreski treningów pod osią. Punkty można dotknąć.
  */
+import type { ReactNode } from 'react';
 import type { ISODate } from '../../domain';
 import type { Pt } from '../../lib/progressBase';
 
@@ -12,6 +13,14 @@ export interface ChartMark {
   /** `pill`: ciemna etykieta (np. „dziś 100 kg”). */
   pill?: boolean;
   below?: boolean;
+}
+
+/** Symbol pod osią w dniu punktu (np. „nocna zmiana”), z kropkowaną linią do wykresu. */
+export interface ChartFlag {
+  x: ISODate;
+  /** Ścieżki symbolu w układzie 24×24. */
+  icon: ReactNode;
+  label: string;
 }
 
 const dm = (iso: ISODate, year = false) => new Date(`${iso}T12:00:00`).toLocaleDateString('pl-PL', year ? { month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' }).replace('.', '');
@@ -25,6 +34,8 @@ export function TrendChart({
   marks = [],
   band,
   ticks = [],
+  flags = [],
+  onFlag,
   selected,
   onSelect,
   height = 170,
@@ -43,6 +54,8 @@ export function TrendChart({
   marks?: ChartMark[];
   band?: { from: ISODate; to: ISODate; label?: string } | null;
   ticks?: ISODate[];
+  flags?: ChartFlag[];
+  onFlag?: (x: ISODate) => void;
   selected?: ISODate | null;
   onSelect?: (x: ISODate) => void;
   height?: number;
@@ -59,7 +72,7 @@ export function TrendChart({
   const L = 34;
   const R = forecast ? 16 : 10;
   const T = 16;
-  const B = ticks.length ? 30 : 22;
+  const B = flags.length ? 58 : ticks.length ? 30 : 22;
   const all = [...pts, ...raw, ...(forecast ? [forecast] : [])];
   if (!all.length) return <p className="mp-muted mp-small mp-chart-empty">Za mało danych do wykresu.</p>;
   const time = (x: ISODate) => new Date(`${x}T12:00:00`).getTime();
@@ -123,6 +136,26 @@ export function TrendChart({
       {ticks.map((x) => (
         <line key={x} className="mp-chart-tick" x1={X(x)} x2={X(x)} y1={height - B + 5} y2={height - B + 12} />
       ))}
+      {flags.map((f, i) => {
+        const p = line.find((q) => q.x === f.x);
+        if (!p) return null;
+        const next = flags[i + 1];
+        return (
+          <g key={`f${f.x}`} className={`zd-flag ${selected === f.x ? 'is-sel' : ''}`} onClick={() => onFlag?.(f.x)}>
+            <title>{f.label}</title>
+            <line x1={X(f.x)} x2={X(f.x)} y1={Y(p.y) + 7} y2={height - B + 4} />
+            <svg x={X(f.x) - 9} y={height - B + 6} width={18} height={18} viewBox="0 0 24 24">
+              {f.icon}
+            </svg>
+            {/* daty zbyt blisko siebie nachodziłyby na siebie: zostaje ta po prawej */}
+            {(!next || X(next.x) - X(f.x) > 38) && (
+              <text className="mp-chart-axis" x={Math.min(W - 18, Math.max(18, X(f.x)))} y={height - B + 37}>
+                {dm(f.x)}
+              </text>
+            )}
+          </g>
+        );
+      })}
       {raw.map((p) => (
         <circle key={`r${p.x}`} className="mp-chart-raw" cx={X(p.x)} cy={Y(p.y)} r={2.6} />
       ))}

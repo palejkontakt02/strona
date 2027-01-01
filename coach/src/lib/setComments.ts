@@ -29,8 +29,8 @@ export function workNo(sets: SetLog[], i: number): number | null {
   return sets.slice(0, i + 1).filter((s) => !s.warmup).length;
 }
 
-/** Trening z komentarzem przy serii (pusty tekst usuwa komentarz). Czysta funkcja. */
-export function withSetComment(s: TrainingSession, exIndex: number, setIndex: number, text: string, at = new Date().toISOString()): TrainingSession {
+/** Trening z komentarzem przy serii (pusty tekst usuwa komentarz). Obrazek z rysunkiem zostaje przy zmianie samego tekstu. Czysta funkcja. */
+export function withSetComment(s: TrainingSession, exIndex: number, setIndex: number, text: string, at = new Date().toISOString(), img?: string): TrainingSession {
   const t = text.trim().slice(0, MAX_SET_NOTE);
   return {
     ...s,
@@ -41,8 +41,9 @@ export function withSetComment(s: TrainingSession, exIndex: number, setIndex: nu
             ...e,
             setsLog: (e.setsLog ?? []).map((x, j) => {
               if (j !== setIndex) return x;
-              const { coachNote: _c, ...rest } = x;
-              return t ? { ...rest, coachNote: { text: t, at } } : rest;
+              const { coachNote: old, ...rest } = x;
+              const pic = img ?? old?.img;
+              return t ? { ...rest, coachNote: { text: t, at, ...(pic ? { img: pic } : {}) } } : rest;
             }),
           },
     ),
@@ -65,6 +66,9 @@ export interface SetCommentView {
   /** Numer serii roboczej (albo null dla rozgrzewki). */
   setNo: number | null;
   setText: string;
+  /** Klatka z rysunkiem trenera (156) i nagranie tej serii. */
+  img?: string;
+  video?: string;
 }
 
 /**
@@ -83,7 +87,7 @@ export function commentsForExercise(sessions: TrainingSession[], name: string, o
     if (key(e.name) !== k) return;
     (e.setsLog ?? []).forEach((x, si) => {
       const t = x.coachNote?.text?.trim();
-      if (t) out.push({ key: `${setNoteId(last.id, ei, si)}@${x.coachNote!.at}`, text: t, at: x.coachNote!.at, sessionDate: last.date, setNo: workNo(e.setsLog!, si), setText: setShort(x) });
+      if (t) out.push({ key: `${setNoteId(last.id, ei, si)}@${x.coachNote!.at}`, text: t, at: x.coachNote!.at, sessionDate: last.date, setNo: workNo(e.setsLog!, si), setText: setShort(x), ...(x.coachNote!.img ? { img: x.coachNote!.img, ...(x.video ? { video: x.video } : {}) } : {}) });
     });
   });
   return out;

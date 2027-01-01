@@ -1,3 +1,9 @@
+import { HideWeightSwitch, WeightSaved } from "./progress/NoWeight";
+import { DayTagsRow } from "./DayTags";
+import { IllnessCard } from "./IllnessCard";
+import { weightHidden } from "../lib/athletePrefs";
+import { hideWeightDb } from "../lib/hideWeight";
+import { illnessReturn } from "../lib/illnessReturn";
 import { unseenMaterials } from './../components/Materials';
 import { ATH_GO, dayHint, habitsHint, KarnetCard, NoPlanEmpty, NotifBell, SimpleFoodCard, StepsSleepCard, SundayCard, TodayRow, usePlanDot } from "./b5/TodayExtras";
 import { LookSettings, useAthleteLook } from "./b5/LookSettings";
@@ -53,7 +59,7 @@ import {
   sessionPayment,
   sessionsOf,
 } from "../data/ops";
-import { useStore } from "../data/store";
+import { MappedStore, useStore } from "../data/store";
 import { del, put } from "../data/db";
 import {
   fmtDay,
@@ -342,7 +348,14 @@ type AthleteAppProps = {
 export function AthleteApp(p: AthleteAppProps) {
   return (
     <OwnApp.Provider value={p.mode === "client" && !p.readOnly}>
-      <AthleteScreens {...p} />
+      {/* 197: podopieczny, który ukrył wagę, dostaje ekrany z danymi bez masy ciała */}
+      {p.mode === "client" ? (
+        <MappedStore map={hideWeightDb}>
+          <AthleteScreens {...p} />
+        </MappedStore>
+      ) : (
+        <AthleteScreens {...p} />
+      )}
     </OwnApp.Provider>
   );
 }
@@ -807,6 +820,9 @@ function AthleteScreens({
               >
                 <Icon name="cal" size={18} /> Wypadam z planu
               </button>
+            </SetGroup>
+            <SetGroup icon="heart" title="Waga" hint="Możesz się ważyć i nie widzieć liczby">
+              <HideWeightSwitch client={client} disabled={readOnly} />
             </SetGroup>
             {isFemale(client) && (
               <SetGroup icon="heart" title="Cykl miesiączkowy" hint="Dobrowolnie: dzień cyklu i orientacyjna faza">
@@ -1288,6 +1304,11 @@ function TodayTab({
     .filter((m) => m.weight != null)
     .sort((a, b) => b.date.localeCompare(a.date))[0];
 
+  // 200: po zakończonej nieobecności „choroba” trzy spokojniejsze treningi; dziś już ćwiczone = karta wraca jutro
+  const ill = nx && !run && !away ? illnessReturn(client, sessions, today) : null;
+  const illNow = ill && !ill.trainedToday ? ill : null;
+  const [illMore, setIllMore] = useState(false);
+
   // „Zrób dziś”: najbliższy trening z planu wypada dopiero w kolejnym dniu
   const heroLater = (() => {
     if (!nx || !plan) return false;
@@ -1436,6 +1457,18 @@ function TodayTab({
           </div>
         </section>
       )}
+      {illNow && nx && (
+        <IllnessCard
+          key={today}
+          client={client}
+          state={illNow}
+          planned={[...planned.keys()]}
+          workout={nx.workout.name}
+          onStart={() => onStart(nx.workout.id)}
+          more={illMore}
+          onMore={() => setIllMore(!illMore)}
+        />
+      )}
       {run && !run.editSessionId ? (
         <section className="acard acard-hero">
           <span className="eyebrow">W trakcie</span>
@@ -1510,7 +1543,7 @@ function TodayTab({
           />
           <VacationInfo client={client} absence={away} canStart={!run} onStart={(planId, workoutId) => onStartFrom({ planId, workoutId })} />
         </>
-      ) : nx ? (
+      ) : illNow && !illMore ? null : nx ? (
         <section className="acard acard-hero today-hero">
           {(() => {
             // jedna wielka rzecz: kiedy (dziś albo dzień następnej jednostki), nazwa, szacowany czas
@@ -1860,6 +1893,7 @@ function TodayTab({
             <CheckinCard key={today} client={client} onSave={(c) => saveCheckin(client.id, c)} />
           )}
         </TodayRow>
+        <DayTagsRow client={client} readOnly={!!viewOnly || !notify} />
         <TodayRow title="Nawyki" hint={habitsHint(client, today)}>
           <TodayHabits client={client} />
         </TodayRow>
@@ -2521,6 +2555,8 @@ function AddMeasurement({
   const [v, setV] = useState<Record<string, string>>({});
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  // 197: po zapisaniu ukrytej wagi zamiast liczby trzy kropki
+  const [saved, setSaved] = useState<number | null>(null);
   const save = async () => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
       return toast("Wybierz datę pomiaru.");
@@ -2537,9 +2573,18 @@ function AddMeasurement({
     if (!SELF_FIELDS.some(([k]) => m[k] != null))
       return toast("Wpisz przynajmniej wagę albo jeden obwód.");
     setBusy(true);
-    if (await addMeasurement(client.id, m)) onClose();
+    if (await addMeasurement(client.id, m)) {
+      if (weightHidden(client) && m.weight != null) setSaved(m.weight);
+      else onClose();
+    }
     setBusy(false);
   };
+  if (saved != null)
+    return (
+      <Sheet label="Waga zapisana" onClose={onClose}>
+        <WeightSaved value={saved} onClose={onClose} />
+      </Sheet>
+    );
   return (
     <Sheet label="Nowy pomiar" onClose={onClose}>
       <SheetTop title="Nowy pomiar" onClose={onClose} />

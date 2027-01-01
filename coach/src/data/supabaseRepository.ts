@@ -299,7 +299,7 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
     async saveClientEntry(clientId, kind, entry) {
       // funkcja w bazie: sekcja 19 w hardening.sql (raporty tygodniowe, zdjęcia sylwetki, makro i kroki)
       // zgody RODO i prośba o usunięcie konta — osobna funkcja (sekcja 24), tylko sam podopieczny
-      const { error } = await supabase.rpc(kind === 'consents' ? 'save_consent' : kind === 'dayExtra' ? 'save_day_extra' : 'save_client_entry', { p_client_id: clientId, p_kind: kind, p_entry: entry });
+      const { error } = await supabase.rpc(kind === 'consents' ? 'save_consent' : kind === 'dayExtra' ? 'save_day_extra' : kind === 'prefs' ? 'save_athlete_pref' : 'save_client_entry', { p_client_id: clientId, p_kind: kind, p_entry: entry });
       if (error && /function|schema cache|does not exist|Nieznany rodzaj wpisu/i.test(error.message)) throw new Error('DB_OUTDATED');
       if (error) throw error;
       // tłuszcze, węglowodany i zrzut w dayLog — sekcja 22; starsza wersja funkcji po cichu je pomija
@@ -309,6 +309,16 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
         const row = ((data as { data?: { dayLog?: typeof d[] } } | null)?.data?.dayLog ?? []).find((x) => x.date === d.date);
         if (data && (!row || (d.fat != null && row.fat == null) || (d.carbs != null && row.carbs == null) || (!!d.shot && !row.shot))) throw new Error('DB_OUTDATED_22');
       }
+    },
+
+    async saveDayTags(clientId, entry) {
+      // osobna tabela (sekcja 74): zapis i odczyt tylko sam podopieczny
+      const row = { client_id: clientId, date: entry.date, tags: entry.tags, share: entry.share, share_alcohol: entry.shareAlcohol, updated_at: new Date().toISOString() };
+      const { error } = entry.tags.length
+        ? await supabase.from('client_day_tags').upsert(row)
+        : await supabase.from('client_day_tags').delete().eq('client_id', clientId).eq('date', entry.date);
+      if (error && /does not exist|schema cache|relation/i.test(error.message)) throw new Error('DB_OUTDATED');
+      if (error) throw error;
     },
 
     async saveCheckin(clientId: string, checkin: Checkin) {

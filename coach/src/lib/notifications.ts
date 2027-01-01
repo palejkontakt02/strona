@@ -64,6 +64,13 @@ export function athleteNotifs(client: Client, data: Input, today: ISODate): Noti
     if (!s.reviewedAt || localDay(s.reviewedAt) < since || !(s.coachNote?.trim() || s.coachReact)) continue;
     out.push({ id: `rev:${s.id}:${s.reviewedAt.slice(0, 16)}`, group: 'trener', title: 'Trener obejrzał Twój trening', text: cut(s.coachNote?.trim() || `${s.workoutName || 'Trening'} z ${s.date.slice(8, 10)}.${s.date.slice(5, 7)}`), at: s.reviewedAt, go: 'plan' });
   }
+  for (const s of data.sessions)
+    for (const e of s.exercises)
+      for (const x of e.setsLog ?? []) {
+        const n = x.coachNote;
+        if (!n?.img || localDay(n.at) < since) continue;
+        out.push({ id: `draw:${s.id}:${n.at.slice(0, 19)}`, group: 'trener', title: `Uwaga do nagrania: ${e.name}`, text: cut(n.text), at: n.at, go: 'plan' });
+      }
   for (const m of client.materials ?? []) {
     if (!m.at || localDay(m.at) < since) continue;
     out.push({ id: `mat:${m.id}`, group: 'trener', title: 'Nowy materiał od trenera', text: cut(m.title), at: m.at, go: 'trainer' });

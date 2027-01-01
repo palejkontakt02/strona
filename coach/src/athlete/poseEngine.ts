@@ -117,6 +117,27 @@ export function loadPose(): Promise<PoseEngine> {
   return pending;
 }
 
+/** Jedno zdjęcie (198): punkty ciała i maska sylwetki. Silnik zwalnia się od razu po użyciu. Zdjęcie nie opuszcza telefonu. */
+export async function poseOfImage(img: HTMLCanvasElement): Promise<{ pts: Pt[] | null; mask: { data: Float32Array; w: number; h: number } | null }> {
+  const [{ PoseLandmarker }, loader, binary, model] = await Promise.all([
+    import('@mediapipe/tasks-vision'),
+    import('@mediapipe/tasks-vision/vision_wasm_internal.js?url'),
+    import('@mediapipe/tasks-vision/vision_wasm_internal.wasm?url'),
+    modelBytes(),
+  ]);
+  const lm = await PoseLandmarker.createFromOptions({ wasmLoaderPath: loader.default, wasmBinaryPath: binary.default }, { baseOptions: { modelAssetBuffer: model, delegate: 'CPU' }, runningMode: 'IMAGE', numPoses: 1, outputSegmentationMasks: true });
+  try {
+    const r = lm.detect(img);
+    const p = r.landmarks?.[0];
+    const m = r.segmentationMasks?.[0];
+    const mask = m ? { data: m.getAsFloat32Array().slice(), w: m.width, h: m.height } : null;
+    m?.close();
+    return { pts: p?.length ? p.map((q) => ({ x: q.x, y: q.y, z: q.z, visibility: q.visibility })) : null, mask };
+  } finally {
+    lm.close();
+  }
+}
+
 /** Odcinki szkieletu do rysowania (indeksy MediaPipe Pose). */
 export const BONES: [number, number][] = [
   [11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32],

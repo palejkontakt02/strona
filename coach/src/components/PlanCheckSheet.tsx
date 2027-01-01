@@ -4,6 +4,8 @@ import { checkLabel, checkPlan, planCheckOn, setPlanCheckOn } from '../lib/planC
 import { MUSCLES } from '../lib/progressMuscles';
 import { Icon } from './ui';
 import { Sheet } from './Sheet';
+import { useStore } from '../data/store';
+import { limitHits } from '../lib/healthLimits';
 
 const fmt = (v: number) => String(Math.round(v * 10) / 10).replace('.', ',');
 
@@ -12,7 +14,11 @@ const fmt = (v: number) => String(Math.round(v * 10) / 10).replace('.', ',');
  * Nie blokuje: „Popraw” wraca do edycji, „Zapisz mimo to” zapisuje. Bez `onSave` — tylko podgląd.
  */
 export function PlanCheckSheet({ plan, prev, onFix, onSave }: { plan: Plan; prev?: Plan | null; onFix: () => void; onSave?: () => void }) {
+  const { db } = useStore();
   const r = checkPlan(plan, prev);
+  // ograniczenia zdrowotne (199) na górze listy uwag
+  const hits = limitHits(plan, db.trainer_notes.find((n) => n.clientId === plan.clientId)).map((h) => ({ kind: 'limit', text: `${h.limit.text}: w planie jest ${h.name} (${h.weeks.join(', ')}).` }));
+  const issues = [...hits, ...r.issues];
   const weeks = r.weeks.filter((w) => w.total > 0);
   const [wi, setWi] = useState(() => Math.max(0, weeks.findIndex((w) => !w.lighter)));
   const w = weeks[wi] ?? weeks[0];
@@ -63,14 +69,14 @@ export function PlanCheckSheet({ plan, prev, onFix, onSave }: { plan: Plan; prev
           </>
         )}
         <div className="pc-issues">
-          <span className="eyebrow">{r.issues.length ? `Uwagi (${r.issues.length})` : 'Uwagi'}</span>
-          {r.issues.length === 0 ? (
+          <span className="eyebrow">{issues.length ? `Uwagi (${issues.length})` : 'Uwagi'}</span>
+          {issues.length === 0 ? (
             <p className="pc-ok small">
               <Icon name="check" size={16} /> Bez uwag. Objętość i rozkład wyglądają dobrze.
             </p>
           ) : (
             <ul className="pc-list">
-              {r.issues.map((x, i) => (
+              {issues.map((x, i) => (
                 <li key={i} className={`pc-issue pc-${x.kind}`}>
                   <Icon name="alert" size={16} />
                   <span>{x.text}</span>
@@ -86,7 +92,7 @@ export function PlanCheckSheet({ plan, prev, onFix, onSave }: { plan: Plan; prev
           </button>
           {onSave && (
             <button type="button" className="btn btn-primary" onClick={onSave}>
-              {r.issues.length ? 'Zapisz mimo to' : 'Zapisz'}
+              {issues.length ? 'Zapisz mimo to' : 'Zapisz'}
             </button>
           )}
         </div>

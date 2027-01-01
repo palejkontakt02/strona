@@ -1,3 +1,4 @@
+import { LiftMarks } from '../../athlete/DayTags';
 import { useCan } from '../../data/access';
 import { recordRow } from '../../lib/clientCard';
 import { useState } from 'react';
@@ -412,6 +413,7 @@ function Advanced({ client, sessions, today }: P) {
                 </select>
               )}
               <LineChart label={`e1RM ${chosen}`} series={[{ label: chosen, pts: hist.map((h) => ({ x: h.date, y: h.e1 })) }]} format={(v) => `${fnum(v, 1)}`} />
+              {chosen && <LiftMarks client={client} sessions={sessions} name={chosen} asTrainer />}
               {exRec && (exRec.e1 || RECORD_REPS.some((n) => exRec.rm[n])) && (
                 <table className="table rec-table" aria-label={`Rekordy: ${chosen}`}>
                   <thead>

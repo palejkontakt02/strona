@@ -79,6 +79,8 @@ export interface ChatMsg {
   auto?: string;
   /** Podopieczny oznaczył jako pilne (lib/urgent.ts). */
   urgent?: boolean;
+  /** Dwa nagrania obok siebie (lib/videoPair.ts). */
+  compare?: import('./videoPair').VideoPair;
   /** Ogłoszenie do stałej grupy (lib/groups.ts). */
   group?: { id: string; name: string; ann: string };
 }
@@ -87,7 +89,7 @@ export interface ChatMsg {
 export function chatThread(c: Pick<Client, 'inbox' | 'replies'>): ChatMsg[] {
   return [
     ...(c.inbox ?? []).filter((n) => !n.hidden).map((n: ClientNote): ChatMsg => ({ id: n.id, at: n.at, text: n.text, from: 'client', sessionId: n.sessionId, read: !!n.read, react: n.react, ref: n.ref, media: n.media, textAuto: n.textAuto, ...(n.urgent ? { urgent: true } : {}) })),
-    ...(c.replies ?? []).map((r): ChatMsg => ({ id: r.id, at: r.at, text: r.text, from: 'coach', read: true, ref: r.ref, media: r.media, textAuto: r.textAuto, replyTo: r.replyTo, ...(r.auto ? { auto: r.auto } : {}), ...(r.group ? { group: r.group } : {}) })),
+    ...(c.replies ?? []).map((r): ChatMsg => ({ id: r.id, at: r.at, text: r.text, from: 'coach', read: true, ref: r.ref, media: r.media, textAuto: r.textAuto, replyTo: r.replyTo, ...(r.auto ? { auto: r.auto } : {}), ...(r.group ? { group: r.group } : {}), ...(r.compare ? { compare: r.compare } : {}) })),
   ].sort((a, b) => (a.at || '').localeCompare(b.at || ''));
 }
 
