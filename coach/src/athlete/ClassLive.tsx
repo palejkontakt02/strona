@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { beep } from './ModeTimer';
 import { liveMe, livePollMs, liveTick, onLiveChange, type LiveRead } from '../data/classLive';
 import type { Client } from '../domain';
+import { useOwnApp } from './ownApp';
 import type { Clock } from '../lib/classTimer';
 import { clockPos } from '../lib/classTimer';
 import { mineNow, mmss } from '../lib/groupLive';
@@ -13,6 +14,11 @@ import '../styles/grupa-live.css';
  * Nie widzi ciężarów ani uwag innych osób: baza oddaje mu wyłącznie jego wiersz (class_live_me).
  */
 export function ClassLiveCard({ client }: { client: Client }) {
+  // u trenera (podgląd) bez pytania bazy: class_live_me odpowiada tylko samemu podopiecznemu, a stoper trener ma u siebie
+  return useOwnApp() ? <OwnClassLive client={client} /> : null;
+}
+
+function OwnClassLive({ client }: { client: Client }) {
   const [got, setGot] = useState<(LiveRead & { at: number }) | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [local, setLocal] = useState<{ done: string[]; help?: boolean; hard?: boolean }>({ done: [] });

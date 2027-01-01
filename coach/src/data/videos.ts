@@ -1,3 +1,4 @@
+import { isPreviewing, stopInPreview } from '../lib/previewStorage';
 import { cloudMode } from './config';
 import { supabase } from './supabase';
 import type { TrainingSession } from '../domain';
@@ -54,6 +55,7 @@ export function videoProblem(file: File, sizeOk = false): string | null {
 
 /** Zapisuje nagranie i zwraca odnośnik do zapisania przy serii. */
 export async function saveSetVideo(file: File, clientId: string): Promise<string> {
+  stopInPreview();
   if (cloudMode()) {
     const path = `${clientId}/${rid()}.${extOf(file)}`;
     const { error } = await supabase.storage.from(VIDEO_BUCKET).upload(path, file, { contentType: file.type || 'video/mp4', upsert: false });
@@ -83,6 +85,7 @@ export async function videoUrl(ref: string): Promise<string> {
 
 /** Usuwa plik nagrania (błąd pomijany — odnośnik i tak znika z serii). */
 export async function deleteSetVideo(ref: string): Promise<void> {
+  if (isPreviewing()) return; // podgląd „Zobacz jako”: nagranie podopiecznego zostaje
   try {
     if (ref.startsWith('sb:')) {
       await supabase.storage.from(VIDEO_BUCKET).remove([ref.slice(3)]);

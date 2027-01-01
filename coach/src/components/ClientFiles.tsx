@@ -37,7 +37,7 @@ function useFileUrls(files: IntakeFile[]) {
  * Zdjęcia i dokumenty w ankiecie: dodawanie (aparat albo plik / galeria, kilka naraz), rodzaj,
  * podgląd, usuwanie. `onChange` dostaje nową listę; pliki są wysyłane od razu.
  */
-export function ClientFiles({ clientId, files, onChange, editable = true }: { clientId: string; files: IntakeFile[]; onChange?: (f: IntakeFile[]) => void; editable?: boolean }) {
+export function ClientFiles({ clientId, files, onChange, editable = true, saved = [] }: { clientId: string; files: IntakeFile[]; /** Pliki z zapisanej ankiety: zostają w magazynie, dopóki zmiana nie zostanie zapisana. */ saved?: IntakeFile[]; onChange?: (f: IntakeFile[]) => void; editable?: boolean }) {
   const { toast, ask } = useStore();
   const [busy, setBusy] = useState(0);
   const pick = useRef<HTMLInputElement>(null);
@@ -70,7 +70,7 @@ export function ClientFiles({ clientId, files, onChange, editable = true }: { cl
   const remove = async (f: IntakeFile) => {
     if (!onChange || !(await ask(`Usunąć „${f.name}”?`, { confirm: 'Usuń' }))) return;
     onChange((latest.current = latest.current.filter((x) => x.id !== f.id)));
-    void deleteClientFile(f.ref);
+    if (!saved.some((x) => x.ref === f.ref)) void deleteClientFile(f.ref);
   };
   const setKind = (f: IntakeFile, kind: FileKind) => onChange?.((latest.current = latest.current.map((x) => (x.id === f.id ? { ...x, kind } : x))));
 

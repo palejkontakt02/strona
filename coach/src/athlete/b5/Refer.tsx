@@ -5,13 +5,15 @@ import { useStore } from '../../data/store';
 import { useTrainerProfile } from '../../data/trainerProfile';
 import type { Client } from '../../domain';
 import { APP_URL } from '../../lib/onboarding';
+import { useOwnApp } from '../ownApp';
 import { encodeQr, qrSvgPath } from '../../lib/qr';
-import { refCode, refLink, refText, type ReferredPerson } from '../../lib/referral';
+import { refCode, referredBy, refLink, refText, type ReferredPerson } from '../../lib/referral';
 import '../../styles/b5-podopieczny.css';
 
 /** „Poleć znajomego”: osobisty link z kodem, gotowy tekst, WhatsApp / SMS / kopiowanie i kod QR. */
 export function ReferSheet({ client, onClose }: { client: Client; onClose: () => void }) {
-  const { toast, myReferrals } = useStore();
+  const { toast, myReferrals, leads } = useStore();
+  const own = useOwnApp();
   const { profile } = useTrainerProfile();
   const [qr, setQr] = useState(false);
   const link = refLink(APP_URL, refCode(client));
@@ -23,12 +25,14 @@ export function ReferSheet({ client, onClose }: { client: Client; onClose: () =>
   // „Twoje polecenia”: tylko imię i prosty stan (63)
   const [people, setPeople] = useState<ReferredPerson[] | null>(null);
   useEffect(() => {
+    // trener w podglądzie: to samo z jego listy zainteresowanych (client_referrals odpowiada tylko podopiecznemu)
+    if (!own) return setPeople(leads ? referredBy(leads, client) : null);
     let live = true;
     void myReferrals(client.id).then((x) => live && setPeople(x));
     return () => {
       live = false;
     };
-  }, [myReferrals, client.id]);
+  }, [myReferrals, client, own, leads]);
   const copy = async (t: string, msg: string) => {
     try {
       await navigator.clipboard.writeText(t);

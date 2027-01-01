@@ -234,7 +234,8 @@
   background: none;
   color: var(--color-text);
   font-family: var(--font-display);
-  font-size: clamp(44px, 15vw, 64px);
+  /* --pf-k: dłuższy wpis („102,5”, „10/10”) mniejszymi cyframi, żeby nie ucinało końca */
+  font-size: calc(clamp(44px, 15vw, 64px) * var(--pf-k, 1));
   font-weight: 700;
   line-height: 1;
   text-align: center;
@@ -1037,7 +1038,7 @@
   }
   .player-focus .pf-in {
     min-height: 0;
-    font-size: clamp(48px, min(30vh, 9.5vw), 150px);
+    font-size: calc(clamp(48px, min(30vh, 9.5vw), 150px) * var(--pf-k, 1));
     border-bottom: 0;
   }
   .player-focus .pf-num {

@@ -222,7 +222,7 @@ export function buildRunExercise(e: PlanExercise, history: TrainingSession[], vi
     tempo: parseTempo(notes),
     tempoStr: (notes.match(TEMPO_RE)?.[0] ?? '').replace(/\s/g, ''),
     // słowo „tempo” usuwamy tylko razem z zapisem tempa (np. „tempo 3-1-X-0”), nie z innych uwag
-    notes: TEMPO_RE.test(notes) ? notes.replace(/tempo\s*:?\s*/i, '').replace(TEMPO_RE, '').replace(/^[\s,;·-]+|[\s,;·-]+$/g, '') : notes.trim(),
+    notes: TEMPO_RE.test(notes) ? notes.replace(/tempo\s*:?\s*/i, '').replace(TEMPO_RE, '').replace(/^[\s.,;·-]+|[\s,;·-]+$/g, '') : notes.trim(),
     video,
     perSide: cardio ? undefined : e.perSide ?? (perSideByName(e.name) || undefined),
     loadPer: cardio ? undefined : e.loadPer,

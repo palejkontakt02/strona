@@ -1,6 +1,6 @@
 import type { Appointment, Client, ISODate, Plan, TrainingSession } from '../domain';
 import { fmtZl } from './athletePay';
-import { addDays } from './dates';
+import { addDays, localDay } from './dates';
 import { CONFIRM_PREFIX } from './payConfirm';
 import { activePin } from './pin';
 
@@ -40,14 +40,14 @@ export function athleteNotifs(client: Client, data: Input, today: ISODate): Noti
   const who = data.trainerName?.trim().split(/\s+/)[0] || 'trenera';
   const out: Notif[] = [];
   for (const r of client.replies ?? []) {
-    if (!r.at || r.at.slice(0, 10) < since) continue;
+    if (!r.at || localDay(r.at) < since) continue;
     const pay = r.text.startsWith(CONFIRM_PREFIX);
     out.push({ id: `msg:${r.id}`, group: 'trener', title: pay ? 'Potwierdzenie wpłaty' : `Wiadomość od ${who}`, text: cut(r.textAuto ? 'Załącznik w rozmowie' : r.text), at: r.at, go: 'trainer' });
   }
   const pin = activePin(client, today);
-  if (pin && pin.at.slice(0, 10) >= since) out.push({ id: `pin:${pin.id}`, group: 'trener', title: 'Przypięta informacja od trenera', text: cut(pin.text), at: pin.at, go: 'trainer' });
+  if (pin && localDay(pin.at) >= since) out.push({ id: `pin:${pin.id}`, group: 'trener', title: 'Przypięta informacja od trenera', text: cut(pin.text), at: pin.at, go: 'trainer' });
   for (const p of data.plans) {
-    if (!p.active || p.template || p.extra || !p.updatedAt || p.updatedAt.slice(0, 10) < since) continue;
+    if (!p.active || p.template || p.extra || !p.updatedAt || localDay(p.updatedAt) < since) continue;
     out.push({ id: `plan:${p.id}:${p.updatedAt.slice(0, 16)}`, group: 'trener', title: `Plan: ${p.name}`, text: `${p.weeks.length} tyg.${p.startDate ? `, start ${p.startDate.slice(8, 10)}.${p.startDate.slice(5, 7)}` : ''}. Zmieniony przez trenera.`, at: p.updatedAt, go: 'plan' });
   }
   for (const a of data.appointments) {
@@ -61,11 +61,11 @@ export function athleteNotifs(client: Client, data: Input, today: ISODate): Noti
     out.push({ id: `pay:${p.id}`, group: 'inne', title: `Do zapłaty: ${fmtZl(p.amount)}`, text: p.dueDate ? `Termin ${p.dueDate.slice(8, 10)}.${p.dueDate.slice(5, 7)}` : undefined, at: dayAt(p.date > today ? today : p.date < since ? since : p.date, '09:00'), go: 'trainer' });
   }
   for (const s of data.sessions) {
-    if (!s.reviewedAt || s.reviewedAt.slice(0, 10) < since || !(s.coachNote?.trim() || s.coachReact)) continue;
+    if (!s.reviewedAt || localDay(s.reviewedAt) < since || !(s.coachNote?.trim() || s.coachReact)) continue;
     out.push({ id: `rev:${s.id}:${s.reviewedAt.slice(0, 16)}`, group: 'trener', title: 'Trener obejrzał Twój trening', text: cut(s.coachNote?.trim() || `${s.workoutName || 'Trening'} z ${s.date.slice(8, 10)}.${s.date.slice(5, 7)}`), at: s.reviewedAt, go: 'plan' });
   }
   for (const m of client.materials ?? []) {
-    if (!m.at || m.at.slice(0, 10) < since) continue;
+    if (!m.at || localDay(m.at) < since) continue;
     out.push({ id: `mat:${m.id}`, group: 'trener', title: 'Nowy materiał od trenera', text: cut(m.title), at: m.at, go: 'trainer' });
   }
   return out.sort((a, b) => b.at.localeCompare(a.at));
@@ -92,12 +92,12 @@ export const markSeen = (seen: NotifSeen, id: string): NotifSeen => ({ ...seen, 
 
 /** Podział listy: „Dziś” i „Wcześniej”. */
 export function splitByDay(list: Notif[], today: ISODate): { today: Notif[]; earlier: Notif[] } {
-  return { today: list.filter((n) => n.at.slice(0, 10) >= today), earlier: list.filter((n) => n.at.slice(0, 10) < today) };
+  return { today: list.filter((n) => localDay(n.at) >= today), earlier: list.filter((n) => localDay(n.at) < today) };
 }
 
 /** „9:12” dla dzisiejszych, „wt.” dla ostatniego tygodnia, „21 gru” dla starszych. */
 export function notifWhen(at: string, today: ISODate): string {
-  const d = at.slice(0, 10);
+  const d = localDay(at);
   const dt = new Date(at.length > 10 ? at : d + 'T12:00:00');
   if (d >= today) return dt.toLocaleTimeString('pl-PL', { hour: 'numeric', minute: '2-digit' });
   if (d > addDays(today, -7)) return dt.toLocaleDateString('pl-PL', { weekday: 'short' });

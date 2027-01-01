@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Icon, Modal } from '../../components/ui';
 import { put } from '../../data/db';
 import { useStore } from '../../data/store';
-import { useTrainerProfile } from '../../data/trainerProfile';
 import type { Client } from '../../domain';
 import { fmtDay, uid } from '../../format';
 import { todayISO } from '../../lib/dates';
@@ -18,7 +17,6 @@ const READY = ['Czym zastąpić ćwiczenie?', 'Nie dam rady na najbliższym tren
  */
 export function ChatExtras({ client, side, asTrainer, empty, readOnly, onPick }: { client: Client; side: 'client' | 'coach'; asTrainer?: boolean; empty: boolean; readOnly?: boolean; onPick: (text: string) => void }) {
   const { sendClientNote, apply, ask } = useStore();
-  const { profile } = useTrainerProfile();
   const today = todayISO();
   const pin = activePin(client, today);
   const coach = side === 'coach';
@@ -35,7 +33,6 @@ export function ChatExtras({ client, side, asTrainer, empty, readOnly, onPick }:
   })();
   const [ackNow, setAckNow] = useState(false);
   const parts = pin ? pinParts(pin.text) : null;
-  const first = (profile.name || 'trenera').split(' ')[0];
   return (
     <div className="b5-chat-extras">
       {pin && parts && (
@@ -103,7 +100,7 @@ export function ChatExtras({ client, side, asTrainer, empty, readOnly, onPick }:
       )}
       {!coach && !asTrainer && empty && (
         <div className="b5-chat-empty">
-          <b>Napisz do {first}</b>
+          <b>Napisz do trenera</b>
           <span className="muted small">Możesz zacząć od gotowego pytania. Dotknij, a potem dopisz szczegóły.</span>
           <span className="repeat-chips">
             {READY.map((q) => (

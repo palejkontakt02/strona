@@ -32,6 +32,13 @@ describe('focusTarget', () => {
   });
 });
 
+describe('superseria: seria wskazana przez odtwarzacz', () => {
+  it('dalej ma numer rundy', () => {
+    const r = run([ex('A1', [set({ done: true }), set()], { label: 'A1' }), ex('A2', [set(), set()], { label: 'A2', linked: true })]);
+    expect(focusTarget(r, [0, 1], { k: 1, i: 0 })).toMatchObject({ k: 1, i: 0, round: 0, rounds: 2 });
+  });
+});
+
 describe('setTargetText i blockLetter', () => {
   it('ciężar i powtórzenia, sam czas, bez ciężaru', () => {
     expect(setTargetText({ load: '87.5', reps: '5' })).toBe('87,5 kg × 5');
@@ -65,6 +72,11 @@ describe('runProgress', () => {
     expect(p.setsTotal).toBe(1);
     // 20 + 30 + 60 + 30 + 60 = 200 s
     expect(p.minLeft).toBe(3);
+  });
+  it('cardio wpisane jako minuty:sekundy liczy swój czas', () => {
+    // 2 × 5:00 pracy + przerwa 1:00 między odcinkami i zmiana; to samo co „5” min
+    const t = runProgress(run([ex('Bieg', [set({ reps: '5:00', load: '' }), set({ reps: '5:00', load: '' })], { cardio: true })])).minLeft;
+    expect(t).toBe(runProgress(run([ex('Bieg', [set({ reps: '5', load: '' }), set({ reps: '5', load: '' })], { cardio: true })])).minLeft);
   });
   it('pusty trening', () => {
     expect(runProgress(run([]))).toMatchObject({ blockNo: 0, blockTotal: 0, minLeft: 0 });

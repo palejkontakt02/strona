@@ -4,6 +4,7 @@ import { useStore } from '../data/store';
 import { INTAKE, INTAKE_PARQ, intakeProgress, type Intake, type IntakeField, type IntakeFile } from '../lib/intake';
 import { ClientFiles } from '../components/ClientFiles';
 import { Consents } from '../components/Consents';
+import { deleteClientFile } from '../data/files';
 import { Icon } from '../components/ui';
 import { CONSENT_TEXT, consentDate, hasConsent } from '../lib/rodo';
 
@@ -87,6 +88,8 @@ export function IntakeWizard({ client, onClose, first, asTrainer }: { client: Cl
     const ok = await saveIntake(client.id, intake);
     setBusy(false);
     if (!ok) return;
+    // dopiero po zapisie: pliki usunięte z ankiety znikają też z magazynu
+    for (const f of client.intake?.files ?? []) if (!files.some((x) => x.ref === f.ref)) void deleteClientFile(f.ref);
     try {
       localStorage.removeItem(DRAFT(client.id));
       localStorage.removeItem(DRAFT_FILES(client.id));
@@ -183,7 +186,7 @@ export function IntakeWizard({ client, onClose, first, asTrainer }: { client: Cl
           <p className="muted small">
             Opcjonalnie: wyniki badań, wypis ze szpitala, opis rezonansu / RTG, zalecenia lekarza albo zdjęcia sylwetki (przód, bok, tył). Zdjęcie zrobisz od razu aparatem albo dodasz z galerii; PDF z telefonu lub komputera. Widzi je tylko Twój trener.
           </p>
-          <ClientFiles clientId={client.id} files={files} onChange={setFiles} />
+          <ClientFiles clientId={client.id} files={files} saved={client.intake?.files} onChange={setFiles} />
         </section>
       ) : (
         <section className="acard">

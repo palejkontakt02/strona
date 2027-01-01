@@ -53,6 +53,11 @@ describe('moja droga', () => {
     expect(togetherText('2025-09-08', today)).toBe('15 miesięcy razem');
     expect(togetherText(null, today)).toBe('Początek drogi');
   });
+  it('porównanie od pierwszego dnia: „wtedy” to pierwsze 4 tygodnie, nie okno sprzed startu', () => {
+    const days = ['2026-10-26', '2026-10-29', '2026-11-02', '2026-11-05', '2026-11-09', '2026-11-12', '2026-11-16', '2026-11-19'];
+    const row = agoRows(days.map((d) => lift(d, 'Przysiad', 80, [5])), [], today, '2026-10-26').find((r) => r.label === 'Treningi na tydzień');
+    expect(row?.then).toBe('2');
+  });
   it('kamienie: pierwszy trening, okrągłe ciężary, tu jesteś', () => {
     const st = stones(sessions, ms, today);
     expect(st[0]).toMatchObject({ kind: 'start', title: 'Pierwszy trening', sub: 'przysiad 70 kg × 5' });

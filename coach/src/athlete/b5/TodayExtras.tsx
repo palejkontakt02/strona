@@ -6,7 +6,7 @@ import { useTrainerProfile } from '../../data/trainerProfile';
 import type { Client, DayLog, ISODate } from '../../domain';
 import { fmtDay, fmtShort, fmtWeekday, plural } from '../../format';
 import { athleteWeek, fmtGymTime, fmtLifted, isSunday } from '../../lib/athleteWeek';
-import { todayISO, weekStart } from '../../lib/dates';
+import { localDay, todayISO, weekStart } from '../../lib/dates';
 import { extraOn, fmtSleep, foodScore, foodStreak, foodWeek, goalCount, simpleGoals, sleepGoal, SLEEP_MAX, SLEEP_MIN, STEPS_MAX, STEPS_STEP, tapGoal, weekAverages, type DayExtra } from '../../lib/dayExtra';
 import { doneOn, dueOn } from '../../lib/habits';
 import { karnetDaysText, karnetLeftText, karnetOf, karnetVisible } from '../../lib/karnet';
@@ -155,7 +155,19 @@ export function SimpleFoodCard({ client, readOnly }: { client: Client; readOnly?
     // sen z karty obok mógł się zapisać w międzyczasie: bierzemy go z aktualnego wpisu
     if (d) void saveClientEntry(client.id, 'dayExtra', { ...d, ...(savedRef.current?.sleepMin != null ? { sleepMin: savedRef.current.sleepMin } : {}) });
   };
-  useEffect(() => () => flush(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // wyjście z ekranu, schowanie albo zamknięcie aplikacji zaraz po dotknięciu: zapis bez czekania na zwłokę
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
+  useEffect(() => {
+    const now = () => flushRef.current();
+    window.addEventListener('pagehide', now);
+    document.addEventListener('visibilitychange', now);
+    return () => {
+      window.removeEventListener('pagehide', now);
+      document.removeEventListener('visibilitychange', now);
+      now();
+    };
+  }, []);
   if (!goals.length) return null;
   const cur = draft ?? saved;
   const score = foodScore(goals, cur);
@@ -416,7 +428,8 @@ const BellIcon = () => (
 /* ---------- 61: pusty ekran planu ---------- */
 
 export function NoPlanEmpty({ client, onOwn, onTrainer }: { client: Client; onOwn: () => void; onTrainer: () => void }) {
-  const at = (client.intake?.completedAt ?? client.intake?.updatedAt)?.slice(0, 10) as ISODate | undefined;
+  const done = client.intake?.completedAt ?? client.intake?.updatedAt;
+  const at = done ? localDay(done) : undefined;
   return (
     <section className="acard b5-empty">
       <span className="b5-empty-ic" aria-hidden>

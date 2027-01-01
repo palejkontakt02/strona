@@ -18,7 +18,7 @@ import { nearestRecord } from '../../lib/recordBoard';
 import { attendance, weekRun } from '../../lib/regularity';
 import { weekStreak } from '../../lib/weekStreak';
 import { absentWeek } from '../../lib/absence';
-import { addDays } from '../../lib/dates';
+import { addDays, localDay } from '../../lib/dates';
 import { ArrowBadge, KV, Rich, RangePick, Spark, dLong } from './parts';
 import { useProgress } from './useProgress';
 import { ExerciseChartScreen, RecordsScreen, ScoreScreen, StrengthMapScreen } from './ScreensStrength';
@@ -208,7 +208,7 @@ export function ProgressHub({ client, head, children, onMeasure, onGo }: { clien
 /** Zastój w ćwiczeniu u podopiecznego: spokojnie i od razu z tym, co się zmienia (trener już zdecydował). */
 function PlateauNote({ d, client, onChat }: { d: PlateauDecision; client: Client; onChat: () => void }) {
   const { data, today } = useProgress(client);
-  const from = addDays(d.at.slice(0, 10), -7 * d.weeks);
+  const from = addDays(localDay(d.at), -7 * d.weeks);
   const others = useMemo(
     () =>
       mainLifts(data.sessions, today, 5)
@@ -238,7 +238,7 @@ function PlateauNote({ d, client, onChat }: { d: PlateauDecision; client: Client
         {d.sub && <span className="mp-muted mp-small">{d.sub}</span>}
       </div>
       <p className="mp-sign">
-        {d.by ? `${d.by} · ` : ''}zmiana z {dLong(d.at.slice(0, 10))}
+        {d.by ? `${d.by} · ` : ''}zmiana z {dLong(localDay(d.at))}
       </p>
       {(others.length > 0 || att.pct != null) && (
         <>

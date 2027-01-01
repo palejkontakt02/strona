@@ -3,6 +3,7 @@ import { Icon } from '../components/ui';
 import { useStore } from '../data/store';
 import { decideRequest, loadMyRequests, onStaffChange, type StaffRequest } from '../data/staff';
 import { AREA_LABEL } from '../lib/staffPerms';
+import { useOwnApp } from './ownApp';
 
 // nieznany obszar (nowszy wpis w bazie niż wersja aplikacji) nie wywraca ekranu
 const areas = (r: StaffRequest) => (Array.isArray(r.areas) ? r.areas : []).map((a) => (AREA_LABEL[a] ?? String(a)).toLowerCase()).join(', ');
@@ -13,6 +14,12 @@ const areas = (r: StaffRequest) => (Array.isArray(r.areas) ? r.areas : []).map((
  * `pendingOnly` — na ekranie Dziś tylko nowe prośby; w Ustawieniach wszystkie.
  */
 export function StaffConsentCard({ clientId, pendingOnly }: { clientId: string; pendingOnly?: boolean }) {
+  // trener w podglądzie: baza nie oddaje mu tych próśb i nie pozwala za nikogo decydować
+  if (useOwnApp()) return <OwnStaffConsent clientId={clientId} pendingOnly={pendingOnly} />;
+  return pendingOnly ? null : <p className="muted small">Prośby specjalistów o wgląd w dane widzi i rozpatruje tylko podopieczny, na swoim telefonie.</p>;
+}
+
+function OwnStaffConsent({ clientId, pendingOnly }: { clientId: string; pendingOnly?: boolean }) {
   const { toast, ask } = useStore();
   const [list, setList] = useState<StaffRequest[] | null>(null);
   const [busy, setBusy] = useState('');

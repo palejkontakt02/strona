@@ -123,6 +123,7 @@ import { AthleteRunCards, isRunner } from "../components/RunVolume"; // funkcje:
 import { History, SessionSheet, upcomingVisits } from "./History";
 import { TrainerTop, VacationBanner } from "./TrainerInfo";
 import { StaffConsentCard } from "./StaffConsent";
+import { OwnApp } from "./ownApp";
 import { QuickRun } from "./QuickRun";
 import { ResumeCard } from "./ResumeCard";
 import { workoutMinutes } from "./estimate";
@@ -326,14 +327,7 @@ function SheetTop({ title, onClose }: { title: string; onClose: () => void }) {
 
 const READ_ONLY_RUN = "To tylko podgląd. Trening zaczyna podopieczny w swojej aplikacji.";
 
-export function AthleteApp({
-  clientId,
-  onExit,
-  mode = "preview",
-  start: initial,
-  onTrainer,
-  readOnly,
-}: {
+type AthleteAppProps = {
   clientId: string;
   onExit: () => void;
   mode?: "preview" | "client";
@@ -343,7 +337,24 @@ export function AthleteApp({
   start?: RunStart;
   /** Podgląd trenera: „Prowadź jako trener” przełącza do treningu na żywo. */
   onTrainer?: (st: RunStart) => void;
-}) {
+};
+
+export function AthleteApp(p: AthleteAppProps) {
+  return (
+    <OwnApp.Provider value={p.mode === "client" && !p.readOnly}>
+      <AthleteScreens {...p} />
+    </OwnApp.Provider>
+  );
+}
+
+function AthleteScreens({
+  clientId,
+  onExit,
+  mode = "preview",
+  start: initial,
+  onTrainer,
+  readOnly,
+}: AthleteAppProps) {
   const { db, toast, ask, apply, saveCheckin, movePlanWorkout, skipPlanWorkout } = useStore();
   const client = clientById(db, clientId);
   const [run, setRun] = useState<Run | null>(() => (readOnly ? null : loadRun(clientId)));
@@ -380,7 +391,7 @@ export function AthleteApp({
   }, []);
   const [look, setLook] = useState(false);
   const [refer, setRefer] = useState(false);
-  const [tour, setTour] = useState(() => mode === "client" && !tourSeen(clientId));
+  const [tour, setTour] = useState(() => mode === "client" && !readOnly && !tourSeen(clientId));
   useAthleteLook(mode === "client");
   const [absOpen, setAbsOpen] = useState(false);
   const [lateOpen, setLateOpen] = useState(false);
@@ -516,13 +527,6 @@ export function AthleteApp({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, !!client]);
 
-  if (!client) return null;
-  const plans = plansOf(db, clientId);
-  const plan = currentPlan(plans);
-  // plan oglądany w zakładce Plan (lista wyboru) — „Dziś”, Start i liczniki zostają przy planie aktywnym
-  const viewedPlan = plans.find((p) => p.id === planId) ?? plan;
-  const sessions = sessionsOf(db, clientId);
-
   useEffect(() => {
     const f = (e: Event) => {
       const go = (e as CustomEvent<string>).detail;
@@ -531,6 +535,26 @@ export function AthleteApp({
     window.addEventListener(ATH_GO, f);
     return () => window.removeEventListener(ATH_GO, f);
   });
+
+  // dopiero po ostatnim haku: gdy profil zniknie z danych (usunięty w chmurze), liczba haków się nie zmienia
+  if (!client)
+    return (
+      <div className="ath">
+        <section className="acard" role="status">
+          <h3>Nie ma tu już tego profilu</h3>
+          <p className="muted">{mode === "client" && !readOnly ? "Trener usunął albo odłączył Twój profil. Napisz do niego, jeśli to pomyłka." : "Profil został usunięty z listy podopiecznych."}</p>
+          <button type="button" className="btn btn-secondary btn-block" onClick={onExit}>
+            {mode === "client" && !readOnly ? "Wyloguj" : "Zamknij"}
+          </button>
+        </section>
+      </div>
+    );
+  const plans = plansOf(db, clientId);
+  const plan = currentPlan(plans);
+  // plan oglądany w zakładce Plan (lista wyboru) — „Dziś”, Start i liczniki zostają przy planie aktywnym
+  const viewedPlan = plans.find((p) => p.id === planId) ?? plan;
+  const sessions = sessionsOf(db, clientId);
+
   const setTab = (t: Tab) => {
     if (t !== tab) withTransition(() => setTabState(t));
     try {
@@ -832,11 +856,12 @@ export function AthleteApp({
         <PreCheckin
           client={client}
           onCancel={() => setPre(null)}
-          onGo={async (w) => {
+          onGo={(w) => {
             const r = pre;
             setPre(null);
             if (w) {
-              await saveCheckin(client.id, { date: todayISO(), ...w });
+              // bez czekania na sieć: przy słabym zasięgu trening zaczyna się od razu, zapis idzie w tle (albo do kolejki)
+              void saveCheckin(client.id, { date: todayISO(), ...w });
               const a = checkinAdvice(
                 readiness(w),
                 readinessNorm(client.checkins, sessions, todayISO()),
@@ -895,7 +920,7 @@ export function AthleteApp({
       ) : (
         <>
           {/* trwające zajęcia grupowe: wspólny stoper i własna stacja (athlete/ClassLive.tsx) */}
-          {tab === "today" && mode !== "preview" && <ClassLiveCard client={client} />}
+          {tab === "today" && <ClassLiveCard client={client} />}
           {tab === "today" && (
             <TodayTab
               clientId={clientId}
@@ -1832,7 +1857,7 @@ function TodayTab({
             planned.has(today) ||
             sessions.some((s) => s.date === today) ||
             client.checkins.some((c) => c.date === today)) && (
-            <CheckinCard client={client} onSave={(c) => saveCheckin(client.id, c)} />
+            <CheckinCard key={today} client={client} onSave={(c) => saveCheckin(client.id, c)} />
           )}
         </TodayRow>
         <TodayRow title="Nawyki" hint={habitsHint(client, today)}>
@@ -1843,8 +1868,8 @@ function TodayTab({
           {!run && <WeeklyReportCard client={client} />}
         </TodayRow>
         <TodayRow title="Kroki, sen i jedzenie" hint={dayHint(client, today)}>
-          <SimpleFoodCard client={client} readOnly={viewOnly} />
-          <StepsSleepCard client={client} readOnly={viewOnly} />
+          <SimpleFoodCard key={`f${today}`} client={client} readOnly={viewOnly} />
+          <StepsSleepCard key={`s${today}`} client={client} readOnly={viewOnly} />
           <NutritionCard client={client} />
           {/* kroki wpisuje się suwakiem wyżej (z celem od trenera); tu zostaje woda */}
           <DayLogCard client={client} skip={["steps"]} />

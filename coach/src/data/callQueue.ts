@@ -76,6 +76,13 @@ export function enqueueCall(list: readonly QueuedCall[], call: QueuedCall): Queu
   return out;
 }
 
+/**
+ * Co zapisać na urządzeniu: kolejka razem z wywołaniami, które właśnie lecą do bazy. Zamknięcie albo odświeżenie
+ * aplikacji w trakcie wysyłania (słaby zasięg) nie gubi wpisu: po starcie pójdzie jeszcze raz, a serwer nie dubluje.
+ * W locie = starsze od kolejki; nowsza wersja tego samego klucza w kolejce wygrywa.
+ */
+export const journal = (queue: readonly QueuedCall[], inflight: readonly QueuedCall[]): QueuedCall[] => [...inflight.filter((c) => !queue.some((q) => q.key === c.key)), ...queue];
+
 const COL_LABEL: Record<string, string> = {
   sessions: 'Trening',
   clients: 'Profil podopiecznego',
