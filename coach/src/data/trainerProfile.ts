@@ -54,6 +54,8 @@ export interface TrainerProfile {
   blocks?: import('../lib/timeBlocks').TimeBlock[];
   /** Dni wolne od pracy, w które trener pracuje (tylko trener) — lib/holidays.ts. */
   holidayWork?: string[];
+  /** Ostatnia kopia zapasowa i przypomnienie (tylko trener) — lib/trainerPrivate.ts. */
+  backup?: import('../lib/trainerPrivate').BackupMark;
 }
 
 /** Klucz w localStorage (tryb lokalny / demo). */
@@ -221,6 +223,24 @@ export async function saveTrainerProfile(p: TrainerProfile): Promise<{ ok: boole
   } catch (e) {
     if (prev) emit(prev);
     return { ok: false, error: (e as Error).message === 'DB_OUTDATED_29' ? 'Profil nie zapisał się. Uruchom w Supabase sekcję 29 z hardening.sql.' : 'Nie udało się zapisać profilu. Sprawdź połączenie.' };
+  }
+}
+
+/**
+ * Znacznik kopii zapasowej na koncie trenera. Zapisuje się sam, więc najpierw czyta świeży profil: nie może
+ * nadpisać celów ani grafiku pustą kopią po nieudanym wczytaniu. false = nie zapisano (brak sieci albo tabeli z sekcji 53).
+ */
+export async function saveBackupMark(mark: import('../lib/trainerPrivate').BackupMark): Promise<boolean> {
+  try {
+    const fresh = cloudMode() ? await loadProfileCloud() : loadProfileLocal();
+    if (cloudMode() && privState !== 'ok') return false;
+    const next = normalizeProfile({ ...fresh, backup: { ...fresh.backup, ...mark } });
+    if (cloudMode()) await saveProfileCloud(next, fresh);
+    else saveProfileLocal(next);
+    emit(next);
+    return true;
+  } catch {
+    return false;
   }
 }
 

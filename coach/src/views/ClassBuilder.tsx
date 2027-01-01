@@ -5,9 +5,9 @@ import type { BlockKind, ClassBlock, EquipItem, EquipNeed, Group, Location } fro
 import { put } from '../data/db';
 import { useStore } from '../data/store';
 import { plural, uid } from '../format';
-import { addDays, todayISO } from '../lib/dates';
+import { todayISO } from '../lib/dates';
 import { BLOCK_PRESETS, addStock, blocksOf, equipmentCheck, fits, moveBlock, needLabel, savedBlocks, setStock, shiftsToFit, withShifts, withSwap, type EquipRow } from '../lib/classBlocks';
-import { occurrences, roster } from '../lib/groups';
+import { findClass, roster } from '../lib/groups';
 import { GroupTop, classWhen } from './groupBits';
 
 /*
@@ -18,20 +18,19 @@ import { GroupTop, classWhen } from './groupBits';
 const KIND_LABEL: Record<BlockKind, string> = { warmup: 'Rozgrzewka', strength: 'Siła', circuit: 'Obwód', emom: 'EMOM / AMRAP / tabata', cooldown: 'Wyciszenie', custom: 'Własny blok' };
 const osob = (n: number) => `${n} ${plural(n, 'osoba', 'osoby', 'osób')}`;
 
-export function ClassBuilder({ group, classId, onBack }: { group: Group; classId?: string; onBack: () => void }) {
+export function ClassBuilder({ group, classId, onBack }: { /** Brak: zajęcia jednorazowe (wtedy z `classId`). */ group?: Group; classId?: string; onBack: () => void }) {
   const { db, apply, ask } = useStore();
   const today = todayISO();
   const classes = db.group_classes ?? [];
-  const occ = classId ? occurrences([group], classes.filter((c) => c.groupId === group.id), addDays(today, -400), addDays(today, 60)).find((o) => o.cls.id === classId) : undefined;
-  const cls = occ?.cls;
+  const cls = classId ? findClass(group, classes, classId, today) : undefined;
   const [blocks, setBlocks] = useState<ClassBlock[]>(() => blocksOf(cls, group));
   const [dirty, setDirty] = useState(false);
   const [edit, setEdit] = useState<ClassBlock | null>(null);
   const [adding, setAdding] = useState(false);
   const [stockOpen, setStockOpen] = useState(false);
-  const duration = cls?.duration ?? (cls ? 60 : Math.min(...(group.slots.length ? group.slots.map((s) => s.duration ?? 60) : [60])));
-  const people = cls ? roster(cls, group).in.length : group.memberIds.length;
-  const location = db.locations.find((l) => l.id === (cls?.locationId ?? group.locationId));
+  const duration = cls?.duration ?? (cls ? 60 : Math.min(...(group?.slots.length ? group.slots.map((s) => s.duration ?? 60) : [60])));
+  const people = cls ? roster(cls, group).in.length : group?.memberIds.length ?? 0;
+  const location = db.locations.find((l) => l.id === (cls?.locationId ?? group?.locationId));
   const fit = fits(blocks, duration);
   const eq = useMemo(() => equipmentCheck(blocks, people, location?.equipment), [blocks, people, location?.equipment]);
   const saved = useMemo(() => savedBlocks(db.groups ?? [], classes), [db.groups, classes]);
@@ -40,7 +39,7 @@ export function ClassBuilder({ group, classId, onBack }: { group: Group; classId
     setDirty(true);
   };
   const save = async () => {
-    const ok = cls ? await apply([put('group_classes', { ...cls, blocks })], 'Układ tych zajęć zapisany.') : await apply([put('groups', { ...group, blocks })], 'Układ zajęć grupy zapisany.');
+    const ok = cls ? await apply([put('group_classes', { ...cls, blocks })], 'Układ tych zajęć zapisany.') : !!group && await apply([put('groups', { ...group, blocks })], 'Układ zajęć grupy zapisany.');
     if (ok) setDirty(false);
   };
   const back = async () => {
@@ -51,7 +50,7 @@ export function ClassBuilder({ group, classId, onBack }: { group: Group; classId
     if (!cls?.blocks) return;
     if (!(await ask('Wrócić do domyślnego układu grupy? Własny układ tych zajęć zniknie.', { confirm: 'Wróć do domyślnego', danger: false }))) return;
     if (await apply([put('group_classes', { ...cls, blocks: undefined })], 'Te zajęcia mają znów domyślny układ grupy.')) {
-      setBlocks(group.blocks ?? []);
+      setBlocks(group?.blocks ?? []);
       setDirty(false);
     }
   };
@@ -80,7 +79,7 @@ export function ClassBuilder({ group, classId, onBack }: { group: Group; classId
 
   return (
     <>
-      <GroupTop back={cls ? 'Zajęcia' : group.name} onBack={() => void back()} title="Układ zajęć" sub={cls ? `Zajęcia · ${classWhen(cls)}${cls.blocks ? ' · własny układ' : ' · na razie domyślny układ grupy'}` : `Domyślny układ grupy „${group.name}”`} />
+      <GroupTop back={cls || !group ? 'Zajęcia' : group.name} onBack={() => void back()} title="Układ zajęć" sub={cls ? `Zajęcia · ${classWhen(cls)}${!group ? '' : cls.blocks ? ' · własny układ' : ' · na razie domyślny układ grupy'}` : `Domyślny układ grupy „${group?.name ?? ''}”`} />
       <div className="card grp-total">
         <div className="between">
           <span className="grp-big">
@@ -156,7 +155,7 @@ export function ClassBuilder({ group, classId, onBack }: { group: Group; classId
           {dirty ? 'Zapisz zajęcia' : 'Zapisane'}
         </button>
       </div>
-      {cls?.blocks && !dirty && (
+      {group && cls?.blocks && !dirty && (
         <button type="button" className="link small" onClick={() => void useDefault()}>
           Wróć do domyślnego układu grupy
         </button>

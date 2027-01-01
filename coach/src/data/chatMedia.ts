@@ -57,18 +57,18 @@ export async function shrinkPhoto(file: Blob, max = 1600): Promise<Blob> {
 }
 
 /** Zapisuje plik do wiadomości i zwraca załącznik. Wideo musi już mieścić się w limicie (fitVideoFile w SetVideo). `trainerOnly`: zdjęcie / nagranie głosowe widoczne tylko dla trenera. */
-export async function saveChatMedia(blob: Blob, kind: MsgMedia['kind'], clientId: string, dur?: number, opts: { trainerOnly?: boolean } = {}): Promise<MsgMedia> {
-  const extra = dur != null && Number.isFinite(dur) ? { dur: Math.round(dur * 10) / 10 } : {};
+export async function saveChatMedia(blob: Blob, kind: MsgMedia['kind'], clientId: string, dur?: number, opts: { trainerOnly?: boolean; name?: string } = {}): Promise<MsgMedia> {
+  const extra = { ...(dur != null && Number.isFinite(dur) ? { dur: Math.round(dur * 10) / 10 } : {}), ...(opts.name ? { name: opts.name.slice(0, 120) } : {}) };
   if (kind === 'video') {
     const file = blob instanceof File ? blob : new File([blob], `film.${extFor(blob.type)}`, { type: blob.type || 'video/mp4' });
     return { kind, ref: await saveSetVideo(file, clientId), mime: file.type || 'video/mp4', ...extra };
   }
   const data = kind === 'image' ? await shrinkPhoto(blob) : blob;
-  const mime = (data.type || (kind === 'audio' ? 'audio/mp4' : 'image/jpeg')).split(';')[0];
+  const mime = (data.type || (kind === 'audio' ? 'audio/mp4' : kind === 'file' ? 'application/pdf' : 'image/jpeg')).split(';')[0];
   if (cloudMode()) {
-    const path = `${opts.trainerOnly ? `${TRAINER_ONLY_DIR}/` : ''}${clientId}/${kind === 'audio' ? 'glos' : 'czat'}-${rid()}.${extFor(mime)}`;
+    const path = `${opts.trainerOnly ? `${TRAINER_ONLY_DIR}/` : ''}${clientId}/${kind === 'audio' ? 'glos' : kind === 'file' ? 'plik' : 'czat'}-${rid()}.${extFor(mime)}`;
     const { error } = await supabase.storage.from(FILE_BUCKET).upload(path, data, { contentType: mime, upsert: false });
-    if (error) throw new Error(/mime|not supported|invalid.*type/i.test(error.message) ? 'Baza wymaga aktualizacji (sekcja 23 w hardening.sql). Wiadomości głosowe nie są jeszcze włączone.' : error.message);
+    if (error) throw new Error(/mime|not supported|invalid.*type/i.test(error.message) ? kind === 'file' ? 'Magazyn plików nie przyjmuje PDF. Sprawdź sekcję 23 w hardening.sql.' : 'Baza wymaga aktualizacji (sekcja 23 w hardening.sql). Wiadomości głosowe nie są jeszcze włączone.' : error.message);
     return { kind, ref: `sb:${path}`, mime, ...extra };
   }
   const id = rid();

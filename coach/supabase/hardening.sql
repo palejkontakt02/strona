@@ -4771,3 +4771,386 @@ create policy client_files_trainer_private on storage.objects as restrictive for
     bucket_id <> 'client-files'
     or (select public.is_trainer())
     or (coalesce((storage.foldername(name))[1], '') <> 'trener-notatki' and not public.trainer_private_file(name)));
+
+-- -------------------------------------------------------------------------------------------------------------
+-- 65. (styczeń 2027) Przypomnienie o ważności pakietu, „Twoje polecenia” i inny poziom zajęć.
+--     a) auto_fill: nowe pole {data} w treści automatycznych wiadomości. Reszta bez zmian (kopia z sekcji 41).
+--     b) auto_messages_run: nowa reguła „pkgExpiry” (Kończy się ważność pakietu). Ten sam mechanizm co pozostałe:
+--        wyłącznik w Ustawieniach (auto_message_rules, domyślnie wyłączona), dziennik auto_message_log (raz na
+--        pakiet), jedna wiadomość dziennie na osobę, przerwa na czas urlopu trenera. Dodatkowo słucha przełącznika
+--        „Przypomnij 7 dni przed końcem” (clients.data.pkgRemind). Reszta bez zmian (kopia z sekcji 41).
+--     c) client_referrals: podopieczny widzi, kogo polecił: wyłącznie imię i stan „zgłoszenie” albo „trenuje”,
+--        wyłącznie zgłoszenia z jego własnym kodem polecenia. Bez telefonu, e-maila, celu, notatek i dat.
+--     d) client_class_signup: zapis na zajęcia o innym poziomie niż grupa podopiecznego jest zatrzymany (dopisuje
+--        trener). Nie dotyczy zajęć bez poziomu i „każdy poziom”, własnej grupy, osób bez grupy z poziomem i osób,
+--        które już były na liście. Reszta bez zmian (kopia z sekcji 62).
+--     Nie ma tu nowych tabel ani reguł dostępu. Wymaga sekcji 25, 29, 41, 43 i 62. Można uruchomić ponownie.
+-- -------------------------------------------------------------------------------------------------------------
+create or replace function public.auto_fill(tpl text, vars jsonb) returns text
+language plpgsql immutable set search_path = public, extensions as $$
+declare t text := coalesce(tpl, ''); f record;
+begin
+  for f in select * from (values ('imię', 'imi[eę]'), ('dni', 'dni'), ('ćwiczenie', '[cć]wiczenie'), ('wynik', 'wynik'),
+                                 ('zostało', 'zosta[lł]o'), ('liczba', 'liczba'), ('miesiące', 'miesi[aą]ce'), ('treningi', 'treningi'), ('data', 'data')) x(k, re) loop
+    if vars ? f.k then
+      t := regexp_replace(t, '\{\s*' || f.re || '\s*\}', replace(vars ->> f.k, '\', '\\'), 'gi');
+    end if;
+  end loop;
+  return trim(t);
+end $$;
+
+create or replace function public.auto_messages_run() returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  today date := (now() at time zone 'Europe/Warsaw')::date;
+  win date := today - 2;
+  rules jsonb;
+  c record; s record; e jsonb; ex jsonb;
+  cand jsonb; x jsonb;
+  nm text; paused boolean; n int; first_date date; last_date date; d int; xd int; m int; mdate date;
+  best jsonb; v numeric; b numeric; rec_day date; rec_sid text; rec_name text; rec_gain numeric; rec_load numeric; rec_reps numeric; rec_e1 numeric;
+  pk_total numeric; pk_used int; pk_left int; pk_id text; pk_to date;
+  an_start date; an_m int; an_n int; an_months int[];
+  sent int := 0;
+  on_ text[];
+begin
+  select r.data -> 'rules' into rules from auto_message_rules r where r.id = 'rules';
+  if rules is null then return 0; end if;
+  select coalesce(array_agg(k), '{}') into on_ from jsonb_object_keys(rules) k
+  where (rules -> k ->> 'on') = 'true' and length(trim(coalesce(rules -> k ->> 'text', ''))) > 0;
+  if cardinality(on_) = 0 then return 0; end if;
+
+  for c in
+    select cl.id, cl.data from clients cl
+    where coalesce(cl.data ->> 'status', 'aktywny') <> 'zakończony'
+      and length(trim(coalesce(cl.email, cl.data ->> 'email', ''))) > 0
+      -- najwyżej jedna automatyczna wiadomość dziennie
+      and not exists (select 1 from auto_message_log l where l.client_id = cl.id and (l.at at time zone 'Europe/Warsaw')::date = today)
+  loop
+   begin -- błąd u jednego podopiecznego nie zatrzymuje pozostałych
+    nm := coalesce(nullif(split_part(trim(c.data ->> 'name'), ' ', 1), ''), 'Cześć');
+    paused := (c.data ->> 'status') = 'pauza';
+    cand := '[]'::jsonb; -- w kolejności: urodziny, pierwszy, N-ty, rocznica, rekord, pakiet, ważność pakietu, przerwa
+
+    -- (e) urodziny
+    if 'birthday' = any (on_) and (c.data ->> 'dob') ~ '^\d{4}-\d{2}-\d{2}'
+       and (substr(c.data ->> 'dob', 6, 5) = to_char(today, 'MM-DD')
+            or (substr(c.data ->> 'dob', 6, 5) = '02-29' and to_char(today, 'MM-DD') = '02-28'
+                and extract(day from (date_trunc('year', today) + interval '1 month 28 days')::date) <> 29)) then
+      cand := cand || jsonb_build_array(jsonb_build_object('kind', 'birthday', 'key', extract(year from today)::text, 'vars', '{}'::jsonb));
+    end if;
+
+    if not paused then
+      select count(*), min((data ->> 'date')::date), max((data ->> 'date')::date) into n, first_date, last_date
+      from sessions where client_id = c.id and (data ->> 'date') ~ '^\d{4}-\d{2}-\d{2}$' and (data ->> 'date')::date <= today;
+
+      -- (a) pierwszy trening
+      if 'first' = any (on_) and n >= 1 and first_date >= win then
+        cand := cand || jsonb_build_array(jsonb_build_object('kind', 'first', 'key', 'first', 'vars', '{}'::jsonb));
+      end if;
+
+      -- (f) N-ty trening (największy próg, którego trening wypadł w ostatnich 2 dniach)
+      if 'milestone' = any (on_) and n >= 2 then
+        for m in select y::int from jsonb_array_elements_text(case when jsonb_typeof(rules #> '{milestone,counts}') = 'array' then rules #> '{milestone,counts}' else '[10,25,50,100]'::jsonb end) y
+                 where y ~ '^\d{1,4}$' and y::int between 2 and 1000 order by y::int desc loop
+          continue when n < m;
+          select (data ->> 'date')::date into mdate from sessions
+          where client_id = c.id and (data ->> 'date') ~ '^\d{4}-\d{2}-\d{2}$' and (data ->> 'date')::date <= today
+          order by data ->> 'date', coalesce(data ->> 'createdAt', ''), id offset m - 1 limit 1;
+          if mdate >= win then
+            cand := cand || jsonb_build_array(jsonb_build_object('kind', 'milestone', 'key', m::text, 'vars', jsonb_build_object('liczba', m)));
+            exit;
+          end if;
+        end loop;
+      end if;
+
+      -- (g) rocznica współpracy: progi z reguły (domyślnie 3, 6, 12 miesięcy), potem co 12 miesięcy (24, 36…);
+      --     dzień rocznicy w ostatnich 2 dniach; początek: startDate z profilu, a bez niej pierwszy trening; klucz = miesiące
+      if 'anniversary' = any (on_) and n >= 1 then
+        begin
+          an_start := case when coalesce(c.data ->> 'startDate', '') ~ '^\d{4}-\d{2}-\d{2}' then substr(c.data ->> 'startDate', 1, 10)::date else first_date end;
+        exception when others then an_start := first_date; -- zła data w profilu
+        end;
+        an_m := null;
+        if an_start < today then
+          an_months := array(select distinct y::int from jsonb_array_elements_text(case when jsonb_typeof(rules #> '{anniversary,months}') = 'array' then rules #> '{anniversary,months}' else '[]'::jsonb end) y
+                             where y ~ '^\d{1,2}$' and y::int between 1 and 12);
+          if cardinality(an_months) = 0 then an_months := array[3, 6, 12]; end if;
+          for m in
+            select t.y from (
+              select unnest(an_months) y
+              union
+              select g from generate_series(24, extract(year from age(today, an_start))::int * 12 + extract(month from age(today, an_start))::int + 1, 12) g
+            ) t order by t.y desc
+          loop
+            if (an_start + make_interval(months => m))::date between win and today then an_m := m; exit; end if;
+          end loop;
+          if an_m is not null then
+            select count(*) into an_n from sessions
+            where client_id = c.id and (data ->> 'date') ~ '^\d{4}-\d{2}-\d{2}$' and (data ->> 'date')::date between an_start and today;
+            cand := cand || jsonb_build_array(jsonb_build_object('kind', 'anniversary', 'key', an_m::text,
+              'vars', jsonb_build_object('miesiące', auto_months_text(an_m), 'treningi', auto_treningi(an_n))));
+          end if;
+        end if;
+      end if;
+
+      -- (c) rekord: e1RM wyższy o > 0,05 kg niż najlepszy wcześniejszy; najnowszy trening z ostatnich 2 dni
+      if 'record' = any (on_) and n >= 2
+         and not exists (select 1 from auto_message_log l where l.client_id = c.id and l.kind = 'record' and l.at > now() - interval '2 days') then
+        best := '{}'::jsonb; rec_day := null; rec_gain := null;
+        for s in select id, data from sessions
+                 where client_id = c.id and (data ->> 'date') ~ '^\d{4}-\d{2}-\d{2}$' and (data ->> 'date')::date <= today
+                 order by data ->> 'date', coalesce(data ->> 'createdAt', ''), id loop
+          for e in select y from jsonb_array_elements(case when jsonb_typeof(s.data -> 'exercises') = 'array' then s.data -> 'exercises' else '[]'::jsonb end) y loop
+            continue when jsonb_typeof(e -> 'name') is distinct from 'string';
+            ex := auto_ex(e);
+            continue when ex is null;
+            v := (ex ->> 'e1')::numeric;
+            b := (best ->> (e ->> 'name'))::numeric;
+            if b is not null and v > b + 0.05 and (s.data ->> 'date')::date >= win
+               and (rec_day is null or (s.data ->> 'date')::date > rec_day or ((s.data ->> 'date')::date = rec_day and v - b > rec_gain)) then
+              rec_day := (s.data ->> 'date')::date; rec_sid := s.id; rec_name := e ->> 'name'; rec_gain := v - b;
+              rec_load := (ex ->> 'load')::numeric; rec_reps := (ex ->> 'reps')::numeric; rec_e1 := v;
+            end if;
+            if b is null or v > b then best := best || jsonb_build_object(e ->> 'name', v); end if;
+          end loop;
+        end loop;
+        if rec_day is not null then
+          cand := cand || jsonb_build_array(jsonb_build_object('kind', 'record', 'key', rec_sid, 'vars', jsonb_build_object(
+            'ćwiczenie', rec_name,
+            'wynik', case when coalesce(rec_load, 0) > 0
+                          then auto_fmt(rec_load) || ' kg' || case when coalesce(rec_reps, 0) > 0 then ' × ' || floor(rec_reps)::int else '' end
+                          else 'szac. 1RM ' || auto_fmt(round(rec_e1, 1)) || ' kg' end)));
+        end if;
+      end if;
+
+      -- (d) pakiet: zostało od 1 do N treningów (raz na pakiet = ostatnią płatność „pakiet”)
+      if 'package' = any (on_) and jsonb_typeof(c.data -> 'payments') = 'array' then
+        select sum(coalesce(auto_num(p -> 'sessions'), 0)) into pk_total from jsonb_array_elements(c.data -> 'payments') p where p ->> 'type' = 'pakiet';
+        if pk_total is not null then
+          select coalesce(nullif(p ->> 'id', ''), p ->> 'date') into pk_id from jsonb_array_elements(c.data -> 'payments') with ordinality t(p, ord)
+          where p ->> 'type' = 'pakiet' order by coalesce(p ->> 'date', '') desc, ord limit 1;
+          select count(*) into pk_used from sessions where client_id = c.id and data ->> 'charge' = 'pakiet';
+          pk_used := pk_used + case when jsonb_typeof(c.data -> 'noShowCharges') = 'array' then jsonb_array_length(c.data -> 'noShowCharges') else 0 end;
+          pk_left := (pk_total - pk_used)::int;
+          xd := coalesce(case when (rules #>> '{package,left}') ~ '^\d{1,2}$' then (rules #>> '{package,left}')::int end, 2);
+          if pk_left between 1 and least(greatest(xd, 1), 10) and pk_id is not null then
+            cand := cand || jsonb_build_array(jsonb_build_object('kind', 'package', 'key', pk_id, 'vars', jsonb_build_object('zostało', auto_treningi(pk_left))));
+          end if;
+        end if;
+      end if;
+
+      -- (h) ważność pakietu (sekcja 65): ostatni pakiet traci ważność w ciągu 7 dni, a zostały w nim treningi.
+      --     Raz na pakiet. Nie idzie, gdy trener wyłączył „Przypomnij 7 dni przed końcem” (clients.data.pkgRemind)
+      --     ani gdy podopieczny rozlicza się inaczej niż pakietem.
+      if 'pkgExpiry' = any (on_) and jsonb_typeof(c.data -> 'payments') = 'array'
+         and coalesce(c.data ->> 'pkgRemind', 'true') <> 'false' and coalesce(nullif(c.data ->> 'billing', ''), 'pakiet') = 'pakiet' then
+        pk_id := null; pk_to := null;
+        begin
+          select coalesce(nullif(p ->> 'id', ''), p ->> 'date'), case when (p ->> 'validTo') ~ '^\d{4}-\d{2}-\d{2}$' then (p ->> 'validTo')::date end
+          into pk_id, pk_to from jsonb_array_elements(c.data -> 'payments') with ordinality t(p, ord)
+          where p ->> 'type' = 'pakiet' order by coalesce(p ->> 'date', '') desc, ord limit 1;
+        exception when others then pk_to := null; -- zła data (np. 31 lutego)
+        end;
+        if pk_id is not null and pk_to between today and today + 7 then
+          select sum(coalesce(auto_num(p -> 'sessions'), 0)) into pk_total from jsonb_array_elements(c.data -> 'payments') p where p ->> 'type' = 'pakiet';
+          select count(*) into pk_used from sessions where client_id = c.id and data ->> 'charge' = 'pakiet';
+          pk_used := pk_used + case when jsonb_typeof(c.data -> 'noShowCharges') = 'array' then jsonb_array_length(c.data -> 'noShowCharges') else 0 end;
+          pk_left := (pk_total - pk_used)::int;
+          if pk_left >= 1 then
+            cand := cand || jsonb_build_array(jsonb_build_object('kind', 'pkgExpiry', 'key', pk_id, 'vars', jsonb_build_object(
+              'data', to_char(pk_to, 'DD.MM'), 'dni', pk_to - today, 'zostało', auto_treningi(pk_left))));
+          end if;
+        end if;
+      end if;
+
+      -- (b) X dni bez treningu (od X do X + 30 dni), bez zgłoszonej nieobecności w ostatnich X dniach
+      --     (clients.data.absences z sekcji 26: od–do włącznie; to < from = odwołana)
+      xd := coalesce(case when (rules #>> '{inactive,days}') ~ '^\d{1,3}$' then (rules #>> '{inactive,days}')::int end, 7);
+      xd := least(greatest(xd, 3), 90);
+      if 'inactive' = any (on_) and n >= 1
+         and not exists (
+           select 1 from jsonb_array_elements(case when jsonb_typeof(c.data -> 'absences') = 'array' then c.data -> 'absences' else '[]'::jsonb end) a
+           where (a ->> 'from') ~ '^\d{4}-\d{2}-\d{2}$' and (a ->> 'to') ~ '^\d{4}-\d{2}-\d{2}$'
+             and (a ->> 'to') >= (a ->> 'from') and (a ->> 'from')::date <= today and (a ->> 'to')::date >= today - xd + 1) then
+        d := today - last_date;
+        if d >= xd and d <= xd + 30 then
+          cand := cand || jsonb_build_array(jsonb_build_object('kind', 'inactive', 'key', last_date::text, 'vars', jsonb_build_object('dni', d)));
+        end if;
+      end if;
+    end if;
+
+    -- pierwsza niewysłana (wg kolejności) — jedna na podopiecznego
+    for x in select y from jsonb_array_elements(cand) y loop
+      if not exists (select 1 from auto_message_log l where l.client_id = c.id and l.kind = x ->> 'kind' and l.key = x ->> 'key') then
+        if auto_message_deliver(c.id, x ->> 'kind', x ->> 'key',
+             auto_fill(rules -> (x ->> 'kind') ->> 'text', jsonb_build_object('imię', nm) || (x -> 'vars'))) then
+          sent := sent + 1;
+        end if;
+        exit;
+      end if;
+    end loop;
+   exception when others then
+    raise warning 'auto_messages_run (%): %', c.id, sqlerrm;
+   end;
+  end loop;
+  return sent;
+end $$;
+revoke all on function public.auto_messages_run() from public, anon, authenticated;
+
+-- Kod polecenia podopiecznego: to samo liczy aplikacja (lib/referral.ts: refCode), np. „kacper-3f2a”.
+create or replace function public.ref_code(p_id text, p_name text) returns text
+language plpgsql immutable set search_path = public as $$
+declare
+  h bigint := 0;
+  f text := split_part(regexp_replace(regexp_replace(coalesce(p_name, ''), '^\s+', ''), '\s+', ' ', 'g'), ' ', 1);
+  b text := '';
+begin
+  for i in 1..length(coalesce(p_id, '')) loop
+    h := (h * 31 + ascii(substr(p_id, i, 1))) % 4294967296;
+  end loop;
+  loop
+    b := substr('0123456789abcdefghijklmnopqrstuvwxyz', (h % 36)::int + 1, 1) || b;
+    h := h / 36;
+    exit when h = 0;
+  end loop;
+  if f = '' then f := 'znajomy'; end if;
+  f := left(regexp_replace(lower(replace(replace(normalize(f, NFD), 'ł', 'l'), 'Ł', 'l')), '[^a-z0-9]+', '', 'g'), 16);
+  return case when f = '' then 'znajomy' else f end || '-' || lpad(left(b, 4), 4, '0');
+end $$;
+revoke all on function public.ref_code(text, text) from public, anon, authenticated;
+
+-- „Twoje polecenia”: tylko własny podopieczny (my_client_ids), tylko zgłoszenia z dopiskiem „Poleca: <jego kod>”.
+create or replace function public.client_referrals(p_client_id text) returns table (name text, state text)
+language plpgsql stable security definer set search_path = public as $$
+declare v_code text;
+begin
+  if auth.uid() is null or p_client_id is null or not (p_client_id in (select my_client_ids())) then raise exception 'Brak dostępu'; end if;
+  select ref_code(c.id, c.data ->> 'name') into v_code from clients c where c.id = p_client_id;
+  if v_code is null then return; end if;
+  return query
+    select left(split_part(regexp_replace(btrim(l.name), '\s+', ' ', 'g'), ' ', 1), 40),
+           case when l.status = 'podopieczny' then 'trenuje' else 'zgłoszenie' end
+    from leads l
+    where l.source = 'polecenie'
+      and btrim(substring(coalesce(l.note, '') || E'\n' || coalesce(l.message, '') from 'Poleca:\s*([^\n]+)')) = v_code
+    order by l.created_at desc
+    limit 50;
+end $$;
+revoke all on function public.client_referrals(text) from public, anon;
+grant execute on function public.client_referrals(text) to authenticated;
+
+create or replace function public.client_class_signup(p_client_id text, p_class_id text, p_group_id text, p_date text, p_time text, p_on boolean) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  c group_classes%rowtype;
+  g jsonb;       -- grupa zajęć (null = zajęcia bez stałej grupy)
+  gg jsonb;      -- grupa do liczenia listy (tylko gdy zajęcia są tej grupy)
+  v_id text;
+  sig jsonb;
+  ro jsonb;
+  cur text;
+  member boolean;
+  cap int;
+  wid text;
+  changed boolean := false;
+  lvl text;      -- sekcja 65: poziom zajęć
+  ts text := to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+begin
+  -- tożsamość: tylko zalogowany podopieczny i tylko swoje id (trener zapisuje wiersz zwykłą drogą)
+  if auth.uid() is null or p_client_id is null or p_on is null or not (p_client_id in (select my_client_ids())) then raise exception 'Brak dostępu'; end if;
+  if exists (select 1 from clients where id = p_client_id and data ->> 'status' = 'zakończony') then raise exception 'Współpraca zakończona'; end if;
+  if coalesce(p_class_id, '') = '' and (p_group_id is null or coalesce(p_date, '') !~ '^\d{4}-\d{2}-\d{2}$' or coalesce(p_time, '') !~ '^\d{2}:\d{2}$') then
+    raise exception 'Nie ma takich zajęć';
+  end if;
+  v_id := coalesce(nullif(p_class_id, ''), 'gc-' || p_group_id || '-' || p_date || '-' || replace(p_time, ':', ''));
+  if length(v_id) > 200 then raise exception 'Nie ma takich zajęć'; end if;
+  -- jedna zmiana naraz na jednych zajęciach (limit miejsc), także gdy wiersza jeszcze nie ma
+  perform pg_advisory_xact_lock(hashtext('group_class:' || v_id));
+  select * into c from group_classes where id = v_id for update;
+  if not found then
+    -- termin stałej grupy bez wiersza: wolno go założyć tylko, gdy grupa naprawdę ma taki stały termin
+    if p_group_id is null or coalesce(p_date, '') !~ '^\d{4}-\d{2}-\d{2}$' or coalesce(p_time, '') !~ '^\d{2}:\d{2}$'
+       or v_id <> 'gc-' || p_group_id || '-' || p_date || '-' || replace(p_time, ':', '') then
+      raise exception 'Nie ma takich zajęć';
+    end if;
+    select data into g from groups where id = p_group_id;
+    if g is null or coalesce(g ->> 'archived', 'false') = 'true' or coalesce(g ->> 'since', '') > p_date
+       or not exists (
+         select 1 from jsonb_array_elements(case when jsonb_typeof(g -> 'slots') = 'array' then g -> 'slots' else '[]'::jsonb end) s
+         where jsonb_typeof(s -> 'day') = 'number' and (s ->> 'day')::numeric = extract(isodow from p_date::date) and s ->> 'time' = p_time) then
+      raise exception 'Nie ma takich zajęć';
+    end if;
+    c.id := v_id;
+    c.group_id := p_group_id;
+    c.date := p_date::date;
+    c.rpc := '[]'::jsonb;
+    c.data := jsonb_strip_nulls(jsonb_build_object(
+      'id', v_id, 'groupId', p_group_id, 'name', g -> 'name', 'date', p_date, 'time', p_time,
+      'duration', (select s -> 'duration' from jsonb_array_elements(g -> 'slots') s where (s ->> 'day')::numeric = extract(isodow from p_date::date) and s ->> 'time' = p_time limit 1),
+      'locationId', g -> 'locationId', 'level', g -> 'level', 'signups', '[]'::jsonb));
+  elsif c.group_id is not null then
+    select data into g from groups where id = c.group_id;
+  end if;
+  if g is not null and c.data ->> 'groupId' = g ->> 'id' then gg := g; end if;
+  member := coalesce(gg is not null and jsonb_typeof(gg -> 'memberIds') = 'array' and gg -> 'memberIds' ? p_client_id
+            and coalesce(gg -> 'joined' ->> p_client_id, '') <= c.data ->> 'date', false);
+  sig := group_class_signups(c.data, c.rpc);
+  cur := (select x ->> 'status' from jsonb_array_elements(sig) x where x ->> 'clientId' = p_client_id limit 1);
+  -- wolno: członek grupy, osoba już zapisana, grupa z otwartymi zapisami albo otwarte zajęcia bez grupy
+  -- (coalesce: brak pola „open” daje NULL, a „not NULL” nie zatrzymałoby zapisu)
+  if not coalesce(member or cur is not null
+          or (g is not null and coalesce(g ->> 'open', '') = 'true' and coalesce(g ->> 'archived', 'false') <> 'true')
+          or (c.group_id is null and coalesce(c.data ->> 'open', '') = 'true'), false) then
+    raise exception 'Brak dostępu';
+  end if;
+  if c.data ->> 'cancelled' = 'true' then raise exception 'Te zajęcia są odwołane'; end if;
+  if coalesce(c.data ->> 'date', '') !~ '^\d{4}-\d{2}-\d{2}$' or coalesce(c.data ->> 'time', '') !~ '^\d{1,2}:\d{2}$' then raise exception 'Nie ma takich zajęć'; end if;
+  if ((c.data ->> 'date') || ' ' || (c.data ->> 'time'))::timestamp at time zone 'Europe/Warsaw' <= now() then raise exception 'Te zajęcia już się zaczęły'; end if;
+  cap := coalesce(
+    case when jsonb_typeof(c.data -> 'capacity') = 'number' then (c.data ->> 'capacity')::numeric::int end,
+    case when jsonb_typeof(g -> 'capacity') = 'number' then (g ->> 'capacity')::numeric::int end, 8);
+  if member then cur := case when cur = 'out' then 'out' else 'in' end; else cur := coalesce(cur, 'none'); end if;
+  -- sekcja 65: zajęcia na innym poziomie niż grupa podopiecznego wymagają zgody trenera (trener dopisuje go sam)
+  if p_on and cur = 'none' then
+    lvl := lower(btrim(coalesce(c.data ->> 'level', g ->> 'level', '')));
+    if lvl not in ('', 'każdy poziom') and exists (
+         select 1 from groups gr
+         where coalesce(gr.data ->> 'archived', 'false') <> 'true' and jsonb_typeof(gr.data -> 'memberIds') = 'array' and gr.data -> 'memberIds' ? p_client_id
+           and lower(btrim(coalesce(gr.data ->> 'level', ''))) not in ('', 'każdy poziom'))
+       and not exists (
+         select 1 from groups gr
+         where coalesce(gr.data ->> 'archived', 'false') <> 'true' and jsonb_typeof(gr.data -> 'memberIds') = 'array' and gr.data -> 'memberIds' ? p_client_id
+           and lower(btrim(coalesce(gr.data ->> 'level', ''))) = lvl) then
+      raise exception 'To zajęcia na innym poziomie. Zapytaj trenera';
+    end if;
+  end if;
+
+  if p_on and cur not in ('in', 'wait') then
+    ro := group_class_roster(gg, c.data ->> 'date', coalesce((select jsonb_agg(x) from jsonb_array_elements(sig) x where x ->> 'clientId' <> p_client_id), '[]'::jsonb));
+    c.rpc := coalesce((select jsonb_agg(x) from jsonb_array_elements(c.rpc) x where x ->> 'clientId' <> p_client_id), '[]'::jsonb)
+             || jsonb_build_array(jsonb_build_object('clientId', p_client_id, 'status', case when member or jsonb_array_length(ro -> 'in') < cap then 'in' else 'wait' end, 'at', ts, 'by', 'client'));
+    changed := true;
+  elsif not p_on and cur in ('in', 'wait') then
+    c.rpc := coalesce((select jsonb_agg(x) from jsonb_array_elements(c.rpc) x where x ->> 'clientId' <> p_client_id), '[]'::jsonb)
+             || jsonb_build_array(jsonb_build_object('clientId', p_client_id, 'status', 'out', 'at', ts, 'by', 'client'));
+    changed := true;
+    -- zwolnione miejsce: pierwsza osoba z listy rezerwowej wchodzi na listę
+    for i in 1..50 loop
+      ro := group_class_roster(gg, c.data ->> 'date', group_class_signups(c.data, c.rpc));
+      exit when jsonb_array_length(ro -> 'in') >= cap or jsonb_array_length(ro -> 'wait') = 0;
+      wid := ro -> 'wait' ->> 0;
+      c.rpc := coalesce((select jsonb_agg(x) from jsonb_array_elements(c.rpc) x where x ->> 'clientId' <> wid), '[]'::jsonb)
+               || jsonb_build_array(jsonb_build_object('clientId', wid, 'status', 'in', 'at', ts, 'by', 'client'));
+    end loop;
+  end if;
+  if changed then
+    insert into group_classes (id, group_id, date, data, rpc, updated_at) values (c.id, c.group_id, c.date, c.data, c.rpc, now())
+    on conflict (id) do update set rpc = excluded.rpc, updated_at = now();
+  end if;
+  return group_class_member_view(c.data, c.rpc, g, p_client_id);
+end $$;
+revoke all on function public.client_class_signup(text, text, text, text, text, boolean) from public, anon;
+grant execute on function public.client_class_signup(text, text, text, text, text, boolean) to authenticated;
+
+notify pgrst, 'reload schema';

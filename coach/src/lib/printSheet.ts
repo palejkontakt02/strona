@@ -63,7 +63,7 @@ const planCell = (e: PlanExercise) => {
 
 function workoutHtml(k: PlanWorkout, o: PrintOptions, sessions: TrainingSession[]): string {
   const ex = k.exercises.filter((e) => e.name.trim());
-  const cols = Math.max(0, Math.min(6, Math.round(o.cols)));
+  const cols = capCols(o);
   const head = `<tr><th class="ex">Ćwiczenie</th><th class="pl">Plan</th>${o.last ? '<th class="la">Ostatnio</th>' : ''}${Array.from({ length: cols }, (_, i) => `<th class="in">${i + 1}</th>`).join('')}</tr>`;
   const rows = ex
     .map((e) => `<tr><td class="ex">${esc(e.name)}${e.perSide ? ' <span class="m">na stronę</span>' : ''}</td><td class="pl">${esc(planCell(e))}</td>${o.last ? `<td class="la">${esc(lastShort(sessions, e.name))}</td>` : ''}${'<td class="in"></td>'.repeat(cols)}</tr>`)
@@ -86,11 +86,40 @@ export function printParts(plan: Plan, o: PrintOptions): { wi: number; workouts:
   return [{ wi, workouts: week.workouts }];
 }
 
+const capCols = (o: PrintOptions) => Math.max(0, Math.min(6, Math.round(o.cols)));
+const sheetSub = (plan: Plan, parts: { wi: number }[]) =>
+  parts.length > 1
+    ? `${plan.weeks.length} tyg.${plan.startDate ? ` · start ${dLong(plan.startDate)}` : ''}`
+    : parts[0]
+      ? `${(plan.weeks[parts[0].wi].name || `Tydzień ${parts[0].wi + 1}`).toLowerCase()} z ${plan.weeks.length}${weekRange(plan, parts[0].wi) ? ` · ${weekRange(plan, parts[0].wi)}` : ''}`
+      : '';
+
+/** Ta sama treść co kartka HTML, jako dane (plik PDF do rozmowy: lib/planPdf.ts). */
+export function sheetData(plan: Plan, client: Pick<Client, 'name'>, sessions: TrainingSession[], o: PrintOptions) {
+  const parts = printParts(plan, o);
+  return {
+    title: `${client.name} · ${plan.name}`,
+    sub: sheetSub(plan, parts),
+    cols: capCols(o),
+    parts: parts.map((p) => ({
+      label: parts.length > 1 ? [plan.weeks[p.wi].name || `Tydzień ${p.wi + 1}`, weekRange(plan, p.wi)].filter(Boolean).join(' · ') : '',
+      workouts: p.workouts.map((k) => {
+        const ex = k.exercises.filter((e) => e.name.trim());
+        return {
+          title: `${k.name}${k.day ? ` · ${DAY_FULL[k.day - 1] ?? DAY_SHORT[k.day - 1]}` : ''}`,
+          rows: ex.map((e) => ({ name: `${e.name}${e.perSide ? ' (na stronę)' : ''}`, plan: planCell(e), last: o.last ? lastShort(sessions, e.name) : '' })),
+          cues: o.cues ? ex.filter((e) => e.notes?.trim()).map((e) => `${e.name}: ${e.notes!.trim()}`) : [],
+        };
+      }),
+    })),
+  };
+}
+
 /** Gotowy dokument HTML kartki (do podglądu w ramce i do druku). */
 export function printSheetHtml(plan: Plan, client: Pick<Client, 'name'>, sessions: TrainingSession[], o: PrintOptions, trainer?: string): string {
   const parts = printParts(plan, o);
   const many = parts.length > 1;
-  const sub = many ? `${plan.weeks.length} tyg.${plan.startDate ? ` · start ${dLong(plan.startDate)}` : ''}` : parts[0] ? `${(plan.weeks[parts[0].wi].name || `Tydzień ${parts[0].wi + 1}`).toLowerCase()} z ${plan.weeks.length}${weekRange(plan, parts[0].wi) ? ` · ${weekRange(plan, parts[0].wi)}` : ''}` : '';
+  const sub = sheetSub(plan, parts);
   const body = parts
     .map((p) => `${many ? `<h3 class="wk">${esc(plan.weeks[p.wi].name || `Tydzień ${p.wi + 1}`)}${weekRange(plan, p.wi) ? ` <span class="m">${esc(weekRange(plan, p.wi))}</span>` : ''}</h3>` : ''}${p.workouts.map((k) => workoutHtml(k, o, sessions)).join('')}`)
     .join('');

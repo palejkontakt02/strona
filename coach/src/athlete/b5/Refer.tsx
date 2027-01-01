@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../../components/ui';
 import { Sheet } from '../../components/Sheet';
 import { useStore } from '../../data/store';
@@ -6,12 +6,12 @@ import { useTrainerProfile } from '../../data/trainerProfile';
 import type { Client } from '../../domain';
 import { APP_URL } from '../../lib/onboarding';
 import { encodeQr, qrSvgPath } from '../../lib/qr';
-import { refCode, refLink, refText } from '../../lib/referral';
+import { refCode, refLink, refText, type ReferredPerson } from '../../lib/referral';
 import '../../styles/b5-podopieczny.css';
 
 /** „Poleć znajomego”: osobisty link z kodem, gotowy tekst, WhatsApp / SMS / kopiowanie i kod QR. */
 export function ReferSheet({ client, onClose }: { client: Client; onClose: () => void }) {
-  const { toast } = useStore();
+  const { toast, myReferrals } = useStore();
   const { profile } = useTrainerProfile();
   const [qr, setQr] = useState(false);
   const link = refLink(APP_URL, refCode(client));
@@ -20,6 +20,15 @@ export function ReferSheet({ client, onClose }: { client: Client; onClose: () =>
     const q = encodeQr(link, { ecc: 'M' });
     return { path: qrSvgPath(q, 2), size: q.size + 4 };
   }, [link]);
+  // „Twoje polecenia”: tylko imię i prosty stan (63)
+  const [people, setPeople] = useState<ReferredPerson[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void myReferrals(client.id).then((x) => live && setPeople(x));
+    return () => {
+      live = false;
+    };
+  }, [myReferrals, client.id]);
   const copy = async (t: string, msg: string) => {
     try {
       await navigator.clipboard.writeText(t);
@@ -75,6 +84,23 @@ export function ReferSheet({ client, onClose }: { client: Client; onClose: () =>
             <path d={code.path} fill="#000" />
           </svg>
         </div>
+      )}
+      {people && (
+        <section aria-label="Twoje polecenia">
+          <h3 className="eyebrow">Twoje polecenia</h3>
+          {people.length === 0 ? (
+            <p className="muted small">Nikt jeszcze nie zgłosił się z Twojego linku.</p>
+          ) : (
+            <ul className="rows">
+              {people.map((p, i) => (
+                <li key={i} className="row">
+                  <b className="grow ellipsis">{p.name}</b>
+                  <span className={`tag ${p.state === 'trenuje' ? 'tag-ok' : 'tag-muted'}`}>{p.state}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       )}
       <p className="muted small">W linku jest tylko Twój kod polecenia, bez danych osobowych.</p>
     </Sheet>

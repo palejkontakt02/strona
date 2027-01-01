@@ -11,12 +11,14 @@ import { addDays, todayISO } from '../lib/dates';
 import { pastForm } from '../lib/gender';
 import { planWeek } from '../lib/groupPlan';
 import {
-  DAY_SHORT, DEFAULT_CAPACITY, GROUP_LEVELS, announce, annStatus, attendance, attendanceInsights, attendanceOf, capacityOf, classEnd, counts, firstName, hm, nextOccurrence,
+  DAY_SHORT, DEFAULT_CAPACITY, GROUP_LEVELS, announce, annStatus, attendance, attendanceInsights, attendanceOf, capacityOf, classEnd, counts, findClass, firstName, hm, nextOccurrence,
   occurrences, remindUnseen, roster, setMembers, setSignup, slotsLabel, sortSlots, withAttendance, type Attendance, type Occurrence,
 } from '../lib/groups';
+import { splitOneOff } from '../lib/oneOffClass';
 import { ClassBuilder } from './ClassBuilder';
 import { GroupTop, classWhen } from './groupBits';
 import { GroupPlanView } from './GroupPlanView';
+import { ClassMessageSheet, OneOffModal } from './OneOffClass';
 import '../styles/grupy.css';
 
 /* Podopieczni → „Grupy”: lista stałych grup, karta grupy i jej ekrany (plan, układ zajęć i sprzęt, frekwencja, ogłoszenia, lista zajęć). */
@@ -37,7 +39,20 @@ export function GroupsView({ onPeople }: { onPeople: () => void }) {
   const [edit, setEdit] = useState<Group | 'new' | null>(null);
   const [showArch, setShowArch] = useState(false);
   const group = (db.groups ?? []).find((g) => g.id === sel);
+  // zajęcia jednorazowe (bez stałej grupy): wybrane zajęcia mają te same ekrany co termin grupy
+  const [solo, setSolo] = useState<string | null>(null);
+  const [soloEdit, setSoloEdit] = useState<GroupClass | 'new' | null>(null);
+  const [showPast, setShowPast] = useState(false);
+  const oneOff = useMemo(() => splitOneOff(classes), [classes]);
+  const soloCls = classes.find((c) => c.id === solo && !c.groupId);
+  const openSolo = (id: string) => {
+    setSel(null);
+    setSolo(id);
+    window.scrollTo(0, 0); // lista zajęć jest nisko, a ekran zajęć zaczyna się od góry
+    setScreen({ k: 'class', classId: id });
+  };
   const open = (id: string) => {
+    setSolo(null);
     setSel(id);
     setScreen({ k: 'card' });
   };
@@ -45,7 +60,7 @@ export function GroupsView({ onPeople }: { onPeople: () => void }) {
   const loc = (id?: string) => db.locations.find((l) => l.id === id)?.name;
 
   return (
-    <div className={`master-detail grp-md ${group ? 'show-detail' : ''}`}>
+    <div className={`master-detail grp-md ${group || soloCls ? 'show-detail' : ''}`}>
       <aside className="sidebar">
         <div className="cl-mode grp-who">
           <Seg options={['Osoby', 'Grupy'] as const} value="Grupy" onChange={(v) => v === 'Osoby' && onPeople()} label="Podopieczni: osoby albo grupy" />
@@ -95,6 +110,40 @@ export function GroupsView({ onPeople }: { onPeople: () => void }) {
             })}
           </ul>
         )}
+        <div className="sidebar-row">
+          <h2 className="grp-h">Zajęcia jednorazowe</h2>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSoloEdit('new')}>
+            + Nowe zajęcia
+          </button>
+        </div>
+        {oneOff.upcoming.length === 0 && <p className="small muted">Jeden termin bez stałej grupy: nazwa, data, limit miejsc i zapisy. Nie masz teraz takich zajęć.</p>}
+        {[...oneOff.upcoming, ...(showPast ? oneOff.past : [])].length > 0 && (
+          <ul className="grp-list">
+            {[...oneOff.upcoming, ...(showPast ? oneOff.past : [])].map((c) => {
+              const n = counts(c);
+              const att = c.attendance ? Object.values(c.attendance) : null;
+              return (
+                <li key={c.id}>
+                  <button type="button" className={`card grp-card${c.id === solo ? ' selected' : ''}`} onClick={() => openSolo(c.id)} aria-current={c.id === solo}>
+                    <span className="between">
+                      <b className="grp-name ellipsis">{c.name}</b>
+                      {c.cancelled ? <Tag tone="muted">odwołane</Tag> : c.date === today ? <Tag tone="accent">dziś {hm(c.time)}</Tag> : null}
+                    </span>
+                    <span className="small muted grp-line">{[classWhen(c), `${c.duration ?? 60} min`, loc(c.locationId)].filter(Boolean).join(' · ')}</span>
+                    <span className="small muted grp-line">{[att ? `obecność ${att.filter(Boolean).length} z ${att.length}` : `${n.taken} z ${n.capacity} miejsc`, c.open ? 'zapisy otwarte' : 'tylko dopisani'].join(' · ')}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {oneOff.past.length > 0 && (
+          <div className="grp-arch">
+            <button type="button" className="link small" onClick={() => setShowPast(!showPast)} aria-expanded={showPast}>
+              {showPast ? 'Ukryj zakończone' : `Zakończone (${oneOff.past.length})`}
+            </button>
+          </div>
+        )}
         {archived.length > 0 && (
           <div className="grp-arch">
             <button type="button" className="link small" onClick={() => setShowArch(!showArch)} aria-expanded={showArch}>
@@ -111,8 +160,18 @@ export function GroupsView({ onPeople }: { onPeople: () => void }) {
       </aside>
 
       <section className="detail-pane">
-        {!group ? (
-          <Empty>Wybierz grupę z listy albo dodaj nową.</Empty>
+        {soloCls && !group ? (
+          <div className="detail grp-detail">
+            {screen.k === 'blocks' ? (
+              <ClassBuilder classId={soloCls.id} onBack={() => setScreen({ k: 'class', classId: soloCls.id })} />
+            ) : screen.k === 'live' ? (
+              <LiveHost classId={soloCls.id} onExit={() => setScreen({ k: 'class', classId: soloCls.id })} />
+            ) : (
+              <ClassView key={soloCls.id} classId={soloCls.id} onBack={() => setSolo(null)} onBlocks={() => setScreen({ k: 'blocks', classId: soloCls.id })} onLive={() => setScreen({ k: 'live', classId: soloCls.id })} onEdit={() => setSoloEdit(soloCls)} />
+            )}
+          </div>
+        ) : !group ? (
+          <Empty>Wybierz grupę albo zajęcia z listy, albo dodaj nowe.</Empty>
         ) : (
           <div className="detail grp-detail">
             {screen.k === 'card' && <GroupCardView group={group} onBack={() => setSel(null)} onEdit={() => setEdit(group)} go={setScreen} />}
@@ -125,6 +184,17 @@ export function GroupsView({ onPeople }: { onPeople: () => void }) {
           </div>
         )}
       </section>
+      {soloEdit && (
+        <OneOffModal
+          cls={soloEdit === 'new' ? undefined : soloEdit}
+          onClose={() => setSoloEdit(null)}
+          onSaved={(id) => {
+            setSoloEdit(null);
+            if (id) openSolo(id);
+            else setSolo(null);
+          }}
+        />
+      )}
       {edit && (
         <GroupEditModal
           group={edit === 'new' ? undefined : edit}
@@ -143,11 +213,11 @@ export function GroupsView({ onPeople }: { onPeople: () => void }) {
 /* ---------- karta grupy (95) ---------- */
 
 /** Zajęcia na żywo (views/live/GroupLive.tsx): termin wyliczony tak samo jak na ekranie zajęć. */
-function LiveHost({ group, classId, onExit }: { group: Group; classId: string; onExit: () => void }) {
+function LiveHost({ group, classId, onExit }: { group?: Group; classId: string; onExit: () => void }) {
   const { db } = useStore();
   const today = todayISO();
-  const cls = occurrences([group], (db.group_classes ?? []).filter((c) => c.groupId === group.id), addDays(today, -400), addDays(today, 60)).find((o) => o.cls.id === classId)?.cls;
-  if (!cls) return <GroupTop back={group.name} onBack={onExit} title="Zajęcia" sub="Tych zajęć już nie ma (zmienił się stały termin grupy)." />;
+  const cls = findClass(group, db.group_classes ?? [], classId, today);
+  if (!cls) return <GroupTop back={group?.name ?? 'Grupy'} onBack={onExit} title="Zajęcia" sub="Tych zajęć już nie ma (zmienił się stały termin grupy)." />;
   return <GroupLive group={group} cls={cls} onExit={onExit} />;
 }
 
@@ -459,16 +529,16 @@ function GroupEditModal({ group, onClose, onSaved }: { group?: Group; onClose: (
 
 /* ---------- zajęcia: lista zapisanych i lista obecności (36) ---------- */
 
-function ClassView({ group, classId, onBack, onBlocks, onLive }: { group: Group; classId: string; onBack: () => void; onBlocks: () => void; onLive: () => void }) {
+/** Bez `group`: zajęcia jednorazowe (wtedy `onEdit` otwiera edycję terminu). */
+function ClassView({ group, classId, onBack, onBlocks, onLive, onEdit }: { group?: Group; classId: string; onBack: () => void; onBlocks: () => void; onLive: () => void; onEdit?: () => void }) {
   const { db, apply, ask, toast } = useStore();
   const today = todayISO();
-  const classes = db.group_classes ?? [];
-  const occ = occurrences([group], classes.filter((c) => c.groupId === group.id), addDays(today, -400), addDays(today, 60)).find((o) => o.cls.id === classId);
-  const cls = occ?.cls;
+  const cls = findClass(group, db.group_classes ?? [], classId, today);
   const r = cls ? roster(cls, group) : { in: [], wait: [], out: [] };
   const [present, setPresent] = useState<string[] | null>(null);
   const [adding, setAdding] = useState(false);
-  if (!cls) return <GroupTop back={group.name} onBack={onBack} title="Zajęcia" sub="Tych zajęć już nie ma (zmienił się stały termin grupy)." />;
+  const [writing, setWriting] = useState(false);
+  if (!cls) return <GroupTop back={group?.name ?? 'Grupy'} onBack={onBack} title="Zajęcia" sub="Tych zajęć już nie ma (zmienił się stały termin grupy)." />;
   const n = counts(cls, group);
   const marked = present ?? r.in.filter((id) => cls.attendance?.[id]);
   const canMark = cls.date <= today && !cls.cancelled;
@@ -490,7 +560,7 @@ function ClassView({ group, classId, onBack, onBlocks, onLive }: { group: Group;
     setAdding(false);
   };
   const cancel = async () => {
-    if (!cls.cancelled && !(await ask(`Odwołać zajęcia ${classWhen(cls)}? Zapisani zobaczą w grafiku, że są odwołane. Napisz też do grupy, żeby nikt nie przyszedł.`, { confirm: 'Odwołaj zajęcia' }))) return;
+    if (!cls.cancelled && !(await ask(`Odwołać zajęcia ${classWhen(cls)}? Zapisani zobaczą w grafiku, że są odwołane. Napisz też do ${group ? 'grupy' : 'zapisanych'}, żeby nikt nie przyszedł.`, { confirm: 'Odwołaj zajęcia' }))) return;
     void save({ ...cls, cancelled: cls.cancelled ? undefined : true }, cls.cancelled ? 'Zajęcia przywrócone.' : 'Zajęcia odwołane.');
   };
   const others = db.clients.filter((c) => c.status === 'aktywny' && !r.in.includes(c.id)).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
@@ -502,7 +572,20 @@ function ClassView({ group, classId, onBack, onBlocks, onLive }: { group: Group;
   };
   return (
     <>
-      <GroupTop back={group.name} onBack={onBack} title={cls.name} sub={`${classWhen(cls)} · ${cls.duration ?? 60} min${db.locations.find((l) => l.id === (cls.locationId ?? group.locationId)) ? ` · ${db.locations.find((l) => l.id === (cls.locationId ?? group.locationId))!.name}` : ''}`} />
+      <GroupTop
+        back={group?.name ?? 'Grupy'}
+        onBack={onBack}
+        title={cls.name}
+        sub={[classWhen(cls), `${cls.duration ?? 60} min`, db.locations.find((l) => l.id === (cls.locationId ?? group?.locationId))?.name, !group && cls.level, !group && (cls.open ? 'zapisy otwarte' : 'tylko dopisani')].filter(Boolean).join(' · ')}
+        action={
+          onEdit && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onEdit}>
+              Edytuj
+            </button>
+          )
+        }
+      />
+      {!group && cls.note && <p className="small muted">Dopisek: {cls.note}</p>}
       {cls.cancelled && <p className="grp-warn small">Zajęcia odwołane.</p>}
       <div className="card grp-class">
         <div className="between">
@@ -520,7 +603,7 @@ function ClassView({ group, classId, onBack, onBlocks, onLive }: { group: Group;
               <li key={id} className="row grp-att">
                 <span className="grow ellipsis">
                   <b>{c?.name ?? 'Usunięta osoba'}</b>
-                  {!group.memberIds.includes(id) && <span className="small muted"> · spoza grupy</span>}
+                  {group && !group.memberIds.includes(id) && <span className="small muted"> · spoza grupy</span>}
                 </span>
                 {canMark ? (
                   <button type="button" className={`grp-check${on ? ' on' : ''}`} role="checkbox" aria-checked={on} aria-label={`Obecność: ${c?.name ?? ''}`} onClick={() => toggle(id)}>
@@ -576,7 +659,8 @@ function ClassView({ group, classId, onBack, onBlocks, onLive }: { group: Group;
         </button>
       )}
       <div className="card grp-nav">
-        <NavRow label="Układ i sprzęt na te zajęcia" hint={cls.blocks ? 'własny układ' : group.blocks?.length ? 'domyślny grupy' : 'brak układu'} onClick={onBlocks} />
+        <NavRow label="Układ i sprzęt na te zajęcia" hint={cls.blocks ? 'własny układ' : group?.blocks?.length ? 'domyślny grupy' : 'brak układu'} onClick={onBlocks} />
+        {!group && r.in.length + r.wait.length > 0 && <NavRow label="Napisz do zapisanych" hint={osob(r.in.length + r.wait.length)} onClick={() => setWriting(true)} />}
         <button type="button" className="grp-navrow" onClick={() => void cancel()}>
           <span className="grow">{cls.cancelled ? 'Przywróć zajęcia' : 'Odwołaj te zajęcia'}</span>
         </button>
@@ -589,6 +673,7 @@ function ClassView({ group, classId, onBack, onBlocks, onLive }: { group: Group;
         </div>
       )}
       {cls.attendanceAt && !present && <p className="small muted">Lista zapisana {dateTime(cls.attendanceAt)}. Możesz ją poprawić i zapisać ponownie.</p>}
+      {writing && <ClassMessageSheet cls={cls} onClose={() => setWriting(false)} />}
       {adding && (
         <Sheet label="Dopisz osobę do zajęć" onClose={() => setAdding(false)}>
           <div className="between sheet-top">

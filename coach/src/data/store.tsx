@@ -64,6 +64,8 @@ interface StoreValue {
   classSignup: (clientId: string, ref: import('../lib/groups').ClassRef, on: boolean) => Promise<import('../domain').GroupClass | null>;
   /** Podopieczny otworzył ogłoszenie grupy (i ewentualnie odpisał). Cicho: bez komunikatów. */
   markAnn: (clientId: string, groupId: string, annId: string, reply?: string) => Promise<void>;
+  /** „Twoje polecenia” podopiecznego: imię i stan; null, gdy lista niedostępna (starsza baza, brak sieci, podgląd trenera). */
+  myReferrals: (clientId: string) => Promise<import('../lib/referral').ReferredPerson[] | null>;
   leads: Lead[] | null;
   /** Zapis zgłoszenia (nowe albo zmiana statusu / notatki); false — nie udało się (komunikat już pokazany). */
   saveLead: (lead: Lead, okMessage?: string) => Promise<boolean>;
@@ -670,7 +672,7 @@ export function StoreProvider({
         return saved;
       } catch (e) {
         const m = (e as Error)?.message ?? '';
-        toast(m === 'DB_OUTDATED' ? 'Zapisy na zajęcia wymagają aktualizacji bazy przez trenera (sekcja 62).' : navigator.onLine === false ? 'Brak internetu. Zapis na zajęcia wymaga połączenia.' : /zajęć|zajęcia|miejsc|Brak dostępu/.test(m) ? `${m.replace(/\.$/, '')}.` : 'Nie udało się zapisać. Spróbuj za chwilę.');
+        toast(m === 'DB_OUTDATED' ? 'Zapisy na zajęcia wymagają aktualizacji bazy przez trenera (sekcja 62).' : navigator.onLine === false ? 'Brak internetu. Zapis na zajęcia wymaga połączenia.' : /zajęć|zajęcia|miejsc|poziom|Brak dostępu/.test(m) ? `${m.replace(/\.$/, '')}.` : 'Nie udało się zapisać. Spróbuj za chwilę.');
         return null;
       }
     },
@@ -689,6 +691,17 @@ export function StoreProvider({
       }
     },
     [repo, keep],
+  );
+
+  const myReferrals = useCallback(
+    async (clientId: string) => {
+      try {
+        return (await repo.myReferrals?.(clientId)) ?? null;
+      } catch {
+        return null; // dodatek: bez komunikatu o błędzie
+      }
+    },
+    [repo],
   );
 
   const loadLeads = useCallback(async () => {
@@ -780,9 +793,9 @@ export function StoreProvider({
   const value = useMemo(
     () =>
       db
-        ? { db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, classSignup, markAnn, leads, saveLead, deleteLead, cloud, fresh, signOut, pending: pending + callCount, sendPending: () => void sendPending(), rejected, retryRejected, dropRejected }
+        ? { db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, classSignup, markAnn, myReferrals, leads, saveLead, deleteLead, cloud, fresh, signOut, pending: pending + callCount, sendPending: () => void sendPending(), rejected, retryRejected, dropRejected }
         : null,
-    [db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, classSignup, markAnn, leads, saveLead, deleteLead, cloud, fresh, signOut, pending, callCount, sendPending, rejected, retryRejected, dropRejected],
+    [db, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, classSignup, markAnn, myReferrals, leads, saveLead, deleteLead, cloud, fresh, signOut, pending, callCount, sendPending, rejected, retryRejected, dropRejected],
   );
   if (loadError)
     return (

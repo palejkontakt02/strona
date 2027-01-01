@@ -6,10 +6,10 @@ import { addDays } from './dates';
  * Pulpit zbiera sygnały z istniejących źródeł (alerty, wiadomości, plany, pakiety, płatności) i podaje je tutaj.
  */
 
-export type AttnKind = 'pain' | 'wantsPackage' | 'message' | 'payment' | 'alert' | 'idle' | 'package' | 'karnet' | 'renew';
+export type AttnKind = 'pain' | 'wantsPackage' | 'moveVisit' | 'message' | 'payment' | 'alert' | 'idle' | 'package' | 'karnet' | 'renew';
 
 /** Kolejność pilności rodzajów (mniejsza liczba = wyżej). */
-export const ATTN_ORDER: Record<AttnKind, number> = { pain: 0, wantsPackage: 1, payment: 2, message: 3, alert: 4, idle: 5, package: 6, karnet: 7, renew: 8 };
+export const ATTN_ORDER: Record<AttnKind, number> = { pain: 0, wantsPackage: 1, moveVisit: 1.5, payment: 2, message: 3, alert: 4, idle: 5, package: 6, karnet: 7, renew: 8 };
 
 export interface AttnSignal {
   clientId: string;
@@ -32,20 +32,25 @@ export interface AttnPerson extends AttnSignal {
   others: string[];
 }
 
-const rank = (s: AttnSignal) => (s.urgent ? 0 : 10) + ATTN_ORDER[s.kind];
+/** Zgoda na nowy termin wizyty stoi zaraz po pilnym bólu: trener ma jeden ruch do zrobienia, a termin czeka. */
+const rank = (s: AttnSignal) => (s.kind === 'moveVisit' ? 0.5 : (s.urgent ? 0 : 10) + ATTN_ORDER[s.kind]);
 
 /**
  * Jedna pozycja na osobę (najpilniejsza sprawa), posortowane od najpilniejszej. `later` — osoby odłożone
  * przyciskiem „Później” (id → do którego dnia włącznie); pilnych (ból, czerwone) nie da się odłożyć.
+ * Zgoda na nowy termin wizyty ma zawsze osobną pozycję, żeby przycisk „Przenieś wizytę” nie chował się za inną sprawą.
  */
 export function attentionList(signals: AttnSignal[], later: Record<string, ISODate> = {}, today: ISODate = ''): AttnPerson[] {
   const by = new Map<string, AttnSignal[]>();
-  for (const s of signals) by.set(s.clientId, [...(by.get(s.clientId) ?? []), s]);
+  for (const s of signals) {
+    const key = s.kind === 'moveVisit' ? `${s.clientId}|${s.ref ?? ''}` : s.clientId;
+    by.set(key, [...(by.get(key) ?? []), s]);
+  }
   const out: AttnPerson[] = [];
   for (const list of by.values()) {
     const sorted = [...list].sort((a, b) => rank(a) - rank(b));
     const top = sorted[0];
-    if (!top.urgent && later[top.clientId] && today && later[top.clientId] >= today) continue;
+    if (top.kind !== 'moveVisit' && !top.urgent && later[top.clientId] && today && later[top.clientId] >= today) continue;
     out.push({ ...top, more: sorted.length - 1, others: sorted.slice(1).map((x) => x.reason) });
   }
   return out.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'pl'));
@@ -66,6 +71,8 @@ export function attnActions(p: Pick<AttnSignal, 'kind' | 'urgent'>): [string, st
       return ['Napisz', 'Zobacz trening'];
     case 'wantsPackage':
       return ['Przygotuj pakiet', 'Odpowiedz'];
+    case 'moveVisit':
+      return ['Przenieś wizytę', 'Odpowiedz'];
     case 'message':
       return ['Odpowiedz', 'Później'];
     case 'payment':

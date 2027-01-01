@@ -836,3 +836,9 @@ button.grp-person-btn {
   min-height: var(--control-sm);
   padding: 0 var(--space-2);
 }
+
+/* grafik: zajęcia na innym poziomie niż grupa podopiecznego (104) */
+.grp-other {
+  display: block;
+  color: var(--warn-fg, var(--color-warn));
+}

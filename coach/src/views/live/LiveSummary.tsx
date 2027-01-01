@@ -23,20 +23,20 @@ const pl = (n: number, a: string, b: string, c: string) => (n === 1 ? a : n % 10
  * Podsumowanie zajęć (93): liczby, rekordy, kto ile zrobił, tabele wyników, jedna wiadomość do uczestników
  * oraz zaproszenie gościa na tydzień próbny (94).
  */
-export function LiveSummary({ group, cls, live, wide, onBack, onReopen }: { group: Group; cls: GroupClass; live?: LiveState; wide: boolean; onBack: () => void; onReopen?: () => void }) {
+export function LiveSummary({ group, cls, live, wide, onBack, onReopen }: { group?: Group; cls: GroupClass; live?: LiveState; wide: boolean; onBack: () => void; onReopen?: () => void }) {
   const { db, apply } = useStore();
   const sum = cls.summary as ClassSummary | undefined;
   const [opts, setOpts] = useState<MessageOpts>({ records: true, next: true, table: false });
   const [own, setOwn] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [invite, setInvite] = useState<SummaryPerson | null>(null);
-  const next = useMemo(() => nextOccurrence(group, db.group_classes ?? [], addDays(cls.date, 1), new Date(`${cls.date}T23:59:00`))?.cls, [group, db.group_classes, cls.date]);
+  const next = useMemo(() => group && nextOccurrence(group, db.group_classes ?? [], addDays(cls.date, 1), new Date(`${cls.date}T23:59:00`))?.cls, [group, db.group_classes, cls.date]);
   if (!sum)
     return (
       <>
         <header className="gl-top">
           <button type="button" className="btn btn-ghost btn-sm" onClick={onBack}>
-            ‹ {group.name}
+            ‹ {group?.name ?? 'Zajęcia'}
           </button>
         </header>
         <p className="muted">Podsumowanie jeszcze się nie zapisało.</p>
@@ -121,7 +121,7 @@ export function LiveSummary({ group, cls, live, wide, onBack, onReopen }: { grou
     <>
       <header className="gl-top">
         <button type="button" className="btn btn-ghost btn-sm" onClick={onBack}>
-          ‹ {group.name}
+          ‹ {group?.name ?? 'Zajęcia'}
         </button>
         <span className="small muted">{classWhen(cls)}</span>
         {onReopen && (
@@ -132,7 +132,7 @@ export function LiveSummary({ group, cls, live, wide, onBack, onReopen }: { grou
       </header>
       <div>
         <h2 className="gl-title">Podsumowanie zajęć</h2>
-        <p className="small muted">{[cls.name ?? group.name, sum.workoutName].filter(Boolean).join(' · ')} · zapisane w historii każdej osoby</p>
+        <p className="small muted">{[cls.name ?? group?.name, sum.workoutName].filter(Boolean).join(' · ')} · zapisane w historii każdej osoby</p>
       </div>
       <div className="gl-kpis">
         {kpis.map(([v, l]) => (
@@ -212,7 +212,7 @@ export function LiveSummary({ group, cls, live, wide, onBack, onReopen }: { grou
 }
 
 /** Gość po zajęciach: tydzień próbny z dzisiejszym treningiem, link, kod QR i zgłoszenie w „Zainteresowanych”. */
-function InviteSheet({ cls, sum, person, live, group, onClose }: { cls: GroupClass; sum: ClassSummary; person: SummaryPerson; live?: LiveState; group: Group; onClose: () => void }) {
+function InviteSheet({ cls, sum, person, live, group, onClose }: { cls: GroupClass; sum: ClassSummary; person: SummaryPerson; live?: LiveState; group?: Group; onClose: () => void }) {
   const { db, apply, saveLead, toast } = useStore();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -220,10 +220,10 @@ function InviteSheet({ cls, sum, person, live, group, onClose }: { cls: GroupCla
   const first = firstName(person.name);
   const workout = useMemo((): TrialWorkout => {
     const fromLive = live?.ex.map((e) => ({ name: e.name, dose: `${e.sets} × ${e.timed && /^\d+$/.test(e.reps) ? `${e.reps} s` : e.reps}` })) ?? [];
-    const w = group.plan?.workouts.find((x) => x.id === cls.workoutId) ?? group.plan?.workouts[0];
+    const w = group?.plan?.workouts.find((x) => x.id === cls.workoutId) ?? group?.plan?.workouts[0];
     const fromPlan = w?.exercises.map((e) => ({ name: e.name, dose: `${e.sets} × ${e.reps}` })) ?? [];
     const exercises = (fromLive.length ? fromLive : fromPlan).slice(0, 12);
-    return exercises.length ? { name: `Po zajęciach: ${cls.name ?? group.name}`, note: 'To samo, co robiliśmy razem na zajęciach.', exercises } : defaultTrialWorkout(db.library);
+    return exercises.length ? { name: `Po zajęciach: ${cls.name ?? group?.name}`, note: 'To samo, co robiliśmy razem na zajęciach.', exercises } : defaultTrialWorkout(db.library);
   }, [live, group, cls, db.library]);
   const link = code ? linkFor(code) : '';
   const text = `Cześć ${first}! Dzięki za dzisiejsze zajęcia. Tu masz tydzień próbny: trening i czat ze mną. Link działa 7 dni: ${link}`;
@@ -232,7 +232,7 @@ function InviteSheet({ cls, sum, person, live, group, onClose }: { cls: GroupCla
     setErr('');
     try {
       const leadId = newLeadId();
-      const lead = newLead({ name: person.name, phone: person.guest?.phone, goal: `Gość na zajęciach: ${cls.name ?? group.name}`, note: [person.guest?.health && person.guest.health !== 'brak' ? `Zdrowie: ${person.guest.health}` : '', ...(person.guest?.lines ?? [])].filter(Boolean).join(' · ') || undefined, source: 'reczne' }, leadId);
+      const lead = newLead({ name: person.name, phone: person.guest?.phone, goal: `Gość na zajęciach: ${cls.name ?? group?.name}`, note: [person.guest?.health && person.guest.health !== 'brak' ? `Zdrowie: ${person.guest.health}` : '', ...(person.guest?.lines ?? [])].filter(Boolean).join(' · ') || undefined, source: 'reczne' }, leadId);
       const saved = await saveLead(lead);
       const p = await createTrial({ name: person.name, ...(saved ? { leadId } : {}), workout });
       if (!p.code) throw new Error('Tydzień próbny utworzony, ale kod nie wrócił. Znajdziesz go w „Zainteresowanych”.');

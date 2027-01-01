@@ -442,6 +442,8 @@ export interface CoachReply {
   auto?: import('./lib/autoMessages').AutoKind;
   /** Ogłoszenie do stałej grupy (lib/groups.ts): podopieczny widzi nazwę grupy, a odpowiada prywatnie do trenera. */
   group?: { id: string; name: string; ann: string };
+  /** Propozycja przełożenia wizyty (lib/moveAnswer.ts): podopieczny ma pod nią „Pasuje” / „Nie pasuje”. */
+  move?: { apptId: string; fromDate: ISODate; fromTime: string; date: ISODate; time: string };
 }
 
 /** Kontekst wiadomości: trening (sesja) i ewentualnie ćwiczenie. */
@@ -457,12 +459,15 @@ export interface MsgRef {
 }
 
 export interface MsgMedia {
-  kind: 'image' | 'video' | 'audio';
+  /** `file`: plik PDF od trenera (np. wydruk planu). */
+  kind: 'image' | 'video' | 'audio' | 'file';
   /** „sb:<ścieżka>” (Supabase Storage) albo „idb:<id>” (ta przeglądarka). */
   ref: string;
   mime?: string;
   /** Sekundy (wideo, głos). */
   dur?: number;
+  /** Nazwa pliku (`file`). */
+  name?: string;
 }
 
 /* ---------- Plany ---------- */

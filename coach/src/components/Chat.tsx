@@ -1,6 +1,6 @@
 import { AnnQuick, AnnTag, useAnnouncements } from './ChatAnnouncements';
 import { MoveApptBar } from './MoveAppt';
-import { ChatExtras } from '../athlete/b5/ChatExtras';
+import { ChatExtras, QuickAnswers } from '../athlete/b5/ChatExtras';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Client, CoachReply, MsgMedia, MsgRef, TrainingSession } from '../domain';
 import { put } from '../data/db';
@@ -101,6 +101,12 @@ export function MediaItem({ m, videoRef }: { m: MsgMedia; videoRef?: (el: HTMLVi
         <video ref={videoRef} src={src} controls playsInline preload="metadata" />
       </div>
     );
+  if (m.kind === 'file')
+    return (
+      <a className="chat-ref chat-file" href={src} target="_blank" rel="noopener noreferrer" aria-label={`Otwórz plik PDF: ${m.name ?? 'bez nazwy'}`}>
+        <Icon name="clip" size={14} /> <span>{m.name ?? 'Plik PDF'}</span>
+      </a>
+    );
   return (
     <>
       <button type="button" className="chat-media chat-media-image" aria-label="Powiększ zdjęcie" onClick={() => setBig(true)}>
@@ -171,6 +177,8 @@ export interface Draft {
   blob: Blob;
   url: string;
   dur?: number;
+  /** Nazwa pliku (PDF). */
+  name?: string;
 }
 
 /** Wybór zdjęcia / filmu / nagrania wideo do wiadomości (+ przekodowanie za dużego filmu). */
@@ -252,7 +260,7 @@ export function useAttach(onPick: (d: Draft) => void) {
 export function DraftPreview({ d, onRemove }: { d: Draft; onRemove: () => void }) {
   return (
     <div className="chat-draft">
-      {d.kind === 'image' ? <img src={d.url} alt="Zdjęcie do wysłania" /> : d.kind === 'video' ? <video src={d.url} playsInline muted preload="metadata" /> : <VoicePlayer src={d.url} dur={d.dur} />}
+      {d.kind === 'image' ? <img src={d.url} alt="Zdjęcie do wysłania" /> : d.kind === 'video' ? <video src={d.url} playsInline muted preload="metadata" /> : d.kind === 'file' ? <Icon name="clip" size={16} /> : <VoicePlayer src={d.url} dur={d.dur} />}
       <span className="small muted grow">{d.kind === 'audio' ? '' : `${mediaLabel(d.kind)}${d.dur ? ` · ${fmtClock(d.dur)}` : ''}`}</span>
       <button type="button" className="icon-btn" aria-label="Usuń załącznik" onClick={onRemove}>
         <Icon name="trash" size={16} />
@@ -271,7 +279,7 @@ export function useSendMessage(client: Client, asCoach: boolean) {
     let media: MsgMedia[] | undefined;
     if (opts.draft) {
       try {
-        media = [await saveChatMedia(opts.draft.blob, opts.draft.kind, client.id, opts.draft.dur)];
+        media = [await saveChatMedia(opts.draft.blob, opts.draft.kind, client.id, opts.draft.dur, { name: opts.draft.name })];
       } catch (e) {
         toast(`Nie udało się wysłać załącznika (${(e as Error).message}).`);
         return false;
@@ -580,6 +588,7 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
           ))
         )}
       </div>
+      {!coachView && !asTrainer && !readOnly && <QuickAnswers client={client} />}
       {ann.open && !busy && !text.trim() && !draft && (
         <AnnQuick
           busy={busy}

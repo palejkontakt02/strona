@@ -3,7 +3,7 @@ import { addDays } from './dates';
 
 /*
  * Przypomnienie o końcu pakietu z odpowiedzią jednym dotknięciem: pod automatyczną wiadomością „Kończy się pakiet”
- * podopieczny ma dwa przyciski. „Chcę kolejny pakiet” trafia do trenera na listę „Kto wymaga uwagi” z akcją „Przygotuj”.
+ * albo „Kończy się ważność pakietu” podopieczny ma dwa przyciski. „Chcę kolejny pakiet” trafia do trenera na listę „Kto wymaga uwagi” z akcją „Przygotuj”.
  */
 
 export const PKG_YES = 'Chcę kolejny pakiet';
@@ -12,7 +12,7 @@ const DAYS = 14;
 
 /** Id automatycznej wiadomości o pakiecie, pod którą pokazać przyciski (null = nie pokazuj). */
 export function pkgButtonsFor(c: Pick<Client, 'replies' | 'inbox'>, today: ISODate): string | null {
-  const last = [...(c.replies ?? [])].filter((r) => r.auto === 'package' && r.at.slice(0, 10) >= addDays(today, -DAYS)).sort((a, b) => b.at.localeCompare(a.at))[0];
+  const last = [...(c.replies ?? [])].filter((r) => (r.auto === 'package' || r.auto === 'pkgExpiry') && r.at.slice(0, 10) >= addDays(today, -DAYS)).sort((a, b) => b.at.localeCompare(a.at))[0];
   if (!last) return null;
   const answered = (c.inbox ?? []).some((n) => n.at > last.at && (n.text === PKG_YES || n.text === PKG_TALK));
   return answered ? null : last.id;

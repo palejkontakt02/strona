@@ -10,6 +10,8 @@ import { todayISO } from '../lib/dates';
 import { weekIndexAt } from '../lib/lighterWeek';
 import { nextWorkout } from '../lib/plan';
 import { A4_PX, DEFAULT_PRINT, pagesFor, printSheetHtml, type PrintOptions, type PrintScope } from '../lib/printSheet';
+import { useStore } from '../data/store';
+import { useSendMessage } from './Chat';
 import { Icon, Modal } from './ui';
 import '../styles/r10-plany.css';
 
@@ -41,6 +43,26 @@ export function PrintModal({ plan, client, sessions, onClose }: { plan: Plan; cl
   const measure = () => {
     const b = frame.current?.contentDocument?.body;
     if (b) setH(Math.max(A4_PX.h, b.scrollHeight));
+  };
+  // „Wyślij PDF w wiadomości”: plik powstaje na tym urządzeniu i idzie jako załącznik rozmowy
+  const { ask, toast } = useStore();
+  const sendMessage = useSendMessage(client, true);
+  const [busy, setBusy] = useState(false);
+  const sendPdf = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const { planPdf } = await import('../lib/planPdf');
+      const pdf = await planPdf(plan, client, sessions, o, profile.name?.split(' ')[0]);
+      const first = client.name.split(' ')[0];
+      const size = pdf.blob.size >= 1e6 ? `${(pdf.blob.size / 1e6).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(pdf.blob.size / 1e3))} KB`;
+      if (!(await ask(`Wysłać w rozmowie do: ${client.name}? Plik „${pdf.name}”, ${pdf.pages} ${plural(pdf.pages, 'strona', 'strony', 'stron')}, ${size}.`, { confirm: 'Wyślij PDF', danger: false }))) return;
+      if (await sendMessage(`Plan do wydruku: ${plan.name}`, { draft: { kind: 'file', blob: pdf.blob, url: '', name: pdf.name }, okMessage: `PDF wysłany w rozmowie: ${first}.` })) onClose();
+    } catch (e) {
+      toast(`Nie udało się przygotować PDF (${(e as Error).message}). Zostaje „Drukuj lub zapisz PDF”.`);
+    } finally {
+      setBusy(false);
+    }
   };
   const pages = pagesFor(h);
   const week = plan.weeks[o.weekIndex];
@@ -111,7 +133,10 @@ export function PrintModal({ plan, client, sessions, onClose }: { plan: Plan; cl
             {check('notes', 'Miejsce na notatki')}
             {check('big', 'Większa czcionka')}
           </div>
-          <p className="muted small">Żeby zapisać PDF, w oknie drukowania wybierz „Zapisz jako PDF”. Plik wyślesz potem podopiecznemu w wiadomości jako załącznik.</p>
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void sendPdf()}>
+            <Icon name="clip" size={16} /> {busy ? 'Przygotowuję PDF…' : 'Wyślij PDF w wiadomości'}
+          </button>
+          <p className="muted small">PDF powstaje z tymi samymi ustawieniami i trafia do rozmowy z podopiecznym. Żeby zapisać plik u siebie, w oknie drukowania wybierz „Zapisz jako PDF”.</p>
         </div>
         <div className="r10-print-view" ref={box} aria-label="Podgląd kartki">
           <div className="r10-paper" style={{ height: h * scale }}>

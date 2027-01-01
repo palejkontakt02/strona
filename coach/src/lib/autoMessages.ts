@@ -14,12 +14,13 @@
  */
 import type { Client, ISODate, TrainingSession } from '../domain';
 import { packageStatus } from './billing';
+import { karnetOf } from './karnet';
 import { validAbsences } from './absence';
 import { addDays, daysBetween, todayISO } from './dates';
 import { records } from './strength';
 import { plural } from '../format';
 
-export type AutoKind = 'first' | 'inactive' | 'record' | 'package' | 'birthday' | 'milestone' | 'anniversary';
+export type AutoKind = 'first' | 'inactive' | 'record' | 'package' | 'birthday' | 'milestone' | 'anniversary' | 'pkgExpiry';
 
 export interface AutoRule {
   on: boolean;
@@ -53,10 +54,10 @@ export interface AutoDue {
   text: string;
 }
 
-export const AUTO_KINDS: AutoKind[] = ['first', 'inactive', 'record', 'package', 'birthday', 'milestone', 'anniversary'];
+export const AUTO_KINDS: AutoKind[] = ['first', 'inactive', 'record', 'package', 'pkgExpiry', 'birthday', 'milestone', 'anniversary'];
 
 /** Kolejność, gdy jednego dnia pasuje kilka reguł (wysyłamy jedną). */
-export const PRIORITY: AutoKind[] = ['birthday', 'first', 'milestone', 'anniversary', 'record', 'package', 'inactive'];
+export const PRIORITY: AutoKind[] = ['birthday', 'first', 'milestone', 'anniversary', 'record', 'package', 'pkgExpiry', 'inactive'];
 
 export const OKNO_DNI = 2;
 /** „X dni bez treningu” wysyłamy, gdy przerwa ma od X do X + 30 dni (dawno nieaktywni — bez wiadomości). */
@@ -69,6 +70,11 @@ export const AUTO_META: Record<AutoKind, { title: string; when: string; fields: 
   inactive: { title: 'Przerwa w treningach', when: 'Po X dniach bez treningu. Nie idzie przy pauzie, zakończonej współpracy ani gdy w tym czasie była zgłoszona nieobecność.', fields: ['imię', 'dni'] },
   record: { title: 'Nowy rekord', when: 'Po treningu z rekordem (szacowany 1RM wyższy niż dotąd).', fields: ['imię', 'ćwiczenie', 'wynik'] },
   package: { title: 'Kończy się pakiet', when: 'Gdy w pakiecie zostało N treningów lub mniej. Raz na pakiet.', fields: ['imię', 'zostało'] },
+  pkgExpiry: {
+    title: 'Kończy się ważność pakietu',
+    when: 'Na 7 dni przed datą ważności pakietu, jeśli zostały w nim treningi. Raz na pakiet. Nie idzie, gdy przy pakiecie wyłączysz „Przypomnij 7 dni przed końcem”.',
+    fields: ['imię', 'data', 'dni', 'zostało'],
+  },
   birthday: { title: 'Urodziny', when: 'Rano w dniu urodzin (data urodzenia w profilu).', fields: ['imię'] },
   milestone: { title: 'Okrągła liczba treningów', when: 'Po 10., 25., 50., 100. treningu (liczby do zmiany).', fields: ['imię', 'liczba'] },
   anniversary: {
@@ -83,6 +89,7 @@ export const DEFAULT_TEXT: Record<AutoKind, string> = {
   inactive: '{imię}, minęło {dni} dni od ostatniego treningu. Wszystko w porządku? Napisz, jeśli coś się zmieniło, razem ustalimy, jak wrócić do rytmu.',
   record: '{imię}, nowy rekord: {ćwiczenie}, {wynik}. Świetna robota, tak trzymaj.',
   package: '{imię}, w pakiecie masz jeszcze {zostało}. Jeśli chcesz trenować dalej bez przerwy, daj znać, przygotuję kolejny.',
+  pkgExpiry: '{imię}, Twój pakiet jest ważny do {data}, a masz w nim jeszcze {zostało}. Umówmy się, żeby nic nie przepadło. Jeśli chcesz trenować dalej, przygotuję kolejny.',
   birthday: '{imię}, wszystkiego najlepszego z okazji urodzin! Dużo zdrowia i siły, na treningu i poza nim.',
   milestone: '{imię}, to był Twój {liczba}. trening. Kawał solidnej pracy, tak trzymaj.',
   anniversary: '{imię}, to już {miesiące} razem! W tym czasie: {treningi}. Dzięki za zaufanie.',
@@ -93,6 +100,7 @@ export const DEFAULT_RULES: AutoRules = {
   inactive: { on: false, text: DEFAULT_TEXT.inactive, days: 7 },
   record: { on: false, text: DEFAULT_TEXT.record },
   package: { on: false, text: DEFAULT_TEXT.package, left: 2 },
+  pkgExpiry: { on: false, text: DEFAULT_TEXT.pkgExpiry },
   birthday: { on: false, text: DEFAULT_TEXT.birthday },
   milestone: { on: false, text: DEFAULT_TEXT.milestone, counts: [10, 25, 50, 100] },
   anniversary: { on: false, text: DEFAULT_TEXT.anniversary, months: [3, 6, 12] },
@@ -140,7 +148,7 @@ export function normalizeRules(raw: unknown): AutoRules {
 /** Zapis reguł (to samo trafia do bazy, kolumna data tabeli auto_message_rules). */
 export const rulesPayload = (rules: AutoRules) => ({ v: 1, rules });
 
-export type AutoVars = Partial<Record<'imię' | 'dni' | 'ćwiczenie' | 'wynik' | 'zostało' | 'liczba' | 'miesiące' | 'treningi', string | number>>;
+export type AutoVars = Partial<Record<'imię' | 'dni' | 'ćwiczenie' | 'wynik' | 'zostało' | 'liczba' | 'miesiące' | 'treningi' | 'data', string | number>>;
 
 const ALIASES: Record<string, keyof AutoVars> = { imie: 'imię', cwiczenie: 'ćwiczenie', zostalo: 'zostało', miesiace: 'miesiące' };
 
@@ -155,6 +163,9 @@ export function fillTemplate(text: string, vars: AutoVars): string {
 
 /** Liczba po polsku: „102,5”, „100”. */
 export const fmtNum = (n: number) => String(Math.round(n * 100) / 100).replace('.', ',');
+
+/** „15.01”. */
+const dayMonth = (d: ISODate) => `${d.slice(8, 10)}.${d.slice(5, 7)}`;
 
 /** „2 treningi”, „1 trening”, „5 treningów”. */
 export const treningi = (n: number) => `${n} ${plural(n, 'trening', 'treningi', 'treningów')}`;
@@ -275,6 +286,13 @@ export function clientEvents(c: Client, sessions: TrainingSession[], rules: Auto
     if (pk && last && pk.left >= 1 && pk.left <= (rules.package.left ?? 2)) add('package', last.id || last.date, { zostało: treningi(pk.left) });
   }
 
+  if (rules.pkgExpiry.on) {
+    // ta sama zasada co „karnet kończy się” u trenera (lib/karnet.ts): do 7 dni, zostały wejścia, przypomnienie włączone
+    const k = karnetOf(c, sessions.filter((s) => s.clientId === c.id), today);
+    const last = [...c.payments.filter((p) => p.type === 'pakiet')].sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
+    if (k?.soon && last) add('pkgExpiry', last.id || last.date, { data: dayMonth(k.validTo!), dni: k.daysLeft!, zostało: treningi(k.left) });
+  }
+
   if (rules.inactive.on && asc.length && !absentRecently(c, today, rules.inactive.days ?? 7)) {
     const X = rules.inactive.days ?? 7;
     const lastDate = asc[asc.length - 1].date.slice(0, 10);
@@ -306,12 +324,13 @@ export function dueMessages(db: { clients: Client[]; sessions: TrainingSession[]
 export function sampleVars(kind: AutoKind, rules: AutoRules, name = 'Ania'): AutoVars {
   return {
     imię: name,
-    dni: rules.inactive.days ?? 7,
+    dni: kind === 'pkgExpiry' ? 7 : rules.inactive.days ?? 7,
     ćwiczenie: 'Przysiad ze sztangą',
     wynik: '100 kg × 5',
     zostało: treningi(Math.min(rules.package.left ?? 2, 2)),
     liczba: kind === 'milestone' ? rules.milestone.counts?.[0] ?? 10 : 10,
     miesiące: monthsText(rules.anniversary.months?.includes(6) ? 6 : rules.anniversary.months?.[0] ?? 6),
     treningi: treningi(24),
+    data: dayMonth(addDays(todayISO(), 7)),
   };
 }

@@ -651,3 +651,12 @@ button.chat-ref {
   text-underline-offset: 2px;
   overflow-wrap: anywhere;
 }
+/* plik PDF od trenera (wydruk planu) */
+a.chat-file {
+  min-height: 44px;
+  font-size: var(--fs-sm);
+  opacity: 1;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}

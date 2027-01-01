@@ -7,14 +7,14 @@ import type { Client } from '../../domain';
 import { fmtDay, uid } from '../../format';
 import { todayISO } from '../../lib/dates';
 import { ackKey, ackText, activePin, makePin, PIN_MAX, pinParts, type PinSpan } from '../../lib/pin';
+import { offerAnswer, offerDay, openOffers } from '../../lib/moveAnswer';
 import { PKG_TALK, PKG_YES, pkgButtonsFor } from '../../lib/pkgReply';
 import '../../styles/b5-podopieczny.css';
 
 const READY = ['Czym zastąpić ćwiczenie?', 'Nie dam rady na najbliższym treningu', 'Coś mnie boli'];
 
 /**
- * Nad rozmową z trenerem: przypięta informacja (62), odpowiedź jednym dotknięciem na przypomnienie o pakiecie (41)
- * i gotowe pytania, gdy rozmowa jest pusta (61). U trenera: przycisk „Przypnij informację”.
+ * Nad rozmową z trenerem: przypięta informacja (62) i gotowe pytania, gdy rozmowa jest pusta (61). U trenera: przycisk „Przypnij informację”.
  */
 export function ChatExtras({ client, side, asTrainer, empty, readOnly, onPick }: { client: Client; side: 'client' | 'coach'; asTrainer?: boolean; empty: boolean; readOnly?: boolean; onPick: (text: string) => void }) {
   const { sendClientNote, apply, ask } = useStore();
@@ -35,13 +35,6 @@ export function ChatExtras({ client, side, asTrainer, empty, readOnly, onPick }:
   })();
   const [ackNow, setAckNow] = useState(false);
   const parts = pin ? pinParts(pin.text) : null;
-  const pkgId = !coach && !asTrainer ? pkgButtonsFor(client, today) : null;
-  const say = async (text: string) => {
-    if (busy) return;
-    setBusy(true);
-    await sendClientNote(client.id, text);
-    setBusy(false);
-  };
   const first = (profile.name || 'trenera').split(' ')[0];
   return (
     <div className="b5-chat-extras">
@@ -108,17 +101,6 @@ export function ChatExtras({ client, side, asTrainer, empty, readOnly, onPick }:
           <Icon name="clip" size={13} /> Przypnij informację na górze rozmowy
         </button>
       )}
-      {pkgId && (
-        <div className="b5-pkg-reply" role="group" aria-label="Odpowiedź na przypomnienie o pakiecie">
-          <span className="small">Kończy się pakiet. Odpowiedz jednym dotknięciem:</span>
-          <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void say(PKG_YES)}>
-            Chcę kolejny pakiet
-          </button>
-          <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void say(PKG_TALK)}>
-            Porozmawiajmy
-          </button>
-        </div>
-      )}
       {!coach && !asTrainer && empty && (
         <div className="b5-chat-empty">
           <b>Napisz do {first}</b>
@@ -133,6 +115,53 @@ export function ChatExtras({ client, side, asTrainer, empty, readOnly, onPick }:
         </div>
       )}
       {edit && <PinModal client={client} onClose={() => setEdit(false)} />}
+    </div>
+  );
+}
+
+/**
+ * Nad polem wiadomości podopiecznego: odpowiedź jednym dotknięciem na propozycję nowego terminu (38) i na
+ * przypomnienie o pakiecie (41). Stoi przy polu, bo rozmowa otwiera się na końcu, a góra jest wtedy poza ekranem.
+ */
+export function QuickAnswers({ client }: { client: Client }) {
+  const { db, sendClientNote } = useStore();
+  const [busy, setBusy] = useState(false);
+  const today = todayISO();
+  const pkgId = pkgButtonsFor(client, today);
+  const offers = openOffers(client, db.appointments, today);
+  const say = async (text: string) => {
+    if (busy) return;
+    setBusy(true);
+    await sendClientNote(client.id, text);
+    setBusy(false);
+  };
+  if (!pkgId && !offers.length) return null;
+  return (
+    <div className="b5-chat-extras">
+      {offers.map(({ id, move }) => (
+        <div key={id} className="b5-pkg-reply" role="group" aria-label={`Nowy termin wizyty: ${offerDay(move.date)} ${move.time}`}>
+          <span className="small">
+            Wizyta {offerDay(move.fromDate)}, {move.fromTime}. Nowy termin: <b>{offerDay(move.date)}, {move.time}</b>
+          </span>
+          <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void say(offerAnswer(move, true))}>
+            Pasuje
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void say(offerAnswer(move, false))}>
+            Nie pasuje
+          </button>
+        </div>
+      ))}
+      {pkgId && (
+        <div className="b5-pkg-reply" role="group" aria-label="Odpowiedź na przypomnienie o pakiecie">
+          <span className="small">Kończy się pakiet. Odpowiedz jednym dotknięciem:</span>
+          <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void say(PKG_YES)}>
+            Chcę kolejny pakiet
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void say(PKG_TALK)}>
+            Porozmawiajmy
+          </button>
+        </div>
+      )}
     </div>
   );
 }
