@@ -9,6 +9,7 @@ import { fmtLong, fmtShort, fmtWeekday, plural, uid } from '../../format';
 import { addDays, todayISO, toMinutes } from '../../lib/dates';
 import { hhmm, hourLabel } from '../../lib/freeSlots';
 import { holidayOn, holidayVisits, proposeMoves } from '../../lib/holidays';
+import { offerNote, offerRefused, PROPOSED } from '../../lib/moveAnswer';
 import { hoursText, weekLoad } from '../../lib/occupancy';
 import { BLOCK_KINDS, blockAppts, blockIdOf, blockWhen, isBlockAppt, removeBlock, type BlockKind, type TimeBlock } from '../../lib/timeBlocks';
 import { rangeLabel } from '../../lib/weekReview';
@@ -17,7 +18,6 @@ import { useStandingSync } from './standingSync';
 import '../../styles/b5-trener.css';
 
 const OPEN_BLOCK = 'fitowa-block-open';
-const PROPOSED = 'Propozycja przełożenia';
 const DAYS: [number, string][] = [[1, 'pon'], [2, 'wt'], [3, 'śr'], [4, 'czw'], [5, 'pt'], [6, 'sob'], [7, 'nd']];
 const dayLabel = (d: ISODate) => `${fmtWeekday(d).replace('.', '')} ${fmtShort(d)}`;
 
@@ -72,7 +72,7 @@ export function CalendarExtras({ ws, anchor, canEdit }: { ws: ISODate; anchor: I
   }, [profile.blocks]);
   const from = ws > today ? ws : today;
   const to = addDays(ws, 6) > addDays(today, 28) ? addDays(ws, 6) : addDays(today, 28);
-  const inHoliday = holidayVisits(db.appointments, from, to, profile.holidayWork).filter((a) => !(a.note ?? '').includes(PROPOSED));
+  const inHoliday = holidayVisits(db.appointments, from, to, profile.holidayWork).filter((a) => !(a.note ?? '').includes(PROPOSED) || offerRefused(clientById(db, a.clientId), a.id));
   if (!canEdit) return null;
   return (
     <div className="b5-cal-extras">
@@ -301,7 +301,12 @@ function HolidayModal({ visits, onClose }: { visits: Appointment[]; onClose: () 
   const today = todayISO();
   const last = visits.length ? addDays(visits[visits.length - 1].date, 15) : today;
   const blocks = useBlockAppts(today, last);
-  const props = useMemo(() => proposeMoves(visits, [...db.appointments, ...blocks], today, profile.workHours, profile.vacation), [visits, db.appointments, blocks, today, profile.workHours, profile.vacation]);
+  const found = useMemo(() => proposeMoves(visits, [...db.appointments, ...blocks], today, profile.workHours, profile.vacation), [visits, db.appointments, blocks, today, profile.workHours, profile.vacation]);
+  // para ćwiczy razem: obie osoby dostają ten sam termin
+  const props = found.map((p) => {
+    const lead = p.appt.groupId ? found.find((x) => x.appt.groupId === p.appt.groupId && x.appt.date === p.appt.date) : undefined;
+    return lead && lead !== p ? { ...p, date: lead.date, time: lead.time } : p;
+  });
   const [off, setOff] = useState<string[]>([]);
   const picked = props.filter((p) => !off.includes(p.appt.id));
   const send = async () => {
@@ -312,12 +317,19 @@ function HolidayModal({ visits, onClose }: { visits: Appointment[]; onClose: () 
     for (const [cid, list] of byClient) {
       const c = clientById(db, cid);
       if (!c) continue;
-      const text = list.map((p) => `Wizyta ${dayLabel(p.appt.date)} o ${p.appt.time} wypada w święto (${holidayOn(p.appt.date)?.name}). Proponuję ${dayLabel(p.date)} o ${p.time}. Pasuje?`).join('\n');
-      const r: CoachReply = { id: uid(), at, text };
-      changes.push(put('clients', { ...c, replies: [...(c.replies ?? []), r].slice(-200) }));
-      for (const p of list) changes.push(put('appointments', { ...p.appt, note: [p.appt.note, `${PROPOSED}: ${dayLabel(p.date)} ${p.time}`].filter(Boolean).join(' · ') }));
+      // jedna wiadomość na wizytę: pod każdą podopieczny ma przyciski „Pasuje” / „Nie pasuje”
+      const sent = list.map(
+        (p): CoachReply => ({
+          id: uid(),
+          at,
+          text: `Wizyta ${dayLabel(p.appt.date)} o ${p.appt.time} wypada w święto (${holidayOn(p.appt.date)?.name}). Proponuję ${dayLabel(p.date)} o ${p.time}. Pasuje?`,
+          move: { apptId: p.appt.id, fromDate: p.appt.date, fromTime: p.appt.time, date: p.date, time: p.time },
+        }),
+      );
+      changes.push(put('clients', { ...c, replies: [...(c.replies ?? []), ...sent].slice(-200) }));
+      for (const p of list) changes.push(put('appointments', { ...p.appt, note: offerNote(p.appt.note, p) }));
     }
-    if (await apply(changes, `Wysłano ${picked.length} ${plural(picked.length, 'propozycję', 'propozycje', 'propozycji')}. Wizytę przeniesiesz, gdy podopieczny potwierdzi.`)) onClose();
+    if (await apply(changes, `Wysłano ${picked.length} ${plural(picked.length, 'propozycję', 'propozycje', 'propozycji')}. Gdy ktoś odpowie „Pasuje”, wizytę przeniesiesz jednym przyciskiem na Pulpicie.`)) onClose();
   };
   const keep = async () => {
     const dates = [...new Set([...(profile.holidayWork ?? []), ...visits.map((v) => v.date)])];
@@ -328,7 +340,7 @@ function HolidayModal({ visits, onClose }: { visits: Appointment[]; onClose: () 
   };
   return (
     <Modal title={`Święta: ${visits.length} ${plural(visits.length, 'wizyta', 'wizyty', 'wizyt')} w dni wolne`} onClose={onClose}>
-      <p className="muted small">Proponowane terminy są wolne u Ciebie. Podopieczny dostanie wiadomość z propozycją, a wizytę przeniesiesz po potwierdzeniu.</p>
+      <p className="muted small">Proponowane terminy są wolne u Ciebie. Podopieczny dostanie wiadomość z przyciskami „Pasuje” i „Nie pasuje”. Po zgodzie wizytę przeniesiesz jednym przyciskiem na Pulpicie, w „Kto wymaga uwagi”.</p>
       <ul className="rows b5-hol-list">
         {visits.map((v) => {
           const p = props.find((x) => x.appt.id === v.id);

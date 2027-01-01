@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Icon, Modal } from './ui';
 import { put } from '../data/db';
-import { sessionsOf } from '../data/ops';
 import { useStore } from '../data/store';
 import { useTrainerProfile } from '../data/trainerProfile';
 import type { Client, CoachReply, Payment } from '../domain';
@@ -11,7 +10,9 @@ import { todayISO } from '../lib/dates';
 import { revenueForecast } from '../lib/forecast';
 import { backupAge, backupDue, monthClient, monthMessage, monthName, monthSent, prevMonth } from '../lib/monthClient';
 import { confirmMessage, confirmNumber, confirmRows, confirmSent } from '../lib/payConfirm';
-import { printReport } from '../lib/print';
+import { DEFAULT_PARTS, monthOnly, monthReportHtml, nextMonth, nextPlanHint, pickParts, REPORT_PARTS, reportNote, type ReportParts } from '../lib/monthPrint';
+import { openPrint } from '../lib/print';
+import { useBackup } from './backupState';
 import '../styles/b5-trener.css';
 
 /* ---------- 42: potwierdzenie wpłaty (ekran i wiadomość, bez PDF) ---------- */
@@ -133,36 +134,17 @@ export function ForecastCard() {
 
 /* ---------- 80: kopia zapasowa i raport miesięczny w jednym miejscu ---------- */
 
-const BACKUP_AT = 'fitowa-backup-at';
-const BACKUP_REMIND = 'fitowa-backup-remind';
-const ls = (k: string) => {
-  try {
-    return localStorage.getItem(k);
-  } catch {
-    return null;
-  }
-};
-/** Zapisuje datę zrobienia kopii (wołane po „Pobierz kopię”). */
-export function noteBackup() {
-  try {
-    localStorage.setItem(BACKUP_AT, new Date().toISOString());
-  } catch {
-    /* brak zapisu: data nie pokaże się */
-  }
-}
-
 /** Nagłówek sekcji „Dane”: kiedy była ostatnia kopia i przypomnienie 1. dnia miesiąca. */
 export function BackupStatus({ onBackup }: { onBackup: () => void }) {
   const today = todayISO();
-  const [last, setLast] = useState(() => ls(BACKUP_AT));
-  const [remind, setRemind] = useState(() => ls(BACKUP_REMIND) !== '0');
+  const { at: last, remind = true, loaded, onlyHere, save } = useBackup();
   const age = backupAge(last, today);
-  const due = backupDue(last, today, remind);
+  const due = loaded && backupDue(last, today, remind);
   return (
     <div className={`b5-backup ${due ? 'is-due' : ''}`}>
       <div className="between">
         <b>Kopia zapasowa</b>
-        <span className={`small ${due ? 'warn-text' : 'muted'}`}>{age == null ? 'jeszcze nie robiona na tym urządzeniu' : age === 0 ? 'zrobiona dziś' : `${age} ${plural(age, 'dzień', 'dni', 'dni')} temu`}</span>
+        <span className={`small ${due ? 'warn-text' : 'muted'}`}>{!loaded ? '' : age == null ? 'jeszcze nie robiona' : age === 0 ? 'zrobiona dziś' : `${age} ${plural(age, 'dzień', 'dni', 'dni')} temu`}</span>
       </div>
       {last && <p className="muted small first-cap">Ostatnia kopia: {fmtLong(last.slice(0, 10))}. Jeden plik ze wszystkim.</p>}
       {due && <p className="small warn-text">Pora na kopię: zrób ją teraz, zajmie chwilę.</p>}
@@ -171,8 +153,7 @@ export function BackupStatus({ onBackup }: { onBackup: () => void }) {
         className="btn btn-primary"
         onClick={() => {
           onBackup();
-          noteBackup();
-          setLast(new Date().toISOString());
+          void save({ at: new Date().toISOString() });
         }}
       >
         <Icon name="download" size={16} /> Pobierz kopię teraz
@@ -181,17 +162,11 @@ export function BackupStatus({ onBackup }: { onBackup: () => void }) {
         <input
           type="checkbox"
           checked={remind}
-          onChange={(e) => {
-            try {
-              localStorage.setItem(BACKUP_REMIND, e.target.checked ? '1' : '0');
-            } catch {
-              /* do zamknięcia karty */
-            }
-            setRemind(e.target.checked);
-          }}
+          onChange={(e) => void save({ remind: e.target.checked })}
         />
         <span>Przypominaj 1. dnia miesiąca (na Pulpicie)</span>
       </label>
+      {onlyHere && <p className="small warn-text">Data kopii zapisała się tylko na tym urządzeniu. Na koncie zapisze się następnym razem, gdy będzie połączenie z bazą.</p>}
     </div>
   );
 }
@@ -200,7 +175,8 @@ export function BackupStatus({ onBackup }: { onBackup: () => void }) {
 export function BackupReminder({ onOpen }: { onOpen: () => void }) {
   const today = todayISO();
   const [hidden, setHidden] = useState(false);
-  if (hidden || !backupDue(ls(BACKUP_AT), today, ls(BACKUP_REMIND) !== '0') || ls('fitowa-backup-skip') === today.slice(0, 7)) return null;
+  const b = useBackup();
+  if (hidden || !b.loaded || !backupDue(b.at, today, b.remind !== false) || b.skip === today.slice(0, 7)) return null;
   return (
     <div className="b5-hol-banner" role="status">
       <span>
@@ -214,12 +190,8 @@ export function BackupReminder({ onOpen }: { onOpen: () => void }) {
           type="button"
           className="btn btn-ghost btn-sm"
           onClick={() => {
-            try {
-              localStorage.setItem('fitowa-backup-skip', today.slice(0, 7));
-            } catch {
-              /* wróci po odświeżeniu */
-            }
             setHidden(true);
+            void b.save({ skip: today.slice(0, 7) });
           }}
         >
           Nie teraz
@@ -231,18 +203,22 @@ export function BackupReminder({ onOpen }: { onOpen: () => void }) {
 
 /** Raport miesięczny dla każdej osoby: przegląd, zdanie od trenera, wysyłka w rozmowie albo wydruk. */
 export function MonthReports() {
-  const { db, apply } = useStore();
+  const { db, apply, ask } = useStore();
+  const { profile } = useTrainerProfile();
   const today = todayISO();
   const [month, setMonth] = useState(() => prevMonth(today));
   const [open, setOpen] = useState<string | null>(null);
   const [comment, setComment] = useState('');
+  const [next, setNext] = useState('');
+  const [parts, setParts] = useState<ReportParts>(DEFAULT_PARTS);
+  const nextName = monthOnly(nextMonth(month));
   const list = useMemo(() => db.clients.filter((c) => c.status === 'aktywny').map((c) => ({ c, r: monthClient(c, db.sessions, month) })).sort((a, b) => Number(b.r.ready) - Number(a.r.ready) || a.c.name.localeCompare(b.c.name, 'pl')), [db.clients, db.sessions, month]);
   const ready = list.filter((x) => x.r.ready);
   const waiting = ready.filter((x) => !monthSent(x.c, month));
-  const send = (items: typeof list, note = '') => {
+  const send = (items: typeof list, own: { comment?: string; next?: string } = {}) => {
     const at = new Date().toISOString();
     return apply(
-      items.map(({ c, r }) => put('clients', { ...c, replies: [...(c.replies ?? []), { id: uid(), at, text: monthMessage(r, note) } as CoachReply].slice(-200) })),
+      items.map(({ c, r }) => put('clients', { ...c, replies: [...(c.replies ?? []), { id: uid(), at, text: monthMessage(pickParts(r, parts), reportNote(r, { parts, ...own })) } as CoachReply].slice(-200) })),
       items.length === 1 ? `Raport wysłany w rozmowie: ${items[0].c.name.split(' ')[0]}.` : `Wysłano ${items.length} ${plural(items.length, 'raport', 'raporty', 'raportów')}.`,
     );
   };
@@ -253,13 +229,20 @@ export function MonthReports() {
         <input className="input b5-month-pick" type="month" value={month} max={today.slice(0, 7)} onChange={(e) => e.target.value && (setMonth(e.target.value), setOpen(null))} aria-label="Miesiąc raportu" />
       </div>
       <p className="muted small">Gotowy 1. dnia miesiąca dla każdej osoby. Przeglądasz, dopisujesz zdanie i wysyłasz w rozmowie. Osoby z mniej niż 2 treningami są pomijane.</p>
+      <div className="repeat-chips" role="group" aria-label="Co ma być w raporcie">
+        {REPORT_PARTS.map(([k, label]) => (
+          <button key={k} type="button" className={`chip-btn ${parts[k] ? 'active' : ''}`} aria-pressed={parts[k]} onClick={() => setParts({ ...parts, [k]: !parts[k] })}>
+            {label}
+          </button>
+        ))}
+      </div>
       <ul className="b5-notes-list">
         {list.map(({ c, r }) => {
           const sent = monthSent(c, month);
           const isOpen = open === c.id;
           return (
             <li key={c.id} className={isOpen ? 'is-open' : ''}>
-              <button type="button" className="b5-notes-head" disabled={!r.ready} aria-expanded={isOpen} onClick={() => (setOpen(isOpen ? null : c.id), setComment(''))}>
+              <button type="button" className="b5-notes-head" disabled={!r.ready} aria-expanded={isOpen} onClick={() => (setOpen(isOpen ? null : c.id), setComment(''), setNext(nextPlanHint(c, db.plans, db.appointments, month)))}>
                 <span className="grow">
                   <b>{c.name}</b>
                   <span className="muted small b5-block">{r.ready ? `${r.done}${r.goal ? ` z ${r.goal}` : ''} ${plural(r.done, 'trening', 'treningi', 'treningów')}${r.records.length ? ` · ${r.records.length} ${plural(r.records.length, 'rekord', 'rekordy', 'rekordów')}` : ''}` : 'za mało treningów w miesiącu'}</span>
@@ -288,14 +271,18 @@ export function MonthReports() {
                   {r.records.length > 0 && <p className="small">{r.records.map((x) => `${x.name} ${x.load} kg × ${x.reps}`).join(' · ')}</p>}
                   {r.measures.length > 0 && <p className="small">{r.measures.map((m) => `${m.label}: ${String(m.from).replace('.', ',')} → ${String(m.to).replace('.', ',')} ${m.unit}`).join(' · ')}</p>}
                   <p className="muted small">
-                    Tylko dla Ciebie: {r.painMax != null ? `najwyższy ból ${r.painMax}/10` : 'bez zgłoszeń bólu'} · wpłaty {pln(r.paid)}
+                    {parts.pain || parts.paid ? 'W tym miesiącu' : 'Tylko dla Ciebie'}: {r.painMax != null ? `najwyższy ból ${r.painMax}/10` : 'bez zgłoszeń bólu'} · wpłaty {pln(r.paid)}
                   </p>
                   <textarea className="input" rows={2} maxLength={400} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Zdanie od Ciebie (opcjonalnie)" aria-label={`Komentarz do raportu: ${c.name}`} />
+                  <label className="field">
+                    <span>Plan na {nextName} (opcjonalnie)</span>
+                    <textarea className="input" rows={2} maxLength={400} value={next} onChange={(e) => setNext(e.target.value)} placeholder="np. 3 treningi w tygodniu, test sprawnościowy" />
+                  </label>
                   <div className="b5-notes-acts">
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => printReport(c, sessionsOf(db, c.id), { comment: comment.trim() || undefined, weeks: 5 })}>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => openPrint(`Raport miesięczny · ${c.name} · ${monthName(month)}`, monthReportHtml(r, { parts, comment, next, trainer: profile.name?.split(' ')[0] }))}>
                       <Icon name="print" size={14} /> Drukuj / PDF
                     </button>
-                    <button type="button" className="btn btn-primary btn-sm" onClick={async () => (await send([{ c, r }], comment)) && setOpen(null)}>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={async () => (await send([{ c, r }], { comment, next })) && setOpen(null)}>
                       {sent ? 'Wyślij ponownie' : 'Wyślij w rozmowie'}
                     </button>
                   </div>
@@ -306,7 +293,7 @@ export function MonthReports() {
         })}
       </ul>
       {waiting.length > 1 && (
-        <button type="button" className="btn btn-secondary" onClick={() => void send(waiting)}>
+        <button type="button" className="btn btn-secondary" onClick={async () => (await ask(`Wysłać raport za ${monthName(month)} do ${waiting.length} ${plural(waiting.length, 'osoby', 'osób', 'osób')}? Pójdzie bez komentarza, tylko z liczbami.`, { confirm: 'Wyślij wszystkim', danger: false })) && void send(waiting)}>
           Wyślij wszystkim gotowym ({waiting.length})
         </button>
       )}

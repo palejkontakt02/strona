@@ -68,6 +68,24 @@ export function referralStats<C extends Pick<Client, 'id' | 'name'>>(leads: read
   return { total: ref.length, started: ref.filter((l) => l.status === 'podopieczny').length, top };
 }
 
+export interface ReferredPerson {
+  name: string;
+  state: 'zgłoszenie' | 'trenuje';
+}
+
+/**
+ * „Twoje polecenia” u podopiecznego (63): tylko imię i prosty stan, najnowsze pierwsze. Liczą się wyłącznie zgłoszenia
+ * z jego własnym kodem. W chmurze to samo zwraca funkcja client_referrals (sekcja 65 w hardening.sql).
+ */
+export function referredBy(leads: readonly Lead[], me: Pick<Client, 'id' | 'name'>): ReferredPerson[] {
+  const code = refCode(me);
+  return leads
+    .filter((l) => l.source === 'polecenie' && /Poleca:\s*([^\n]+)/.exec(`${l.note ?? ''}\n${l.message ?? ''}`)?.[1].trim() === code)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 50)
+    .map((l) => ({ name: l.name.trim().split(/\s+/)[0].slice(0, 40), state: l.status === 'podopieczny' ? 'trenuje' : 'zgłoszenie' }));
+}
+
 /** Polecenia tej osoby widoczne u niej: bez nazwisk i danych kontaktowych, tylko imię, data i stan. */
 export function myReferrals(leads: readonly Lead[], me: Pick<Client, 'id' | 'name'>): { name: string; at: string; state: 'trenuje' | 'umówiona' | 'zgłoszenie' }[] {
   return leads

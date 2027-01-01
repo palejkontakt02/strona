@@ -52,7 +52,7 @@ const shortName = (name: string) => {
  * osoby (91), goście (94), pary i drużyny (86), połączenie z ekranem sali i telefonami (83, 87, 90), podsumowanie (93).
  * Stan zajęć leży na tym urządzeniu (przetrwa odświeżenie); do bazy idzie obecność, treningi osób i podsumowanie.
  */
-export function GroupLive({ group, cls, onExit }: { group: Group; cls: GroupClass; onExit: () => void }) {
+export function GroupLive({ group, cls, onExit }: { /** Brak: zajęcia jednorazowe bez stałej grupy. */ group?: Group; cls: GroupClass; onExit: () => void }) {
   const { db, apply, ask } = useStore();
   const wide = useWide();
   const [s, setS] = useState<LiveState>(() => loadState(cls.id) ?? initLive(cls, group, db.clients, defaultWorkoutId(group, cls, db.group_classes ?? [])));
@@ -179,9 +179,9 @@ export function GroupLive({ group, cls, onExit }: { group: Group; cls: GroupClas
     const sessions = sessionsFromLive(fin, t).map((x) => ({ ...x, exercises: x.exercises.map((e) => ({ ...e, name: cleanExName(e.name) })) }));
     const present = attended(fin).filter((p) => !p.guest).map((p) => p.id);
     const nextCls: GroupClass = { ...withAttendance(current, group, present), summary, ...(fin.workoutId ? { workoutId: fin.workoutId } : {}) };
-    const g = (db.groups ?? []).find((x) => x.id === group.id) ?? group;
+    const g = group && ((db.groups ?? []).find((x) => x.id === group.id) ?? group);
     const ok = await apply(
-      [...sessions.map((x) => put('sessions', x)), put('group_classes', nextCls), ...(g.plan && fin.confirmed.length ? [put('groups', { ...g, plan: planWithLoads(g.plan, fin) })] : [])],
+      [...sessions.map((x) => put('sessions', x)), put('group_classes', nextCls), ...(g?.plan && fin.confirmed.length ? [put('groups', { ...g, plan: planWithLoads(g.plan, fin) })] : [])],
       `Zajęcia zapisane: ${present.length} obecnych, treningi w historii: ${sessions.length}.`,
     );
     setBusy(false);
@@ -216,13 +216,13 @@ export function GroupLive({ group, cls, onExit }: { group: Group; cls: GroupClas
     );
 
   if (s.phase === 'checkin') {
-    const ws = group.plan?.workouts ?? [];
+    const ws = group?.plan?.workouts ?? [];
     return (
       <div className="gl-screen">
         <div className={`gl-wrap ${wide ? 'wide' : ''}`}>
           <header className="gl-top">
             <button type="button" className="btn btn-ghost btn-sm" onClick={onExit}>
-              ‹ {group.name}
+              ‹ {group?.name ?? 'Zajęcia'}
             </button>
             <span className="small muted">{classWhen(cls)}</span>
             {wide && <span className="gl-pill">zapisanych {s.people.length}</span>}
@@ -243,7 +243,7 @@ export function GroupLive({ group, cls, onExit }: { group: Group; cls: GroupClas
                     <Flag kind={notes[p.id] ? 'card' : null} title={notes[p.id]?.tag} />
                   </span>
                   <span className="gl-tile-mark">{MARKS.find(([m]) => m === p.mark)![1]}</span>
-                  <span className="small muted">{p.guest ? 'gość, bez konta' : notes[p.id] ? notes[p.id]!.tag : group.memberIds.includes(p.id) ? 'stały skład' : 'spoza grupy'}</span>
+                  <span className="small muted">{p.guest ? 'gość, bez konta' : notes[p.id] ? notes[p.id]!.tag : !group ? 'zapis na te zajęcia' : group.memberIds.includes(p.id) ? 'stały skład' : 'spoza grupy'}</span>
                 </button>
               ))}
             </div>
@@ -296,7 +296,7 @@ export function GroupLive({ group, cls, onExit }: { group: Group; cls: GroupClas
                   n.out ? 'Nieobecnym zapisze się nieobecność.' : '',
                   n.late ? 'Spóźnionych dołączysz jednym dotknięciem, gdy przyjdą.' : '',
                   health.length ? `Na ${health.length} ${health.length === 1 ? 'osobę' : health.length < 5 ? 'osoby' : 'osób'} trzeba dziś uważać.` : '',
-                  !s.ex.length ? 'Grupa nie ma planu: zaczniecie od stopera, a ćwiczenia dodasz w zakładce „Lista” albo „Stacje”.' : '',
+                  !s.ex.length ? `${group ? 'Grupa nie ma planu' : 'To zajęcia bez planu grupy'}: zaczniecie od stopera, a ćwiczenia dodasz w zakładce „Lista” albo „Stacje”.` : '',
                 ]
                   .filter(Boolean)
                   .join(' ') || 'Zajęcia wystartują z obecnymi.'}

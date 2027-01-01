@@ -62,7 +62,7 @@ export interface Convo {
   unread: number;
   /** Ostatnia wiadomość podopiecznego dotyczy treningu / ma nagranie. */
   workout: boolean;
-  media?: 'video' | 'audio' | 'image';
+  media?: 'video' | 'audio' | 'image' | 'file';
   /** Nieprzeczytane pilne (lib/urgent.ts) — rozmowa na samej górze. */
   urgent?: number;
 }
@@ -186,7 +186,7 @@ export function Inbox() {
                           )}
                           {x.media && (
                             <span className="inbox-ico" title={mediaLabel(x.media)} aria-label={mediaLabel(x.media)}>
-                              <Icon name={x.media === 'video' ? 'cam' : x.media === 'audio' ? 'mic' : 'image'} size={14} />
+                              <Icon name={x.media === 'video' ? 'cam' : x.media === 'audio' ? 'mic' : x.media === 'file' ? 'clip' : 'image'} size={14} />
                             </span>
                           )}
                           <span className="muted small ellipsis grow">

@@ -32,7 +32,7 @@ const CSS = `
 `;
 
 /** Otwiera stronę do druku / zapisu PDF (systemowe „Drukuj → Zapisz jako PDF”). */
-function openPrint(title: string, body: string) {
+export function openPrint(title: string, body: string) {
   const html = `<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>${esc(title)}</title><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@600;700;800;900&family=Inter:wght@400;500;600;700&display=swap"><style>${CSS}</style></head><body>${body}
     <p class="noprint muted" style="margin-top:20px">Drukuj albo zapisz jako PDF (Udostępnij → Drukuj → rozsuń podgląd, by zapisać PDF na iPhonie).</p>
     <script>(document.fonts&&document.fonts.ready?Promise.race([document.fonts.ready,new Promise(function(r){setTimeout(r,1500)})]):Promise.resolve()).then(function(){setTimeout(function(){window.print()},200)})</script></body></html>`;

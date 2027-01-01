@@ -203,6 +203,8 @@ export interface Repository {
   classSignup?(clientId: string, ref: import('../lib/groups').ClassRef, on: boolean): Promise<GroupClass>;
   /** Podopieczny otworzył ogłoszenie grupy (i ewentualnie odpisał) — funkcja client_group_ann_seen, sekcja 62. */
   markAnn?(clientId: string, groupId: string, annId: string, reply?: string): Promise<void>;
+  /** Osoby, które polecił podopieczny: imię i stan (funkcja client_referrals, sekcja 65). */
+  myReferrals?(clientId: string): Promise<import('../lib/referral').ReferredPerson[]>;
 }
 
 export type ClientEntryKind = 'weeklyReports' | 'progressPhotos' | 'dayLog' | 'consents' | 'absences' | 'exNotes' | 'dayExtra';

@@ -8,6 +8,7 @@ import { addDays, todayISO, weekStart } from '../lib/dates';
 import { isFemale } from '../lib/gender';
 import { exLine, memberCell, planWeek } from '../lib/groupPlan';
 import { DAY_SHORT, canChange, classEnd, counts, hm, memberData, myGroups, myStatus, occurrences, slotsLabel, type Occurrence } from '../lib/groups';
+import { askLevelText, levelsOf, otherLevel } from '../lib/oneOffClass';
 import '../styles/grupy.css';
 
 /*
@@ -73,7 +74,7 @@ export function GroupClassesCard({ client }: { client: Client }) {
 }
 
 function WeekSheet({ client, onClose }: { client: Client; onClose: () => void }) {
-  const { db, classSignup, ask, toast } = useStore();
+  const { db, classSignup, sendClientNote, ask, toast } = useStore();
   const { groups, classes } = useMemberData(client);
   const today = todayISO();
   const [start, setStart] = useState(() => weekStart(today));
@@ -99,6 +100,17 @@ function WeekSheet({ client, onClose }: { client: Client; onClose: () => void })
     if (!saved) return;
     const st = saved.signups.find((s) => s.clientId === client.id)?.status;
     toast(!on ? 'Wypisano. Trener widzi zmianę na liście.' : st === 'wait' ? 'Jesteś na liście rezerwowej. Wejdziesz, gdy zwolni się miejsce.' : `${fem ? 'Zapisana' : 'Zapisany'}: ${cls.name}, ${fmtWeekday(cls.date)} ${hm(cls.time)}.`);
+  };
+
+  // zajęcia na innym poziomie niż grupa podopiecznego: bez zapisu, najpierw pytanie do trenera (104)
+  const levels = useMemo(() => levelsOf(groups, client.id), [groups, client.id]);
+  const askTrainer = async (o: Occurrence, level: string) => {
+    if (busy) return;
+    const text = askLevelText(o.cls, level, levels);
+    if (!(await ask(`Wysłać pytanie do trenera?\n\n„${text}”\n\nJeśli się zgodzi, dopisze Cię do listy.`, { confirm: 'Wyślij pytanie', danger: false }))) return;
+    setBusy(o.cls.id);
+    await sendClientNote(client.id, text);
+    setBusy(null);
   };
 
   return (
@@ -142,14 +154,18 @@ function WeekSheet({ client, onClose }: { client: Client; onClose: () => void })
               const n = counts(cls, group);
               const member = !!group?.view?.member;
               const can = canChange(cls);
+              const other = can ? otherLevel(cls, group, levels, client.id) : null;
+              const asked = !!other && (client.inbox ?? []).some((x) => x.text === askLevelText(cls, other, levels));
               const place = db.locations.find((l) => l.id === (cls.locationId ?? group?.locationId))?.name;
-              const sub = [`${cls.duration ?? 60} min`, member ? 'Twoja grupa' : n.free > 0 ? wolne(n.free) : 'komplet', !member && (cls.level ?? group?.level)].filter(Boolean).join(' · ');
+              const sub = [`${cls.duration ?? 60} min`, member ? 'Twoja grupa' : n.free > 0 ? wolne(n.free) : 'komplet', !member && !other && (cls.level ?? group?.level)].filter(Boolean).join(' · ');
               return (
                 <li key={cls.id} className={`row grp-arow${cls.cancelled ? ' off' : ''}`}>
                   <b className="grp-time">{hm(cls.time)}</b>
                   <span className="grow" title={place}>
                     <b>{cls.name}</b>
                     <span className="small muted">{sub}</span>
+                    {other && <span className="small grp-other">inny poziom: {other}</span>}
+                    {cls.note && <span className="small muted">{cls.note}</span>}
                     {st === 'wait' && n.waiting > 0 && <span className="small muted">w rezerwie: {n.waiting} {plural(n.waiting, 'osoba', 'osoby', 'osób')}</span>}
                   </span>
                   {cls.cancelled ? (
@@ -168,6 +184,14 @@ function WeekSheet({ client, onClose }: { client: Client; onClose: () => void })
                     <button type="button" className="btn btn-secondary btn-sm" disabled={busy === cls.id} onClick={() => void change(o, true)}>
                       Wróć
                     </button>
+                  ) : other ? (
+                    asked ? (
+                      <Tag tone="muted">zapytano</Tag>
+                    ) : (
+                      <button type="button" className="btn btn-secondary btn-sm" disabled={busy === cls.id} onClick={() => void askTrainer(o, other)} aria-label={`Inny poziom: ${cls.name}. Zapytaj trenera, czy możesz przyjść.`}>
+                        Zapytaj trenera
+                      </button>
+                    )
                   ) : n.free > 0 ? (
                     <button type="button" className="btn btn-primary btn-sm" disabled={busy === cls.id} onClick={() => void change(o, true)}>
                       Zapisz

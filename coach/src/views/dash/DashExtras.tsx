@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Avatar, Icon, Modal } from '../../components/ui';
 import { put } from '../../data/db';
-import { allPayments, clientById, lastSessionDate, parallelPlansOf, plansOf, sessionsOf } from '../../data/ops';
+import { allPayments, clientById, groupOf, lastSessionDate, parallelPlansOf, plansOf, sessionsOf, undoChanges } from '../../data/ops';
 import { useStore } from '../../data/store';
 import { useTrainerProfile } from '../../data/trainerProfile';
 import type { Appointment, Client, CoachReply, ISODate } from '../../domain';
@@ -14,6 +14,8 @@ import { isOverdue, packageStatus, PACKAGE_WARN_AT } from '../../lib/billing';
 import { plansToRenew } from '../../lib/dashboard';
 import { addDays, daysBetween, todayISO, weekStart } from '../../lib/dates';
 import { daySpan, startsIn, visitBrief } from '../../lib/dayPlan';
+import { moveClashes, whenLabel } from '../../lib/moveAppt';
+import { acceptedMoves, acceptMove, offerDay } from '../../lib/moveAnswer';
 import { karnetOf } from '../../lib/karnet';
 import { skipAlerts } from '../../lib/plan';
 import { wantsPackageAt } from '../../lib/pkgReply';
@@ -94,7 +96,9 @@ function useSignals(today: ISODate): AttnSignal[] {
       }
       const want = wantsPackageAt(c, today);
       if (want) out.push({ ...base, kind: 'wantsPackage', reason: 'chce kolejny pakiet', sub: `odpowiedź z ${fmtDay(want.slice(0, 10))}` });
-      const waiting = (c.inbox ?? []).filter((n) => !n.read && !n.hidden).sort((x, y) => (x.at || '').localeCompare(y.at || ''))[0];
+      const moves = acceptedMoves(c, db.appointments, today);
+      for (const m of moves) out.push({ ...base, kind: 'moveVisit', reason: `pasuje ${offerDay(m.move.date)}, ${m.move.time}`, sub: `wizyta z ${offerDay(m.move.fromDate)}, ${m.move.fromTime}`, ref: m.appt.id });
+      const waiting = (c.inbox ?? []).filter((n) => !n.read && !n.hidden && !moves.some((m) => m.noteId === n.id)).sort((x, y) => (x.at || '').localeCompare(y.at || ''))[0];
       if (waiting && !want) {
         const d = daysBetween(waiting.at.slice(0, 10), today);
         if (d >= 1) out.push({ ...base, kind: 'message', reason: `czeka ${d} ${plural(d, 'dzień', 'dni', 'dni')}`, sub: cut(waiting.text, 40), urgent: !!waiting.urgent });
@@ -117,12 +121,31 @@ function useSignals(today: ISODate): AttnSignal[] {
 export function AttentionCard({ limit }: { limit?: number }) {
   const { db, apply, ask, toast } = useStore();
   const { openClient, openModal, go } = useNav();
+  const { profile } = useTrainerProfile();
   const today = todayISO();
   const [later, setLater] = useState(readLater);
   const [all, setAll] = useState(false);
   const list = attentionList(useSignals(today), later, today);
+  const people = new Set(list.map((p) => p.clientId)).size;
   const shown = all || !limit ? list : list.slice(0, limit);
   const first = (name: string) => name.split(' ')[0];
+  /** Podopieczny odpowiedział „Pasuje”: wizyta idzie na zaproponowany termin (38). */
+  const moveAccepted = async (c: Client, apptId?: string) => {
+    const x = acceptedMoves(c, db.appointments, today).find((m) => m.appt.id === apptId);
+    if (!x) return toast('Ta wizyta została już zmieniona.');
+    const { date, time } = x.move;
+    const pair = groupOf(db.appointments, x.appt).filter((a) => a.id !== x.appt.id && a.status === 'planned');
+    const hit = moveClashes(x.appt, date, time, [...db.appointments, ...blockAppts(profile.blocks, date, date)]).filter((a) => !pair.some((q) => q.id === a.id));
+    const warn = [
+      hit.length ? `Kolizja ${offerDay(date)}: ${hit.map((a) => `${clientById(db, a.clientId)?.name ?? a.kind ?? 'zajęty czas'} ${a.time}`).join(', ')}.` : '',
+      ...pair.filter((a) => !acceptedMoves(clientById(db, a.clientId) ?? c, db.appointments, today).some((m) => m.appt.id === a.id)).map((a) => `To wizyta w parze: ${clientById(db, a.clientId)?.name ?? 'druga osoba'} przeniesie się razem, a jeszcze nie potwierdza terminu.`),
+    ].filter(Boolean);
+    if (warn.length && !(await ask(`${warn.join(' ')} Przenieść mimo to?`, { confirm: 'Przenieś mimo to', danger: false }))) return;
+    const changes = acceptMove(db, x);
+    const undo = undoChanges(db, changes);
+    const read = put('clients', { ...c, inbox: (c.inbox ?? []).map((n) => (n.id === x.noteId ? { ...n, read: true } : n)) });
+    if (await apply([...changes, read])) toast(`${first(c.name)}: wizyta przeniesiona na ${whenLabel(date, time, today)}.`, { label: 'Cofnij', run: () => void apply(undo, 'Cofnięto przeniesienie.') });
+  };
   const run = async (p: AttnPerson, label: string) => {
     const c = clientById(db, p.clientId);
     if (!c) return;
@@ -136,6 +159,7 @@ export function AttentionCard({ limit }: { limit?: number }) {
       setLater(next);
       return toast(`${first(p.name)}: przypomnę za 3 dni.`, { label: 'Cofnij', run: () => (localStorage.setItem(LATER_KEY, JSON.stringify(later)), setLater(later)) });
     }
+    if (label === 'Przenieś wizytę') return moveAccepted(c, p.ref);
     if (label === 'Zobacz trening') {
       const s = db.sessions.find((x) => x.id === p.ref) ?? sessionsOf(db, p.clientId)[0];
       return s ? openModal({ kind: 'session', session: s }) : openClient(p.clientId, 'Treningi');
@@ -158,7 +182,7 @@ export function AttentionCard({ limit }: { limit?: number }) {
         <h4>Kto wymaga uwagi</h4>
         {list.length > 0 && (
           <span className="muted small">
-            {list.length} {plural(list.length, 'osoba', 'osoby', 'osób')}
+            {people} {plural(people, 'osoba', 'osoby', 'osób')}
           </span>
         )}
       </div>
@@ -169,7 +193,7 @@ export function AttentionCard({ limit }: { limit?: number }) {
           {shown.map((p) => {
             const [main, side] = attnActions(p);
             return (
-              <li key={p.clientId} className={`b5-attn-item ${p.urgent ? 'is-urgent' : ''}`}>
+              <li key={p.kind === 'moveVisit' ? p.ref : p.clientId} className={`b5-attn-item ${p.urgent ? 'is-urgent' : ''}`}>
                 <button type="button" className="b5-attn-who" onClick={() => openClient(p.clientId, 'Przegląd')} aria-label={`${p.name}: karta podopiecznego`}>
                   <Avatar name={p.name} size={36} />
                   <span className="b5-attn-txt">

@@ -2,7 +2,7 @@ import type { Client, MsgMedia, MsgRef, TrainingSession } from '../domain';
 import { chatThread, type ChatMsg } from './comms';
 
 /** Opis załącznika (gdy wiadomość nie ma tekstu). */
-export const mediaLabel = (kind: MsgMedia['kind']) => (kind === 'audio' ? 'Wiadomość głosowa' : kind === 'video' ? 'Nagranie wideo' : 'Zdjęcie');
+export const mediaLabel = (kind: MsgMedia['kind']) => (kind === 'audio' ? 'Wiadomość głosowa' : kind === 'video' ? 'Nagranie wideo' : kind === 'file' ? 'Plik PDF' : 'Zdjęcie');
 
 const shortDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' });
 
@@ -100,7 +100,7 @@ export function pickAudioMime(isSupported: (m: string) => boolean): string {
 
 /** Rozszerzenie pliku z typu. */
 export const extFor = (mime: string) =>
-  /webm/.test(mime) ? 'webm' : /ogg/.test(mime) ? 'ogg' : /aac/.test(mime) ? 'aac' : /audio\/mp4|m4a/.test(mime) ? 'm4a' : /png/.test(mime) ? 'png' : /webp/.test(mime) ? 'webp' : /hei[cf]/.test(mime) ? 'heic' : /image/.test(mime) ? 'jpg' : 'mp4';
+  /pdf/.test(mime) ? 'pdf' : /webm/.test(mime) ? 'webm' : /ogg/.test(mime) ? 'ogg' : /aac/.test(mime) ? 'aac' : /audio\/mp4|m4a/.test(mime) ? 'm4a' : /png/.test(mime) ? 'png' : /webp/.test(mime) ? 'webp' : /hei[cf]/.test(mime) ? 'heic' : /image/.test(mime) ? 'jpg' : 'mp4';
 
 /** Wiadomość z nagraniem wideo, na którą odpowiada trener (znaczniki czasu przewijają to nagranie). */
 export const videoOf = (m: Pick<ChatMsg, 'media'> | undefined) => m?.media?.find((x) => x.kind === 'video');

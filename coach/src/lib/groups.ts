@@ -102,6 +102,12 @@ export function nextOccurrence(group: Group, classes: GroupClass[], today: ISODa
   return occurrences([group], classes.filter((c) => c.groupId === group.id), today, addDays(today, 14)).find((o) => !o.cls.cancelled && classEnd(o.cls).getTime() > now.getTime());
 }
 
+/** Zajęcia o danym id: termin stałej grupy (także wyliczony) albo zajęcia jednorazowe (bez `group`). */
+export function findClass(group: Group | undefined, classes: GroupClass[], id: string, today: ISODate): GroupClass | undefined {
+  if (!group) return classes.find((c) => c.id === id && !c.groupId);
+  return occurrences([group], classes.filter((c) => c.groupId === group.id), addDays(today, -400), addDays(today, 60)).find((o) => o.cls.id === id)?.cls;
+}
+
 export const classStart = (cls: Pick<GroupClass, 'date' | 'time'>) => apptStart(cls);
 export const classEnd = (cls: Pick<GroupClass, 'date' | 'time' | 'duration'>) => new Date(apptStart(cls).getTime() + (cls.duration ?? 60) * 60000);
 

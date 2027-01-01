@@ -17,7 +17,29 @@ export interface TrainerPrivate {
   blocks?: TimeBlock[];
   /** Dni wolne od pracy, w które trener i tak pracuje (kalendarz nie proponuje przełożenia) — lib/holidays.ts. */
   holidayWork?: string[];
+  /** Ostatnia kopia zapasowa i przypomnienie o niej (Ustawienia → Dane i raporty). */
+  backup?: BackupMark;
 }
+
+export interface BackupMark {
+  /** Kiedy ostatnio pobrano kopię (ISO). */
+  at?: string;
+  /** Przypominaj 1. dnia miesiąca (brak = tak). */
+  remind?: boolean;
+  /** Miesiąc („2027-01”), w którym trener wybrał „Nie teraz”. */
+  skip?: string;
+}
+
+const cleanBackup = (x: unknown): BackupMark | undefined => {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return undefined;
+  const r = x as Record<string, unknown>;
+  const out: BackupMark = {
+    ...(typeof r.at === 'string' && /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:?\d{2})$/.test(r.at) ? { at: r.at } : {}),
+    ...(typeof r.remind === 'boolean' ? { remind: r.remind } : {}),
+    ...(typeof r.skip === 'string' && /^\d{4}-\d{2}$/.test(r.skip) ? { skip: r.skip } : {}),
+  };
+  return Object.keys(out).length ? out : undefined;
+};
 
 const cleanDates = (x: unknown): string[] | undefined => {
   const d = Array.isArray(x) ? [...new Set(x.filter((v): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)))].sort().slice(-60) : [];
@@ -25,7 +47,7 @@ const cleanDates = (x: unknown): string[] | undefined => {
 };
 
 /** Pola profilu, których podopieczny nie może zobaczyć. */
-export const PRIVATE_KEYS = ['monthGoals', 'travel', 'blocks', 'holidayWork'] as const;
+export const PRIVATE_KEYS = ['monthGoals', 'travel', 'blocks', 'holidayWork', 'backup'] as const;
 
 /** Porządkuje zapis prywatny (dane z bazy): złe wartości znikają. */
 export function normalizePrivate(raw: unknown): TrainerPrivate {
@@ -40,13 +62,15 @@ export function normalizePrivate(raw: unknown): TrainerPrivate {
   if (blocks) out.blocks = blocks;
   const hw = cleanDates(r.holidayWork);
   if (hw) out.holidayWork = hw;
+  const backup = cleanBackup(r.backup);
+  if (backup) out.backup = backup;
   return out;
 }
 
 /** Dzieli profil na część widoczną dla podopiecznych i część tylko dla trenera. */
 export function splitProfile(p: TrainerProfile): { pub: TrainerProfile; priv: TrainerPrivate } {
-  const { monthGoals, travel, blocks, holidayWork, ...pub } = p;
-  return { pub, priv: normalizePrivate({ monthGoals, travel, blocks, holidayWork }) };
+  const { monthGoals, travel, blocks, holidayWork, backup, ...pub } = p;
+  return { pub, priv: normalizePrivate({ monthGoals, travel, blocks, holidayWork, backup }) };
 }
 
 /**
@@ -56,8 +80,8 @@ export function splitProfile(p: TrainerProfile): { pub: TrainerProfile; priv: Tr
  */
 export function mergeProfile(pub: TrainerProfile, priv: TrainerPrivate | null): TrainerProfile {
   if (!priv) return pub;
-  const { monthGoals: _g, travel: _t, blocks: _b, holidayWork: _h, ...rest } = pub;
-  return { ...rest, ...(priv.monthGoals ? { monthGoals: priv.monthGoals } : {}), ...(priv.travel ? { travel: priv.travel } : {}), ...(priv.blocks ? { blocks: priv.blocks } : {}), ...(priv.holidayWork ? { holidayWork: priv.holidayWork } : {}) };
+  const { monthGoals: _g, travel: _t, blocks: _b, holidayWork: _h, backup: _k, ...rest } = pub;
+  return { ...rest, ...(priv.monthGoals ? { monthGoals: priv.monthGoals } : {}), ...(priv.travel ? { travel: priv.travel } : {}), ...(priv.blocks ? { blocks: priv.blocks } : {}), ...(priv.holidayWork ? { holidayWork: priv.holidayWork } : {}), ...(priv.backup ? { backup: priv.backup } : {}) };
 }
 
 /** Czy część prywatna się zmieniła (żeby nie zapisywać jej przy każdej zmianie profilu). */

@@ -710,5 +710,19 @@ export function seedGroups(clients: Client[], locations: Db['locations'], today 
     );
     group_classes.push({ ...o.cls, attendance, attendanceAt: `${o.cls.date}T20:00:00Z` });
   }
+  // zajęcia jednorazowe bez stałej grupy, z otwartymi zapisami
+  group_classes.push({
+    id: 'gc-demo-otwarte',
+    name: 'Trening otwarty',
+    date: addDays(today, 2),
+    time: '11:00',
+    duration: 60,
+    ...(studio ? { locationId: studio.id } : {}),
+    level: 'każdy poziom',
+    capacity: 10,
+    open: true,
+    note: 'Weź matę i wodę.',
+    signups: [marta, michal].map((clientId) => ({ clientId, status: 'in' as const, at: annAt, by: 'trainer' as const })),
+  });
   return { groups, group_classes, locations: locs };
 }

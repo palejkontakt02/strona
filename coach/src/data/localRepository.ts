@@ -3,6 +3,8 @@ import { apptWithReply } from '../lib/appts';
 import { applyChanges, normalizeDb, withEntry, type Db, type Repository } from './db';
 import { createSeed, createSeedLeads, seedGroups } from './seed';
 import { resolveClass, setSignup, canChange, withAnnSeen } from '../lib/groups';
+import { referredBy } from '../lib/referral';
+import { levelsOf, OTHER_LEVEL_ERROR, otherLevel } from '../lib/oneOffClass';
 import { normalizeLeads, type Lead } from '../lib/leads';
 import { withDay } from '../lib/habits';
 import { vacationAutoReply } from '../lib/trainerProfile';
@@ -160,6 +162,9 @@ export function createLocalRepository(): Repository {
       const occ = resolveClass(db.groups ?? [], db.group_classes ?? [], ref);
       if (!occ) throw new Error('Nie ma takich zajęć');
       if (!canChange(occ.cls)) throw new Error('Te zajęcia już się zaczęły albo są odwołane');
+      const all = db.groups ?? [];
+      if (on && otherLevel(occ.cls, occ.group, levelsOf(all, clientId), clientId)) throw new Error(OTHER_LEVEL_ERROR);
+      if (!occ.cls.groupId && !occ.cls.open && !occ.cls.signups.some((s) => s.clientId === clientId)) throw new Error('Brak dostępu');
       const next = setSignup(occ.cls, occ.group, clientId, on);
       db = applyChanges(db, [{ op: 'put', col: 'group_classes', item: next }]);
       persist();
@@ -168,6 +173,11 @@ export function createLocalRepository(): Repository {
     async markAnn(clientId, groupId, annId, reply) {
       db = { ...db, groups: (db.groups ?? []).map((g) => (g.id === groupId ? withAnnSeen(g, annId, clientId, new Date(), reply) : g)) };
       persist();
+    },
+
+    async myReferrals(clientId) {
+      const me = db.clients.find((c) => c.id === clientId);
+      return me ? referredBy(readLeads(), me) : [];
     },
 
     async respondAppointment(id, kind, reason) {

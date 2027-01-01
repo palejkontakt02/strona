@@ -265,6 +265,12 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
       if (error) throw error;
     },
 
+    async myReferrals(clientId) {
+      const { data, error } = await supabase.rpc('client_referrals', { p_client_id: clientId });
+      if (error) throw error;
+      return ((data ?? []) as { name: string; state: string }[]).map((x) => ({ name: x.name, state: x.state === 'trenuje' ? 'trenuje' : 'zgłoszenie' }));
+    },
+
     async respondAppointment(id, kind, reason) {
       // funkcja w bazie: sekcja 23 w hardening.sql (podopieczny nie zapisuje wizyt bezpośrednio)
       const { data, error } = await supabase.rpc('client_respond_appointment', { p_id: id, p_kind: kind, p_reason: reason ?? null });

@@ -31,7 +31,10 @@ export function KarnetFields({ date, validTo, onValidTo, show, onShow, remind, o
       {validTo && (
         <label className="check">
           <input type="checkbox" checked={remind} onChange={(e) => onRemind(e.target.checked)} />
-          <span>Przypomnij mi 7 dni przed końcem ważności (lista „Kto wymaga uwagi”)</span>
+          <span>
+            Przypomnij 7 dni przed końcem ważności
+            <small className="muted b5-block">Tobie na liście „Kto wymaga uwagi”, a podopiecznemu w rozmowie, jeśli masz włączoną automatyczną wiadomość „Kończy się ważność pakietu” (Ustawienia)</small>
+          </span>
         </label>
       )}
     </div>
