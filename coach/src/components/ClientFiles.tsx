@@ -1,3 +1,4 @@
+import { localDay } from '../lib/dates';
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../data/store';
 import { deleteClientFile, fileProblem, fileUrl, fmtSize, isImage, saveClientFile } from '../data/files';
@@ -90,7 +91,7 @@ export function ClientFiles({ clientId, files, onChange, editable = true }: { cl
                     {f.name}
                   </a>
                   <span className="muted small">
-                    {fmtSize(f.size)} · {fmtDay(f.at.slice(0, 10))}
+                    {fmtSize(f.size)} · {fmtDay(localDay(f.at))}
                   </span>
                   {editable ? (
                     <select className="input input-sm" value={f.kind ?? 'Inne'} onChange={(e) => setKind(f, e.target.value as FileKind)} aria-label={`Rodzaj: ${f.name}`}>

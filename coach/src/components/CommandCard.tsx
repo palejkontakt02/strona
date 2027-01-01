@@ -3,7 +3,7 @@
  * „waga Ola 64,5”, „plan Kacper”. Karta „Gotowa akcja” pokazuje, co aplikacja zrozumiała, i zapisuje po potwierdzeniu.
  * Rozpoznawanie: lib/searchCommands.ts.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Appointment, Client, Payment } from '../domain';
 import { put, del, type Change } from '../data/db';
 import { clientById } from '../data/ops';
@@ -38,8 +38,11 @@ export function CommandExamples({ onPick }: { onPick: (q: string) => void }) {
 }
 
 export function CommandCard({ cmd, onDone, onClose }: { cmd: Command; /** Zapisane: wyczyść pole szukania. */ onDone: () => void; onClose: () => void }) {
-  const { db, apply, toast } = useStore();
+  const { db, latestDb, apply, toast } = useStore();
   const { openModal, openClient } = useNav();
+  // drugie kliknięcie w trakcie zapisu nie tworzy drugiej wpłaty ani wizyty
+  const busy = useRef(false);
+  const [saving, setSaving] = useState(false);
   const today = todayISO();
   const ids = cmd.clients.map((c) => c.id).join(',');
   const [who, setWho] = useState(cmd.clients.length === 1 ? cmd.clients[0].id : '');
@@ -54,7 +57,7 @@ export function CommandCard({ cmd, onDone, onClose }: { cmd: Command; /** Zapisa
   const rows: [string, string][] = [];
   if (cmd.kind === 'payment') {
     rows.push(['Kwota', cmd.amount != null ? pln(cmd.amount) : 'brak']);
-    rows.push(['Kiedy', cmd.date ? dayText(cmd.date, today) : 'dziś']);
+    rows.push(['Kiedy', cmd.date ? dayText(cmd.date, today) : 'brak']);
     if (client && cmd.amount != null) rows.push(['Na co', due ? `zamyka nieopłaconą pozycję: ${payLabel(due)}, ${pln(due.amount)}` : 'nowa wpłata, bez przypisania do pakietu']);
   }
   if (cmd.kind === 'appt') {
@@ -68,10 +71,27 @@ export function CommandCard({ cmd, onDone, onClose }: { cmd: Command; /** Zapisa
     rows.push(['Kiedy', 'dziś']);
   }
 
-  const save = async (changes: Change[], undo: Change[], message: string) => {
-    if (!(await apply(changes))) return;
-    toast(message, { label: 'Cofnij', run: () => void apply(undo, 'Cofnięto.') });
+  const save = async (changes: Change[], undo: () => Change[], message: string) => {
+    if (busy.current) return;
+    busy.current = true;
+    setSaving(true);
+    const ok = await apply(changes);
+    busy.current = false;
+    setSaving(false);
+    if (!ok) return;
+    toast(message, {
+      label: 'Cofnij',
+      run: () => {
+        const back = undo();
+        if (back.length) void apply(back, 'Cofnięto.');
+      },
+    });
     onDone();
+  };
+  // cofnięcie działa na aktualnych danych: usuwa tylko ten jeden wpis, a nie przywraca całej karty sprzed zapisu
+  const undoClient = (id: string, fn: (c: Client) => Client) => () => {
+    const cur = latestDb().clients.find((c) => c.id === id);
+    return cur ? [put('clients', fn(cur))] : [];
   };
   const run = async () => {
     if (!ready || !client) return;
@@ -81,18 +101,22 @@ export function CommandCard({ cmd, onDone, onClose }: { cmd: Command; /** Zapisa
     }
     if (cmd.kind === 'payment') {
       const date = cmd.date ?? today;
-      const payments = due ? client.payments.map((p) => (p.id === due.id ? { ...p, status: 'paid' as const, paidDate: date } : p)) : [...client.payments, { id: uid(), type: 'inna' as const, amount: cmd.amount!, date, status: 'paid' as const, paidDate: date, desc: 'Wpłata' }];
-      return save([put('clients', { ...client, payments })], [put('clients', client)], `Zapisano wpłatę ${pln(cmd.amount!)}: ${client.name}.`);
+      const pid = due?.id ?? uid();
+      const payments = due ? client.payments.map((p) => (p.id === due.id ? { ...p, status: 'paid' as const, paidDate: date } : p)) : [...client.payments, { id: pid, type: 'inna' as const, amount: cmd.amount!, date, status: 'paid' as const, paidDate: date, desc: 'Wpłata' }];
+      return save([put('clients', { ...client, payments })], undoClient(client.id, (c) => ({ ...c, payments: due ? c.payments.map((p) => (p.id === pid ? due : p)) : c.payments.filter((p) => p.id !== pid) })), `Zapisano wpłatę ${pln(cmd.amount!)}: ${client.name}.`);
     }
     if (cmd.kind === 'appt') {
       const a: Appointment = { id: uid(), clientId: client.id, date: cmd.date!, time: cmd.time!, duration, status: 'planned', ...(client.locationId ? { locationId: client.locationId } : {}) };
-      return save([put('appointments', a)], [del('appointments', a.id)], `Umówiono: ${client.name}, ${longDay(a.date)}, ${a.time}.`);
+      return save([put('appointments', a)], () => [del('appointments', a.id)], `Umówiono: ${client.name}, ${longDay(a.date)}, ${a.time}.`);
     }
     if (cmd.kind === 'note') {
       const tn = db.trainer_notes.find((n) => n.id === client.id) ?? { id: client.id, clientId: client.id };
-      return save([put('trainer_notes', { ...tn, visits: [...(tn.visits ?? []), { id: uid(), date: today, text: cmd.text!.slice(0, 2000) }] })], [put('trainer_notes', tn)], `Notatka zapisana: ${client.name}.`);
+      const nid = uid();
+      const undo = () => latestDb().trainer_notes.filter((n) => n.id === client.id).map((n) => put('trainer_notes', { ...n, visits: (n.visits ?? []).filter((v) => v.id !== nid) }));
+      return save([put('trainer_notes', { ...tn, visits: [...(tn.visits ?? []), { id: nid, date: today, text: cmd.text!.slice(0, 2000) }] })], undo, `Notatka zapisana: ${client.name}.`);
     }
-    return save([put('clients', { ...client, measurements: [...client.measurements, { id: uid(), date: today, weight: cmd.weight! }] })], [put('clients', client)], `Zapisano wagę ${kgText(cmd.weight!)}: ${client.name}.`);
+    const mid = uid();
+    return save([put('clients', { ...client, measurements: [...client.measurements, { id: mid, date: today, weight: cmd.weight! }] })], undoClient(client.id, (c) => ({ ...c, measurements: c.measurements.filter((x) => x.id !== mid) })), `Zapisano wagę ${kgText(cmd.weight!)}: ${client.name}.`);
   };
   /** Pełny formularz z tym, co już wiadomo. */
   const fix = () => {
@@ -149,7 +173,7 @@ export function CommandCard({ cmd, onDone, onClose }: { cmd: Command; /** Zapisa
             Popraw w formularzu
           </button>
         )}
-        <button type="button" className="btn btn-primary btn-sm" disabled={!ready} onClick={() => void run()}>
+        <button type="button" className="btn btn-primary btn-sm" disabled={!ready || saving} onClick={() => void run()}>
           {TITLE[cmd.kind]}
         </button>
       </div>

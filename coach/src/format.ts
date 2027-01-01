@@ -46,6 +46,9 @@ export function plural(n: number, one: string, few: string, many: string): strin
   return d >= 2 && d <= 4 && (t < 12 || t > 14) ? few : many;
 }
 
+/** „22 lata”, „25 lat”. */
+export const yearsText = (n: number) => `${n} ${plural(n, 'rok', 'lata', 'lat')}`;
+
 export function initials(name: string): string {
   return name
     .split(/\s+/)

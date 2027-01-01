@@ -12,7 +12,7 @@ import { athleteWeek, noteHints, weekFacts, weekNoteOf, withWeekNote } from '../
 import { attentionList, attnActions, snooze, type AttnPerson, type AttnSignal } from '../../lib/attention';
 import { isOverdue, packageStatus, PACKAGE_WARN_AT } from '../../lib/billing';
 import { plansToRenew } from '../../lib/dashboard';
-import { addDays, daysBetween, todayISO, weekStart } from '../../lib/dates';
+import { addDays, daysBetween, todayISO, weekStart, localDay } from '../../lib/dates';
 import { daySpan, startsIn, visitBrief } from '../../lib/dayPlan';
 import { moveClashes, whenLabel } from '../../lib/moveAppt';
 import { acceptedMoves, acceptMove, offerDay } from '../../lib/moveAnswer';
@@ -100,7 +100,7 @@ function useSignals(today: ISODate): AttnSignal[] {
       for (const m of moves) out.push({ ...base, kind: 'moveVisit', reason: `pasuje ${offerDay(m.move.date)}, ${m.move.time}`, sub: `wizyta z ${offerDay(m.move.fromDate)}, ${m.move.fromTime}`, ref: m.appt.id });
       const waiting = (c.inbox ?? []).filter((n) => !n.read && !n.hidden && !moves.some((m) => m.noteId === n.id)).sort((x, y) => (x.at || '').localeCompare(y.at || ''))[0];
       if (waiting && !want) {
-        const d = daysBetween(waiting.at.slice(0, 10), today);
+        const d = daysBetween(localDay(waiting.at), today);
         if (d >= 1) out.push({ ...base, kind: 'message', reason: `czeka ${d} ${plural(d, 'dzień', 'dni', 'dni')}`, sub: cut(waiting.text, 40), urgent: !!waiting.urgent });
       }
       const od = overdue.filter((p) => p.client.id === c.id);

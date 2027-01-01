@@ -12,11 +12,12 @@ import type { ClientStatus } from '../domain';
 import { lastSessionDate, sessionsOf, plansOf } from '../data/ops';
 import { useStore } from '../data/store';
 import { needsReview } from '../data/videos';
-import { ago, ageOf, fmtDay, fmtWeekday, normalize } from '../format';
+import { ago, ageOf, fmtDay, fmtWeekday, normalize, yearsText } from '../format';
 import { clientAlerts } from '../lib/alerts';
 import { skipAlerts } from '../lib/plan';
 import { healthFlags, trainerNotesOf } from './client/Health';
 import { todayISO } from '../lib/dates';
+import { trainerUnread } from '../lib/comms';
 import { useNav, type ClientTab } from '../nav';
 import { MenuButton } from '../components/MenuButton';
 import { ClientHabits, ClientTargets } from './client/Habits';
@@ -190,9 +191,9 @@ export function ClientsView() {
                             </Tag>
                           ) : null;
                         })()}
-                        {(c.inbox ?? []).some((n) => !n.read) && (
+                        {trainerUnread(c) > 0 && (
                           <Tag tone="warn">
-                            <span aria-label="nowe wiadomości"><Icon name="mail" size={13} /> {(c.inbox ?? []).filter((n) => !n.read).length}</span>
+                            <span aria-label="nowe wiadomości"><Icon name="mail" size={13} /> {trainerUnread(c)}</span>
                           </Tag>
                         )}
                         {(c.weeklyReports ?? []).some((r) => !r.seenAt) && (
@@ -283,14 +284,14 @@ export function ClientsView() {
               <div className="grow">
                 <h2>{selected.name}</h2>
                 {/* telefon: status, cel i dane w jednej linii z wielokropkiem (CSS) */}
-                <div className="detail-sub" title={[selected.goal, ageOf(selected.dob) != null && `${ageOf(selected.dob)} lat`, selected.sport, selected.level].filter(Boolean).join(' · ')}>
+                <div className="detail-sub" title={[selected.goal, ageOf(selected.dob) != null && yearsText(ageOf(selected.dob)!), selected.sport, selected.level].filter(Boolean).join(' · ')}>
                 <div className="tags">
                   <StatusTag status={selected.status} />
                   {selected.goal && <Tag outline>{selected.goal}</Tag>}
                 </div>
                 <div className="muted small detail-meta">
                   {[
-                    ageOf(selected.dob) != null && `${ageOf(selected.dob)} lat`,
+                    ageOf(selected.dob) != null && yearsText(ageOf(selected.dob)!),
                     selected.height && `${selected.height} cm`,
                     selected.sport && (selected.position ? `${selected.sport} (${selected.position})` : selected.sport),
                     selected.level,

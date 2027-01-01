@@ -20,18 +20,17 @@ const ICON: Record<TrashKind, string> = { plan: 'clipboard', appointment: 'calen
  * Komunikat ma przycisk „Cofnij”, który przywraca rekordy tam, gdzie były.
  */
 export function useTrash() {
-  const { db, apply, toast } = useStore();
-  const ref = useRef(db);
-  ref.current = db;
+  // zawsze aktualne dane: po usunięciu karta podopiecznego znika, a „Cofnij” w powiadomieniu działa dalej
+  const { latestDb, apply, toast } = useStore();
   return async (meta: { kind: TrashKind; title: string; sub?: string; apptId?: string | null }, changes: Change[], message: string, payments?: { clientId: string; payment: Payment }[]): Promise<boolean> => {
-    const t = moveToTrash(ref.current, meta, changes, payments);
+    const t = moveToTrash(latestDb(), meta, changes, payments);
     if (!(await apply(t.changes))) return false;
     toast(message, {
       label: 'Cofnij',
       run: () => {
-        const bad = restoreProblem(ref.current, t.entry);
+        const bad = restoreProblem(latestDb(), t.entry);
         if (bad) return toast(bad);
-        void apply(restoreChanges(ref.current, t.entry), 'Przywrócono.');
+        void apply(restoreChanges(latestDb(), t.entry), 'Przywrócono.');
       },
     });
     return true;

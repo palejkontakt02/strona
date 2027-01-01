@@ -273,7 +273,8 @@ export function DraftPreview({ d, onRemove }: { d: Draft; onRemove: () => void }
 
 /** Wysyła wiadomość: jako trener (odpowiedź w `replies`) albo jako podopieczny (funkcja w bazie + e-mail). */
 export function useSendMessage(client: Client, asCoach: boolean) {
-  const { apply, toast, sendClientMessage } = useStore();
+  const { latestDb, apply, toast, sendClientMessage } = useStore();
+  // wysyłka załącznika trwa: zapis na aktualnej karcie, żeby nie nadpisać wiadomości, które przyszły w międzyczasie
   return async (text: string, opts: { draft?: Draft | null; ref?: MsgRef; replyTo?: string; okMessage?: string; /** Trener: dodatkowe pola klienta zapisane razem z wiadomością (np. reviewAskedAt). */ patch?: Partial<Client>; /** Podopieczny: oznaczona jako pilna (lib/urgent.ts). */ urgent?: boolean } = {}): Promise<boolean> => {
     let body = text.trim().slice(0, 2000);
     let media: MsgMedia[] | undefined;
@@ -291,8 +292,10 @@ export function useSendMessage(client: Client, asCoach: boolean) {
     const ref = opts.ref && Object.keys(opts.ref).length ? opts.ref : undefined;
     if (asCoach) {
       const r: CoachReply = { id: uid(), at: new Date().toISOString(), text: body, ...(ref ? { ref } : {}), ...(media ? { media } : {}), ...(textAuto ? { textAuto } : {}), ...(opts.replyTo ? { replyTo: opts.replyTo } : {}) };
-      const inbox = (client.inbox ?? []).map((n) => ({ ...n, read: true }));
-      return apply([put('clients', { ...client, ...(opts.patch ?? {}), inbox, replies: [...(client.replies ?? []), r].slice(-200) })], opts.okMessage ?? 'Wysłane.');
+      const cur = latestDb().clients.find((c) => c.id === client.id) ?? client;
+      const seen = new Set((client.inbox ?? []).map((n) => n.id));
+      const inbox = (cur.inbox ?? []).map((n) => (seen.has(n.id) ? { ...n, read: true } : n));
+      return apply([put('clients', { ...cur, ...(opts.patch ?? {}), inbox, replies: [...(cur.replies ?? []), r].slice(-200) })], opts.okMessage ?? 'Wysłane.');
     }
     // pilna: najwyżej 3 na tydzień; po limicie zwykła wiadomość z dopiskiem (to samo sprawdza baza)
     const u = urgentNote(client, body, !!opts.urgent);

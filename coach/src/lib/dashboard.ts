@@ -1,7 +1,7 @@
 import type { Client, ISODate, Payment, Plan, TrainingSession, WeeklyReport } from "../domain";
 import { isOverdue } from "./billing";
 import { reportExpected, reportFor } from "./comms";
-import { addDays, daysBetween, weekStart } from "./dates";
+import { addDays, daysBetween, weekStart, localDay } from "./dates";
 import { nextWorkout, passState, planCompleted, planSequence, planStatus } from "./plan";
 import { planEnd } from "./planShift";
 
@@ -26,7 +26,7 @@ export function weekReports(clients: Client[], today: ISODate) {
   const current = weekStart(today);
   const weekEnd = addDays(week, 6);
   const joined = (c: Client) => {
-    const since = c.startDate || (c.createdAt ? c.createdAt.slice(0, 10) : "");
+    const since = c.startDate || (c.createdAt ? localDay(c.createdAt) : "");
     return !since || since <= weekEnd;
   };
   const expected = clients.filter(

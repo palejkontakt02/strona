@@ -34,27 +34,36 @@ const sorted = (list: Client[]) => [...list].sort((a, b) => Number(a.status !== 
 
 /** Arkusz „Dodaj”: `clientId` = otwarta karta podopiecznego (akcje od razu dla niego). */
 export function QuickAddSheet({ clientId, onClose, canPay = true, canAddClient = true }: { clientId?: string; onClose: () => void; canPay?: boolean; canAddClient?: boolean }) {
-  const { db, apply, toast } = useStore();
+  const { db, latestDb, apply, toast } = useStore();
   const { openModal } = useNav();
   const ctx = clientById(db, clientId);
   const first = ctx?.name.split(' ')[0];
   const [stage, setStage] = useState<Stage>('menu');
   const [who, setWho] = useState(clientId ?? '');
   const [text, setText] = useState('');
+  const busy = useRef(false);
   const go = (fn: () => void) => {
     onClose();
     window.setTimeout(fn, 0);
   };
   const saveNote = async () => {
+    if (busy.current) return; // drugie kliknięcie w trakcie zapisu
     const c = clientById(db, who);
     if (!c) return toast('Wybierz, kogo dotyczy notatka.');
     if (!text.trim()) return toast('Wpisz treść notatki.');
     const tn = db.trainer_notes.find((n) => n.id === c.id) ?? { id: c.id, clientId: c.id };
     const note = { id: uid(), date: todayISO(), text: text.trim().slice(0, 2000) };
-    if (!(await apply([put('trainer_notes', { ...tn, visits: [...(tn.visits ?? []), note] })]))) return;
+    busy.current = true;
+    const ok = await apply([put('trainer_notes', { ...tn, visits: [...(tn.visits ?? []), note] })]);
+    busy.current = false;
+    if (!ok) return;
     toast(`Notatka zapisana: ${c.name}. Znajdziesz ją w karcie, w notatkach z wizyt.`, {
       label: 'Cofnij',
-      run: () => void apply([put('trainer_notes', tn)], 'Notatka usunięta.'),
+      // tylko ta notatka: reszta notatek mogła się w międzyczasie zmienić
+      run: () => {
+        const cur = latestDb().trainer_notes.find((n) => n.id === c.id);
+        if (cur) void apply([put('trainer_notes', { ...cur, visits: (cur.visits ?? []).filter((v) => v.id !== note.id) })], 'Notatka usunięta.');
+      },
     });
     onClose();
   };

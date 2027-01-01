@@ -1,7 +1,7 @@
 import type { ISODate, YearMonth } from '../domain';
 import { shiftMonth } from './billing';
 import { bizStats, type BizInput } from './bizStats';
-import { addDays, daysBetween } from './dates';
+import { addDays, daysBetween, localDay } from './dates';
 
 /*
  * „Twoje cele na miesiąc”: trener ustawia cele na bieżący miesiąc (przychód, wizyty, nowi podopieczni,
@@ -89,7 +89,7 @@ export function monthValues(input: BizInput, today: ISODate): Record<GoalKey, nu
     revenue: s.revenue.total,
     visits: s.visits,
     newClients: s.newClients,
-    reviews: input.clients.filter((c) => (c.reviewAskedAt ?? '').startsWith(month)).length,
+    reviews: input.clients.filter((c) => localDay(c.reviewAskedAt ?? '').startsWith(month)).length,
   };
 }
 

@@ -1,5 +1,5 @@
 import { useCan } from '../data/access';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Client, CoachReply, WeeklyReport } from '../domain';
 import { Chat } from '../components/Chat';
 import { BarChart, LineChart } from '../components/charts';
@@ -257,9 +257,7 @@ const KIND_ICON: Record<ReviewKind, string> = { pain: 'alert', wellness: 'heart'
 const BULK_KINDS: ReviewKind[] = ['record', 'food', 'wellness'];
 
 function ReviewQueue({ items }: { items: ReviewItem[] }) {
-  const { db, apply , toast } = useStore();
-  const dbRef = useRef(db);
-  dbRef.current = db;
+  const { db, latestDb, apply, toast } = useStore();
   const { openClient, openModal } = useNav();
   const today = todayISO();
   const [pos, setPos] = useState(0);
@@ -334,7 +332,7 @@ function ReviewQueue({ items }: { items: ReviewItem[] }) {
       run: () =>
         void apply(
           before.flatMap((b) => {
-            const cur = dbRef.current.clients.find((x) => x.id === b.id);
+            const cur = latestDb().clients.find((x) => x.id === b.id);
             return cur ? [put('clients', { ...cur, reviewed: b.reviewed })] : [];
           }),
           'Cofnięte. Elementy wróciły do przejrzenia.',
@@ -356,7 +354,7 @@ function ReviewQueue({ items }: { items: ReviewItem[] }) {
     } else {
       const ref = note?.ref ?? (session ? refFor(session) : undefined);
       const r: CoachReply = { id: uid(), at: new Date().toISOString(), text: body, ...(ref && Object.keys(ref).length ? { ref } : {}), ...(note ? { replyTo: note.id } : {}) };
-      next = { ...next, inbox: (next.inbox ?? []).map((n) => ({ ...n, read: true })), replies: [...(next.replies ?? []), r].slice(-200) };
+      next = { ...next, replies: [...(next.replies ?? []), r].slice(-200) };
       msg = 'Wysłane.';
     }
     const ok = await apply([put('clients', next), ...sessionChange()], msg);

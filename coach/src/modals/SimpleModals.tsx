@@ -115,9 +115,10 @@ export function MeasurementModal({ m }: { m: Extract<ModalState, { kind: 'measur
           any = true;
         }
         if (!any) return toast('Wpisz przynajmniej jeden pomiar.');
-        if (editing) await apply([put('clients', { ...client, measurements: client.measurements.map((x) => (x.id === editing.id ? meas : x)) })], 'Pomiar zapisany.');
-        else await apply([put('clients', { ...client, measurements: [...client.measurements, meas] })], 'Pomiar dodany.');
-        closeModal();
+        const ok = editing
+          ? await apply([put('clients', { ...client, measurements: client.measurements.map((x) => (x.id === editing.id ? meas : x)) })], 'Pomiar zapisany.')
+          : await apply([put('clients', { ...client, measurements: [...client.measurements, meas] })], 'Pomiar dodany.');
+        if (ok) closeModal(); // błąd zapisu: okno z wpisanymi liczbami zostaje
       }}
     >
       <div className="form-grid form-grid-3">
@@ -166,6 +167,8 @@ export function TestModal({ m }: { m: Extract<ModalState, { kind: 'test' }> }) {
       onClose={closeModal}
       onSubmit={async () => {
         if (!name.trim()) return;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return toast('Wybierz datę testu.');
+        if (date > todayISO()) return toast('Data testu jest w przyszłości.');
         if (num(value) == null && !value.trim() && (L == null || P == null)) return toast('Wpisz wynik albo obie strony.');
         const t: TestResult = { id: uid(), date, name: name.trim(), // „138/86” (ciśnienie) i inne zapisy z ukośnikiem zostają tekstem, nie są ucinane do pierwszej liczby
           value: /\d\s*\/\s*\d/.test(value) ? value.trim() : num(value) ?? (value.trim() || undefined), unit: unit.trim() || undefined, note: note.trim() || undefined };
@@ -567,16 +570,24 @@ export function DataModal() {
   };
 
   const onImport = async (f: File) => {
+    let next: Db;
     try {
-      const data = JSON.parse(await f.text()) as Db;
+      const data = JSON.parse(await f.text()) as Partial<Db>;
       if (!Array.isArray(data.clients) || !Array.isArray(data.sessions)) throw new Error('format');
-      if (!(await ask('Zastąpić obecne dane danymi z pliku?', { confirm: 'Importuj' }))) return;
-      await importDb(normalizeDb(data));
-      closeModal();
-      go('Pulpit');
+      next = normalizeDb(data);
+      // kopia zrobiona przed dodaniem grup nie ma tej części: obecne grupy zostają, zamiast zniknąć
+      if (data.groups === undefined) next = { ...next, groups: db.groups, group_classes: db.group_classes };
     } catch {
-      toast('To nie jest kopia z tej aplikacji.');
+      return toast('To nie jest kopia z tej aplikacji.');
     }
+    if (!(await ask('Zastąpić obecne dane danymi z pliku?', { confirm: 'Importuj' }))) return;
+    try {
+      await importDb(next);
+    } catch {
+      return toast('Nie udało się przywrócić kopii. Sprawdź internet i wczytaj ten sam plik jeszcze raz.');
+    }
+    closeModal();
+    go('Pulpit');
   };
 
   // współpracownik: tylko wygląd, bezpieczeństwo i wylogowanie (dane, konta i automaty zostają u trenera)
@@ -642,7 +653,11 @@ export function DataModal() {
         <button type="button" className="btn btn-secondary" onClick={() => file.current?.click()}>
           Przywróć z pliku…
         </button>
-        <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onImport(e.target.files[0])} />
+        <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = ''; // ten sam plik da się wybrać drugi raz
+          if (f) void onImport(f);
+        }} />
       </div>
       <MonthReports />
       {/* osobno i zwinięte — z dala od kopii zapasowej, żeby nie kliknąć przez pomyłkę */}

@@ -1,5 +1,6 @@
 import type { Client, ISODate, TrainingSession, YearMonth } from '../domain';
 import { fmtLifted } from './athleteWeek';
+import { localDay } from './dates';
 import { records } from './strength';
 import { tonnage } from './load';
 
@@ -40,7 +41,7 @@ export function monthClient(client: Client, sessions: TrainingSession[], month: 
   const recs = records(mine).filter((r) => r.date.startsWith(month));
   const byName = new Map<string, (typeof recs)[number]>();
   for (const r of recs) if (!byName.has(r.name) || r.e1 > byName.get(r.name)!.e1) byName.set(r.name, r);
-  const ms = [...(client.measurements ?? []), ...(client.selfMeasurements ?? [])].filter((m) => m.date.startsWith(month)).sort((a, b) => a.date.localeCompare(b.date));
+  const ms = [...(client.measurements ?? []), ...(client.selfMeasurements ?? []).filter((m) => !m.hidden)].filter((m) => m.date.startsWith(month)).sort((a, b) => a.date.localeCompare(b.date));
   const measures: MonthClient['measures'] = [];
   for (const [k, label, unit] of [['weight', 'Masa ciała', 'kg'], ['waist', 'Obwód pasa', 'cm']] as const) {
     const vals = ms.map((m) => m[k]).filter((v): v is number => typeof v === 'number');
@@ -78,12 +79,12 @@ export const monthSent = (c: Pick<Client, 'replies'>, month: YearMonth) => (c.re
 /** Ile dni temu zrobiono kopię (null = nigdy na tym urządzeniu). */
 export function backupAge(lastISO: string | null | undefined, today: ISODate): number | null {
   if (!lastISO || !/^\d{4}-\d{2}-\d{2}/.test(lastISO)) return null;
-  return Math.max(0, Math.round((new Date(`${today}T12:00:00`).getTime() - new Date(`${lastISO.slice(0, 10)}T12:00:00`).getTime()) / 864e5));
+  return Math.max(0, Math.round((new Date(`${today}T12:00:00`).getTime() - new Date(`${localDay(lastISO)}T12:00:00`).getTime()) / 864e5));
 }
 /** Przypomnienie: 1. dnia miesiąca albo gdy kopia ma ponad 31 dni (i w tym miesiącu jeszcze jej nie było). */
 export function backupDue(lastISO: string | null | undefined, today: ISODate, remind: boolean): boolean {
   if (!remind) return false;
   const age = backupAge(lastISO, today);
   if (age == null) return true;
-  return lastISO!.slice(0, 7) < today.slice(0, 7) && (today.slice(8, 10) === '01' || age > 31);
+  return localDay(lastISO!).slice(0, 7) < today.slice(0, 7) && (today.slice(8, 10) === '01' || age > 31);
 }

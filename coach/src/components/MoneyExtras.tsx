@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Icon, Modal } from './ui';
 import { put } from '../data/db';
 import { useStore } from '../data/store';
@@ -6,7 +6,7 @@ import { useTrainerProfile } from '../data/trainerProfile';
 import type { Client, CoachReply, Payment } from '../domain';
 import { fmtLong, plural, pln, uid } from '../format';
 import { fmtLifted } from '../lib/athleteWeek';
-import { todayISO } from '../lib/dates';
+import { localDay, todayISO } from '../lib/dates';
 import { revenueForecast } from '../lib/forecast';
 import { backupAge, backupDue, monthClient, monthMessage, monthName, monthSent, prevMonth } from '../lib/monthClient';
 import { confirmMessage, confirmNumber, confirmRows, confirmSent } from '../lib/payConfirm';
@@ -23,9 +23,13 @@ export function PayConfirmModal({ client, payment, trainer, onClose }: { client:
   const { profile } = useTrainerProfile();
   const sent = confirmSent(client, payment);
   const text = confirmMessage(client, payment);
+  const busy = useRef(false);
   const send = async () => {
+    if (busy.current) return; // drugie kliknięcie w trakcie wysyłki
+    busy.current = true;
     const r: CoachReply = { id: uid(), at: new Date().toISOString(), text };
     if (await apply([put('clients', { ...client, replies: [...(client.replies ?? []), r].slice(-200) })], `Potwierdzenie wysłane w rozmowie: ${client.name.split(' ')[0]}.`)) onClose();
+    busy.current = false;
   };
   return (
     <Modal title={`Potwierdzenie wpłaty nr ${confirmNumber(client.payments, payment)}`} onClose={onClose}>
@@ -146,7 +150,7 @@ export function BackupStatus({ onBackup }: { onBackup: () => void }) {
         <b>Kopia zapasowa</b>
         <span className={`small ${due ? 'warn-text' : 'muted'}`}>{!loaded ? '' : age == null ? 'jeszcze nie robiona' : age === 0 ? 'zrobiona dziś' : `${age} ${plural(age, 'dzień', 'dni', 'dni')} temu`}</span>
       </div>
-      {last && <p className="muted small first-cap">Ostatnia kopia: {fmtLong(last.slice(0, 10))}. Jeden plik ze wszystkim.</p>}
+      {last && <p className="muted small first-cap">Ostatnia kopia: {fmtLong(localDay(last))}. W pliku: podopieczni, plany, treningi, wizyty i grupy.</p>}
       {due && <p className="small warn-text">Pora na kopię: zrób ją teraz, zajmie chwilę.</p>}
       <button
         type="button"
@@ -180,7 +184,7 @@ export function BackupReminder({ onOpen }: { onOpen: () => void }) {
   return (
     <div className="b5-hol-banner" role="status">
       <span>
-        <b>Pora na kopię zapasową.</b> <span className="muted small">Raz w miesiącu, jeden plik ze wszystkim.</span>
+        <b>Pora na kopię zapasową.</b> <span className="muted small">Raz w miesiącu, jeden plik: podopieczni, plany, treningi, wizyty i grupy.</span>
       </span>
       <span className="b5-row-acts">
         <button type="button" className="btn btn-primary btn-sm" onClick={onOpen}>
@@ -215,12 +219,17 @@ export function MonthReports() {
   const list = useMemo(() => db.clients.filter((c) => c.status === 'aktywny').map((c) => ({ c, r: monthClient(c, db.sessions, month) })).sort((a, b) => Number(b.r.ready) - Number(a.r.ready) || a.c.name.localeCompare(b.c.name, 'pl')), [db.clients, db.sessions, month]);
   const ready = list.filter((x) => x.r.ready);
   const waiting = ready.filter((x) => !monthSent(x.c, month));
-  const send = (items: typeof list, own: { comment?: string; next?: string } = {}) => {
+  const busy = useRef(false);
+  const send = async (items: typeof list, own: { comment?: string; next?: string } = {}) => {
+    if (busy.current) return false; // drugie kliknięcie w trakcie wysyłki
+    busy.current = true;
     const at = new Date().toISOString();
-    return apply(
+    const ok = await apply(
       items.map(({ c, r }) => put('clients', { ...c, replies: [...(c.replies ?? []), { id: uid(), at, text: monthMessage(pickParts(r, parts), reportNote(r, { parts, ...own })) } as CoachReply].slice(-200) })),
       items.length === 1 ? `Raport wysłany w rozmowie: ${items[0].c.name.split(' ')[0]}.` : `Wysłano ${items.length} ${plural(items.length, 'raport', 'raporty', 'raportów')}.`,
     );
+    busy.current = false;
+    return ok;
   };
   return (
     <div className="b5-month">

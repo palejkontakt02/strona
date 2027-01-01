@@ -6,7 +6,7 @@
 import type { ISODate, YearMonth } from '../domain';
 import { plural } from '../format';
 import { absentWeek } from './absence';
-import { addDays, weekStart } from './dates';
+import { addDays, weekStart, localDay } from './dates';
 import { goalProgress, goalTitle, type DatedGoal } from './goals';
 import { plateaus } from './plateau';
 import { monthSummary, shiftMonth, weightTrend } from './progress';
@@ -162,7 +162,7 @@ export function reportMonth(today: ISODate): YearMonth {
 /** Najnowszy raport do pokazania podopiecznemu (wysłany w ostatnich 45 dniach). */
 export function latestReport(list: MonthReport[] | undefined, today: ISODate): MonthReport | null {
   const r = [...(list ?? [])].sort((a, b) => b.sentAt.localeCompare(a.sentAt))[0];
-  return r && r.sentAt.slice(0, 10) >= addDays(today, -45) ? r : null;
+  return r && localDay(r.sentAt) >= addDays(today, -45) ? r : null;
 }
 
 /** Wiadomość zwrotna po „Przeczytane” u podopiecznego: trafia do rozmowy, więc trener widzi ją także w chmurze. */

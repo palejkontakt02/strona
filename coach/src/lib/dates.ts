@@ -16,6 +16,13 @@ export function todayISO(now = new Date()): ISODate {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
+/** Dzień (lokalnie) z chwili zapisanej w ISO: wiadomość z 0:30 należy do nowego dnia. Sama data RRRR-MM-DD zostaje bez zmian. */
+export function localDay(at: string): ISODate {
+  if (!at || at.length <= 10) return at || '';
+  const d = new Date(at);
+  return Number.isNaN(d.getTime()) ? at.slice(0, 10) : todayISO(d);
+}
+
 export function addDays(iso: ISODate, n: number): ISODate {
   const d = fromISO(iso);
   d.setUTCDate(d.getUTCDate() + n);

@@ -1,3 +1,4 @@
+import { localDay } from '../lib/dates';
 import { downloadXlsx } from '../lib/xlsxWrite';
 import { SetComments } from '../components/SetComments';
 import { sessionWorkbook, xlsxName } from '../lib/excelExport';
@@ -294,7 +295,7 @@ export function ReviewModal({ m }: { m: { sessionId: string; exIndex?: number } 
           </button>
         ))}
       </div>
-      {hasVids && s.reviewedAt && <p className="muted small">Obejrzane {fmtDay(s.reviewedAt.slice(0, 10))}.</p>}
+      {hasVids && s.reviewedAt && <p className="muted small">Obejrzane {fmtDay(localDay(s.reviewedAt))}.</p>}
     </Modal>
   );
 }

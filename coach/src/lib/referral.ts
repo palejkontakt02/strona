@@ -1,3 +1,4 @@
+import { localDay } from './dates';
 import type { Client } from '../domain';
 import type { Lead } from './leads';
 
@@ -90,5 +91,5 @@ export function referredBy(leads: readonly Lead[], me: Pick<Client, 'id' | 'name
 export function myReferrals(leads: readonly Lead[], me: Pick<Client, 'id' | 'name'>): { name: string; at: string; state: 'trenuje' | 'umówiona' | 'zgłoszenie' }[] {
   return leads
     .filter((l) => l.source === 'polecenie' && referrerOf(l, [me]))
-    .map((l) => ({ name: l.name.trim().split(/\s+/)[0], at: l.createdAt.slice(0, 10), state: l.status === 'podopieczny' ? ('trenuje' as const) : l.status === 'konsultacja' ? ('umówiona' as const) : ('zgłoszenie' as const) }));
+    .map((l) => ({ name: l.name.trim().split(/\s+/)[0], at: localDay(l.createdAt), state: l.status === 'podopieczny' ? ('trenuje' as const) : l.status === 'konsultacja' ? ('umówiona' as const) : ('zgłoszenie' as const) }));
 }

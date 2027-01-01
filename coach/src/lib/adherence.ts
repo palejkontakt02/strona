@@ -1,6 +1,6 @@
 import type { Client, ISODate, Plan, TrainingSession } from '../domain';
 import { reportExpected, reportFor } from './comms';
-import { addDays, daysBetween, todayISO, weekStart } from './dates';
+import { addDays, daysBetween, todayISO, weekStart, localDay } from './dates';
 import { cycleGoal, skipStands, workoutDate } from './plan';
 
 /**
@@ -54,7 +54,7 @@ export function dropReasons(client: Client, plans: Plan[], sessions: TrainingSes
   if (reportExpected(client)) {
     const w1 = addDays(addDays(today, -((new Date(`${today}T12:00:00`).getDay() + 6) % 7)), -7);
     const w2 = addDays(w1, -7);
-    const since = client.startDate || (client.createdAt ? client.createdAt.slice(0, 10) : '');
+    const since = client.startDate || (client.createdAt ? localDay(client.createdAt) : '');
     const m1 = (!since || since <= addDays(w1, 6)) && !reportFor(client, w1);
     const m2 = (!since || since <= addDays(w2, 6)) && !reportFor(client, w2);
     // pojedynczy brak jest już w karcie „Raporty tygodnia” — tu tylko 2 z rzędu

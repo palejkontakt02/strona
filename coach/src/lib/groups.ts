@@ -121,6 +121,17 @@ export function mergeSignups(a: ClassSignup[] = [], b: ClassSignup[] = []): Clas
   return [...m.values()].sort((x, y) => (x.at || '').localeCompare(y.at || ''));
 }
 
+/**
+ * Zapisane przyszłe zajęcia stałej grupy, których po zmianie terminów (albo archiwizacji: `slots` puste) już nie ma.
+ * `drop` — bez zapisów spoza grupy i bez własnego układu, można usunąć; `keep` — ktoś na nie czeka, decyduje trener.
+ */
+export function staleClasses(group: Group, slots: GroupSlot[], classes: GroupClass[], now = new Date()): { drop: GroupClass[]; keep: GroupClass[] } {
+  const ids = (d: ISODate) => slots.filter((s) => s.day === dowOf(d)).map((s) => classId(group.id, d, s.time));
+  const stale = classes.filter((c) => c.groupId === group.id && classStart(c).getTime() > now.getTime() && !c.attendance && !c.summary && !ids(c.date).includes(c.id));
+  const busy = (c: GroupClass) => !c.cancelled && (!!c.blocks || c.signups.some((s) => s.status !== 'out' && !group.memberIds.includes(s.clientId)));
+  return { drop: stale.filter((c) => !busy(c)), keep: stale.filter(busy) };
+}
+
 export interface Roster {
   /** Mają miejsce: członkowie grupy (bez wypisanych) i zapisani spoza grupy. */
   in: string[];
@@ -217,10 +228,14 @@ export function resolveClass(groups: Group[], classes: GroupClass[], ref: ClassR
 
 /* ---------- lista obecności i frekwencja ---------- */
 
-/** Lista obecności zapisana przez trenera: tylko osoby z listy, reszta odrzucona. */
+/**
+ * Lista obecności zapisana przez trenera: osoby z listy zajęć. Przy poprawianiu starej listy zostają wpisy osób, które
+ * od tamtej pory odeszły z grupy (nie ma ich już na liście, ale na zajęciach były); wypisani z tych zajęć wypadają.
+ */
 export function withAttendance(cls: GroupClass, group: Group | undefined, present: string[], now = new Date()): GroupClass {
-  const ids = roster(cls, group).in;
-  return { ...cls, attendance: Object.fromEntries(ids.map((id) => [id, present.includes(id)])), attendanceAt: now.toISOString() };
+  const r = roster(cls, group);
+  const gone = Object.entries(cls.attendance ?? {}).filter(([id]) => !r.in.includes(id) && !r.wait.includes(id) && !r.out.some((s) => s.clientId === id));
+  return { ...cls, attendance: Object.fromEntries([...gone, ...r.in.map((id): [string, boolean] => [id, present.includes(id)])]), attendanceAt: now.toISOString() };
 }
 
 /** `yes` — był, `no` — nieobecność, `makeup` — odrobione w innej grupie w tym samym tygodniu, `none` — jeszcze nie w grupie. */

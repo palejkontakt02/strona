@@ -1,3 +1,4 @@
+import { localDay } from '../lib/dates';
 import { onboardingAutoHidden } from '../lib/clientCard';
 import { useEffect, useMemo, useState } from 'react';
 import type { Client } from '../domain';
@@ -50,7 +51,7 @@ const TONE: Record<InviteState, 'ok' | 'warn' | 'neutral' | 'muted'> = { connect
 
 /** Znacznik: konto połączone / e-mail niepotwierdzony / zaproszenie (data) / bez zaproszenia. */
 export function InviteStatusTag({ client, state }: { client: Client; state: InviteState }) {
-  const label = state === 'invited' && client.invitedAt ? `zaproszenie ${fmtDay(client.invitedAt.slice(0, 10))}` : INVITE_LABEL[state];
+  const label = state === 'invited' && client.invitedAt ? `zaproszenie ${fmtDay(localDay(client.invitedAt))}` : INVITE_LABEL[state];
   return (
     <span className={`invite-tag invite-${state}`}>
       <Tag tone={TONE[state]}>
@@ -127,7 +128,7 @@ export function InviteModal({ clientId, onClose }: { clientId: string; onClose: 
       <div className="invite">
         <p className="muted small invite-who">
           {client.name}
-          {client.invitedAt && ` · ostatnio wysłane ${fmtDay(client.invitedAt.slice(0, 10))}`}
+          {client.invitedAt && ` · ostatnio wysłane ${fmtDay(localDay(client.invitedAt))}`}
         </p>
         {!hasEmail && (
           <div className="invite-warn" role="alert">

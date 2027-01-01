@@ -229,7 +229,7 @@ export function ClientProfile({ client }: { client: Client }) {
     if (!ending || !d.name.trim()) return;
     const today = todayISO();
     const rp = refund ? refundPayment(ending, today, uid()) : null;
-    const base = fromDraft(client, { ...d, status: 'zakończony' });
+    const base = toSave(client, { ...d, status: 'zakończony' });
     const next: Client = { ...base, endedAt: today, ...(rp ? { payments: [...base.payments, rp] } : {}) };
     // powód zakończenia: tylko w prywatnych notatkach trenera (dane klienta czyta też podopieczny)
     delete next.endReason;
@@ -249,13 +249,44 @@ export function ClientProfile({ client }: { client: Client }) {
   };
   const save = async (quiet = false) => {
     if (!d.name.trim()) return;
-    const next = fromDraft(client, d);
-    await apply([put('clients', next), ...reasonCleanup(next)], quiet ? undefined : 'Zapisano zmiany.');
-    setDirty(false);
+    const draft = { ...d };
+    const key = JSON.stringify(draft);
+    // autozapis nie ponawia w kółko tego samego, odrzuconego zapisu (ponowi go zmiana w formularzu albo „Zapisz”)
+    if (quiet && failed.current === key) return;
+    const next = toSave(client, draft);
+    const ok = await apply([put('clients', next), ...reasonCleanup(next)], quiet ? undefined : 'Zapisano zmiany.');
+    if (ok) {
+      failed.current = '';
+      // pisanie w trakcie zapisu: nowsza treść jeszcze nie jest zapisana, autozapis ma ją dokończyć
+      if (JSON.stringify(toSave(client, latest.current.d)) === JSON.stringify(next)) setDirty(false);
+      return;
+    }
+    // błąd zapisu: wpisane zmiany zostają w formularzu jako niezapisane
+    const old = toDraft(client);
+    const saved = toDraft(next);
+    synced.current = old;
+    setD((cur) => {
+      const back: Draft = { ...draft };
+      for (const k of Object.keys(cur)) if (cur[k] !== old[k] && cur[k] !== saved[k]) back[k] = cur[k];
+      failed.current = JSON.stringify(back);
+      return back;
+    });
+    setDirty(true);
+  };
+  /** Nieudany zapis (treść formularza), którego autozapis nie powtarza. */
+  const failed = useRef('');
+  /** Adres zajęty przez inną osobę nie trafia do zapisu: jedno konto to jeden profil (tak samo w oknie „Nowy podopieczny”). */
+  const emailTaken = (email: string) => {
+    const em = email.trim().toLowerCase();
+    return !!em && em !== (client.email ?? '').trim().toLowerCase() && db.clients.some((x) => x.id !== client.id && x.email?.trim().toLowerCase() === em);
+  };
+  const toSave = (base: Client, draft: Draft): Client => {
+    const c = fromDraft(base, draft);
+    return emailTaken(draft.email) ? { ...c, email: base.email } : c;
   };
   // autozapis: chwilę po ostatniej zmianie i przy wyjściu z zakładki (zmiany nie giną po przejściu do „Przegląd”)
-  const latest = useRef({ d, dirty, client, apply });
-  latest.current = { d, dirty, client, apply };
+  const latest = useRef({ d, dirty, client, apply, toSave, reasonCleanup });
+  latest.current = { d, dirty, client, apply, toSave, reasonCleanup };
   useEffect(() => {
     if (!dirty) return;
     const t = window.setTimeout(() => void save(true), 1500);
@@ -264,8 +295,10 @@ export function ClientProfile({ client }: { client: Client }) {
   }, [d, dirty]);
   useEffect(
     () => () => {
-      const { d: dd, dirty: dt, client: c, apply: ap } = latest.current;
-      if (dt && dd.name.trim()) void ap([put('clients', fromDraft(c, dd))], 'Zapisano zmiany w profilu.');
+      const { d: dd, dirty: dt, client: c, apply: ap, toSave: ts, reasonCleanup: rc } = latest.current;
+      if (!dt || !dd.name.trim()) return;
+      const next = ts(c, dd);
+      void ap([put('clients', next), ...rc(next)], 'Zapisano zmiany w profilu.');
     },
     [],
   );
@@ -287,7 +320,7 @@ export function ClientProfile({ client }: { client: Client }) {
 
   const remove = async () => {
     if (!(await ask(`Usunąć podopiecznego ${client.name} razem z planami, treningami i wizytami? Wszystko trafi do Kosza i przez 30 dni da się to przywrócić.`))) return;
-    await trash(
+    const ok = await trash(
       { kind: 'client', title: client.name, sub: 'z planami, treningami i wizytami' },
       [
         del('clients', client.id),
@@ -299,7 +332,7 @@ export function ClientProfile({ client }: { client: Client }) {
       ],
       `${client.name}: przeniesiono do Kosza.`,
     );
-    closeClient();
+    if (ok) closeClient();
   };
 
   const injuries = [...client.injuryLog].sort((a, b) => b.date.localeCompare(a.date));
@@ -330,6 +363,7 @@ export function ClientProfile({ client }: { client: Client }) {
           )}
         </div>
         <ClientFields d={d} set={set} />
+        {emailTaken(d.email) && <p className="small warn-text">Ten e-mail ma już inny podopieczny, dlatego nie został zapisany. Jedno konto to jeden profil.</p>}
       </form>
 
       <Card
@@ -371,7 +405,7 @@ export function ClientProfile({ client }: { client: Client }) {
       {ending && <EndClientModal client={client} s={ending} onClose={() => setEnding(null)} onConfirm={finishEnd} />}
 
       <Card className="section-gap" title="Dane osobowe (RODO)">
-        <p className="muted small">Eksport wszystkich danych podopiecznego do pliku albo trwałe usunięcie.</p>
+        <p className="muted small">Eksport wszystkich danych podopiecznego do pliku albo usunięcie (przez 30 dni można je cofnąć w Koszu).</p>
         <div className="actions">
           <button className="btn btn-secondary btn-sm" onClick={exportData}>
             Eksportuj dane (JSON)

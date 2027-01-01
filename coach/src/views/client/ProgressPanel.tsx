@@ -10,8 +10,8 @@ import { put, type Change } from '../../data/db';
 import { savePlan } from '../../data/ops';
 import { useStore } from '../../data/store';
 import { useTrainerProfile } from '../../data/trainerProfile';
-import { uid } from '../../format';
-import { addDays } from '../../lib/dates';
+import { plural, uid } from '../../format';
+import { addDays, localDay } from '../../lib/dates';
 import { GIRTHS, GOAL_KINDS, GOAL_STATE_LABEL, goalCurrent, goalFeasibility, goalProgress, goalTitle, goalUnit, goalValue, type DatedGoal, type GirthField, type GoalKind } from '../../lib/goals';
 import { buildReport, MAX_PICKS, monthTitle, monthWeights, nextMonthPlan, reportCandidates, reportMonth, reportReadAt, suggestNote, withReport, type ReportPlanRow } from '../../lib/monthReport';
 import { painFrom, painSeries, painSites } from '../../lib/painSite';
@@ -32,7 +32,7 @@ const first = (name?: string) => (name ?? '').trim().split(/\s+/)[0] || undefine
 
 export function TrainerProgress({ client }: { client: Client }) {
   const { data, today } = useProgress(client);
-  const { apply } = useStore();
+  const { apply, ask } = useStore();
   const [range, setRange] = useState<RangeKey>('8w');
   const [goalEdit, setGoalEdit] = useState<DatedGoal | 'new' | null>(null);
   const [report, setReport] = useState(false);
@@ -45,7 +45,10 @@ export function TrainerProgress({ client }: { client: Client }) {
   const sent = client.monthReports?.find((r) => r.id === month);
   // podopieczny potwierdził przeczytanie (wiadomość zwrotna w rozmowie)
   const readAt = sent ? reportReadAt(client.inbox, sent) : null;
-  const removeGoal = (g: DatedGoal) => void apply([put('clients', { ...client, goals: goals.filter((x) => x.id !== g.id) })], 'Cel usunięty.');
+  const removeGoal = async (g: DatedGoal) => {
+    if (!(await ask(`Usunąć cel „${goalTitle(g)}”?`, { confirm: 'Usuń' }))) return;
+    void apply([put('clients', { ...client, goals: goals.filter((x) => x.id !== g.id) })], 'Cel usunięty.');
+  };
 
   return (
     <div className="mp tp">
@@ -53,7 +56,7 @@ export function TrainerProgress({ client }: { client: Client }) {
         title="Postęp"
         action={
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => setReport(true)}>
-            {sent ? `Raport za ${monthNameAcc(month)}: ${readAt ? `przeczytany ${dShort(readAt.slice(0, 10))}` : 'wysłany'}` : `Raport za ${monthNameAcc(month)}`}
+            {sent ? `Raport za ${monthNameAcc(month)}: ${readAt ? `przeczytany ${dShort(localDay(readAt))}` : 'wysłany'}` : `Raport za ${monthNameAcc(month)}`}
           </button>
         }
       >
@@ -121,7 +124,7 @@ export function TrainerProgress({ client }: { client: Client }) {
                       <button type="button" className="link" onClick={() => setGoalEdit(g)}>
                         Zmień
                       </button>
-                      <button type="button" className="link" onClick={() => removeGoal(g)}>
+                      <button type="button" className="link" onClick={() => void removeGoal(g)}>
                         Usuń
                       </button>
                     </span>
@@ -180,7 +183,7 @@ function PlateauCard({ p, client }: { p: Plateau; client: Client }) {
     const d = decisionOf(p, used, first(profile.name));
     const changes: Change[] = [...savePlan(db, r.plan), put('clients', { ...client, plateau: withDecision(client.plateau, d) })];
     if (!(await apply(changes))) return;
-    toast(`${p.name}: zmiana wpisana do planu (${r.changed} ${r.changed === 1 ? 'jednostka' : 'jednostki'}). Podopieczny zobaczy ją w Postępach.`, {
+    toast(`${p.name}: zmiana wpisana do planu (${r.changed} ${plural(r.changed, 'jednostka', 'jednostki', 'jednostek')}). Podopieczny zobaczy ją w Postępach.`, {
       label: 'Cofnij',
       run: () => void apply([put('plans', before), put('clients', beforeClient)], 'Cofnięto zmianę w planie.'),
     });
@@ -192,7 +195,7 @@ function PlateauCard({ p, client }: { p: Plateau; client: Client }) {
       title={`Zastój: ${p.name}`}
       action={
         <span className="mp-pill">
-          {p.weeks} {p.weeks === 1 ? 'tydzień' : p.weeks < 5 ? 'tygodnie' : 'tygodni'} bez zmian
+          {p.weeks} {plural(p.weeks, 'tydzień', 'tygodnie', 'tygodni')} bez zmian
         </span>
       }
       className="tp-stall"
@@ -520,7 +523,7 @@ function ReportModal({ client, month, onClose }: { client: Client; month: string
             </div>
           )}
           <p className="muted small">
-            Raporty za {monthNameAcc(month)}: wysłane {sentCount} z {active}.{old ? ` Ten był wysłany ${dShort(old.sentAt.slice(0, 10))}; nowa wersja go zastąpi.` : ''}
+            Raporty za {monthNameAcc(month)}: wysłane {sentCount} z {active}.{old ? ` Ten był wysłany ${dShort(localDay(old.sentAt))}; nowa wersja go zastąpi.` : ''}
           </p>
         </div>
       )}

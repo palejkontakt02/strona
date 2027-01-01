@@ -10,7 +10,7 @@ import { Card, Dot, Empty, Icon, Kpi, Tag } from '../../components/ui';
 import type { Client } from '../../domain';
 import { lastSessionDate, plansOf, sessionsOf } from '../../data/ops';
 import { useStore } from '../../data/store';
-import { ago, fmtDate, fnum, pln } from '../../format';
+import { ago, fmtDate, fnum, plural, pln } from '../../format';
 import { clientAlerts } from '../../lib/alerts';
 import { healthFlags, requestPrivateNotesFocus, trainerNotesOf } from './Health';
 import { PACKAGE_WARN_AT, packageStatus } from '../../lib/billing';
@@ -213,7 +213,7 @@ export function ClientOverview({ client }: { client: Client }) {
         <Card
           title={
             <>
-              Raporty tygodnia {(client.weeklyReports ?? []).some((r) => !r.seenAt) && <Tag tone="warn">{(client.weeklyReports ?? []).filter((r) => !r.seenAt).length} nowe</Tag>}
+              Raporty tygodnia {(client.weeklyReports ?? []).some((r) => !r.seenAt) && <Tag tone="warn">{(client.weeklyReports ?? []).filter((r) => !r.seenAt).length} {plural((client.weeklyReports ?? []).filter((r) => !r.seenAt).length, 'nowy', 'nowe', 'nowych')}</Tag>}
             </>
           }
           className="wr-panel"

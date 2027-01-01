@@ -2,6 +2,7 @@
  * Nowy podopieczny krok po kroku: zaproszenie do aplikacji (link, tekst, SMS / WhatsApp / e-mail)
  * i checklista „Pierwsze kroki” liczona z danych (nic nie odhacza się ręcznie).
  */
+import { localDay } from './dates';
 import type { Client } from '../domain';
 import { INTAKE_PARQ } from './intake';
 import { fmtDay } from '../format';
@@ -145,7 +146,7 @@ export function onboardingSteps(i: OnboardingInput): Step[] {
       id: 'invite',
       label: 'Zaproszenie wysłane',
       done: !!c.invitedAt || inv === 'connected' || inv === 'unconfirmed',
-      note: c.invitedAt ? `wysłane ${fmtDay(c.invitedAt.slice(0, 10))}` : inv === 'connected' || inv === 'unconfirmed' ? 'konto już założone' : 'link, kod QR, SMS, WhatsApp lub e-mail',
+      note: c.invitedAt ? `wysłane ${fmtDay(localDay(c.invitedAt))}` : inv === 'connected' || inv === 'unconfirmed' ? 'konto już założone' : 'link, kod QR, SMS, WhatsApp lub e-mail',
     },
     {
       id: 'account',

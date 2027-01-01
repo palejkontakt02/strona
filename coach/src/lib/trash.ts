@@ -5,7 +5,7 @@
 import type { Appointment, Client, ISODate, Payment, Plan, TrainerNotes, TrainingSession } from '../domain';
 import { del, put, type Change, type Collection, type Db } from '../data/db';
 import { plural, uid } from '../format';
-import { daysBetween } from './dates';
+import { daysBetween, localDay } from './dates';
 
 export type TrashKind = 'plan' | 'appointment' | 'payment' | 'client' | 'session';
 
@@ -51,7 +51,7 @@ export interface TrashView extends TrashEntry {
 }
 
 const rows = (db: Pick<Db, 'trainer_notes'>): TrainerNotes[] => db.trainer_notes.filter((n) => n.clientId === TRASH_CLIENT && n.trash && Array.isArray(n.trash.items));
-const left = (e: TrashEntry, today: ISODate) => TRASH_DAYS - Math.max(0, daysBetween(e.at.slice(0, 10), today));
+const left = (e: TrashEntry, today: ISODate) => TRASH_DAYS - Math.max(0, daysBetween(localDay(e.at), today));
 
 /** Zawartość Kosza od ostatnio usuniętych (bez wpisów po terminie). */
 export function trashEntries(db: Pick<Db, 'trainer_notes'>, today: ISODate): TrashView[] {

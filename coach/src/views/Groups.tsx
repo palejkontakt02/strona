@@ -7,12 +7,12 @@ import { useStore } from '../data/store';
 import { fmtDay, fmtWeekday, plural, uid } from '../format';
 import { useNav } from '../nav';
 import { GroupLive, liveInProgress } from './live/GroupLive';
-import { addDays, todayISO } from '../lib/dates';
+import { addDays, todayISO, localDay } from '../lib/dates';
 import { pastForm } from '../lib/gender';
 import { planWeek } from '../lib/groupPlan';
 import {
   DAY_SHORT, DEFAULT_CAPACITY, GROUP_LEVELS, announce, annStatus, attendance, attendanceInsights, attendanceOf, capacityOf, classEnd, counts, findClass, firstName, hm, nextOccurrence,
-  occurrences, remindUnseen, roster, setMembers, setSignup, slotsLabel, sortSlots, withAttendance, type Attendance, type Occurrence,
+  occurrences, remindUnseen, roster, setMembers, setSignup, slotsLabel, sortSlots, staleClasses, withAttendance, type Attendance, type Occurrence,
 } from '../lib/groups';
 import { splitOneOff } from '../lib/oneOffClass';
 import { ClassBuilder } from './ClassBuilder';
@@ -237,7 +237,9 @@ function GroupCardView({ group, onBack, onEdit, go }: { group: Group; onBack: ()
   // lista obecności: dzisiejsze zajęcia, a gdy ich nie ma, ostatnie bez zapisanej listy albo najbliższe
   const pending = occurrences([group], classes.filter((c) => c.groupId === group.id), addDays(today, -14), today).filter((o) => !o.cls.cancelled && !o.cls.attendance);
   const listFor: Occurrence | undefined = pending.find((o) => o.cls.date === today) ?? pending[pending.length - 1] ?? upcoming[0];
-  const todayCls = occurrences([group], classes.filter((c) => c.groupId === group.id), today, today).find((o) => !o.cls.cancelled)?.cls;
+  // dwa zajęcia jednego dnia: po podsumowaniu pierwszych przycisk prowadzi do następnych
+  const todayAll = occurrences([group], classes.filter((c) => c.groupId === group.id), today, today).filter((o) => !o.cls.cancelled);
+  const todayCls = (todayAll.find((o) => !o.cls.summary) ?? todayAll[todayAll.length - 1])?.cls;
   const past = occurrences([group], classes.filter((c) => c.groupId === group.id), addDays(today, -21), today).filter((o) => !o.cls.cancelled && !upcoming.some((u) => u.cls.id === o.cls.id)).slice(-3).reverse();
   const anns = group.announcements ?? [];
   const rows: [string, ReactNode][] = [
@@ -245,7 +247,7 @@ function GroupCardView({ group, onBack, onEdit, go }: { group: Group; onBack: ()
     ['Miejsce', db.locations.find((l) => l.id === group.locationId)?.name ?? 'nie wybrano'],
     ['Poziom', group.level ?? 'nie ustawiono'],
     ['Plan', group.plan ? `${group.plan.name}${week ? ` · tydzień ${week.week} z ${week.of}` : ''}` : 'brak planu'],
-    ['Miejsca', `${group.memberIds.length} z ${cap} zajętych${group.open ? ' · zapisy otwarte' : ''}`],
+    ['Miejsca', `${people.length} z ${cap} zajętych${group.open ? ' · zapisy otwarte' : ''}`],
   ];
   return (
     <>
@@ -307,7 +309,7 @@ function GroupCardView({ group, onBack, onEdit, go }: { group: Group; onBack: ()
         <NavRow label="Plan grupy" hint={group.plan ? `${group.plan.workouts.length} ${plural(group.plan.workouts.length, 'jednostka', 'jednostki', 'jednostek')} · własne ciężary i wyjątki` : 'jeden plan, własne ciężary'} onClick={() => go({ k: 'plan' })} />
         <NavRow label="Układ zajęć i sprzęt" hint={group.blocks?.length ? `${group.blocks.length} ${plural(group.blocks.length, 'blok', 'bloki', 'bloków')}` : 'z gotowych bloków'} onClick={() => go({ k: 'blocks' })} />
         <NavRow label="Frekwencja" hint={att.avg != null ? `średnio ${att.avg}%` : 'brak list obecności'} onClick={() => go({ k: 'att' })} />
-        <NavRow label="Ogłoszenia" hint={anns.length ? `ostatnie: ${fmtDay(anns[anns.length - 1].at.slice(0, 10))}` : 'do całej grupy'} onClick={() => go({ k: 'ann' })} />
+        <NavRow label="Ogłoszenia" hint={anns.length ? `ostatnie: ${fmtDay(localDay(anns[anns.length - 1].at))}` : 'do całej grupy'} onClick={() => go({ k: 'ann' })} />
       </div>
 
       {upcoming.length > 0 && (
@@ -396,7 +398,7 @@ function GroupEditModal({ group, onClose, onSaved }: { group?: Group; onClose: (
   const [level, setLevel] = useState(group?.level ?? '');
   const [capacity, setCapacity] = useState(String(group?.capacity ?? DEFAULT_CAPACITY));
   const [open, setOpen] = useState(!!group?.open);
-  const [ids, setIds] = useState<string[]>(group?.memberIds ?? []);
+  const [ids, setIds] = useState<string[]>((group?.memberIds ?? []).filter((id) => db.clients.some((c) => c.id === id)));
   const cap = Math.max(1, Math.min(200, Math.round(Number(capacity)) || DEFAULT_CAPACITY));
   const pick = db.clients.filter((c) => c.status !== 'zakończony' || ids.includes(c.id)).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   const setSlot = (i: number, patch: Partial<GroupSlot>) => setSlots((s) => s.map((x, j) => (j === i ? { ...x, ...patch } : x)));
@@ -416,11 +418,21 @@ function GroupEditModal({ group, onClose, onSaved }: { group?: Group; onClose: (
       capacity: cap,
       open: open || undefined,
     };
-    if (await apply([put('groups', next)], group ? 'Grupa zapisana.' : 'Grupa dodana.')) onSaved(next.id);
+    const old = group ? staleClasses(next, next.slots, db.group_classes ?? []) : { drop: [], keep: [] };
+    if (!(await apply([put('groups', next), ...old.drop.map((c) => del('group_classes', c.id))], group ? 'Grupa zapisana.' : 'Grupa dodana.'))) return;
+    warnKept(old.keep);
+    onSaved(next.id);
+  };
+  /** Zajęcia w starym terminie z zapisami: zostają, ale trener musi o nich wiedzieć. */
+  const warnKept = (keep: GroupClass[]) => {
+    if (keep.length) toast(`W starym terminie zostają zajęcia z zapisami albo własnym układem: ${keep.map((c) => classWhen(c)).join('; ')}. Jeśli się nie odbędą, odwołaj je w karcie grupy.`);
   };
   const archive = async () => {
     if (!group) return;
-    if (await apply([put('groups', { ...group, archived: group.archived ? undefined : true })], group.archived ? 'Grupa przywrócona.' : 'Grupa przeniesiona do archiwum.')) onSaved(group.archived ? group.id : null);
+    const old = group.archived ? { drop: [], keep: [] } : staleClasses(group, [], db.group_classes ?? []);
+    if (!(await apply([put('groups', { ...group, archived: group.archived ? undefined : true }), ...old.drop.map((c) => del('group_classes', c.id))], group.archived ? 'Grupa przywrócona.' : 'Grupa przeniesiona do archiwum.'))) return;
+    warnKept(old.keep);
+    onSaved(group.archived ? group.id : null);
   };
   const remove = async () => {
     if (!group) return;
@@ -566,7 +578,7 @@ function ClassView({ group, classId, onBack, onBlocks, onLive, onEdit }: { group
   const others = db.clients.filter((c) => c.status === 'aktywny' && !r.in.includes(c.id)).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   const outText = (s: GroupClass['signups'][number]) => {
     const c = who(s.clientId);
-    const d = s.at.slice(0, 10);
+    const d = localDay(s.at);
     const when = d === today ? 'dziś' : d === addDays(today, -1) ? 'wczoraj' : fmtDay(d);
     return `${c ? pastForm(c, 'odwołała', 'odwołał') : 'odwołanie'} ${when}`;
   };

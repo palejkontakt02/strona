@@ -4,7 +4,8 @@
  * Na Pulpicie: „Nowe osoby z niedokończonym startem”.
  */
 import type { Client } from '../domain';
-import { daysBetween } from './dates';
+import { daysBetween, localDay } from './dates';
+import { plural } from '../format';
 import { billingDone, inviteState, intakeDone, isEmail, normalizePhone, type AccountKnown } from './onboarding';
 import { needsConsentPrompt } from './rodo';
 
@@ -61,7 +62,7 @@ export function startSteps(i: StartInput): StartStep[] {
     },
     { id: 'rodo', label: 'Zgody RODO', done: rodo, note: rodo ? 'zgody zapisane w aplikacji' : 'podopieczny zaznacza je przy pierwszym logowaniu', action: 'Sprawdź' },
     { id: 'intake', label: 'Ankieta wypełniona', done: intake, note: intake ? 'ankieta i PAR-Q gotowe' : 'w aplikacji podopiecznego albo wywiad w profilu', action: 'Otwórz' },
-    { id: 'photos', label: 'Zdjęcia początkowe', done: photos > 0, note: photos ? `${photos} ${photos === 1 ? 'zdjęcie' : photos < 5 ? 'zdjęcia' : 'zdjęć'}` : 'przód, bok, tył na start (dodaje podopieczny)', action: 'Poproś' },
+    { id: 'photos', label: 'Zdjęcia początkowe', done: photos > 0, note: photos ? `${photos} ${plural(photos, 'zdjęcie', 'zdjęcia', 'zdjęć')}` : 'przód, bok, tył na start (dodaje podopieczny)', action: 'Poproś' },
     { id: 'measure', label: 'Pomiary początkowe', done: meas > 0, note: meas ? 'jest punkt odniesienia' : 'waga, obwody', action: 'Dodaj' },
     { id: 'plan', label: 'Pierwszy plan przypisany', done: i.plans > 0, note: i.plans ? 'plan gotowy' : 'brak planu', action: 'Utwórz' },
     { id: 'billing', label: 'Pakiet lub płatność', done: paid, note: paid ? (c.payments.length ? 'płatność zapisana' : 'rozliczenie ustawione') : 'dodaj pakiet albo pierwszą płatność', action: 'Dodaj' },
@@ -71,7 +72,7 @@ export function startSteps(i: StartInput): StartStep[] {
 
 /** Data startu współpracy: data rozpoczęcia z profilu albo dodania do aplikacji. */
 export function startDate(c: Pick<Client, 'startDate' | 'createdAt'>): string | undefined {
-  return c.startDate || c.createdAt?.slice(0, 10) || undefined;
+  return c.startDate || (c.createdAt ? localDay(c.createdAt) : undefined);
 }
 
 /** Karta „Start” widoczna: aktywny, nie ukryta, coś jeszcze do zrobienia i pierwsze 30 dni (bez daty: do 3 treningów). */

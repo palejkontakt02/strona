@@ -1,5 +1,5 @@
 import type { Client, ISODate, Measurement, ProgressPhoto, TrainingSession } from '../domain';
-import { addDays, daysBetween } from './dates';
+import { addDays, daysBetween, localDay } from './dates';
 import { exerciseE1 } from './strength';
 import { num } from './parse';
 import { plural } from '../format';
@@ -12,7 +12,7 @@ export const COOP_PERIOD_LABEL: Record<CoopPeriod, string> = { start: 'Od startu
 /** Początek współpracy: data z profilu, potem dodanie do aplikacji, potem pierwszy trening. */
 export function coopStart(client: Pick<Client, 'startDate' | 'createdAt'>, sessions: Pick<TrainingSession, 'date'>[]): ISODate | null {
   if (client.startDate) return client.startDate;
-  if (client.createdAt) return client.createdAt.slice(0, 10);
+  if (client.createdAt) return localDay(client.createdAt);
   const first = sessions.map((s) => s.date).sort()[0];
   return first ?? null;
 }

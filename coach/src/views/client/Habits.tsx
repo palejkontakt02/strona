@@ -161,7 +161,7 @@ export function ClientHabits({ client }: { client: Client }) {
           </div>
         </>
       )}
-      {editing === 'new' && <HabitForm protein={client.targets?.protein} taken={habits.map((h) => h.title.toLowerCase())} onCancel={() => setEditing(null)} onSave={(h) => void save([...(client.habits ?? []), h], 'Dodano zadanie.').then(() => setEditing(null))} />}
+      {editing === 'new' && <HabitForm protein={client.targets?.protein} taken={habits.map((h) => h.title.toLowerCase())} onCancel={() => setEditing(null)} onSave={(h) => void save([...(client.habits ?? []), h], 'Dodano zadanie.').then((ok) => ok && setEditing(null))} />}
       {habits.length === 0 && !editing && <Empty>Zadania do odhaczania codziennie: kroki, woda, sen, mobilność.</Empty>}
       <ul className="rows">
         {habits.map((h) =>
@@ -170,7 +170,7 @@ export function ClientHabits({ client }: { client: Client }) {
               <HabitForm
                 initial={h}
                 onCancel={() => setEditing(null)}
-                onSave={(n) => void save((client.habits ?? []).map((x) => (x.id === h.id ? n : x)), 'Zapisano zadanie.').then(() => setEditing(null))}
+                onSave={(n) => void save((client.habits ?? []).map((x) => (x.id === h.id ? n : x)), 'Zapisano zadanie.').then((ok) => ok && setEditing(null))}
               />
             </li>
           ) : (
@@ -235,7 +235,7 @@ export function ClientInbox({ client }: { client: Client }) {
     <section className={`card chat-panel chat-fold ${open ? 'is-open' : ''}`}>
       <button type="button" className="chat-fold-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <h4>
-          Rozmowa{unread > 0 && <span className="chat-fold-new"> ({unread} {unread === 1 ? 'nowa' : 'nowe'})</span>}
+          Rozmowa{unread > 0 && <span className="chat-fold-new"> ({unread} {plural(unread, 'nowa', 'nowe', 'nowych')})</span>}
         </h4>
         {!open && last && (
           <span className="chat-fold-last small muted ellipsis">

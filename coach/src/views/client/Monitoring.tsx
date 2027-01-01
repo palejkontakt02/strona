@@ -7,7 +7,7 @@ import type { Client } from '../../domain';
 import { sessionsOf } from '../../data/ops';
 import { useStore } from '../../data/store';
 import { put } from '../../data/db';
-import { fmtDay, fmtShort, fnum, fx } from '../../format';
+import { fmtDay, fmtShort, fnum, fx, plural } from '../../format';
 import { addDays, todayISO, weekStart } from '../../lib/dates';
 import { loadStats, loadVsBaseline, sessionLoad, tonnage, trailingAvg, weekly } from '../../lib/load';
 import { num } from '../../lib/parse';
@@ -432,7 +432,7 @@ function Advanced({ client, sessions, today }: P) {
               <p className="muted small">e1RM: szacunek z serii (Epley z RPE), najdokładniejszy z serii do ok. 10 powtórzeń. Patrz na trend, nie pojedynczy wynik.</p>
               {hist.length > 0 && (
                 <p className="muted small">
-                  {hist.length} {hist.length === 1 ? 'trening' : hist.length < 5 ? 'treningi' : 'treningów'} z tym ćwiczeniem · ostatnio {fmtDay(hist[hist.length - 1].date)}: {fnum(hist[hist.length - 1].load)} kg × {hist[hist.length - 1].reps} (e1RM {fnum(hist[hist.length - 1].e1, 1)})
+                  {hist.length} {plural(hist.length, 'trening', 'treningi', 'treningów')} z tym ćwiczeniem · ostatnio {fmtDay(hist[hist.length - 1].date)}: {fnum(hist[hist.length - 1].load)} kg × {hist[hist.length - 1].reps} (e1RM {fnum(hist[hist.length - 1].e1, 1)})
                 </p>
               )}
             </>

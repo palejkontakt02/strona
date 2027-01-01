@@ -1,6 +1,6 @@
 import type { Client, ISODate, TrainingSession } from '../domain';
 import { packageStatus, PACKAGE_WARN_AT } from './billing';
-import { addDays, daysBetween } from './dates';
+import { addDays, daysBetween, localDay } from './dates';
 import { num } from './parse';
 import { records } from './strength';
 
@@ -115,7 +115,7 @@ export function reviewMessage(cand: Pick<ReviewCandidate, 'client' | 'sentence'>
 /** Ile próśb o opinię wysłano w ostatnich `days` dniach (domyślnie 3 miesiące). */
 export function reviewAsksSent(clients: Pick<Client, 'reviewAskedAt'>[], today: ISODate, days = 91): number {
   const from = addDays(today, -days);
-  return clients.filter((c) => c.reviewAskedAt && c.reviewAskedAt.slice(0, 10) >= from).length;
+  return clients.filter((c) => c.reviewAskedAt && localDay(c.reviewAskedAt) >= from).length;
 }
 
 /* ---------- „Później” (localStorage, tylko to urządzenie) ---------- */

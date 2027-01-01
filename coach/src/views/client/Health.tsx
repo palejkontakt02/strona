@@ -4,7 +4,7 @@ import type { Client, HealthIntake, TrainerNotes } from '../../domain';
 import { put } from '../../data/db';
 import { useStore } from '../../data/store';
 import { fmtDay, uid } from '../../format';
-import { addDays, todayISO } from '../../lib/dates';
+import { addDays, todayISO, localDay } from '../../lib/dates';
 import { INTAKE, intakeProgress, parqYesCount, type Intake } from '../../lib/intake';
 import { useNav } from '../../nav';
 import { ClientFiles } from '../../components/ClientFiles';
@@ -31,7 +31,7 @@ export function healthFlags(h: HealthIntake | undefined, intake?: Intake): { lev
   if (yes && !h?.clearanceDate) out.push({ level: 'red', text: `PAR-Q: ${yes}× „tak”${parqYesCount(intake) ? ' (ankieta podopiecznego)' : ''}, brak zgody lekarza w wywiadzie` });
   // zgoda lekarza jest starsza niż zmiana ankiety z „tak” — trzeba sprawdzić, czy dalej obowiązuje
   else if (h?.clearanceDate && parqYesCount(intake) && (intake?.updatedAt ?? '').slice(0, 10) > h.clearanceDate)
-    out.push({ level: 'red', text: `PAR-Q: ankieta zmieniona ${fmtDay(intake!.updatedAt!.slice(0, 10))} (${parqYesCount(intake)}× „tak”) po zgodzie lekarza z ${fmtDay(h.clearanceDate)}. Sprawdź, czy zgoda jest aktualna` });
+    out.push({ level: 'red', text: `PAR-Q: ankieta zmieniona ${fmtDay(localDay(intake!.updatedAt!))} (${parqYesCount(intake)}× „tak”) po zgodzie lekarza z ${fmtDay(h.clearanceDate)}. Sprawdź, czy zgoda jest aktualna` });
   if (h?.updated && h.updated < addDays(todayISO(), -365)) out.push({ level: 'yellow', text: 'Wywiad zdrowotny starszy niż rok. Zaktualizuj' });
   return out;
 }
@@ -69,9 +69,9 @@ export function ClientIntakeCard({ client }: { client: Client }) {
         </p>
       ) : (
         <p className="muted small">
-          Wypełniona {fmtDay(i.completedAt.slice(0, 10))}
-          {i.updatedAt && i.updatedAt !== i.completedAt ? ` · zmieniona ${fmtDay(i.updatedAt.slice(0, 10))}` : ''} · {prog.done}/{prog.total} odpowiedzi
-          {i.consentAt ? ` · zgoda RODO ${fmtDay(i.consentAt.slice(0, 10))}` : ' · bez zgody RODO'}
+          Wypełniona {fmtDay(localDay(i.completedAt))}
+          {i.updatedAt && i.updatedAt !== i.completedAt ? ` · zmieniona ${fmtDay(localDay(i.updatedAt))}` : ''} · {prog.done}/{prog.total} odpowiedzi
+          {i.consentAt ? ` · zgoda RODO ${fmtDay(localDay(i.consentAt))}` : ' · bez zgody RODO'}
         </p>
       )}
       {i?.files?.length ? (
@@ -137,11 +137,13 @@ export function ClientHealth({ client }: { client: Client }) {
   /** Rekord do zapisu; data wywiadu zmienia się tylko, gdy zmieniły się pola wywiadu (nie przy notatce z wizyty). */
   const record = (hh: HealthIntake, nn: string, base: TrainerNotes, extra: Partial<TrainerNotes> = {}): TrainerNotes => {
     const changed = JSON.stringify({ ...hh, updated: undefined }) !== JSON.stringify({ ...(base.health ?? {}), updated: undefined });
-    return { ...base, health: { ...hh, updated: changed || !base.health?.updated ? todayISO() : base.health.updated }, notes: nn.trim() || undefined, ...extra };
+    // sama notatka (z wizyty albo prywatna) nie tworzy wywiadu: bez zmian w polach zostaje to, co było
+    return { ...base, health: changed ? { ...hh, updated: todayISO() } : base.health, notes: nn.trim() || undefined, ...extra };
   };
   const save = (extra: Partial<TrainerNotes> = {}, msg = 'Zapisano wywiad (widzisz go tylko Ty).') =>
     apply([put('trainer_notes', record(h, notes, rec, extra))], msg).then((ok) => {
-      if (ok) setDirty(false);
+      // pisanie w trakcie zapisu: nowsza treść jeszcze nie jest zapisana, autozapis ma ją dokończyć
+      if (ok && latest.current.h === h && latest.current.notes === notes) setDirty(false);
       return ok;
     });
   // autozapis 2 s po zmianie

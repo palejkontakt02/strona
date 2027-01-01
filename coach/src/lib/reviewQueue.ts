@@ -1,5 +1,5 @@
 import type { Client, ISODate, TrainingSession, Wellness } from '../domain';
-import { addDays, weekStart } from './dates';
+import { addDays, weekStart, localDay } from './dates';
 import { workoutStats } from './lastResult';
 import { records } from './strength';
 import { wellnessReadings, WELLNESS_DROP } from './overviewTable';
@@ -49,7 +49,7 @@ export const PAIN_AT = 5;
 /** Kalorie poza 70–130% celu albo białko poniżej 70% celu. */
 export const FOOD_FAR = 0.3;
 
-const dayOf = (at: string) => at.slice(0, 10);
+const dayOf = (at: string) => localDay(at);
 
 export function clientReviewItems(c: Client, allSessions: TrainingSession[], today: ISODate, days = 7): ReviewItem[] {
   const from = addDays(today, -(days - 1));

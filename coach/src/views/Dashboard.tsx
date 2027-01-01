@@ -435,7 +435,6 @@ export function Dashboard() {
                     run: () =>
                       void apply(
                         [put("appointments", { ...a, status: "cancel" })],
-                        `Odwołano wizytę ${a.time}: ${c?.name ?? ""}.`,
                       ).then((ok) => {
                         if (ok)
                           toast(
@@ -595,7 +594,7 @@ export function Dashboard() {
                 ))}
                 {ns.length > 2 && (
                   <div className="muted small">
-                    + {ns.length - 2} wcześniejsze
+                    + {ns.length - 2} {plural(ns.length - 2, "wcześniejsza", "wcześniejsze", "wcześniejszych")}
                   </div>
                 )}
                 <QuickReply client={c} />
@@ -988,7 +987,7 @@ export function Dashboard() {
         className: "span-2 dash-reports",
         badge:
           rs.unread.length + rs.earlyUnread.length
-            ? `${rs.unread.length + rs.earlyUnread.length} nowe`
+            ? `${rs.unread.length + rs.earlyUnread.length} ${plural(rs.unread.length + rs.earlyUnread.length, "nowy", "nowe", "nowych")}`
             : rs.missing.length
               ? `brak: ${rs.missing.length}`
               : "",

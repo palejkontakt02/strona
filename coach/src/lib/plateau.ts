@@ -5,7 +5,7 @@
  * Czyste funkcje, testy w plateau.test.ts.
  */
 import type { ISODate, Plan, PlanExercise, SetGroup, TrainingSession } from '../domain';
-import { addDays, daysBetween } from './dates';
+import { addDays, daysBetween, localDay } from './dates';
 import { lighterWeekPlan } from './lighterWeek';
 import { repsN } from './parse';
 import { kgPl, liftDays, liftKey, mainLifts, type LiftDay } from './progressBase';
@@ -210,11 +210,11 @@ export function openPlateaus(list: Plateau[], decisions: PlateauDecision[] | und
   return list.filter((p) => {
     const d = (decisions ?? []).find((x) => x.id === liftKey(p.name));
     if (!d) return true;
-    return daysBetween(d.at.slice(0, 10), today) > (d.kind === 'later' ? 14 : 28);
+    return daysBetween(localDay(d.at), today) > (d.kind === 'later' ? 14 : 28);
   });
 }
 
 /** Informacje dla podopiecznego: tylko decyzje ze zmianą planu, przez 5 tygodni od zmiany. */
 export function shownDecisions(decisions: PlateauDecision[] | undefined, today: ISODate): PlateauDecision[] {
-  return (decisions ?? []).filter((d) => d.kind !== 'later' && d.title && daysBetween(d.at.slice(0, 10), today) <= 35 && d.at.slice(0, 10) <= today);
+  return (decisions ?? []).filter((d) => d.kind !== 'later' && d.title && daysBetween(localDay(d.at), today) <= 35 && localDay(d.at) <= today);
 }

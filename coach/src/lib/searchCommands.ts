@@ -5,7 +5,7 @@
  */
 import type { Appointment, Client, ISODate, Payment } from '../domain';
 import { normalize } from '../format';
-import { addDays, toMinutes, weekStart } from './dates';
+import { addDays, daysBetween, toMinutes, weekStart } from './dates';
 
 export type CommandKind = 'payment' | 'appt' | 'note' | 'weight' | 'plan';
 
@@ -86,7 +86,11 @@ function matchClients(words: string[], clients: Client[]): { found: Client[]; us
 
 const parseNum = (w: string) => (/^\d{1,5}([.,]\d{1,2})?$/.test(w) ? parseFloat(w.replace(',', '.')) : null);
 
-function parseDay(w: string, today: ISODate): ISODate | null {
+/** Zapis wyglądający na datę („12.01”, „12/01/2027”). */
+const DATE_LIKE = /^(\d{1,2})[./](\d{1,2})(?:[./](\d{4}))?$/;
+
+/** `nearest` (wpłaty): data bez roku to najbliższa taka data, także wstecz („30.12” wpisane 1 stycznia to wczorajszy grudzień). */
+function parseDay(w: string, today: ISODate, nearest = false): ISODate | null {
   if (/^(dzis|dzisiaj)$/.test(w)) return today;
   if (w === 'jutro') return addDays(today, 1);
   if (w === 'pojutrze') return addDays(today, 2);
@@ -98,15 +102,19 @@ function parseDay(w: string, today: ISODate): ISODate | null {
       const cand = addDays(mon, d - 1);
       return cand >= today ? cand : addDays(cand, 7);
     }
-  const m = w.match(/^(\d{1,2})[./](\d{1,2})(?:[./](\d{4}))?$/);
+  const m = w.match(DATE_LIKE);
   if (m) {
     const dd = Number(m[1]);
     const mm = Number(m[2]);
     if (dd < 1 || dd > 31 || mm < 1 || mm > 12) return null;
-    let y = m[3] ? Number(m[3]) : Number(today.slice(0, 4));
+    const y = m[3] ? Number(m[3]) : Number(today.slice(0, 4));
     const iso = (yy: number) => `${yy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
-    if (!m[3] && iso(y) < addDays(today, -60)) y++;
-    return iso(y);
+    // 30.02, 31.04, 29.02 poza rokiem przestępnym: takiego dnia nie ma
+    const ok = (d: string) => addDays(d, 0) === d;
+    if (m[3]) return ok(iso(y)) ? iso(y) : null;
+    if (nearest) return [iso(y - 1), iso(y), iso(y + 1)].filter(ok).sort((a, b) => Math.abs(daysBetween(a, today)) - Math.abs(daysBetween(b, today)))[0] ?? null;
+    const d = iso(y) < addDays(today, -60) ? iso(y + 1) : iso(y);
+    return ok(d) ? d : null;
   }
   return null;
 }
@@ -154,8 +162,14 @@ export function parseCommand(query: string, clients: Client[], today: ISODate): 
   // „12.01” bywa datą albo liczbą (kwota 12,01 / godzina 12:01): datą jest wtedy, gdy obok jest druga liczba
   const dotted = (w: string) => /^\d{1,2}\.\d{2}$/.test(w);
   const others = (w: string) => left.some((x) => x.w !== w && (kind === 'payment' ? parseNum(x.w) != null : parseTime(x.w) != null));
+  let badDate = false;
   for (const { w } of left) {
-    const d = parseDay(w, today);
+    const d = parseDay(w, today, kind === 'payment');
+    // data, której nie ma w kalendarzu: pytamy o dzień zamiast po cichu wpisać dzisiejszy
+    if (!d && !cmd.date && DATE_LIKE.test(w) && (!dotted(w) || others(w)) && (kind === 'payment' || !parseTime(w))) {
+      badDate = true;
+      continue;
+    }
     if (d && !cmd.date && (!dotted(w) || others(w))) {
       cmd.date = d;
       continue;
@@ -168,11 +182,12 @@ export function parseCommand(query: string, clients: Client[], today: ISODate): 
       if (t && !cmd.time) cmd.time = t;
     }
   }
+  if (badDate && !cmd.date) cmd.missing.push('poprawny dzień (takiej daty nie ma w kalendarzu)');
   if (kind === 'payment') {
     if (cmd.amount == null) cmd.missing.push('kwota, np. 200');
-    cmd.date ??= today;
+    if (!badDate) cmd.date ??= today;
   } else {
-    cmd.date ??= today;
+    if (!badDate) cmd.date ??= today;
     if (!cmd.time) cmd.missing.push('godzina, np. 18');
   }
   return cmd;

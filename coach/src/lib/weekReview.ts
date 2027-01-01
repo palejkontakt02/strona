@@ -3,7 +3,7 @@ import { plural } from '../format';
 import { weekCount } from './adherence';
 import { packageStatus } from './billing';
 import { plansToRenew } from './dashboard';
-import { addDays, weekStart } from './dates';
+import { addDays, weekStart, localDay } from './dates';
 import { dowShort, freeSlots, type WorkHours } from './freeSlots';
 import { records } from './strength';
 
@@ -88,7 +88,7 @@ export function weekReview(db: Input, today: ISODate, opts: { wh?: WorkHours | n
     const waiting = (c.inbox ?? []).filter((n) => !n.read && !n.hidden).sort((a, b) => (a.at || '').localeCompare(b.at || ''))[0];
     if (wc.planned >= 2 && wc.done * 2 <= wc.planned) reach.push({ clientId: c.id, name: c.name, why: `${wc.done} z ${wc.planned} treningów w tym tygodniu`, action: 'Napisz' });
     else if (pk && pk.left <= 1) reach.push({ clientId: c.id, name: c.name, why: pk.left === 1 ? 'pakiet: zostało 1 wejście' : 'pakiet wykorzystany', action: 'Przypomnij' });
-    else if (waiting && waiting.at.slice(0, 10) <= addDays(today, -2)) reach.push({ clientId: c.id, name: c.name, why: `czeka na odpowiedź od ${dowShort(waiting.at.slice(0, 10))}`, action: 'Napisz' });
+    else if (waiting && localDay(waiting.at) <= addDays(today, -2)) reach.push({ clientId: c.id, name: c.name, why: `czeka na odpowiedź od ${dowShort(localDay(waiting.at))}`, action: 'Napisz' });
   }
 
   const nFrom = addDays(from, 7);
