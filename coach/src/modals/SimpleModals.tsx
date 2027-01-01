@@ -566,17 +566,28 @@ export function DataModal() {
     URL.revokeObjectURL(a.href);
   };
 
-  const onImport = async (f: File) => {
+  // baza może odmówić albo zniknie sieć w połowie: bez tego okno zostawało bez żadnego komunikatu
+  const replaceData = async (run: () => Promise<void>) => {
     try {
-      const data = JSON.parse(await f.text()) as Db;
-      if (!Array.isArray(data.clients) || !Array.isArray(data.sessions)) throw new Error('format');
-      if (!(await ask('Zastąpić obecne dane danymi z pliku?', { confirm: 'Importuj' }))) return;
-      await importDb(normalizeDb(data));
+      await run();
       closeModal();
       go('Pulpit');
     } catch {
-      toast('To nie jest kopia z tej aplikacji.');
+      toast('Nie udało się wczytać wszystkich danych. Sprawdź internet i spróbuj jeszcze raz.');
     }
+  };
+
+  const onImport = async (f: File) => {
+    let next: Db;
+    try {
+      const data = JSON.parse(await f.text()) as Db;
+      if (!Array.isArray(data.clients) || !Array.isArray(data.sessions)) throw new Error('format');
+      next = normalizeDb(data);
+    } catch {
+      return toast('To nie jest kopia z tej aplikacji.');
+    }
+    if (!(await ask('Zastąpić obecne dane danymi z pliku?', { confirm: 'Importuj' }))) return;
+    await replaceData(() => importDb(next));
   };
 
   // współpracownik: tylko wygląd, bezpieczeństwo i wylogowanie (dane, konta i automaty zostają u trenera)
@@ -655,9 +666,7 @@ export function DataModal() {
           className="btn btn-ghost"
           onClick={async () => {
             if (await ask('Zastąpić obecne dane danymi przykładowymi?', { confirm: 'Wczytaj przykładowe' })) {
-              await reset('seed');
-              closeModal();
-              go('Pulpit');
+              await replaceData(() => reset('seed'));
             }
           }}
         >
@@ -668,9 +677,7 @@ export function DataModal() {
           className="btn btn-danger"
           onClick={async () => {
             if (await ask('Usunąć wszystkich podopiecznych, plany, treningi i wizyty? Biblioteka ćwiczeń zostanie. Zrób wcześniej kopię zapasową.', { confirm: 'Wyczyść wszystko' })) {
-              await reset('empty');
-              closeModal();
-              go('Pulpit');
+              await replaceData(() => reset('empty'));
             }
           }}
         >

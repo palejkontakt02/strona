@@ -90,6 +90,13 @@ export function useCycle(clientId: string, asTrainer = false): { data: CycleData
   const saveFn = useCallback(
     async (d: CycleData | null): Promise<string | null> => {
       if (asTrainer) return 'Te dane zapisuje tylko podopieczna.';
+      // pierwszy odczyt się nie udał: na ekranie jest pusto, ale w bazie mogą być daty. Najpierw odczyt, dopiero potem zapis
+      if (!cache.has(key)) {
+        const stored = await load(clientId, false).catch(() => undefined);
+        if (stored === undefined) return 'Nie udało się zapisać. Sprawdź połączenie.';
+        emit(key, stored);
+        if (stored) return 'Twoje zapisane dni dopiero się wczytały. Sprawdź je i zapisz jeszcze raz.';
+      }
       const prev = cache.get(key) ?? null;
       const next = d ? normalizeCycle(d) : null;
       emit(key, next);
