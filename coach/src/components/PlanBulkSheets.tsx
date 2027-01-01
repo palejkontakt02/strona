@@ -11,9 +11,9 @@ import { useStore } from '../data/store';
 import { plural } from '../format';
 import { todayISO } from '../lib/dates';
 import { weekIndexAt } from '../lib/lighterWeek';
-import { ALL_SCOPE, DAY_SHORT, exerciseNames, planDays, sameExercise, scaleLoads, scopeText, swapExercise, unitNames, type PlanScope, type SwapLoad, type SwapPlace } from '../lib/planBulk';
+import { ALL_SCOPE, DAY_SHORT, exerciseNames, lastWorkKg, planDays, sameExercise, scaleLoads, scopeText, swapExercise, unitNames, type PlanScope, type SwapLoad, type SwapPlace } from '../lib/planBulk';
 import { compareWeeks, unitTitle } from '../lib/planCompare';
-import { recordVersion, restoredPlan, versionDiff, versionsOf } from '../lib/planHistory';
+import { isCurrentVersion, recordVersion, restoredPlan, undonePlan, versionDiff, versionsOf } from '../lib/planHistory';
 import { Icon, Modal, Tag } from './ui';
 import '../styles/r10-plany.css';
 
@@ -31,7 +31,8 @@ export function usePlanSave() {
       run: () => {
         const now = latestDb();
         const cur = now.plans.find((p) => p.id === before.id) ?? after;
-        void apply([put('plans', { ...before, updatedAt: new Date().toISOString() }), ...recordVersion(now, cur, before, `Cofnięto: ${label.charAt(0).toLowerCase()}${label.slice(1)}`)], 'Cofnięto. Poprzednia wersja jest też w historii planu.');
+        const back = undonePlan(before, after, cur);
+        void apply([put('plans', { ...back, updatedAt: new Date().toISOString() }), ...recordVersion(now, cur, back, `Cofnięto: ${label.charAt(0).toLowerCase()}${label.slice(1)}`)], 'Cofnięto. Poprzednia wersja jest też w historii planu.');
       },
     });
     return true;
@@ -161,7 +162,7 @@ export function SwapModal({ plan, sessions, onClose }: { plan: Plan; sessions: T
       </div>
       <p className="muted small">
         Serie, powtórzenia i przerwy zostają bez zmian.
-        {load === 'history' && to.trim() && res.noHistory && n > 0 ? ' Nowe ćwiczenie nie ma jeszcze zapisanych treningów, więc ciężar zostanie pusty.' : ''}
+        {load === 'history' && to.trim() && res.noHistory && n > 0 && lastWorkKg(sessions, to.trim()) == null ? ' Nowe ćwiczenie nie ma jeszcze zapisanych treningów, więc ciężar zostanie pusty.' : ''}
       </p>
       <div className="r10-preview" aria-live="polite">
         <div className="r10-preview-head">
@@ -271,7 +272,7 @@ export function ScaleModal({ plan, client, onClose }: { plan: Plan; client: Clie
             </ul>
           </div>
         ))}
-        {same.length > 0 && <p className="muted small">Bez zmian (bez ciężaru w kg): {same.slice(0, 6).join(', ')}{same.length > 6 ? ` i ${same.length - 6} więcej` : ''}.</p>}
+        {same.length > 0 && <p className="muted small">Bez zmian (bez ciężaru w kg albo zmiana mniejsza niż najmniejszy krok): {same.slice(0, 6).join(', ')}{same.length > 6 ? ` i ${same.length - 6} więcej` : ''}.</p>}
       </div>
     </Modal>
   );
@@ -379,9 +380,12 @@ function whenText(iso: string, today: string): string {
 export function HistoryModal({ plan, onClose }: { plan: Plan; onClose: () => void }) {
   const { db, apply } = useStore();
   const versions = versionsOf(db, plan.id);
-  const [sel, setSel] = useState<string | null>(versions[1]?.id ?? null);
+  // najnowszy wpis to obecna wersja, chyba że plan zmienił się potem poza historią: wtedy też da się do niego wrócić
+  const topIsNow = !!versions[0] && isCurrentVersion(plan, versions[0]);
+  const isNow = (id: string) => topIsNow && id === versions[0].id;
+  const [sel, setSel] = useState<string | null>(versions[topIsNow ? 1 : 0]?.id ?? null);
   const today = todayISO();
-  const v = versions.find((x) => x.id === sel && x.id !== versions[0]?.id);
+  const v = versions.find((x) => x.id === sel && !isNow(x.id));
   const diff = useMemo(() => (v ? versionDiff(plan, v) : null), [plan, v]);
   const restore = async () => {
     if (!v) return;
@@ -397,15 +401,16 @@ export function HistoryModal({ plan, onClose }: { plan: Plan; onClose: () => voi
         </p>
       ) : (
         <>
+          {!topIsNow && <p className="muted small">Plan zmienił się po ostatnim wpisie. Przy przywracaniu obecny stan też trafi do historii.</p>}
           <ul className="r10-hist" aria-label="Wersje planu">
-            {versions.map((x, i) => (
+            {versions.map((x) => (
               <li key={x.id}>
-                <button type="button" className={`r10-hist-row ${x.id === sel && i > 0 ? 'on' : ''}`} disabled={i === 0} aria-pressed={x.id === sel && i > 0} onClick={() => setSel(x.id)}>
+                <button type="button" className={`r10-hist-row ${x.id === sel && !isNow(x.id) ? 'on' : ''}`} disabled={isNow(x.id)} aria-pressed={x.id === sel && !isNow(x.id)} onClick={() => setSel(x.id)}>
                   <span className="r10-hist-dot" aria-hidden="true" />
                   <span className="r10-hist-body">
                     <span className="muted small">
                       {whenText(x.at, today)}
-                      {i === 0 ? ' · obecna wersja' : ''}
+                      {isNow(x.id) ? ' · obecna wersja' : ''}
                     </span>
                     <span className="r10-hist-label">{x.label}</span>
                   </span>

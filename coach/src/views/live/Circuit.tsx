@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Sheet } from '../../components/Sheet';
 import { Empty, Icon } from '../../components/ui';
-import { SHARED_MODES, ZERO_CLOCK, clockPos, nextRound, normCircuit, nudge, reclock, sharedNow, skipPhase, toggleClock, type SharedCfg, type SharedMode } from '../../lib/classTimer';
+import { useStore } from '../../data/store';
+import { SHARED_MODES, clockPos, nextRound, normCircuit, nudge, reclock, sharedNow, skipPhase, type SharedCfg, type SharedMode } from '../../lib/classTimer';
 import { firstName } from '../../lib/groups';
-import { active, board, exFlagged, flagOf, moveTo, phonesOn, setDone, setStations, stationOf, stationsAt, type LiveState, type MemberTicks } from '../../lib/groupLive';
+import { absRound, active, board, exFlagged, flagOf, inList, moveTo, phonesOn, resetTimer, setDone, setStations, stationOf, stationsAt, toggleTimer, type LiveState, type MemberTicks } from '../../lib/groupLive';
 import { AddExSheet, VariantSheet, type ModeProps } from './ListMode';
 import { Flag, SheetTop, Stepper, TimerFace, Toggle, Who, type Up } from './bits';
 
 const setTimer = (up: Up, f: (t: SharedCfg) => SharedCfg) => up((s) => {
   const timer = f(s.timer);
-  return { ...s, timer, clock: reclock(timer, s.clock, Date.now()) };
+  return { ...s, timer, clock: reclock(timer, s.clock, Date.now(), s.timer) };
 });
-const resetTo = (up: Up, mode: SharedMode) => up((s) => ({ ...s, timer: { ...s.timer, mode, circuit: { ...s.timer.circuit, stations: Math.max(1, s.stations.length) } }, clock: ZERO_CLOCK, logged: 0 }));
+const resetTo = (up: Up, mode: SharedMode) => up((s) => resetTimer(s, mode, Date.now()));
 
 /* ---------- tryb stacji: obwód z rotacją (82) i znaczki zdrowotne w trakcie (92) ---------- */
 
@@ -47,10 +48,10 @@ export function StationsMode({ s, up, now, wide, notes }: ModeProps) {
 
   const st = sharedNow(s.timer, s.clock, now);
   const c = normCircuit(s.timer.circuit);
-  const stations = stationsAt(s, st.shift, st.round);
+  const stations = stationsAt(s, st.shift, absRound(s, st.round));
   const moveNow = st.kind === 'rest' && !st.done;
   const flagged = active(s).filter((p) => notes[p.id] || s.pain[p.id]);
-  const after = stationsAt(s, st.shift + 1, st.round);
+  const after = stationsAt(s, st.shift + 1, absRound(s, st.round));
   const chips = (
     <div className="chips gl-chips">
       <button type="button" className="chip" onClick={() => setCfg(true)}>
@@ -86,7 +87,7 @@ export function StationsMode({ s, up, now, wide, notes }: ModeProps) {
   );
   const buttons = (
     <div className="gl-actions">
-      <button type="button" className="btn btn-secondary btn-lg" onClick={() => up((x) => ({ ...x, clock: toggleClock(x.timer, x.clock, Date.now()) }))}>
+      <button type="button" className="btn btn-secondary btn-lg" onClick={() => up((x) => toggleTimer(x, Date.now()))}>
         {st.done ? 'Od nowa' : s.clock.on ? 'Pauza' : started ? 'Wznów' : 'Start'}
       </button>
       {wide && (
@@ -256,7 +257,7 @@ export function StationsMode({ s, up, now, wide, notes }: ModeProps) {
           )}
         </Sheet>
       )}
-      {variant && <VariantSheet s={s} up={up} notes={notes} pid={variant.pid} exId={variant.exId} round={st.round} onClose={() => setVariant(null)} />}
+      {variant && <VariantSheet s={s} up={up} notes={notes} pid={variant.pid} exId={variant.exId} round={absRound(s, st.round)} onClose={() => setVariant(null)} />}
       {adding && <AddExSheet up={up} onClose={() => setAdding(false)} />}
     </>
   );
@@ -265,10 +266,16 @@ export function StationsMode({ s, up, now, wide, notes }: ModeProps) {
 /* ---------- wspólny stoper rund (90) ---------- */
 
 export function TimerMode({ s, up, now, wide, ticks, synced, onConn }: ModeProps & { ticks: Record<string, MemberTicks>; synced: boolean; onConn: () => void }) {
+  const { ask } = useStore();
   const st = sharedNow(s.timer, s.clock, now);
   const started = s.clock.on || clockPos(s.clock, now) > 0;
   const t = s.timer;
   const phones = phonesOn(s, ticks, now);
+  const change = async (m: SharedMode) => {
+    if (m === t.mode) return;
+    if (started && !st.done && !(await ask('Zmienić tryb stopera? Ten, który teraz chodzi, zatrzyma się i nowy zacznie od początku. Zapisane serie zostają.', { confirm: 'Zmień tryb', danger: false }))) return;
+    resetTo(up, m);
+  };
   const without = active(s).filter((p) => !phones.includes(p.id));
   const sees = phones.length;
   const cfg =
@@ -308,7 +315,7 @@ export function TimerMode({ s, up, now, wide, ticks, synced, onConn }: ModeProps
     </>
   );
   const big = (
-    <button type="button" className="btn btn-primary btn-lg btn-block gl-big" onClick={() => up((x) => ({ ...x, clock: toggleClock(x.timer, x.clock, Date.now()) }))}>
+    <button type="button" className="btn btn-primary btn-lg btn-block gl-big" onClick={() => up((x) => toggleTimer(x, Date.now()))}>
       {st.done ? 'Od nowa' : s.clock.on ? 'Pauza dla wszystkich' : started ? 'Wznów dla wszystkich' : 'Start dla wszystkich'}
     </button>
   );
@@ -326,7 +333,7 @@ export function TimerMode({ s, up, now, wide, ticks, synced, onConn }: ModeProps
     <div className="between gl-timer-head">
       <div className="chips gl-chips">
         {SHARED_MODES.map(([m, label]) => (
-          <button key={m} type="button" className={`chip ${t.mode === m ? 'active' : ''}`} onClick={() => m !== t.mode && resetTo(up, m)}>
+          <button key={m} type="button" className={`chip ${t.mode === m ? 'active' : ''}`} onClick={() => void change(m)}>
             {label}
           </button>
         ))}
@@ -401,8 +408,8 @@ export function TimerMode({ s, up, now, wide, ticks, synced, onConn }: ModeProps
 export function BoardMode({ s, up, now, wide, ticks }: ModeProps & { ticks: Record<string, MemberTicks> }) {
   const b = board(s, ticks, now);
   const st = sharedNow(s.timer, s.clock, now);
-  const circuit = s.timer.mode === 'circuit' && s.stations.length > 0;
-  const round = circuit ? st.round : s.setNo;
+  const circuit = !inList(s) && s.timer.mode === 'circuit' && s.stations.length > 0;
+  const round = circuit ? absRound(s, st.round) : s.setNo;
   const ack = (pid: string) => up((x) => ({ ...x, helpAck: { ...x.helpAck, [pid]: new Date().toISOString() } }));
   const tag = (r: (typeof b.rows)[number]) =>
     r.state === 'help' || r.state === 'hard' ? (

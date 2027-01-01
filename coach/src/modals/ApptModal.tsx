@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react';
 import { useTrash } from '../components/Trash';
 import { Field, Icon, Modal } from '../components/ui';
-import type { Appointment, AppointmentStatus } from '../domain';
+import type { Appointment, AppointmentStatus, Client } from '../domain';
 import { put } from '../data/db';
 import { apptStart, clientById, deleteAppointment, undoChanges, extraPlanOf, extraState, followPlan, groupOf, parallelPlansOf, plansOf, saveAppointment, saveGroupAppointments, sessionsOf } from '../data/ops';
 import { currentPlan, doneInPass, nextWorkout } from '../lib/plan';
-import { canMove, moveVisit, seriesEdit, visitsLeftInPackage } from '../lib/calendarMove';
+import { canMove, followPlans, movesOf, moveVisit, seriesEdit, visitsLeftInPackage } from '../lib/calendarMove';
 import { packageStatus } from '../lib/billing';
 import { useStore } from '../data/store';
 import { fmtShort, fmtWeekday, plural, uid } from '../format';
@@ -20,7 +20,7 @@ import { LocationSelect } from '../components/location';
 import { useTrainerProfile } from '../data/trainerProfile';
 import { hhmm, nextFree, dowShort } from '../lib/freeSlots';
 import { blockAppts } from '../lib/timeBlocks';
-import { isStanding, retimeSlot } from '../lib/standing';
+import { isStanding, retimeSlot, standingSeries } from '../lib/standing';
 import { DEFAULT_VISIT_TYPES, cleanVisitTypes } from '../lib/appts';
 import { useCan } from '../data/access';
 import type { Change } from '../data/db';
@@ -194,17 +194,18 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
       return toast('Do tej wizyty jest zapisany trening. Najpierw usuń trening („Pokaż trening”, potem „Usuń trening”), wtedy odwołasz wizytę.');
     const pp = kind ? [] : partners;
     const grouped = pp.length > 0 || (!kind && !!editing?.groupId);
-    const d2: Appointment = { ...draft, groupId: pp.length ? (editing?.groupId ?? uid()) : undefined };
+    const d2: Appointment = { ...draft, ...(allNext && editing?.stDate ? { stDate: draft.date } : {}), groupId: pp.length ? (editing?.groupId ?? uid()) : undefined };
     const main = grouped ? saveGroupAppointments(db, d2, pp, allNext ? 1 : n, editing) : saveAppointment(d2, n);
     const pairMsg = pp.length ? ` W parze z: ${partners.map((id) => clientById(db, id)?.name.split(' ')[0]).join(', ')}.` : '';
     const msg = n > 1 ? `Dodano ${n} ${plural(n, 'wizytę', 'wizyty', 'wizyt')} (co tydzień).` : allNext ? 'Zmieniono tę i kolejne wizyty z serii.' : chargeNow && !wasCharged ? 'Wizyta zapisana. 1 trening z pakietu.' : editing ? 'Wizyta zapisana.' : 'Wizyta dodana.';
     // zmiana daty wizyty z zapisanym treningiem — trening przechodzi razem z nią (jedna para wizyta + trening)
     const moveSession = linkedS && editing && editing.date !== draft.date ? [put('sessions', { ...linkedS, date: draft.date })] : [];
     // wizyta umówiona na jednostkę planu („Termin” w planie) — jednostka przechodzi na nowy dzień
-    if (editing && draft.status === 'planned') moveSession.push(...followPlan(db, editing, draft.date));
+    const later = allNext && editing ? seriesEdit(db, editing, d2) : [];
+    const planMoves = editing && draft.status === 'planned' ? followPlans(db, [...(editing.date !== draft.date ? [{ appt: editing, date: draft.date }] : []), ...movesOf(db, later)]) : [];
     // stały termin (lib/standing.ts): „Ta i następne” przenosi też sam termin, żeby kolejne wizyty dopisywały się po nowemu
-    const reSlot = allNext && editing && isStanding(editing) && cl && !chargeChange.length ? retimeSlot(cl, editing, d2) : null;
-    if (!(await apply([...main, ...(allNext && editing ? seriesEdit(db, editing, d2) : []), ...chargeChange, ...moveSession, ...(reSlot ? [put('clients', reSlot)] : [])], msg + pairMsg + (moveSession.length ? ' Zapisany trening przeniesiony na ten sam dzień.' : '')))) return;
+    const reSlot = allNext && editing && isStanding(editing) && cl ? retimeSlot(chargeChange[0]?.op === 'put' ? (chargeChange[0].item as Client) : cl, editing, d2) : null;
+    if (!(await apply([...main, ...later, ...(reSlot ? [put('clients', reSlot)] : chargeChange), ...moveSession, ...planMoves], msg + pairMsg + (moveSession.length ? ' Zapisany trening przeniesiony na ten sam dzień.' : '')))) return;
     // „Odbyta” bez zapisanego treningu nie zejdzie z pakietu ani nie doliczy się klubowi
     if (!staff && !kind && draft.status === 'done' && !draft.sessionId && editing?.status !== 'done') {
       if (await ask('Wizyta odbyta bez zapisanego treningu: nie zejdzie z pakietu ani nie doliczy się klubowi. Zapisać trening teraz?', { confirm: 'Wpisz wykonany trening', danger: false })) {
@@ -219,14 +220,15 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
     if (!editing) return;
     let whole = false;
     if (editing.seriesId) {
-      const what = await choose('To wizyta cykliczna. Co usunąć?', { confirm: 'Tę i kolejne', alt: 'Tylko tę wizytę' });
+      const standing = !staff && isStanding(editing) && !!cl?.standing?.some((s) => editing.seriesId === standingSeries(s.id));
+      const what = await choose(standing ? 'To wizyta ze stałego terminu. „Tę i kolejne” kończy też stały termin: nowe wizyty przestaną się dopisywać. Co usunąć?' : 'To wizyta cykliczna. Co usunąć?', { confirm: 'Tę i kolejne', alt: 'Tylko tę wizytę' });
       if (!what) return;
       whole = what === 'confirm';
     } else if (!(await ask('Usunąć tę wizytę?'))) return;
     const others = group.filter((x) => x.status === 'planned' && !x.sessionId);
     const withPartners = others.length > 0 && (await ask(`To trening w parze. Usunąć też wizytę: ${others.map((x) => clientById(db, x.clientId)?.name ?? '—').join(', ')}?`, { confirm: 'Usuń też', cancel: 'Tylko tę' }));
     const who = clientById(db, editing.clientId)?.name;
-    if (!(await trash({ kind: 'appointment', title: `Wizyta ${fmtShort(editing.date)}, ${editing.time}`, sub: [who, whole ? 'ta i kolejne z serii' : ''].filter(Boolean).join(', ') || undefined }, deleteAppointment(db, editing, whole, withPartners), 'Wizyta przeniesiona do Kosza.'))) return;
+    if (!(await trash({ kind: 'appointment', title: `Wizyta ${fmtShort(editing.date)}, ${editing.time}`, sub: [who, whole ? 'ta i kolejne z serii' : ''].filter(Boolean).join(', ') || undefined }, deleteAppointment(db, editing, whole, withPartners).filter((c) => !staff || c.col === 'appointments'), staff ? 'Wizyta usunięta.' : 'Wizyta przeniesiona do Kosza.'))) return;
     closeModal();
   };
 
@@ -245,7 +247,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
     const moved = changes.filter((c) => c.col === 'appointments' && (c as { item: Appointment }).item.seriesId === editing!.seriesId).length;
     if (!(await apply(changes))) return;
     closeModal();
-    toast(`Przeniesiono na ${fmtWeekday(to)} ${fmtShort(to)}, ${editing.time}${all ? ` (i ${moved - 1} kolejne)` : ''}.`, {
+    toast(`Przeniesiono na ${fmtWeekday(to)} ${fmtShort(to)}, ${editing.time}${all ? ` (i ${moved - 1} ${plural(moved - 1, 'kolejną', 'kolejne', 'kolejnych')})` : ''}.`, {
       label: 'Cofnij',
       run: () => void apply(undo, 'Cofnięto przeniesienie.'),
     });

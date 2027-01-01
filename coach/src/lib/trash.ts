@@ -6,6 +6,7 @@ import type { Appointment, Client, ISODate, Payment, Plan, TrainerNotes, Trainin
 import { del, put, type Change, type Collection, type Db } from '../data/db';
 import { plural, uid } from '../format';
 import { daysBetween, localDay } from './dates';
+import type { StandingSlot } from './standing';
 
 export type TrashKind = 'plan' | 'appointment' | 'payment' | 'client' | 'session';
 
@@ -23,6 +24,8 @@ export interface TrashEntry {
   payments?: { clientId: string; payment: Payment }[];
   /** Usunięty trening: wizyta, która była z nim połączona (po przywróceniu wraca do „odbyła się”); null: nie było żadnej. */
   apptId?: string | null;
+  /** Stały termin zakończony razem z usunięciem „tej i kolejnych”: wraca do karty podopiecznego. */
+  standing?: { clientId: string; slots: StandingSlot[] }[];
 }
 
 export const TRASH_CLIENT = '__trash__';
@@ -40,7 +43,13 @@ export function moveToTrash(db: Db, meta: { kind: TrashKind; title: string; sub?
     const item = (db[ch.col] as unknown as ({ id: string } & Record<string, unknown>)[]).find((x) => x.id === ch.id);
     if (item) items.push({ col: ch.col, item: structuredClone(item) });
   }
-  const entry: TrashEntry = { id: uid(), kind: meta.kind, title: meta.title, sub: meta.sub, at: now, items, ...(payments?.length ? { payments: structuredClone(payments) } : {}), ...(meta.apptId !== undefined ? { apptId: meta.apptId } : {}) };
+  const standing = changes.flatMap((ch) => {
+    if (ch.op !== 'put' || ch.col !== 'clients') return [];
+    const next = ch.item as Client;
+    const slots = (db.clients.find((c) => c.id === next.id)?.standing ?? []).filter((s) => !(next.standing ?? []).some((x) => x.id === s.id));
+    return slots.length ? [{ clientId: next.id, slots: structuredClone(slots) }] : [];
+  });
+  const entry: TrashEntry = { id: uid(), kind: meta.kind, title: meta.title, sub: meta.sub, at: now, items, ...(payments?.length ? { payments: structuredClone(payments) } : {}), ...(meta.apptId !== undefined ? { apptId: meta.apptId } : {}), ...(standing.length ? { standing } : {}) };
   if (!items.length && !payments?.length) return { changes, entry };
   return { changes: [...changes, put('trainer_notes', { id: rowId(entry.id), clientId: TRASH_CLIENT, trash: entry })], entry };
 }
@@ -131,6 +140,11 @@ export function restoreChanges(db: Db, e: TrashEntry): Change[] {
     const i = out.findIndex((ch) => ch.op === 'put' && ch.col === 'clients' && ch.item.id === cid);
     if (i >= 0) out[i] = put('clients', next);
     else out.push(put('clients', next));
+  }
+  for (const st of e.standing ?? []) {
+    const c = db.clients.find((x) => x.id === st.clientId);
+    const add = st.slots.filter((s) => !c?.standing?.some((x) => x.id === s.id));
+    if (c && add.length) out.push(put('clients', { ...c, standing: [...(c.standing ?? []), ...add] }));
   }
   // trening usunięty razem z płatnością: wizyta wraca do „odbyła się”
   for (const i of e.items) {

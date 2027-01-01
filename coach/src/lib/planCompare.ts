@@ -4,8 +4,9 @@
  */
 import type { PlanExercise, PlanWeek, PlanWorkout, SetGroup } from '../domain';
 import { plural } from '../format';
-import { DAY_SHORT, loadShort, sameExercise, setsShort, topKg } from './planBulk';
+import { DAY_SHORT, isCardioEx, loadShort, sameExercise, setsShort, topKg } from './planBulk';
 import { repsN } from './parse';
+import { mergeGroups } from './plan';
 import { loadPerOf } from './run';
 
 const WORK = (g: SetGroup) => g.type !== 'Rozgrzewka' && g.type !== 'Schłodzenie' && g.type !== 'Przerwa';
@@ -40,7 +41,13 @@ export interface WeekCompare {
 }
 
 const setCount = (e: PlanExercise) => e.groups.filter(WORK).reduce((a, g) => a + (parseInt(g.sets || '1', 10) || 1), 0);
-const mainReps = (e: PlanExercise) => repsN(e.groups.find(WORK)?.reps) ?? null;
+const mainReps = (e: PlanExercise) => (isCardioEx(e) ? null : repsN(e.groups.find(WORK)?.reps) ?? null);
+const mainRpe = (e: PlanExercise) => {
+  const v = parseFloat(String(e.groups.find(WORK)?.rpe ?? '').replace(',', '.'));
+  return Number.isFinite(v) ? v : null;
+};
+/** Serie robocze do porównania: te same serie razem, przecinek i kropka to to samo. */
+const workKey = (e: PlanExercise) => JSON.stringify(mergeGroups(e.groups.filter(WORK).map((g) => ({ ...g }))).map((g) => [g.type, g.sets, g.reps, g.load, g.rpe, g.pace ?? ''].map((x) => String(x ?? '').trim().replace(',', '.'))));
 const cell = (e: PlanExercise) => {
   const s = setsShort(e);
   const l = loadShort(e);
@@ -49,6 +56,7 @@ const cell = (e: PlanExercise) => {
 
 /** Objętość ćwiczenia: Σ serie × powtórzenia × kg (bez kg liczone jak 1). */
 export function exerciseVolume(e: PlanExercise): number {
+  if (isCardioEx(e)) return 0;
   return e.groups.filter(WORK).reduce((a, g) => {
     const kg = /^\s*\d+(?:[.,]\d+)?\s*(kg)?\s*$/i.test(g.load) ? parseFloat(g.load.replace(',', '.')) : 0;
     return a + (parseInt(g.sets || '1', 10) || 1) * (repsN(g.reps) ?? 0) * (kg || 1);
@@ -85,8 +93,15 @@ function compareExercise(a: PlanExercise, b: PlanExercise, lighter: boolean): Co
     d > 0 ? up++ : down++;
     if (d < 0 && !lighter) warn = `W ćwiczeniu „${b.name}” ${plural(-d, 'ubyła seria', `ubyły ${-d} serie`, `ubyło ${-d} serii`)}.`;
   }
-  if (!parts.length && cell(a) !== cell(b)) {
-    parts.push('inny zapis serii');
+  const pa = mainRpe(a);
+  const pb = mainRpe(b);
+  if (pa != null && pb != null && pa !== pb) {
+    parts.push(`RPE ${fmt(pa)} → ${fmt(pb)}`);
+    pb > pa ? up++ : down++;
+  }
+  // kolejne serie (np. back-off) mogą się różnić, choć pierwsza jest taka sama
+  if (!parts.length && (cell(a) !== cell(b) || workKey(a) !== workKey(b))) {
+    parts.push(isCardioEx(b) ? 'inne odcinki' : 'inny zapis serii');
     up++;
     down++;
   }

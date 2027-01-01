@@ -5,7 +5,7 @@
 import { localDay } from './dates';
 import type { Client } from '../domain';
 import { INTAKE_PARQ } from './intake';
-import { fmtDay } from '../format';
+import { fmtDay, plural } from '../format';
 
 /** Adres aplikacji podopiecznego (tak jak w mailach i na stronie). */
 export const APP_URL = 'https://sebastianpalej.pl/app/';
@@ -160,7 +160,7 @@ export function onboardingSteps(i: OnboardingInput): Step[] {
       done: intakeDone(c, i.healthDone),
       note: intakeDone(c, i.healthDone) ? 'wypełnione' : 'podopieczny wypełnia ankietę w aplikacji albo Ty wywiad w Profilu',
     },
-    { id: 'plan', label: 'Plan przypisany', done: i.plans > 0, note: i.plans > 0 ? `${i.plans} ${i.plans === 1 ? 'plan' : 'plany'}` : 'brak planu' },
+    { id: 'plan', label: 'Plan przypisany', done: i.plans > 0, note: i.plans > 0 ? `${i.plans} ${plural(i.plans, 'plan', 'plany', 'planów')}` : 'brak planu' },
     { id: 'billing', label: 'Pakiet lub płatność', done: billingDone(c), note: billingDone(c) ? (c.payments.length ? 'płatność zapisana' : 'rozliczenie ustawione') : 'dodaj pakiet albo pierwszą płatność' },
     {
       id: 'visit',

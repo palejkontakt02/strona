@@ -9,7 +9,7 @@ import { uid } from '../../format';
 import { fmtLoad, stepLoad } from '../../lib/groupPlan';
 import { firstName } from '../../lib/groups';
 import {
-  addEx, addRest, allDone, clearVariants, confirmLoads, doseText, dueFor, effective, exFlagged, flagOf, goEx, isDone, loadHints, mmss, needsLoads, nextStep, setDone, setVariant, skipRest, upNext, variantCount,
+  addEx, addRest, allDone, clearVariants, confirmLoads, doseText, dueFor, effective, exFlagged, flagOf, goEx, isDone, waitsFor, loadHints, mmss, needsLoads, nextStep, setDone, setVariant, skipRest, upNext, variantCount,
   type HealthNote, type LiveState, type VariantKind,
 } from '../../lib/groupLive';
 import { Flag, SheetTop, Who, type Up } from './bits';
@@ -120,7 +120,7 @@ export function ListMode({ s, up, now, wide, notes }: ModeProps) {
     return (
       <>
         {head}
-        <Weights s={s} up={up} wide={wide} notes={notes} exId={e.id} onDone={() => setWeights(false)} />
+        <Weights key={e.id} s={s} up={up} wide={wide} notes={notes} exId={e.id} onDone={() => setWeights(false)} />
       </>
     );
 
@@ -136,7 +136,7 @@ export function ListMode({ s, up, now, wide, notes }: ModeProps) {
           {people.map((p, i) => {
             const eff = effective(s, p.id, e.id, s.setNo);
             const done = isDone(s, p.id, e.id, s.setNo);
-            const waits = (p.fromRound ?? 1) > s.setNo;
+            const waits = waitsFor(p, s.setNo, e.id);
             const flag = flagOf(s, notes, p.id);
             const cell = s.cells[p.id]?.[e.id];
             return (
@@ -244,7 +244,9 @@ function Weights({ s, up, wide, notes, exId, onDone }: { s: LiveState; up: Up; w
   const hints = useMemo(() => loadHints(s, exId, db.sessions, notes), [exId, s.people, db.sessions]);
   const people = s.people.filter((p) => p.mark === 'in' && !p.leftAt && hints[p.id]);
   const first = !s.confirmed.includes(exId);
-  const [vals, setVals] = useState<Record<string, string>>(() => Object.fromEntries(people.map((p) => [p.id, first ? hints[p.id].load || effective(s, p.id, exId).load : effective(s, p.id, exId).load])));
+  const [edited, setVals] = useState<Record<string, string>>({});
+  // osoba, która dołączyła przy otwartym ekranie, też ma swoją podpowiedź
+  const vals: Record<string, string> = Object.fromEntries(people.map((p) => [p.id, edited[p.id] ?? ((first && hints[p.id].load) || effective(s, p.id, exId).load)]));
   const set = (pid: string, v: string) => setVals((cur) => ({ ...cur, [pid]: v }));
   const back = people.filter((p) => hints[p.id].why === 'po przerwie').map((p) => firstName(p.name));
   const delta = (d: number) => (d ? <b className={d > 0 ? 'gl-up' : 'gl-down'}>{d > 0 ? '+' : '−'}{String(Math.abs(d)).replace('.', ',')}{wide ? ' kg' : ''}</b> : null);

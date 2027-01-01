@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PRINT, lastShort, pagesFor, printParts, printSheetHtml, weekRange } from './printSheet';
+import { DEFAULT_PRINT, lastShort, pagesFor, planCell, printParts, printSheetHtml, weekRange } from './printSheet';
 import { fxClient, fxPlan, fxSession } from './r10fixtures';
 
 describe('kartka z planem do wydruku', () => {
@@ -37,5 +37,18 @@ describe('kartka z planem do wydruku', () => {
   it('liczba stron z wysokości treści', () => {
     expect(pagesFor(900)).toBe(1);
     expect(pagesFor(1500)).toBe(2);
+  });
+  it('kolumna „Plan”: różne serie osobno, z RPE; bieg bez kilogramów', () => {
+    const g = (type: string, sets: string, reps: string, load: string, rpe = '') => ({ type: type as 'Robocze', sets, reps, load, rpe });
+    const squat = { id: 'x', name: 'Przysiad', groups: [g('Rozgrzewka', '1', '5', '50%'), g('Top set', '1', '5', '100', '8'), g('Back-off', '1', '5', '-10%', '7'), g('Back-off', '1', '5', '-10%', '7')] };
+    expect(planCell(squat)).toBe('1 × 5 · 100 kg @8 + 2 × 5 · -10% @7');
+    const run = { id: 'r', name: 'Bieg', cardio: true, groups: [g('Robocze', '1', '40', '5'), g('Robocze', '6', '', '800 m')] };
+    expect(planCell(run)).toBe('40 min, 5 km + 6 × 800 m');
+    expect(lastShort([fxSession('s', '2027-01-04', 'a1', [{ name: 'Bieg', cardio: true, setsLog: [{ dist: 5, reps: 27 }] }])], 'Bieg')).toBe('5 km, 27 min');
+  });
+  it('jednostka z datą: na kartce dzień i data', () => {
+    const p = fxPlan(1);
+    p.weeks[0].workouts[0].date = '2027-01-07';
+    expect(printSheetHtml(p, fxClient(), [], { ...DEFAULT_PRINT })).toContain('A – Siła dół · czwartek, 07.01');
   });
 });

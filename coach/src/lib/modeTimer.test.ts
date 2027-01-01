@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { amrapAt, emomAt, parseTempoStr, tabataAt, tempoAt, timerTotal } from './modeTimer';
+import { amrapAt, emomAt, parseTempoStr, tabataAt, tempoAt, timerToResume, timerTotal } from './modeTimer';
 
 describe('stoper trybów', () => {
   it('EMOM: minuta i sekundy do końca rundy', () => {
@@ -35,5 +35,25 @@ describe('stoper trybów', () => {
     expect(parseTempoStr('3-1-X-0')).toEqual([3, 1, 1, 0]);
     expect(parseTempoStr('3110')).toEqual([3, 1, 1, 0]);
     expect(parseTempoStr('wolno')).toBeNull();
+  });
+});
+
+describe('stoper po odświeżeniu strony', () => {
+  const total = () => 600;
+  const run = { mode: 'amrap' as const, t0: 1_000_000, base: 0, on: true, rounds: 4, at: 1_000_000 };
+  it('wraca z policzonymi rundami, także niedługo po końcu', () => {
+    expect(timerToResume(run, total, 1_000_000 + 300_000)).toEqual(run);
+    expect(timerToResume(run, total, 1_000_000 + 900_000)).toEqual(run);
+  });
+  it('dawno skończony, niezaczęty i uszkodzony zapis nie wraca', () => {
+    expect(timerToResume(run, total, 1_000_000 + 86_400_000)).toBeNull();
+    expect(timerToResume({ ...run, on: false }, total, 1_000_100)).toBeNull();
+    expect(timerToResume({ mode: 'inny' as never }, total, 1)).toBeNull();
+    expect(timerToResume(null, total, 1)).toBeNull();
+  });
+  it('wstrzymany czeka do 3 godzin', () => {
+    const p = { ...run, on: false, base: 120 };
+    expect(timerToResume(p, total, p.at + 3_600_000)).toEqual(p);
+    expect(timerToResume(p, total, p.at + 4 * 3_600_000)).toBeNull();
   });
 });

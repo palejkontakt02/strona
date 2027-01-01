@@ -1604,7 +1604,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     return (
       <>
         <div className="block-head">
-          <span className="eyebrow">{ks.length === 2 ? 'Superseria' : 'Obwód'} · {ks.length} ćwiczenia na zmianę<Term id="superseria" /></span>
+          <span className="eyebrow">{ks.length === 2 ? 'Superseria' : 'Obwód'} · {ks.length} {plural(ks.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} na zmianę<Term id="superseria" /></span>
           <span className="muted small">przerwa po rundzie {lastRest || '2:00'}</span>
         </div>
         {ks.map((k) => header(k, bare))}

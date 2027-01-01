@@ -1,3 +1,4 @@
+import { nSets } from '../format';
 import { nextBlockSet, runBlocks, type Run } from './run';
 
 /**
@@ -78,7 +79,7 @@ export function pairNext(run: Run | null, t: PairTarget | null): { name: string;
     const e = run.ex[b[0]];
     const work = e.sets.filter((s) => !s.warmup);
     const reps = work[0]?.reps.trim();
-    return { name: b.map((k) => run.ex[k].name).join(' + '), text: reps ? `${work.length}×${reps}${work[0]?.unit === 's' ? ' s' : ''}` : `${work.length} serie` };
+    return { name: b.map((k) => run.ex[k].name).join(' + '), text: reps ? `${work.length}×${reps}${work[0]?.unit === 's' ? ' s' : ''}` : nSets(work.length) };
   }
   return null;
 }
@@ -106,3 +107,6 @@ export function sharedRestTargets(rests: Record<string, number | null | undefine
 }
 
 export const fmtClock = (sec: number) => `${Math.floor(Math.max(0, sec) / 60)}:${String(Math.max(0, sec) % 60).padStart(2, '0')}`;
+
+/** Nazwa ćwiczenia w środku zdania: mała pierwsza litera, skróty (CMJ, RDL) bez zmian. */
+export const midName = (n: string) => (/^\p{Lu}[\p{Lu}\d]/u.test(n) ? n : n.charAt(0).toLowerCase() + n.slice(1));

@@ -31,4 +31,17 @@ describe('porównanie dwóch tygodni planu', () => {
     expect(rows[1]).toMatchObject({ kind: 'added' });
     expect(rows[2]).toMatchObject({ name: 'Wiosłowanie hantlą', kind: 'removed' });
   });
+  it('samo RPE albo lżejsze kolejne serie to też różnica; dystans biegu to nie kilogramy', () => {
+    const p = fxPlan();
+    p.weeks[1] = structuredClone(p.weeks[0]);
+    p.weeks[1].workouts[0].exercises[0].groups[0].rpe = '8,5';
+    p.weeks[0].workouts[0].exercises[1].groups.push({ type: 'Back-off', sets: '1', reps: '6', load: '-10%', rpe: '7' });
+    p.weeks[1].workouts[0].exercises[1].groups.push({ type: 'Back-off', sets: '1', reps: '6', load: '-5%', rpe: '7' });
+    p.weeks[0].workouts[1].exercises[1] = fx('Bieg', [['1', '40', '5']], { cardio: true });
+    p.weeks[1].workouts[1].exercises[1] = fx('Bieg', [['1', '45', '6']], { cardio: true });
+    const [a, b] = compareWeeks(p.weeks[0], p.weeks[1]).groups;
+    expect(a.rows[0]).toMatchObject({ change: 'RPE 8 → 8,5', kind: 'up' });
+    expect(a.rows[1]).toMatchObject({ change: 'ciężar: -10% → -5%' });
+    expect(b.rows[1]).toMatchObject({ a: '40 min, 5 km', b: '45 min, 6 km', change: 'inne odcinki' });
+  });
 });

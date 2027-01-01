@@ -1,5 +1,5 @@
 import type { Client, Group, GroupClass, GroupPlan, ISODate, SessionExercise, SetLog, TrainerNotes, TrainingSession } from '../domain';
-import { DEFAULT_SHARED, ZERO_CLOCK, clockPos, normCircuit, sharedAt, sharedNow, stationAt, type Clock, type SharedCfg, type SharedState } from './classTimer';
+import { DEFAULT_SHARED, ZERO_CLOCK, clockPos, normCircuit, sharedAt, sharedNow, stationAt, toggleClock, type Clock, type SharedCfg, type SharedState } from './classTimer';
 import { daysBetween } from './dates';
 import { fmtLoad, memberCell, setLoad } from './groupPlan';
 import { firstName, roster } from './groups';
@@ -30,6 +30,8 @@ export interface LivePerson {
   /** Dołączył po starcie: kiedy i od której rundy liczą się serie. */
   joinedAt?: number;
   fromRound?: number;
+  /** Dołączył w trybie listy: `fromRound` to numer serii tylko w tym ćwiczeniu (następne robi od pierwszej serii). */
+  fromEx?: string;
   /** Wyszedł wcześniej. */
   leftAt?: number;
   leftWhy?: string;
@@ -123,6 +125,8 @@ export interface LiveState {
   ex: LiveEx[];
   cells: Record<string, Record<string, LiveCell>>;
   tab: LiveTab;
+  /** Co grupa teraz robi, gdy trener zagląda do „Wyników” albo „Tablicy”: ostatnio używany tryb. */
+  run?: 'list' | 'timer';
   exIdx: number;
   setNo: number;
   /** Ćwiczenia z zatwierdzonymi ciężarami (84). */
@@ -135,6 +139,8 @@ export interface LiveState {
   clock: Clock;
   /** Ile odcinków pracy obwodu już zapisano osobom. */
   logged: number;
+  /** Rundy zapisane przed tym przejściem obwodu (obwód puszczony drugi raz liczy serie dalej, a nie od nowa). */
+  base?: number;
   results: LiveResult[];
   teams?: LiveTeams;
   pain: Record<string, { at: number; note: string }>;
@@ -231,6 +237,19 @@ export function initLive(cls: GroupClass, group: Group | undefined, clients: Pic
   };
 }
 
+/** Powrót na ekran obecności: świeża lista i plan (`fresh`), a z poprzedniego razu znaczniki obecności i goście. */
+export function refreshCheckin(fresh: LiveState, saved: LiveState | null): LiveState {
+  if (!saved) return fresh;
+  const guests = saved.people.filter((p) => p.guest);
+  return {
+    ...fresh,
+    people: [...fresh.people.map((p) => ({ ...p, mark: saved.people.find((x) => x.id === p.id)?.mark ?? p.mark })), ...guests],
+    cells: { ...fresh.cells, ...Object.fromEntries(guests.map((p) => [p.id, Object.fromEntries(fresh.ex.map((e) => [e.id, { load: '', log: [] } as LiveCell]))])) },
+    opts: saved.opts,
+    share: saved.share,
+  };
+}
+
 /** Zmiana jednostki planu przed startem (ćwiczenia i ciężary od nowa). */
 export function setWorkout(s: LiveState, group: Group | undefined, workoutId: string): LiveState {
   const p = exFromPlan(group?.plan, workoutId);
@@ -238,11 +257,47 @@ export function setWorkout(s: LiveState, group: Group | undefined, workoutId: st
   return { ...s, workoutId: p.workoutId, workoutName: p.workoutName, ex: p.ex, cells, stations: p.ex.map((e) => e.id), confirmed: [], exIdx: 0, setNo: 1, timer: { ...s.timer, circuit: { ...s.timer.circuit, stations: Math.max(1, p.ex.length) } } };
 }
 
-/** Ćwiczenie dopisane w trakcie (grupa bez planu albo dodatek). */
-export function addEx(s: LiveState, e: Omit<LiveEx, 'id'>, id: string): LiveState {
+/** Zmiana zakładki: „Wyniki” i „Tablica” nie zmieniają tego, co robi grupa (lista albo stoper). */
+export const setTab = (s: LiveState, tab: LiveTab): LiveState => {
+  const from = s.tab === 'list' ? 'list' : s.tab === 'stations' || s.tab === 'timer' ? 'timer' : s.run;
+  return { ...s, tab, ...(from ? { run: from } : {}) };
+};
+/** Grupa idzie listą (seria po serii), a nie stoperem. */
+export const inList = (s: LiveState) => s.tab === 'list' || ((s.tab === 'results' || s.tab === 'board') && s.run === 'list');
+/** Obwód ze stacjami jest tym, co grupa teraz robi. */
+const inCircuit = (s: LiveState) => !inList(s) && s.timer.mode === 'circuit' && s.stations.length > 0;
+/** Numer rundy obwodu w zapisie serii (z rundami z poprzednich przejść obwodu). */
+export const absRound = (s: LiveState, round: number) => round + (s.base ?? 0);
+/** Osoba dołączyła później: ta runda (albo seria tego ćwiczenia na liście) jeszcze jej nie dotyczy. */
+export const waitsFor = (p: LivePerson, round: number, listEx?: string) => (p.fromRound ?? 1) > round && (listEx ? p.fromEx === listEx : !p.fromEx);
+
+/** Najwyższa runda zapisana już komukolwiek na stacjach obwodu. */
+const maxRound = (s: LiveState) => Math.max(0, ...Object.values(s.cells).flatMap((c) => s.stations.flatMap((id) => (c[id]?.log ?? []).map((l) => l.r))));
+
+/** Start, pauza, wznowienie. Obwód puszczony od początku (także drugi raz) dopisuje serie po już zapisanych. */
+export function toggleTimer(s: LiveState, now: number): LiveState {
+  const x = autoLog(s, now);
+  const pos = clockPos(x.clock, now);
+  const fresh = pos === 0 || sharedNow(x.timer, x.clock, now).done;
+  const clock = toggleClock(x.timer, x.clock, now);
+  return x.timer.mode === 'circuit' && fresh && clock.on ? { ...x, clock, logged: 0, base: maxRound(x) } : { ...x, clock };
+}
+
+/** Stoper w innym trybie, od zera. Serie z dotychczasowego obwodu zostają. */
+export function resetTimer(s: LiveState, mode: SharedCfg['mode'], now: number): LiveState {
+  const x = autoLog(s, now);
+  return { ...x, timer: { ...x.timer, mode, circuit: { ...x.timer.circuit, stations: Math.max(1, x.stations.length) } }, clock: ZERO_CLOCK, logged: 0, base: maxRound(x) };
+}
+
+/** Ćwiczenie dopisane w trakcie (grupa bez planu albo dodatek). Gdy obwód już chodzi, nowe ćwiczenie jest tylko na liście. */
+export function addEx(s0: LiveState, e: Omit<LiveEx, 'id'>, id: string, now = Date.now()): LiveState {
+  const circuitOn = s0.phase === 'live' && s0.timer.mode === 'circuit' && (s0.clock.on || s0.clock.pos > 0);
+  const over = circuitOn && sharedNow(s0.timer, s0.clock, now).done;
+  const s = over ? resetTimer(s0, 'circuit', now) : s0;
   const ex: LiveEx = { ...e, id, name: e.name.trim().slice(0, 80), sets: Math.min(20, Math.max(1, Math.round(e.sets) || 1)) };
   if (!ex.name) return s;
   const cells = Object.fromEntries(Object.entries(s.cells).map(([pid, c]) => [pid, { ...c, [id]: { load: '', log: [] } }]));
+  if (circuitOn && !over) return { ...s, ex: [...s.ex, ex], cells };
   const stations = [...s.stations, id];
   // przed startem stopera osoby rozstawiają się od nowa po wszystkich stacjach; w trakcie nikt nie zmienia miejsca
   const fresh = s.phase === 'live' && !s.clock.on && s.clock.pos === 0;
@@ -269,6 +324,14 @@ export const person = (s: LiveState, id: string) => s.people.find((p) => p.id ==
 
 /* ---------- gość bez konta (94) ---------- */
 
+/** Od której serii / rundy liczy się osoba, która właśnie dołącza (`round` tak, jak widać na ekranie). */
+const joinPoint = (s: LiveState, round: number): Pick<LivePerson, 'fromRound' | 'fromEx'> => {
+  const r = Math.max(1, round);
+  const ex = s.ex[s.exIdx]?.id;
+  if (inList(s)) return { fromRound: r, fromEx: ex };
+  return { fromRound: absRound(s, r), fromEx: undefined };
+};
+
 export const GUEST_HEALTH = ['brak', 'bark', 'plecy', 'kolano'] as const;
 export const isGuestId = (id: string) => id.startsWith('guest-');
 
@@ -277,7 +340,7 @@ export function addGuest(s: LiveState, g: { name: string; phone?: string; health
   if (!name || !g.consent) return s;
   const health = g.health?.trim().slice(0, 120);
   const phone = g.phone?.trim().slice(0, 40);
-  const p: LivePerson = { id, name, mark: 'in', guest: { consent: true, ...(phone ? { phone } : {}), ...(health && health !== 'brak' ? { health } : {}) }, ...(s.phase === 'live' ? { joinedAt: now, fromRound: round } : {}) };
+  const p: LivePerson = { id, name, mark: 'in', guest: { consent: true, ...(phone ? { phone } : {}), ...(health && health !== 'brak' ? { health } : {}) }, ...(s.phase === 'live' ? { joinedAt: now, ...joinPoint(s, round) } : {}) };
   const cells = { ...s.cells, [id]: Object.fromEntries(s.ex.map((e) => [e.id, { load: '', log: [] } as LiveCell])) };
   const next: LiveState = { ...s, people: [...s.people, p], cells };
   return s.phase === 'live' ? { ...next, start: { ...next.start, [id]: station ?? freeStation(next, shiftNow(next, now)) } } : next;
@@ -344,8 +407,8 @@ export function setDone(s: LiveState, pid: string, exId: string, round: number, 
   });
 }
 
-/** Osoby, które w tej rundzie mają to ćwiczenie do zrobienia (bez pomijających i tych, którzy dołączyli później). */
-export const dueFor = (s: LiveState, exId: string, round: number) => active(s).filter((p) => !effective(s, p.id, exId, round).skip && (p.fromRound ?? 1) <= round);
+/** Osoby, które w tej serii (tryb listy) mają to ćwiczenie do zrobienia (bez pomijających i tych, którzy dołączyli później). */
+export const dueFor = (s: LiveState, exId: string, round: number) => active(s).filter((p) => !effective(s, p.id, exId, round).skip && !waitsFor(p, round, exId));
 
 /** „Wszyscy zrobili”. */
 export function allDone(s: LiveState, exId: string, round: number, now: number): LiveState {
@@ -433,7 +496,7 @@ export function loadHint(o: { planLoad: string; last: SetLog[]; reps: string; br
     return { load: str(v), delta: v - lastLoad, why: 'pełne serie', last, lastShort };
   }
   const keep = planN != null && planN > lastLoad && full && !o.flagged ? planN : lastLoad;
-  return { load: str(keep), delta: keep - lastLoad, why: o.flagged ? 'bez zmian, uwaga zdrowotna' : 'bez zmian', last, lastShort };
+  return { load: str(keep), delta: keep - lastLoad, why: o.flagged ? 'bez zmian, uwaga zdrowotna' : keep !== lastLoad ? 'z planu grupy' : 'bez zmian', last, lastShort };
 }
 
 /** Podpowiedzi dla wszystkich na dane ćwiczenie (liczone z nazwy, którą osoba faktycznie robi). */
@@ -444,7 +507,8 @@ export function loadHints(s: LiveState, exId: string, sessions: TrainingSession[
   for (const p of active(s)) {
     const eff = effective(s, p.id, exId);
     if (eff.skip) continue;
-    const mine = sessions.filter((x) => x.clientId === p.id && x.date <= s.date);
+    // bez zapisu z tych samych zajęć (po „Wróć do zajęć”)
+    const mine = sessions.filter((x) => x.clientId === p.id && x.date <= s.date && x.id !== sessionId(s.classId, p.id));
     const lastDate = mine.reduce((m, x) => (x.date > m ? x.date : m), '');
     const h = health[p.id];
     out[p.id] = loadHint({ planLoad: eff.load, last: lastExerciseLog(mine, eff.name), reps: e.reps, breakDays: lastDate ? daysBetween(lastDate, s.date) : null, flagged: !!h && h.avoid.some((a) => norm(eff.name).includes(a)) });
@@ -552,9 +616,9 @@ export function autoLog(s: LiveState, now: number): LiveState {
   let next = s;
   if (!s.self) {
     for (let k = s.logged; k < done; k++) {
-      const round = Math.floor(k / c.stations) + 1;
+      const round = absRound(next, Math.floor(k / c.stations) + 1);
       for (const p of active(next)) {
-        if ((p.fromRound ?? 1) > round) continue;
+        if (waitsFor(p, round)) continue;
         const exId = next.stations[stationAt(next.start[p.id] ?? 0, k, next.stations.length)];
         if (exId) next = setDone(next, p.id, exId, round, true, now, 'auto');
       }
@@ -570,13 +634,13 @@ export const LEAVE_REASONS = ['musi wyjść', 'ból', 'zmęczenie'] as const;
 /** Runda, od której spóźnionemu liczą się serie: bieżąca albo następna. */
 export function joinLate(s: LiveState, pid: string, o: { fromRound: number; station?: number }, now: number): LiveState {
   const shift = shiftNow(s, now);
-  const next: LiveState = { ...s, people: s.people.map((p) => (p.id === pid ? { ...p, mark: 'in' as const, joinedAt: now, fromRound: Math.max(1, o.fromRound), leftAt: undefined, leftWhy: undefined, leftRound: undefined } : p)) };
+  const next: LiveState = { ...s, people: s.people.map((p) => (p.id === pid ? { ...p, mark: 'in' as const, ...(p.leftAt ? { joinedAt: p.joinedAt } : { joinedAt: now }), ...joinPoint(s, o.fromRound), leftAt: undefined, leftWhy: undefined, leftRound: undefined } : p)) };
   return { ...next, start: { ...next.start, [pid]: freeStation(next, shift, o.station) } };
 }
 
 /** Liczba rund zajęć w bieżącym trybie (obwód: rundy obwodu, lista: serie bieżącego ćwiczenia). */
 export const roundInfo = (s: LiveState, now: number): { round: number; rounds: number; st?: SharedState } => {
-  if (s.tab === 'list') return { round: s.setNo, rounds: s.ex[s.exIdx]?.sets ?? 1 };
+  if (inList(s)) return { round: s.setNo, rounds: s.ex[s.exIdx]?.sets ?? 1 };
   const st = sharedNow(s.timer, s.clock, now);
   return { round: st.round, rounds: st.rounds, st };
 };
@@ -590,8 +654,9 @@ export function leave(s: LiveState, pid: string, why: string | undefined, now: n
   return why === 'ból' ? { ...next, pain: { ...next.pain, [pid]: next.pain[pid] ?? { at: now, note: 'wyjście z bólem' } } } : next;
 }
 
-/** „Rundy 2 i 3. Runda 1 nie liczy się jako pominięta.” */
-export function joinText(fromRound: number, rounds: number): string {
+/** „Rundy 2 i 3. Runda 1 nie liczy się jako pominięta.” Tryb listy: serie bieżącego ćwiczenia i wszystkie następne. */
+export function joinText(fromRound: number, rounds: number, onList = false): string {
+  if (onList) return fromRound <= 1 ? 'To ćwiczenie od pierwszej serii i wszystkie następne.' : `To ćwiczenie od serii ${fromRound} i wszystkie następne w całości. Wcześniejsze serie nie liczą się jako pominięte.`;
   if (fromRound <= 1) return rounds > 1 ? `Wszystkie rundy (${rounds}).` : 'Całe zajęcia od tej chwili.';
   const rs = Array.from({ length: Math.max(0, rounds - fromRound + 1) }, (_, i) => fromRound + i);
   const missed = Array.from({ length: fromRound - 1 }, (_, i) => i + 1);
@@ -620,7 +685,7 @@ export function timeline(s: LiveState, now: number): { rows: TimelineRow[]; now:
     if (p.mark !== 'in') return { id: p.id, name: firstName(p.name), from: null, to: null, left: false, text: p.mark === 'late' ? 'w drodze' : 'nie ma' };
     const from = p.joinedAt ?? t0;
     const to = p.leftAt ?? end;
-    const bits = [p.joinedAt ? `od ${hhmm(p.joinedAt)}` : '', p.leftAt ? `do ${hhmm(p.leftAt)}` : '', p.joinedAt && (p.fromRound ?? 1) > 1 ? `od rundy ${p.fromRound}` : '', p.leftAt ? `${setsOf(s, p.id)} ${pl(setsOf(s, p.id), 'seria', 'serie', 'serii')}` : ''].filter(Boolean);
+    const bits = [p.joinedAt ? `od ${hhmm(p.joinedAt)}` : '', p.leftAt ? `do ${hhmm(p.leftAt)}` : '', p.joinedAt && (p.fromRound ?? 1) > 1 ? `od ${p.fromEx ? 'serii' : 'rundy'} ${p.fromRound}` : '', p.leftAt ? `${setsOf(s, p.id)} ${pl(setsOf(s, p.id), 'seria', 'serie', 'serii')}` : ''].filter(Boolean);
     return { id: p.id, name: firstName(p.name), from: f(from), to: f(to), left: !!p.leftAt, text: bits.length ? bits.join(' · ') : 'całe zajęcia' };
   });
   return { rows, now: f(end), t0, t1 };
@@ -1091,6 +1156,8 @@ export interface LivePublic {
   /** Imiona w kolejności stacji startowych: `stations[i].start` to osoby, które zaczynały na stacji i. */
   teams?: { title: string; names: string[] }[];
   table?: { title: string; rows: { place: number; name: string; text: string }[] };
+  /** Rundy z poprzednich przejść obwodu (do kluczy odhaczania). */
+  base?: number;
   ended?: boolean;
   countdown: boolean;
   sound: boolean;
@@ -1099,8 +1166,7 @@ export interface LivePublic {
 export function publicView(s: LiveState, now: number): LivePublic {
   const act = active(s);
   const scr = s.screen;
-  const circuit = s.timer.mode === 'circuit';
-  const mode: LivePublic['mode'] = s.tab === 'list' ? 'list' : s.tab === 'timer' && !circuit ? 'timer' : s.stations.length ? 'stations' : 'timer';
+  const mode: LivePublic['mode'] = inList(s) ? 'list' : inCircuit(s) ? 'stations' : 'timer';
   const e = s.ex[s.exIdx];
   const last = s.results[s.results.length - 1];
   return {
@@ -1114,6 +1180,7 @@ export function publicView(s: LiveState, now: number): LivePublic {
       : {}),
     ...(s.teams?.show ? { teams: s.teams.groups.map((g, i) => ({ title: teamTitle(s.teams!.kind, g, i, {}).title, names: g.map((id) => firstName(person(s, id)?.name ?? '')).filter(Boolean) })) } : {}),
     ...(scr?.table && last ? { table: { title: last.title, rows: rank(last, s.people).map((r) => ({ place: r.place, name: r.name, text: r.text })) } } : {}),
+    ...(s.base ? { base: s.base } : {}),
     ...(s.phase === 'done' ? { ended: true } : {}),
     countdown: s.opts.countdown,
     sound: s.opts.sound,
@@ -1139,14 +1206,15 @@ export const tickKey = (exId: string, round: number) => `${exId}|${round}`;
 
 export function memberViews(s: LiveState, now: number): Record<string, LiveMine> {
   const out: Record<string, LiveMine> = {};
-  const circuit = s.tab !== 'list' && s.timer.mode === 'circuit' && s.stations.length > 0;
+  const circuit = inCircuit(s);
   const st = sharedNow(s.timer, s.clock, now);
   for (const p of s.people) {
     if (p.guest || p.mark !== 'in') continue;
-    const round = circuit ? st.round : s.setNo;
+    const round = circuit ? absRound(s, st.round) : s.setNo;
     const ids = circuit ? s.stations : s.ex.map((e) => e.id);
     const curEx = circuit ? s.stations[stationAt(s.start[p.id] ?? 0, st.shift, s.stations.length)] : s.ex[s.exIdx]?.id;
-    const canTick = s.self && s.phase === 'live' && !p.leftAt && !!curEx && (p.fromRound ?? 1) <= round && !effective(s, p.id, curEx, round).skip;
+    const waits = waitsFor(p, round, circuit ? undefined : curEx);
+    const canTick = s.self && s.phase === 'live' && !p.leftAt && !!curEx && !waits && !effective(s, p.id, curEx, round).skip;
     out[p.id] = {
       name: firstName(p.name),
       ...(circuit ? { start: s.start[p.id] ?? 0 } : {}),
@@ -1157,7 +1225,7 @@ export function memberViews(s: LiveState, now: number): Record<string, LiveMine>
       }),
       open: canTick ? [tickKey(curEx!, round)] : [],
       done: Object.entries(s.cells[p.id] ?? {}).flatMap(([exId, c]) => c.log.map((l) => tickKey(exId, l.r))),
-      ...(p.fromRound && p.fromRound > 1 ? { fromRound: p.fromRound } : {}),
+      ...(waits ? { fromRound: p.fromRound! - (circuit ? (s.base ?? 0) : 0) } : {}),
       ...(p.leftAt ? { left: true } : {}),
     };
   }
@@ -1189,6 +1257,23 @@ export function applyTicks(s: LiveState, ticks: Record<string, MemberTicks> | nu
   return next;
 }
 
+/** Uczestnik cofnął w telefonie swoje odhaczenie (`prev` → `got`): seria znika też u trenera. Serii trenera nie rusza. */
+export function dropTicks(s: LiveState, prev: Record<string, MemberTicks> | null | undefined, got: Record<string, MemberTicks> | null | undefined): LiveState {
+  if (!prev || !got || !s.self) return s;
+  let next = s;
+  for (const [pid, t] of Object.entries(got)) {
+    // pusty wiersz to nowe połączenie, a nie cofnięcie wszystkiego
+    if (!t.done || !person(s, pid)) continue;
+    for (const key of Object.keys(prev[pid]?.done ?? {})) {
+      const [exId, r] = key.split('|');
+      const round = Number(r);
+      if (key in t.done || !next.cells[pid]?.[exId]?.log.some((l) => l.r === round && l.by === 'self')) continue;
+      next = mapCell(next, pid, exId, (c) => ({ ...c, log: c.log.filter((l) => l.r !== round) }));
+    }
+  }
+  return next;
+}
+
 export interface BoardRow {
   id: string;
   name: string;
@@ -1205,9 +1290,9 @@ const agoText = (ms: number) => (ms < 20000 ? 'przed chwilą' : ms < 90000 ? `${
 
 /** Tablica grupy (87): kto skończył, kto stoi w miejscu, kto prosi o pomoc. Osoby wymagające uwagi na górze. */
 export function board(s: LiveState, ticks: Record<string, MemberTicks> | null | undefined, now: number): { rows: BoardRow[]; done: number; total: number } {
-  const circuit = s.timer.mode === 'circuit' && s.stations.length > 0;
+  const circuit = inCircuit(s);
   const st = sharedNow(s.timer, s.clock, now);
-  const round = circuit ? st.round : s.setNo;
+  const round = circuit ? absRound(s, st.round) : s.setNo;
   let done = 0;
   let total = 0;
   const rows = active(s).map((p): BoardRow => {
@@ -1264,6 +1349,8 @@ export interface MineNow {
 export function mineNow(pub: LivePublic, mine: LiveMine, pos: number, ticked: string[] = []): MineNow {
   const held = pub.clock.hold != null && pos >= pub.clock.hold - 1e-6;
   const st = sharedAt(pub.cfg, pos, held);
+  // sam stoper (EMOM, AMRAP, tabata): bez stacji i ćwiczenia, liczy się wspólny czas
+  if (pub.mode === 'timer' || (pub.mode !== 'list' && mine.start == null)) return { st, round: st.round, rounds: st.rounds, canTick: false, done: false };
   if (pub.mode === 'list' || mine.start == null) {
     const ex = mine.ex.find((e) => e.id === pub.list?.id);
     const round = pub.list?.set ?? 1;
@@ -1274,7 +1361,7 @@ export function mineNow(pub: LivePublic, mine: LiveMine, pos: number, ticked: st
   const n = Math.max(1, mine.ex.length);
   const cur = stationAt(mine.start, st.shift, n);
   const ex = mine.ex[cur];
-  const key = ex ? tickKey(ex.id, st.round) : undefined;
+  const key = ex ? tickKey(ex.id, st.round + (pub.base ?? 0)) : undefined;
   return { st, round: st.round, rounds: st.rounds, station: cur + 1, ex, next: mine.ex[stationAt(mine.start, st.shift + 1, n)], key, canTick: !!key && mine.open.includes(key) && !mine.left, done: !!key && (mine.done.includes(key) || ticked.includes(key)) };
 }
 

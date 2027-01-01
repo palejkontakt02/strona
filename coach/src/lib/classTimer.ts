@@ -284,8 +284,27 @@ export function nudge(cfg: SharedCfg, c: Clock, now: number, addSec: number): Cl
   return at(cfg, p, now, c.on);
 }
 
-/** Zmiana ustawień w trakcie: zegar zostaje, przelicza się tylko punkt zatrzymania. */
-export function reclock(cfg: SharedCfg, c: Clock, now: number): Clock {
+/** Obwód po zmianie długości pracy albo przerwy: to samo miejsce w programie (ta sama stacja i runda), inny czas. */
+function keepPlace(cfg: SharedCfg, prev: SharedCfg, c: Clock, now: number): Clock {
+  const pos = clockPos(c, now);
+  if (cfg.mode !== 'circuit' || prev.mode !== 'circuit' || pos <= 0) return c;
+  const a = normCircuit(prev.circuit);
+  const b = normCircuit(cfg.circuit);
+  if (a.work === b.work && a.rest === b.rest && a.rounds === b.rounds) return c;
+  const n = a.rounds * a.stations;
+  const ended = pos >= sharedTotal(prev) && !isWaiting(c, pos);
+  const k = Math.min(n - 1, Math.floor((isWaiting(c, pos) ? pos - 1e-3 : pos) / (a.work + a.rest)));
+  const into = pos - k * (a.work + a.rest);
+  // koniec obwodu: po dodaniu rundy stoper stoi i czeka na wznowienie
+  if (ended) return { pos: k * (b.work + b.rest) + b.work, at: now, on: false };
+  const inWork = isWaiting(c, pos) || into < a.work;
+  const next = k * (b.work + b.rest) + (isWaiting(c, pos) ? b.work : inWork ? Math.min(into, b.work - 1) : b.work + Math.min(into - a.work, b.rest));
+  return { pos: next, at: now, on: c.on, ...(isWaiting(c, pos) ? { hold: next } : {}) };
+}
+
+/** Zmiana ustawień w trakcie: zostaje to samo miejsce w programie (`prev` to ustawienia sprzed zmiany). */
+export function reclock(cfg: SharedCfg, c0: Clock, now: number, prev?: SharedCfg): Clock {
+  const c = prev ? keepPlace(cfg, prev, c0, now) : c0;
   const pos = clockPos(c, now);
   if (isWaiting(c, pos) && holdFor(cfg, pos) != null) return { ...c, pos, at: now };
   return at(cfg, pos, now, c.on);

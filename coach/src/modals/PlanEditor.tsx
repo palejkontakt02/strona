@@ -27,7 +27,7 @@ import { currentMax, rounderFor, type MaxSource } from '../lib/strength';
 import { planLoads } from '../lib/planLoads';
 import { fnum } from '../format';
 import { useStore } from '../data/store';
-import { fmtDay, uid } from '../format';
+import { fmtDay, plural, uid } from '../format';
 import { addDays, daysBetween, todayISO, weekStart } from '../lib/dates';
 
 /** Pierwsza wolna nazwa „Trening A/B/C…” w tygodniu (po usunięciu jednostki nie powstaje druga o tej samej nazwie). */
@@ -157,7 +157,7 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
     // przy błędzie zapisu edytor zostaje otwarty — zmiany nie przepadają
     // podopieczny w trakcie edycji odpuścił albo przeniósł trening — jego zmiany zostają (trener ich tu nie ruszał)
     const merged = m.isNew ? { plan: clean, kept: 0 } : keepClientChanges(m.plan, db.plans.find((x) => x.id === clean.id), clean);
-    const note = merged.kept ? ` Podopieczny w trakcie edycji zmienił ${merged.kept === 1 ? 'jeden trening' : `${merged.kept} treningi`} (odpuszczenie lub termin). Jego zmiany zostały.` : '';
+    const note = merged.kept ? ` Podopieczny w trakcie edycji zmienił ${merged.kept === 1 ? 'jeden trening' : `${merged.kept} ${plural(merged.kept, 'trening', 'treningi', 'treningów')}`} (odpuszczenie lub termin). Jego zmiany zostały.` : '';
     if (await apply([...savePlan(db, merged.plan), ...(m.alsoSave ?? []), ...(m.isNew || tpl ? [] : recordVersion(db, db.plans.find((x) => x.id === clean.id), merged.plan, 'Zmiany w edytorze planu'))], (clean.extra ? (only && focused ? `Zapisano „${focused.name}”${focused.date ? ` na ${fmtDay(focused.date)}` : ''}.` : 'Treningi poza planem zapisane.') : tpl ? 'Szablon zapisany.' : m.isNew ? 'Plan utworzony.' : 'Plan zapisany.') + note)) closeModal();
   };
 
@@ -226,7 +226,7 @@ export function PlanEditor({ m }: { m: Extract<ModalState, { kind: 'plan' }> }) 
             <input className="input pe-title" value={week.name} onChange={(e) => upd((d) => void (d.weeks[wi].name = e.target.value))} aria-label="Nazwa tygodnia" />
             {!open.has(week.id) && (
               <span className="muted small hide-mobile">
-                {week.workouts.length} {week.workouts.length === 1 ? 'trening' : 'treningi'}: {week.workouts.map((k) => k.name).join(', ')}
+                {week.workouts.length} {plural(week.workouts.length, 'trening', 'treningi', 'treningów')}: {week.workouts.map((k) => k.name).join(', ')}
               </span>
             )}
             <span className="grow" />

@@ -6,6 +6,7 @@ import { useStore } from '../data/store';
 import { fmtDay, plural } from '../format';
 import { addDays, todayISO, weekStart } from '../lib/dates';
 import { currentPlan, nextWorkout } from '../lib/plan';
+import { recordVersion } from '../lib/planHistory';
 import { LIGHTER_LABEL, LIGHTER_MODES, lighterBlocked, lighterPreview, lighterWeekPlan, pickWeek, type LighterMode, type WeekPick } from '../lib/lighterWeek';
 import { Modal, Seg, Tag } from './ui';
 
@@ -52,7 +53,10 @@ export function LighterWeekModal({ clientIds, plan: fixed, onClose, initial }: {
   const save = async () => {
     if (!ok.length) return toast(single ? `Nie da się: ${targets[0]?.blocked ?? 'brak planu'}.` : 'Żadna z zaznaczonych osób nie ma pasującego tygodnia.');
     const at = new Date().toISOString();
-    const changes: Change[] = ok.flatMap((t) => savePlan(db, lighterWeekPlan(t.plan!, t.wi!, mode, at)));
+    const changes: Change[] = ok.flatMap((t) => {
+      const next = lighterWeekPlan(t.plan!, t.wi!, mode, at);
+      return [...savePlan(db, next), ...recordVersion(db, t.plan!, next, `${LIGHTER_LABEL}: ${next.weeks[t.wi!].name}`)];
+    });
     const before = ok.map((t) => t.plan!);
     const msg = single
       ? `${ok[0].plan!.weeks[ok[0].wi!].name}: ${LIGHTER_LABEL.toLowerCase()} (${{ sets: 'mniej serii', load: 'lżejszy ciężar', both: 'mniej serii i ciężaru' }[mode]}).`

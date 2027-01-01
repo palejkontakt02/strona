@@ -7,6 +7,7 @@ import type { Plan, TrainerNotes } from '../domain';
 import { put, del, type Change, type Db } from '../data/db';
 import { uid } from '../format';
 import { compareWeeks } from './planCompare';
+import { keepClientChanges } from './planMerge';
 
 export interface PlanVersion {
   id: string;
@@ -30,7 +31,33 @@ const strip = (p: Plan): Plan => {
   return rest as Plan;
 };
 /** Treść planu bez pól, które zmieniają się przy każdym zapisie. */
-const body = (p: Plan) => JSON.stringify({ ...strip(p), updatedAt: undefined, active: undefined, autoStart: undefined });
+const body = (p: Plan) => canon({ ...strip(p), updatedAt: undefined, active: undefined, autoStart: undefined });
+/** Zapis niezależny od kolejności pól (baza oddaje je w innej kolejności niż przeglądarka) i od pustych pól. */
+function canon(v: unknown): string {
+  return JSON.stringify(v, (_k, x) => (x === null ? undefined : x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+}
+/** To, co układa trener: nazwa, start i tygodnie, bez odpuszczeń i przeniesień (te dochodzą w trakcie, także od podopiecznego). */
+const content = (p: Plan, movedIds: Set<string>) =>
+  canon({
+    name: p.name.replace(/\s+/g, ' ').trim(),
+    notes: p.notes || undefined,
+    startDate: p.startDate,
+    weeks: p.weeks.map((w) => ({
+      ...w,
+      name: w.name.replace(/\s+/g, ' ').trim(),
+      workouts: w.workouts.map(({ skipped: _s, unskipped: _u, redoFrom: _r, moved: _m, ...k }) => ({
+        ...k,
+        ...(movedIds.has(k.id) ? { date: undefined, day: undefined } : {}),
+        name: k.name.replace(/\s+/g, ' ').trim(),
+        exercises: k.exercises.map((e) => ({ ...e, name: e.name.replace(/\s+/g, ' ').trim() })),
+      })),
+    })),
+  });
+/** Czy wersja odpowiada obecnemu planowi (plan mógł się zmienić poza historią: cofnięcie, arkusz, zmiana nazwy w bibliotece). */
+export const isCurrentVersion = (plan: Plan, v: Pick<PlanVersion, 'plan'>) => {
+  const movedIds = new Set([plan, v.plan].flatMap((p) => p.weeks.flatMap((w) => w.workouts.filter((k) => k.moved).map((k) => k.id))));
+  return content(plan, movedIds) === content(v.plan, movedIds);
+};
 
 /** Wersje planu od najnowszej (pierwsza = obecna). */
 export function versionsOf(db: Pick<Db, 'trainer_notes'>, planId: string): PlanVersion[] {
@@ -52,6 +79,9 @@ export function recordVersion(db: Pick<Db, 'trainer_notes'>, before: Plan | null
     const earlier = before.updatedAt && before.updatedAt < now ? before.updatedAt : new Date(new Date(now).getTime() - 1000).toISOString();
     list.push({ id: uid(), at: earlier, label: 'Wcześniejsza wersja planu', plan: strip(before) });
   }
+  // plan zmienił się po ostatnim wpisie inną drogą: stan sprzed tej zmiany też trafia do historii (inaczej by przepadł)
+  else if (before && list[0] && !isCurrentVersion(before, list[0]))
+    list.unshift({ id: uid(), at: new Date(Math.max(new Date(list[0].at).getTime() + 1, new Date(now).getTime() - 1000)).toISOString(), label: 'Stan planu przed kolejną zmianą', plan: strip(before) });
   list.unshift({ id: uid(), at: now, label, plan: strip({ ...after, updatedAt: now }) });
   return [put('trainer_notes', { id: rowId(after.id), clientId: HISTORY_CLIENT, planHistory: list.slice(0, MAX_VERSIONS) })];
 }
@@ -61,10 +91,24 @@ export function dropHistory(db: Pick<Db, 'trainer_notes'>, planId: string): Chan
   return db.trainer_notes.some((n) => n.id === rowId(planId)) ? [del('trainer_notes', rowId(planId))] : [];
 }
 
-/** Plan po przywróceniu wersji: treść z wersji, a stan „aktywny”, arkusz i bieżące przejście zostają z obecnego. */
+/**
+ * Plan po przywróceniu wersji: treść z wersji, a stan „aktywny”, arkusz i bieżące przejście zostają z obecnego.
+ * Odpuszczenia i powtórki tygodnia też są z obecnego planu: to zdarzenia, nie treść (inaczej odpuszczony trening wracałby jako zaległy).
+ */
 export function restoredPlan(current: Plan, v: PlanVersion): Plan {
-  return { ...structuredClone(v.plan), id: current.id, clientId: current.clientId, active: current.active, autoStart: current.autoStart, gsheet: current.gsheet, passFrom: current.passFrom, passFromAt: current.passFromAt };
+  const now = new Map(current.weeks.flatMap((w) => w.workouts).map((k) => [k.id, k] as const));
+  const weeks = structuredClone(v.plan.weeks).map((w) => ({
+    ...w,
+    workouts: w.workouts.map((k) => {
+      const c = now.get(k.id);
+      return c ? { ...k, skipped: c.skipped, unskipped: c.unskipped, redoFrom: c.redoFrom } : k;
+    }),
+  }));
+  return { ...structuredClone(v.plan), weeks, id: current.id, clientId: current.clientId, active: current.active, autoStart: current.autoStart, gsheet: current.gsheet, passFrom: current.passFrom, passFromAt: current.passFromAt };
 }
+
+/** Plan po „Cofnij”: stan sprzed zmiany, ale z tym, co podopieczny zrobił w międzyczasie (odpuszczenie, inny termin). */
+export const undonePlan = (before: Plan, after: Plan, current: Plan | undefined): Plan => keepClientChanges(after, current, before).plan;
 
 export interface VersionDiffRow {
   /** „Tydz. 6 · A – Siła dół”. */

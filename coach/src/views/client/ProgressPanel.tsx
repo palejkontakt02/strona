@@ -17,6 +17,7 @@ import { buildReport, MAX_PICKS, monthTitle, monthWeights, nextMonthPlan, report
 import { painFrom, painSeries, painSites } from '../../lib/painSite';
 import { applyFix, decisionOf, FIX_WEEKS, openPlateaus, plateauFixes, plateaus, schemeOf, withDecision, type FixKind, type Plateau } from '../../lib/plateau';
 import { nextWorkout } from '../../lib/plan';
+import { recordVersion } from '../../lib/planHistory';
 import { kgPl, liftKey, liftList, mainLifts, type RangeKey } from '../../lib/progressBase';
 import { MUSCLE_LABEL, musclesOf } from '../../lib/progressMuscles';
 import { progressScore, snapshot, threeAnswers } from '../../lib/progressTrend';
@@ -181,7 +182,7 @@ function PlateauCard({ p, client }: { p: Plateau; client: Client }) {
     const before = plan;
     const beforeClient = client;
     const d = decisionOf(p, used, first(profile.name));
-    const changes: Change[] = [...savePlan(db, r.plan), put('clients', { ...client, plateau: withDecision(client.plateau, d) })];
+    const changes: Change[] = [...savePlan(db, r.plan), ...recordVersion(db, plan, r.plan, `${p.name}: zmiana na zastój`), put('clients', { ...client, plateau: withDecision(client.plateau, d) })];
     if (!(await apply(changes))) return;
     toast(`${p.name}: zmiana wpisana do planu (${r.changed} ${plural(r.changed, 'jednostka', 'jednostki', 'jednostek')}). Podopieczny zobaczy ją w Postępach.`, {
       label: 'Cofnij',

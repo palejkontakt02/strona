@@ -1,4 +1,5 @@
 import { Term } from './Term';
+import { plural } from '../format';
 import { SESSION_KIND_LABEL, sessionKind } from '../lib/dataColors';
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Plan, PlanWorkout, RunProfile, TrainingSession } from '../domain';
@@ -648,7 +649,7 @@ function GridTable({
               <tr key={`${r.key}-block`} className="ptab-blockhead">
                 <th colSpan={(stack ? 1 : 2) + (noRest ? 0 : 1) + (cols.length + (side ? 1 : 0)) * span} scope="rowgroup">
                   <span className="ptab-blockhead-txt">
-                    <span className="ex-label">{bk}</span> {size === 2 ? 'Superseria' : size === 3 ? 'Triseria' : `Obwód`}: {size} ćwiczenia na zmianę{roundRest ? ` · przerwa po rundzie ${roundRest}` : ''}
+                    <span className="ex-label">{bk}</span> {size === 2 ? 'Superseria' : size === 3 ? 'Triseria' : `Obwód`}: {size} {plural(size, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} na zmianę{roundRest ? ` · przerwa po rundzie ${roundRest}` : ''}
                   </span>
                   <Term id="superseria" athleteOnly />
                 </th>

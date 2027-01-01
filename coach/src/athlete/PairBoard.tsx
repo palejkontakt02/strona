@@ -6,7 +6,7 @@ import { useStore } from '../data/store';
 import { fnum } from '../format';
 import { fmtLast, lastExerciseLog, workIndex } from '../lib/lastResult';
 import { pinnedApplies, pinnedOver, type RecentEx } from '../lib/liveCoach';
-import { fmtClock, nextTurn, pairNext, pairProgress, pairTarget, pairVariant, type PairTarget } from '../lib/pairView';
+import { fmtClock, midName, nextTurn, pairNext, pairProgress, pairTarget, pairVariant, type PairTarget } from '../lib/pairView';
 import { num } from '../lib/parse';
 import { loadPerOf, runBlocks, type Run } from '../lib/run';
 import { loadStep, stepLoad } from '../lib/strength';
@@ -401,7 +401,7 @@ export function PairBoard({
               <div className="pb-hint">
                 <span className="muted small">Podpowiedź</span>
                 <p>
-                  {active.first} skończy serię, wtedy {nx.first} wchodzi na: {nx.target.name.toLowerCase()}.
+                  {active.first} skończy serię, wtedy {nx.first} wchodzi na: {midName(nx.target.name)}.
                 </p>
               </div>
             );

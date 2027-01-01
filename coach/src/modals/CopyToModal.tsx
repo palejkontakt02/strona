@@ -3,7 +3,7 @@ import { Field, Modal, Seg, Tag } from '../components/ui';
 import type { Client, Plan, PlanWorkout } from '../domain';
 import { addExtraWorkout, clientById, plansOf, savePlan, sessionsOf } from '../data/ops';
 import { useStore } from '../data/store';
-import { fmtDate, fmtDay } from '../format';
+import { fmtDate, fmtDay, plural } from '../format';
 import { nextMonday } from '../lib/analytics';
 import { addDays, todayISO, weekStart } from '../lib/dates';
 import { planSequence } from '../lib/plan';
@@ -66,13 +66,13 @@ export function CopyToModal({ client, plan, workout, onClose }: { client: Client
       if (when === 'Na dzień' && (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < today)) return toast('Wybierz dzień od dziś.');
       const date = when === 'Na dzień' ? day : undefined;
       const k = { ...copyWorkout(one, src, dstMax, opts, override), day: undefined, date, assignedAt: date ? today : undefined };
-      if (await apply(addExtraWorkout(db, dst.id, k), `Skopiowano „${k.name}”: ${dst.name}${date ? ` na ${fmtDay(date)}` : ''}${manual ? `. Ciężar do wpisania: ${manual} ${manual === 1 ? 'ćwiczenie' : 'ćwiczenia'}` : ''}.`)) onClose();
+      if (await apply(addExtraWorkout(db, dst.id, k), `Skopiowano „${k.name}”: ${dst.name}${date ? ` na ${fmtDay(date)}` : ''}${manual ? `. Ciężar do wpisania: ${manual} ${plural(manual, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}` : ''}.`)) onClose();
       return;
     }
     if (!plan) return;
     const has = plansOf(db, dst.id).length > 0;
     const out = copyPlanTo(plan, dst.id, src, dstMax, opts, today, active || !has, weekStart(start || today), override);
-    if (await apply(savePlan(db, out), `Plan „${out.name}” skopiowany: ${dst.name}, start ${fmtDate(out.startDate)}${manual ? `. Ciężar do wpisania: ${manual} ${manual === 1 ? 'ćwiczenie' : 'ćwiczenia'}` : ''}.`)) onClose();
+    if (await apply(savePlan(db, out), `Plan „${out.name}” skopiowany: ${dst.name}, start ${fmtDate(out.startDate)}${manual ? `. Ciężar do wpisania: ${manual} ${plural(manual, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}` : ''}.`)) onClose();
   };
 
   return (

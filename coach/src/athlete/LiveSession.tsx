@@ -19,7 +19,7 @@ import { PreWorkoutCard } from './PreWorkoutCard';
 import { PairBoard, type PairRest } from './PairBoard';
 import { ModeTimer } from './ModeTimer';
 import { sendLive } from './liveCmd';
-import { sharedRestTargets } from '../lib/pairView';
+import { pairProgress, sharedRestTargets } from '../lib/pairView';
 
 /**
  * Ten sam trening co partner: jednostka z planu partnera przeliczona na historię tej osoby
@@ -494,7 +494,9 @@ export function PairLive({ people: initial, onExit }: { people: { clientId: stri
   const progress = (id: string) => {
     const r = loadRun(id, 'live');
     if (!r) return null;
-    return { d: r.ex.reduce((a, e) => a + e.sets.filter((x) => x.done).length, 0), t: r.ex.reduce((a, e) => a + e.sets.length, 0) };
+    // serie robocze, tak samo jak w odtwarzaczu i na pasku „W toku”; `any` liczy też rozgrzewkę (pytanie przy wyjściu)
+    const w = pairProgress(r);
+    return { d: w.done, t: w.total, any: r.ex.some((e) => e.sets.some((x) => x.done)) };
   };
   const finished = (id: string) => {
     const rest = left.filter((x) => x !== id);
@@ -568,7 +570,7 @@ export function PairLive({ people: initial, onExit }: { people: { clientId: stri
         <button
           className="btn btn-ghost btn-sm"
           onClick={async () => {
-            if (left.length && left.some((id) => progress(id)?.d) && !(await ask('Wyjść do panelu? Treningi w toku zostaną na pasku „W toku”.', { confirm: 'Wyjdź', danger: false }))) return;
+            if (left.length && left.some((id) => progress(id)?.any) && !(await ask('Wyjść do panelu? Treningi w toku zostaną na pasku „W toku”.', { confirm: 'Wyjdź', danger: false }))) return;
             onExit();
           }}
         >

@@ -21,7 +21,7 @@ export function ClassLiveCard({ client }: { client: Client }) {
 function OwnClassLive({ client }: { client: Client }) {
   const [got, setGot] = useState<(LiveRead & { at: number }) | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [local, setLocal] = useState<{ done: string[]; help?: boolean; hard?: boolean }>({ done: [] });
+  const [local, setLocal] = useState<{ done: string[]; off?: string[]; help?: boolean; hard?: boolean }>({ done: [] });
   const [sound, setSound] = useState(false);
   const [note, setNote] = useState('');
   const last = useRef({ step: -1, done: false });
@@ -56,8 +56,9 @@ function OwnClassLive({ client }: { client: Client }) {
   const view = useMemo(() => {
     if (!got) return null;
     const c: Clock = { pos: got.pub.clock.pos, at: got.at, on: got.pub.clock.on, ...(got.pub.clock.hold != null ? { hold: got.pub.clock.hold } : {}) };
-    return mineNow(got.pub, got.mine, clockPos(c, now), [...Object.keys(got.ticks.done ?? {}), ...local.done]);
-  }, [got, now, local.done]);
+    const off = (k: string) => !local.off?.includes(k);
+    return mineNow(got.pub, { ...got.mine, done: got.mine.done.filter(off) }, clockPos(c, now), [...Object.keys(got.ticks.done ?? {}).filter(off), ...local.done]);
+  }, [got, now, local.done, local.off]);
 
   // sygnał zmiany odcinka (po włączeniu dźwięku dotknięciem: przeglądarka inaczej go nie odtworzy)
   useEffect(() => {
@@ -70,7 +71,7 @@ function OwnClassLive({ client }: { client: Client }) {
 
   if (!got || !view) return null;
   const { pub, mine } = got;
-  const list = pub.mode === 'list' || mine.start == null;
+  const list = pub.mode === 'list';
   const st = view.st;
   const started = pub.clock.on || pub.clock.pos > 0;
   const rest = list && pub.list?.rest != null ? Math.max(0, Math.ceil(pub.list.rest - (now - got.at) / 1000)) : 0;
@@ -88,8 +89,9 @@ function OwnClassLive({ client }: { client: Client }) {
     if (!view.key) return;
     const key = view.key;
     const on = !view.done;
-    setLocal((x) => ({ ...x, done: on ? [...x.done, key] : x.done.filter((k) => k !== key) }));
-    void send({ key, on }, () => setLocal((x) => ({ ...x, done: x.done.filter((k) => k !== key) })));
+    const flip = (to: boolean) => setLocal((x) => ({ ...x, done: to ? [...x.done.filter((k) => k !== key), key] : x.done.filter((k) => k !== key), off: to ? (x.off ?? []).filter((k) => k !== key) : [...(x.off ?? []), key] }));
+    flip(on);
+    void send({ key, on }, () => flip(!on));
   };
   const waits = mine.fromRound != null && mine.fromRound > view.round;
   return (
@@ -117,7 +119,7 @@ function OwnClassLive({ client }: { client: Client }) {
       {mine.left ? (
         <p className="muted">Trener zapisał Twoje wyjście z zajęć. To, co było zrobione, jest w historii.</p>
       ) : waits ? (
-        <p className="muted">Dołączasz od rundy {mine.fromRound}. Do tego czasu rozgrzej się spokojnie.</p>
+        <p className="muted">Dołączasz od {list ? 'serii' : 'rundy'} {mine.fromRound}. Do tego czasu rozgrzej się spokojnie.</p>
       ) : view.ex ? (
         <div className="gl-me-now">
           <span className="small muted">{view.station ? `Twoja stacja: ${view.station}` : 'Twoje ćwiczenie'}</span>
