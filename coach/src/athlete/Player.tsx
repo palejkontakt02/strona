@@ -1,3 +1,6 @@
+import { OwnFilmButton } from '../components/OwnFilm';
+import { SendMarkButton } from '../components/SendMark';
+import { isUploadedFilm } from '../lib/offlineFilms';
 import { safeUrl } from '../format';
 import { SetCommentCard } from './SetCommentCard';
 import { useTrainerProfile } from '../data/trainerProfile';
@@ -1443,6 +1446,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
               <button type="button" className={`btn btn-ghost btn-sm ex-tool${cuesOpen.has(k) ? ' is-on' : ''}`} aria-expanded={cuesOpen.has(k)} onClick={() => setCuesOpen((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; })}>
                 ⓘ Jak wykonać
               </button>
+            ) : isUploadedFilm(e.video) ? (
+              <OwnFilmButton film={e.video!} name={e.name} className="btn btn-ghost btn-sm ex-tool" />
             ) : safeUrl(e.video) ? (
               <a className="btn btn-ghost btn-sm ex-tool" href={safeUrl(e.video)} target="_blank" rel="noreferrer">
                 <Icon name="play" size={16} /> Jak wykonać
@@ -1466,6 +1471,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
         {lib?.cues && cuesOpen.has(k) && (
           <div className="ex-cues" role="note">
             <p className="pre small">{lib.cues}</p>
+            {isUploadedFilm(e.video) && <OwnFilmButton film={e.video!} name={e.name} className="btn btn-ghost btn-sm" />}
             {safeUrl(e.video) && (
               <a className="btn btn-ghost btn-sm" href={safeUrl(e.video)} target="_blank" rel="noreferrer">
                 <Icon name="play" size={16} /> Film
@@ -2049,6 +2055,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
           onHold={holdFor}
           onAddSet={() => addSet(block)}
           onFinish={() => void openFinish()}
+          marks={!trainer && !editing}
           finishLabel={editing ? 'Zapisz zmiany' : 'Zakończ trening'}
           renderRpe={(k, i) => {
             const st = run.ex[k].sets[i];
@@ -2120,6 +2127,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
           <span className="muted small">Dalej</span> {blockName(blocks[bi + 1])}
         </div>
       )}
+      {!trainer && !editing && !focus && doneSets > 0 && <SendMarkButton where="phone" sub={`${doneSets} ${plural(doneSets, 'seria', 'serie', 'serii')}, pójdą do trenera po zakończeniu`} />}
       {!focus && !last && (
         <button className="btn btn-ghost btn-block finish-early" onClick={() => void openFinish()}>
           {editing ? 'Zapisz zmiany' : workLeft > 0 ? `Zakończ trening (jeszcze ${workLeft} ${plural(workLeft, 'seria', 'serie', 'serii')})` : 'Zakończ trening'}

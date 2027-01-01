@@ -1,5 +1,8 @@
 import { Sheet } from '../components/Sheet';
 import { Icon } from '../components/ui';
+import { NoNet, OwnFilm } from '../components/OwnFilm';
+import { useOnline } from '../components/OfflineBadge';
+import { ownFilm } from '../lib/offlineFilms';
 import { safeUrl } from '../format';
 import { parseVideoLink } from '../lib/welcomeVideo';
 import { WelcomePlayer } from './WelcomeVideo';
@@ -35,7 +38,9 @@ export function ExHelpSheet({
   /** Brak filmu i wskazówek: pytanie do trenera. */
   onAsk?: () => void;
 }) {
-  const url = safeUrl(video);
+  const film = ownFilm(video);
+  const online = useOnline();
+  const url = film ?? safeUrl(video);
   const playable = url ? parseVideoLink(url) : null;
   const lines = (cues ?? '')
     .split(/\n+/)
@@ -46,8 +51,13 @@ export function ExHelpSheet({
   return (
     <Sheet label={`Film i wskazówka: ${name}`} onClose={onClose}>
       <div className="exh">
+        {!online && <NoNet />}
         <h2 className="exh-title">{name}</h2>
-        {playable ? (
+        {film ? (
+          <OwnFilm film={film} title={`Film: ${name}`} />
+        ) : url && !online ? (
+          <p className="muted small">Film z YouTube albo Vimeo obejrzysz, gdy wróci sieć.</p>
+        ) : playable ? (
           <WelcomePlayer url={url!} title={`Film: ${name}`} />
         ) : url ? (
           <a className="btn btn-secondary btn-block" href={url} target="_blank" rel="noreferrer">

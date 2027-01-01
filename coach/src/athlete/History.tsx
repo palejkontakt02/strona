@@ -10,6 +10,9 @@ import '../styles/historia-os.css';
 import { gapRange, HISTORY_FILTERS, historyTimeline, type HistoryFilter } from '../lib/historyTimeline';
 import { Sheet } from '../components/Sheet';
 import { LocationTag } from '../components/location';
+import { SendMark } from '../components/SendMark';
+import { SessionMark } from '../components/SessionMark';
+import { whereIs } from '../lib/queueView';
 import { Icon } from '../components/ui';
 import { RefComment, RefThread } from '../components/RefComment';
 import type { Appointment, TrainingSession } from '../domain';
@@ -194,6 +197,8 @@ export function History({ clientId, onEdit, onRepeat, onTrainer, onUndo, canUndo
 
 /** Wiersz treningu na osi czasu historii. */
 function HistRow({ s, record, withTrainer, plain, onOpen }: { s: TrainingSession; record?: string; withTrainer: boolean; plain?: boolean; onOpen: () => void }) {
+  const { unsent, rejected } = useStore();
+  const here = plain && whereIs(`sessions:${s.id}`, unsent, rejected) === 'phone';
   return (
     <button className="hist-item" onClick={onOpen}>
       <span className="hist-date">
@@ -217,6 +222,7 @@ function HistRow({ s, record, withTrainer, plain, onOpen }: { s: TrainingSession
         )}
         {s.stoppedForPain && <span className="sb-stop small">{stoppedLabel(s)}</span>}
       </span>
+      {here && <span role="img" aria-label="Zapisane w telefonie, czeka na wysłanie"><SendMark where="phone" /></span>}
       <span className="wo-go"><Icon name="chevR" size={16} /></span>
     </button>
   );
@@ -275,6 +281,7 @@ export function SessionSheet({
             </button>
           </span>
         </div>
+        {plain && live && <SessionMark sessionId={s.id} sets={s.exercises.reduce((a, e) => a + (e.setsLog ?? []).filter((x) => !x.warmup).length, 0)} />}
         {s.stoppedForPain && (
           <div className="sb-stop-box" role="note">
             <b>{plain ? 'Przerwałeś trening z powodu bólu' : 'Trening przerwany z powodu bólu'}</b>

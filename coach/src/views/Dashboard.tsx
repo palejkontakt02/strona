@@ -59,6 +59,9 @@ import { UrgentDashCard } from "./UrgentList";
 import { StartPendingCard } from "../components/StartChecklist";
 import { ProgressDashCard } from "./ProgressBoard";
 import { MonthGoalsCard } from "./MonthGoals";
+import { CloseDayCard } from "./dash/CloseDay";
+import { DayPocketCard } from "./dash/DayPocket";
+import { DayNoteHero } from "./calendar/DayNote";
 
 /** Zgodność z zapytaniem CSS (np. telefon) — aktualizowana przy zmianie rozmiaru okna. */
 export function useMedia(query: string): boolean {
@@ -310,6 +313,15 @@ export function Dashboard() {
         toMin(a.time) + (a.duration || 60) > nowMin,
     )
   )?.id;
+
+  // notatka na dziś, a pod nią: zamknięcie dnia i „cały dzień w kieszeni”
+  const dayTop = (
+    <>
+      <DayNoteHero date={today} appts={todayAppts} nowMin={nowMin} />
+      <CloseDayCard nowMin={nowMin} />
+      <DayPocketCard />
+    </>
+  );
 
   const todayCard = (
     <Card
@@ -1489,6 +1501,7 @@ export function Dashboard() {
         <div className="dash-stack">
           <BackupReminder onOpen={() => openModal({ kind: "data" })} />
           <WeekReviewCard />
+          {dayTop}
           {todayCard}
           <AttentionCard limit={4} />
           <SheetPendingCard />
@@ -1600,6 +1613,7 @@ export function Dashboard() {
           <div className="dash-col dash-col-main">
             <BackupReminder onOpen={() => openModal({ kind: "data" })} />
             <WeekReviewCard />
+            {dayTop}
             {todayCard}
             <SheetPendingCard />
             <UrgentDashCard />

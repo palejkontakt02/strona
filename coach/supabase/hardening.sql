@@ -5417,3 +5417,19 @@ end $$;
 revoke execute on function public.push_on_sessions() from public, anon, authenticated;
 
 notify pgrst, 'reload schema';
+
+-- 73. Filmy trenera do ćwiczeń („Trening gotowy bez internetu”). Można uruchomić ponownie.
+-- ------------------------------------------------------------------------------------------------
+--     Trener wgrywa własny film w oknie ćwiczenia; plik trafia do koszyka „set-videos” (sekcja 12), do folderu
+--     „biblioteka”. Folder nie należy do żadnego podopiecznego, więc dotychczasowe reguły go nie obejmują:
+--     tu dochodzi sam ODCZYT dla podopiecznych z powiązanym kontem i dla zespołu. Wgrywa i kasuje tylko trener
+--     (reguła set_videos_trainer). Nagrania podopiecznych zostają tak prywatne jak dotąd.
+drop policy if exists set_videos_library_read on storage.objects;
+create policy set_videos_library_read on storage.objects for select to authenticated
+  using (
+    bucket_id = 'set-videos'
+    and (storage.foldername(name))[1] = 'biblioteka'
+    and (exists (select 1 from public.my_client_ids()) or (select public.is_staff()))
+  );
+
+notify pgrst, 'reload schema';

@@ -39,6 +39,8 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
   const [quick, setQuick] = useState((!!m.quick || !canEdit) && !!m.appt);
   const { profile, save: saveProfile } = useTrainerProfile();
   const editing = m.appt;
+  // własne godziny dni: podpowiedź omija też przerwy i czas prywatny; bez nich zostaje dotychczasowa podpowiedź
+  const blocksFor = (d: string) => (profile.workHours?.week ? blockAppts(profile.blocks, d, d) : []);
   const [clientId, setClientId] = useState(editing?.clientId ?? m.clientId ?? '');
   // nowa wizyta bez dnia: dziś, chyba że dziś nie ma już wolnej godziny (wieczorem) — wtedy jutro
   const [date, setDate] = useState(() => {
@@ -46,7 +48,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
     const t = todayISO();
     if (m.time) return t;
     const now = new Date();
-    return firstFreeHour(db.appointments, t, 60, { nowMin: now.getHours() * 60 + now.getMinutes() }) ? t : addDays(t, 1);
+    return firstFreeHour([...db.appointments, ...blocksFor(t)], t, 60, { nowMin: now.getHours() * 60 + now.getMinutes(), wh: profile.workHours }) ? t : addDays(t, 1);
   });
   // nowa wizyta bez wskazanej godziny: zwyczaj klienta albo pierwsza wolna pełna godzina (7–20) — dopóki trener jej nie zmieni
   const autoSlot = !editing && !m.time;
@@ -54,7 +56,7 @@ export function ApptModal({ m }: { m: Extract<ModalState, { kind: 'appt' }> }) {
   const slotTouched = useRef(false);
   const slotFor = (cid: string, d: string) => {
     const now = new Date();
-    return suggestSlot(db.appointments, cid, d, d === todayISO() ? now.getHours() * 60 + now.getMinutes() : undefined);
+    return suggestSlot([...db.appointments, ...blocksFor(d)], cid, d, d === todayISO() ? now.getHours() * 60 + now.getMinutes() : undefined, profile.workHours);
   };
   const [initialSlot] = useState(() => (autoSlot ? slotFor(m.clientId ?? '', date) : null));
   const [time, setTime] = useState(editing?.time ?? m.time ?? initialSlot?.time ?? '17:00');

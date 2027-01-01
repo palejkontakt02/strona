@@ -1,3 +1,4 @@
+import { SendMarkButton } from '../components/SendMark';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Sheet } from '../components/Sheet';
 import { Icon } from '../components/ui';
@@ -187,6 +188,8 @@ export interface FocusProps {
   onAddSet: () => void;
   onFinish: () => void;
   finishLabel: string;
+  /** Mały znak przy zaliczonej serii: jest w telefonie, do trenera pójdzie po zakończeniu (podopieczny). */
+  marks?: boolean;
   /** Pole RPE z odtwarzacza (ta sama skala i kolory co w tabeli serii). */
   renderRpe: (k: number, i: number) => ReactNode;
   /** Dotychczasowy widok bloku (cardio: czas, dystans, tętno), gdy bloku nie da się pokazać dużymi liczbami. */
@@ -305,9 +308,12 @@ export function PlayerFocus(p: FocusProps) {
                   </span>
                 ))}
               </span>
-              <button type="button" className="link small" onClick={() => void undo()}>
-                Cofnij
-              </button>
+              <span className="row-inline">
+                <button type="button" className="link small" onClick={() => void undo()}>
+                  Cofnij
+                </button>
+                {p.marks && <SendMarkButton where="phone" compact />}
+              </span>
             </div>
             <label className="pf-rpe">
               <span>RPE tej serii (1 do 10)</span>
@@ -360,6 +366,7 @@ export function PlayerFocus(p: FocusProps) {
                       <span className="muted">{s.warmup ? 'rozgrz.' : `seria ${run.ex[k].sets.slice(0, i + 1).filter((x) => !x.warmup).length}`}</span>
                       <b>{setTargetText(s, p.noLoad(k)) || 'zrobione'}</b>
                       {s.rpe.trim() && <span className="muted">RPE {commaNum(s.rpe)}</span>}
+                      {p.marks && <span className="pf-mark"><SendMarkButton where="phone" compact /></span>}
                     </li>
                   ) : null,
                 )}

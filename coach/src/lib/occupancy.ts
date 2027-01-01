@@ -1,6 +1,6 @@
 import type { Appointment, ISODate } from '../domain';
 import { addDays } from './dates';
-import { busyOn, freeSlots, hoursOn, type Span, type WorkHours } from './freeSlots';
+import { busyOn, freeSlots, spansOn, type Span, type WorkHours } from './freeSlots';
 
 /* Obłożenie tygodnia: ile godzin pracy zajmują wizyty w każdym dniu i gdzie są największe wolne okna. */
 
@@ -38,11 +38,14 @@ export function weekLoad(visits: Busy[], blocks: Busy[], monday: ISODate, wh?: W
   const days: DayLoad[] = [];
   for (let i = 0; i < 7; i++) {
     const date = addDays(monday, i);
-    const h = hoursOn(date, wh);
+    const spans = spansOn(date, wh);
     const onLeave = !!opts.off && date >= opts.off.from && date <= opts.off.to;
-    if (!h || onLeave) continue;
-    const work = Math.max(0, h.to - h.from - overlap(busyOn(blocks, date), h));
-    const busy = Math.min(work, overlap(busyOn(visits, date), h));
+    if (!spans.length || onLeave) continue;
+    const sum = (f: (s: Span) => number) => spans.reduce((a, s) => a + f(s), 0);
+    const off = busyOn(blocks, date);
+    const taken = busyOn(visits, date);
+    const work = Math.max(0, sum((h) => h.to - h.from - overlap(off, h)));
+    const busy = Math.min(work, sum((h) => overlap(taken, h)));
     const windows = opts.from && date < opts.from ? [] : freeSlots([...visits, ...blocks], date, wh, { min: minWindow, notBefore: date === opts.from ? opts.nowMin : undefined });
     days.push({ date, work, busy, windows });
   }

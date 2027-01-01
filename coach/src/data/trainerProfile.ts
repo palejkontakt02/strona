@@ -3,6 +3,7 @@ import { normalizeProfile } from '../lib/trainerProfile';
 import { PRIVATE_KEYS, isMissingTable, mergeProfile, normalizePrivate, privateChanged, publicChanged, splitProfile, type TrainerPrivate } from '../lib/trainerPrivate';
 import type { MonthGoals } from '../lib/monthGoals';
 import type { TravelTable } from '../lib/hourlyRate';
+import { withDayNote, type DayNote } from '../lib/dayNotes';
 import { cloudMode } from './config';
 import { supabase } from './supabase';
 
@@ -29,7 +30,7 @@ export interface TrainerProfile {
   /** Domyślna długość wizyty w minutach. */
   defaultDuration?: number;
   /** Godziny pracy; days: 1 = poniedziałek … 7 = niedziela. */
-  workHours?: { from: string; to: string; days: number[] };
+  workHours?: import('../lib/freeSlots').WorkHours;
   /** Np. „odpisuję do 20:00”. */
   replyHours?: string;
   /** „Zdanie na tydzień” — używa go zapowiedź tygodnia. */
@@ -56,6 +57,8 @@ export interface TrainerProfile {
   holidayWork?: string[];
   /** Ostatnia kopia zapasowa i przypomnienie (tylko trener) — lib/trainerPrivate.ts. */
   backup?: import('../lib/trainerPrivate').BackupMark;
+  /** Notatki przypięte do dni kalendarza (tylko trener) — lib/dayNotes.ts. */
+  dayNotes?: import('../lib/dayNotes').DayNotes;
 }
 
 /** Klucz w localStorage (tryb lokalny / demo). */
@@ -172,7 +175,7 @@ export async function saveProfileCloud(p: TrainerProfile, prev?: TrainerProfile 
     }
   } else if (privState === 'missing') legacy = true;
   if (legacy || !prev || publicChanged(p, prev) || privState !== 'ok') {
-    const { error } = await supabase.from('trainer_profile').upsert({ id: 'me', data: legacy ? { ...pub, ...priv } : pub, updated_at: now });
+    const { error } = await supabase.from('trainer_profile').upsert({ id: 'me', data: legacy ? { ...pub, ...priv, dayNotes: undefined } : pub, updated_at: now });
     if (error && isMissingTable(error)) throw new Error('DB_OUTDATED_29');
     if (error) throw error;
   }
@@ -290,6 +293,34 @@ export async function saveBackupMark(mark: import('../lib/trainerPrivate').Backu
   } catch {
     return false;
   }
+}
+
+/** Zmiany notatek idą po kolei: dwie szybkie poprawki nie nadpisują się nawzajem. */
+let noteChain: Promise<unknown> = Promise.resolve();
+
+/**
+ * Notatka jednego dnia (lib/dayNotes.ts). Najpierw świeży profil, potem zmiana tylko tego dnia, żeby nie zgubić
+ * notatek wpisanych na innym urządzeniu. Bez tabeli prywatnej (sekcja 53) nie zapisuje nic: profil czytają podopieczni.
+ */
+export function saveDayNote(date: string, change: Partial<DayNote>): Promise<boolean> {
+  const run = async () => {
+    try {
+      const fresh = cloudMode() ? await loadProfileCloud() : loadProfileLocal();
+      if (cloudMode() && privState !== 'ok') return false;
+      const next = normalizeProfile({ ...fresh, dayNotes: withDayNote(fresh.dayNotes, date, change) });
+      if (cloudMode()) await saveProfileCloud(next, fresh);
+      else saveProfileLocal(next);
+      known = true;
+      saves++;
+      emit(next);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const p = noteChain.then(run, run);
+  noteChain = p;
+  return p;
 }
 
 /** Profil trenera (odczyt dla trenera i podopiecznych) + zapis. Na starcie pusty `{}`, potem wczytany. */

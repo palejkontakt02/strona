@@ -59,6 +59,8 @@ import { useMedia } from "./Dashboard";
 
 /** Przeciąganie wizyt (komputer, mysz): typ danych przeciągania i czy urządzenie ma precyzyjny wskaźnik. */
 import { BlockTile, CalendarExtras, HolidayTag, isBlockAppt } from "./calendar/CalendarExtras";
+import { DayNoteLine } from "./calendar/DayNote";
+import { clearCalendarDay, wantedCalendarDay } from "../lib/calendarDay";
 import { blockAppts } from "../lib/timeBlocks";
 import { isStanding } from "../lib/standing";
 
@@ -95,15 +97,18 @@ export function CalendarView() {
   const { openModal } = useNav();
   // współpracownik bez edycji kalendarza: sam podgląd (bez dodawania i przesuwania wizyt)
   const can = useCan();
+  const staff = can.staff;
   const canAdd = can.edit("calendar");
   // współpracownik zapisuje same wizyty (i plan, gdy ma plany); resztę danych podopiecznego zmienia trener (jak w oknie wizyty)
   const apply = (changes: Change[], msg?: string) =>
     applyAll(can.staff ? changes.filter((c) => c.col === "appointments" || (c.col === "plans" && can.edit("plans"))) : changes, msg);
   const today = todayISO();
   // telefon: domyślnie jeden dzień (tydzień przy wielu podopiecznych to bardzo długa strona)
+  const [wantedDay] = useState(wantedCalendarDay);
+  useEffect(clearCalendarDay, []);
   const [mode, setMode] = useState<Mode>(() =>
     // skrót z ikony aplikacji (lib/shortcuts.ts): „Kalendarz na dziś” / „tydzień”
-    takeIntent("cal-day")
+    wantedDay || takeIntent("cal-day")
       ? "Dzień"
       : takeIntent("cal-week")
         ? "Tydzień"
@@ -111,7 +116,7 @@ export function CalendarView() {
           ? "Dzień"
           : "Tydzień",
   );
-  const [anchor, setAnchor] = useState<ISODate>(today);
+  const [anchor, setAnchor] = useState<ISODate>(wantedDay ?? today);
   const [locSel, setLoc] = useState("");
   // skrót użyty, gdy Kalendarz jest już otwarty: przełącza widok i wraca do dziś
   useEffect(() => {
@@ -528,6 +533,7 @@ export function CalendarView() {
                 </button>
               )}
             </header>
+            {!staff && <DayNoteLine date={anchor} />}
             {looseOn(anchor).length + assignedOn(anchor).length > 0 && (
               <div
                 className="week-items day-allday"
@@ -582,6 +588,7 @@ export function CalendarView() {
                   </button>
                 )}
               </header>
+              {!staff && <DayNoteLine date={date} />}
               <div className="week-items">
                 {apptsOn(date).map((a) => (
                   <ApptTile
@@ -879,6 +886,7 @@ function WeekAxis({
 }) {
   const { openModal } = useNav();
   const canAdd = useCan().edit("calendar");
+  const canNote = !useCan().staff;
   const { profile } = useTrainerProfile();
   let from = Infinity;
   let to = -Infinity;
@@ -898,9 +906,10 @@ function WeekAxis({
   const hoursRef = useRef<HTMLDivElement>(null);
   const PX = useFitPx(hoursRef, range.to - range.from);
   return (
-    <div className={`week-axis-grid ${anyLoose ? "has-loose" : ""}`}>
+    <div className={`week-axis-grid ${anyLoose ? "has-loose" : ""} ${canNote ? "has-notes" : ""}`}>
       <div className="wk-gutter" aria-hidden>
         <div className="wk-head" />
+        {canNote && <div className="wk-note" />}
         {anyLoose && <div className="wk-loose wk-loose-l">bez godziny</div>}
         <div
           ref={hoursRef}
@@ -934,6 +943,11 @@ function WeekAxis({
               </button>
             )}
           </header>
+          {canNote && (
+            <div className="wk-note">
+              <DayNoteLine date={date} />
+            </div>
+          )}
           {anyLoose && (
             <div className="wk-loose" aria-label="Bez godziny / samodzielne">
               {looseOn(date).map((s) => (

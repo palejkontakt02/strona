@@ -328,7 +328,7 @@ export function App() {
           ))}
         </div>
         <span className="grow" />
-        <OfflineBadge />
+        <OfflineBadge trainer />
         <button className="icon-btn icon-lbl-btn top-search" title="Szukaj (Ctrl+K)" onClick={() => setSearchOpen(true)}>
           <Icon name="search" />
           <span className="icon-lbl show-mobile">Szukaj</span>

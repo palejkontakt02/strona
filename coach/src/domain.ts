@@ -773,6 +773,13 @@ export interface ClubPayout {
   note?: string;
 }
 
+/** Wskazówki dla kogoś, kto jedzie pierwszy raz (widzi je podopieczny) — lib/arrival.ts. */
+export interface LocationArrival {
+  park?: string;
+  door?: string;
+  next?: string;
+}
+
 export interface Location {
   id: string;
   name: string;
@@ -781,6 +788,8 @@ export interface Location {
   /** Kolor oznaczenia (odcień 0–360). */
   hue: number;
   address?: string;
+  /** Gdzie zaparkować, które wejście, co dalej. */
+  arrival?: LocationArrival;
   /** Stawka, którą klub wypłaca trenerowi za jeden trening (zł). */
   clubRate?: number;
   payouts: ClubPayout[];

@@ -2,6 +2,7 @@ import { GroupClassesCard } from './GroupSchedule';
 import { ClassLiveCard } from './ClassLive';
 import { useState } from 'react';
 import { Chat } from '../components/Chat';
+import { ArrivalLink } from './Arrival';
 import { LocationTag } from '../components/location';
 import { Sheet } from '../components/Sheet';
 import { Icon } from '../components/ui';
@@ -107,7 +108,7 @@ export function Visits({ client, preview }: { client: Client; preview?: boolean 
                     {a.kind && <span className="visit-kind-tag">{a.kind}</span>}
                     <div className="small muted">
                       <LocationTag id={a.locationId} />
-                      {!a.locationId && a.location}
+                      {!a.locationId && a.location} <ArrivalLink a={a} />
                     </div>
                   </div>
                   {confirmed && (

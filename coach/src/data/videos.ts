@@ -126,3 +126,6 @@ export function dropUnsavedVideos(refs: (string | undefined)[], sessions: Traini
   const kept = new Set(sessions.flatMap((s) => s.exercises.flatMap((e) => (e.setsLog ?? []).map((x) => x.video).filter(Boolean))));
   for (const r of refs) if (r && !kept.has(r)) void deleteSetVideo(r);
 }
+
+/** Film trenera do ćwiczenia z biblioteki: wspólny folder „biblioteka” (czyta każdy podopieczny, sekcja 73 w hardening.sql). */
+export const saveLibraryFilm = (file: File) => saveSetVideo(file, 'biblioteka');

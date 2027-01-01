@@ -9,6 +9,7 @@ import { normalizeGoals } from './monthGoals';
 import { cleanTravel } from './hourlyRate';
 import { normalizeWelcome, videoLinkProblem } from './welcomeVideo';
 import { normalizePrivate } from './trainerPrivate';
+import { cleanWeek, weekLine, withWeek } from './workWeek';
 
 /* Profil trenera: porządkowanie zapisu, urlop, podpowiedzi stawek. Logika bez Reacta (testy: trainerProfile.test.ts). */
 
@@ -41,10 +42,11 @@ export function normalizeProfile(raw: unknown): TrainerProfile {
   if (goals) p.monthGoals = goals;
   const travel = cleanTravel(raw.travel);
   if (travel) p.travel = travel;
-  const priv = normalizePrivate({ blocks: raw.blocks, holidayWork: raw.holidayWork, backup: raw.backup });
+  const priv = normalizePrivate({ blocks: raw.blocks, holidayWork: raw.holidayWork, backup: raw.backup, dayNotes: raw.dayNotes });
   if (priv.blocks) p.blocks = priv.blocks;
   if (priv.holidayWork) p.holidayWork = priv.holidayWork;
   if (priv.backup) p.backup = priv.backup;
+  if (priv.dayNotes) p.dayNotes = priv.dayNotes;
   const photo = str(raw.photo, 300);
   if (photo && /^(sb|idb):/.test(photo) && !photo.includes('..')) p.photo = photo;
   const wv = normalizeWelcome(raw.welcomeVideo);
@@ -72,7 +74,8 @@ export function normalizeProfile(raw: unknown): TrainerProfile {
   if (typeof dur === 'number' && Number.isInteger(dur) && dur >= 5 && dur <= 600) p.defaultDuration = dur;
   if (isRec(raw.workHours) && isTime(raw.workHours.from) && isTime(raw.workHours.to) && Array.isArray(raw.workHours.days)) {
     const days = [...new Set(raw.workHours.days.filter((d): d is number => Number.isInteger(d) && (d as number) >= 1 && (d as number) <= 7))].sort();
-    p.workHours = { from: raw.workHours.from, to: raw.workHours.to, days };
+    const own = withWeek(cleanWeek(raw.workHours.week));
+    p.workHours = own ?? { from: raw.workHours.from, to: raw.workHours.to, days };
   }
   if (isRec(raw.vacation) && isDate(raw.vacation.from) && isDate(raw.vacation.to) && raw.vacation.to >= raw.vacation.from) {
     const message = str(raw.vacation.message, 500);
@@ -189,6 +192,7 @@ export const WEEKDAYS: [number, string][] = [
 /** „pn–pt 7:00–20:00”, „pn, śr, pt 16:00–21:00”. */
 export function workHoursLine(w: TrainerProfile['workHours']): string {
   if (!w || !w.days.length) return '';
+  if (w.week) return weekLine(w.week);
   const ds = [...w.days].sort();
   const run = ds.length > 2 && ds.every((d, i) => i === 0 || d === ds[i - 1] + 1);
   const name = (d: number) => WEEKDAYS.find(([n]) => n === d)?.[1] ?? '';

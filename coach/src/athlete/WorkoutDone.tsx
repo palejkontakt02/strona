@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { CountUp } from '../components/CountUp';
+import { SessionMark } from '../components/SessionMark';
 import { Icon } from '../components/ui';
 import { RefComment } from '../components/RefComment';
 import type { TrainingSession } from '../domain';
@@ -98,6 +99,7 @@ export function WorkoutDone({ info, onDone }: { info: DoneInfo; onDone: () => vo
           </p>
         )}
       </div>
+      <SessionMark sessionId={info.sessionId} sets={stats.sets} />
       <dl className="wdone-stats">
         {/* kafle bez danych („—”) się nie pokazują */}
         {info.duration != null && (

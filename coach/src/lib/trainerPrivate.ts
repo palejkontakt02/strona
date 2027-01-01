@@ -1,6 +1,7 @@
 import type { TrainerProfile } from '../data/trainerProfile';
 import { cleanTravel, type TravelTable } from './hourlyRate';
 import { normalizeGoals, type MonthGoals } from './monthGoals';
+import { cleanDayNotes, type DayNotes } from './dayNotes';
 import { cleanBlocks, type TimeBlock } from './timeBlocks';
 
 /*
@@ -19,6 +20,8 @@ export interface TrainerPrivate {
   holidayWork?: string[];
   /** Ostatnia kopia zapasowa i przypomnienie o niej (Ustawienia → Dane i raporty). */
   backup?: BackupMark;
+  /** Notatki przypięte do dni kalendarza (lib/dayNotes.ts). */
+  dayNotes?: DayNotes;
 }
 
 export interface BackupMark {
@@ -47,7 +50,7 @@ const cleanDates = (x: unknown): string[] | undefined => {
 };
 
 /** Pola profilu, których podopieczny nie może zobaczyć. */
-export const PRIVATE_KEYS = ['monthGoals', 'travel', 'blocks', 'holidayWork', 'backup'] as const;
+export const PRIVATE_KEYS = ['monthGoals', 'travel', 'blocks', 'holidayWork', 'backup', 'dayNotes'] as const;
 
 /** Porządkuje zapis prywatny (dane z bazy): złe wartości znikają. */
 export function normalizePrivate(raw: unknown): TrainerPrivate {
@@ -64,13 +67,15 @@ export function normalizePrivate(raw: unknown): TrainerPrivate {
   if (hw) out.holidayWork = hw;
   const backup = cleanBackup(r.backup);
   if (backup) out.backup = backup;
+  const notes = cleanDayNotes(r.dayNotes);
+  if (notes) out.dayNotes = notes;
   return out;
 }
 
 /** Dzieli profil na część widoczną dla podopiecznych i część tylko dla trenera. */
 export function splitProfile(p: TrainerProfile): { pub: TrainerProfile; priv: TrainerPrivate } {
-  const { monthGoals, travel, blocks, holidayWork, backup, ...pub } = p;
-  return { pub, priv: normalizePrivate({ monthGoals, travel, blocks, holidayWork, backup }) };
+  const { monthGoals, travel, blocks, holidayWork, backup, dayNotes, ...pub } = p;
+  return { pub, priv: normalizePrivate({ monthGoals, travel, blocks, holidayWork, backup, dayNotes }) };
 }
 
 /**
@@ -80,8 +85,8 @@ export function splitProfile(p: TrainerProfile): { pub: TrainerProfile; priv: Tr
  */
 export function mergeProfile(pub: TrainerProfile, priv: TrainerPrivate | null): TrainerProfile {
   if (!priv) return pub;
-  const { monthGoals: _g, travel: _t, blocks: _b, holidayWork: _h, backup: _k, ...rest } = pub;
-  return { ...rest, ...(priv.monthGoals ? { monthGoals: priv.monthGoals } : {}), ...(priv.travel ? { travel: priv.travel } : {}), ...(priv.blocks ? { blocks: priv.blocks } : {}), ...(priv.holidayWork ? { holidayWork: priv.holidayWork } : {}), ...(priv.backup ? { backup: priv.backup } : {}) };
+  const { monthGoals: _g, travel: _t, blocks: _b, holidayWork: _h, backup: _k, dayNotes: _n, ...rest } = pub;
+  return { ...rest, ...(priv.monthGoals ? { monthGoals: priv.monthGoals } : {}), ...(priv.travel ? { travel: priv.travel } : {}), ...(priv.blocks ? { blocks: priv.blocks } : {}), ...(priv.holidayWork ? { holidayWork: priv.holidayWork } : {}), ...(priv.backup ? { backup: priv.backup } : {}), ...(priv.dayNotes ? { dayNotes: priv.dayNotes } : {}) };
 }
 
 /** Czy część prywatna się zmieniła (żeby nie zapisywać jej przy każdej zmianie profilu). */

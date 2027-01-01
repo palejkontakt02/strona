@@ -437,6 +437,8 @@ export function InjuryModal({ m }: { m: Extract<ModalState, { kind: 'injury' }> 
   );
 }
 
+import { LibraryFilmField } from './LibraryFilmField';
+import { isUploadedFilm } from '../lib/offlineFilms';
 /* ---------- ćwiczenie w bibliotece ---------- */
 export function ExerciseModal({ m }: { m: Extract<ModalState, { kind: 'exercise' }> }) {
   const { apply, ask, db, toast } = useStore();
@@ -521,8 +523,9 @@ export function ExerciseModal({ m }: { m: Extract<ModalState, { kind: 'exercise'
           </select>
         </Field>
         <Field label="Link do wideo" wide>
-          <input className="input" type="url" value={video} onChange={(ev) => setVideo(ev.target.value)} placeholder="https://…" />
+          {isUploadedFilm(video) ? <span className="muted">Twój film jest w aplikacji</span> : <input className="input" type="url" value={video} onChange={(ev) => setVideo(ev.target.value)} placeholder="https://…" />}
         </Field>
+        {!staff && <LibraryFilmField name={name} value={video} saved={e?.video} onChange={setVideo} />}
         <Field label="Wskazówki techniczne" wide hint="Podopieczny zobaczy je pod „Jak wykonać”. Krótko, 2–4 punkty.">
           <textarea className="input" rows={3} maxLength={600} value={cues} onChange={(ev) => setCues(ev.target.value)} placeholder="np. Łopatki ściągnięte, kolana nad stopami, opuszczanie 3 s" />
         </Field>

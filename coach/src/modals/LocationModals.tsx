@@ -7,6 +7,8 @@ import { useStore } from '../data/store';
 import { pln, uid } from '../format';
 import { clubMonths, clubOutstanding } from '../lib/club';
 import { num } from '../lib/parse';
+import { ARRIVAL_FIELDS, ARRIVAL_MAX, cleanArrival } from '../lib/arrival';
+import '../styles/dojazd.css';
 import { useNav, type ModalState } from '../nav';
 import { TravelTimes } from '../components/TravelTimes';
 
@@ -55,6 +57,7 @@ export function LocationModal({ m }: { m: Extract<ModalState, { kind: 'location'
   const [kind, setKind] = useState<Location['kind']>(l?.kind ?? 'własne');
   const [hue, setHue] = useState(l?.hue ?? HUES[db.locations.length % HUES.length]);
   const [address, setAddress] = useState(l?.address ?? '');
+  const [arrival, setArrival] = useState(l?.arrival ?? {});
   const [rate, setRate] = useState(l?.clubRate != null ? String(l.clubRate) : '');
   const back = () => openModal({ kind: 'locations' });
 
@@ -87,11 +90,14 @@ export function LocationModal({ m }: { m: Extract<ModalState, { kind: 'location'
       onSubmit={async () => {
         if (!name.trim()) return;
         const loc: Location = {
+          // pola spoza tego okna (np. stan sprzętu) zostają
+          ...l,
           id: l?.id ?? uid(),
           name: name.trim(),
           kind,
           hue,
           address: address.trim() || undefined,
+          arrival: cleanArrival(arrival),
           clubRate: kind === 'klub' ? num(rate) ?? undefined : undefined,
           payouts: l?.payouts ?? [],
         };
@@ -121,6 +127,15 @@ export function LocationModal({ m }: { m: Extract<ModalState, { kind: 'location'
         <Field label="Adres / sala" wide>
           <input className="input" value={address} onChange={(e) => setAddress(e.target.value)} />
         </Field>
+        <div className="field-wide ar-edit">
+          <p className="ar-edit-h">Co powiedzieć nowej osobie</p>
+          {ARRIVAL_FIELDS.map((f) => (
+            <Field key={f.key} label={f.label} wide>
+              <textarea className="input" rows={2} maxLength={ARRIVAL_MAX} placeholder={f.ph} value={arrival[f.key] ?? ''} onChange={(e) => setArrival({ ...arrival, [f.key]: e.target.value })} />
+            </Field>
+          ))}
+          <p className="muted small">Zobaczy to każdy, kto ma wizytę w tym miejscu. Nie wpisuj kodu, którego nie podałbyś każdemu podopiecznemu.</p>
+        </div>
         <div className="field field-wide">
           <span>Kolor oznaczenia</span>
           <div className="hues" role="radiogroup" aria-label="Kolor oznaczenia">
