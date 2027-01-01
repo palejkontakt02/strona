@@ -80,6 +80,8 @@ export function StepsSleepCard({ client, readOnly }: { client: Client; readOnly?
   const live = useRef({ client, log, extra });
   live.current = { client, log, extra };
   const stepGoal = client.targets?.steps && client.targets.steps > 0 ? client.targets.steps : 8000;
+  // cel od trenera większy niż zwykły zakres suwaka: suwak sięga do celu
+  const stepsMax = Math.max(STEPS_MAX, Math.ceil(stepGoal / 5000) * 5000);
   const goal = sleepGoal(client);
   const saveSteps = (v: number) => {
     if (readOnly || v === live.current.log?.steps) return;
@@ -104,7 +106,7 @@ export function StepsSleepCard({ client, readOnly }: { client: Client; readOnly?
           <span>Kroki dziś</span>
           <b>{steps != null ? nf.format(steps) : 'brak wpisu'}</b>
         </span>
-        <input type="range" min={0} max={STEPS_MAX} step={STEPS_STEP} value={steps ?? 0} disabled={readOnly} style={{ ['--v' as string]: pct(steps, STEPS_MAX) }} onChange={(e) => setSteps(Number(e.target.value))} onPointerUp={(e) => saveSteps(Number(e.currentTarget.value))} onKeyUp={(e) => saveSteps(Number(e.currentTarget.value))} onBlur={(e) => steps != null && saveSteps(Number(e.currentTarget.value))} aria-valuetext={`${steps ?? 0} kroków`} />
+        <input type="range" min={0} max={stepsMax} step={STEPS_STEP} value={steps ?? 0} disabled={readOnly} style={{ ['--v' as string]: pct(steps, stepsMax) }} onChange={(e) => setSteps(Number(e.target.value))} onPointerUp={(e) => saveSteps(Number(e.currentTarget.value))} onKeyUp={(e) => saveSteps(Number(e.currentTarget.value))} onBlur={(e) => steps != null && saveSteps(Number(e.currentTarget.value))} aria-valuetext={`${steps ?? 0} kroków`} />
         <span className="b5-slide-foot muted small">
           <span>cel {nf.format(stepGoal)}</span>
           <span>{steps == null ? '' : steps >= stepGoal ? 'cel zrobiony' : `brakuje ${nf.format(stepGoal - steps)}`}</span>

@@ -6,8 +6,9 @@ import { RefThread } from '../components/RefComment';
 import type { Billing, SessionExercise, TrainingSession, Wellness } from '../domain';
 import { chargeProblem, clientById, groupOf, isSolo, deleteSession, extraPlanOf, extraState, plansOf, saveSession, sessionPayment, sessionsOf } from '../data/ops';
 import { useStore } from '../data/store';
-import { deleteSetVideo, sessionVideos } from '../data/videos';
-import { fnum, plural, pln, uid, nEx, nSets } from '../format';
+import { sessionVideos } from '../data/videos';
+import { useTrash } from '../components/Trash';
+import { fmtDay, fnum, plural, pln, uid, nEx, nSets } from '../format';
 import { defaultCharge, packageHint, packageStatus } from '../lib/billing';
 import { todayISO } from '../lib/dates';
 import { matchNoteWorkout, parseWorkoutNote } from '../lib/note';
@@ -185,6 +186,7 @@ function Scale({ value, onChange, max, min = 0, label }: { value: string; onChan
 
 export function SessionModal({ m }: { m: Extract<ModalState, { kind: 'session' }> }) {
   const { db, apply, ask, toast } = useStore();
+  const trash = useTrash();
   const { closeModal, startLive, openModal } = useNav();
   const newId = useRef(uid());
   const existing = m.session;
@@ -418,8 +420,9 @@ export function SessionModal({ m }: { m: Extract<ModalState, { kind: 'session' }
   const remove = async () => {
     if (!existing) return;
     const vids = sessionVideos(existing);
-    const linked = db.appointments.some((a) => a.sessionId === existing.id);
-    if (!(await ask(`Usunąć ten trening?${linked ? ' Powiązana wizyta wróci do „zaplanowanej”.' : ''}${vids.length ? ` Usunięte zostaną też nagrania (${vids.length}).` : ''}`, { confirm: 'Usuń trening', danger: true }))) return;
+    const linkedAppt = db.appointments.find((a) => a.sessionId === existing.id);
+    const linked = !!linkedAppt;
+    if (!(await ask(`Usunąć ten trening? Trafi do Kosza na 30 dni.${linked ? ' Powiązana wizyta wróci do „zaplanowanej”.' : ''}${vids.length ? ` Nagrania (${vids.length}) znikną razem z nim, gdy opuści Kosz.` : ''}`, { confirm: 'Usuń trening', danger: true }))) return;
     const sp = sessionPayment(db, existing);
     const removePayment =
       !!sp &&
@@ -427,8 +430,15 @@ export function SessionModal({ m }: { m: Extract<ModalState, { kind: 'session' }
         `Za ten trening jest płatność ${pln(sp.payment.amount)} (${sp.payment.status === 'paid' ? 'opłacona' : 'do zapłaty'}). Usunąć ją też?`,
         { confirm: 'Usuń płatność' },
       ));
-    if (!(await apply(deleteSession(db, existing.id, removePayment), removePayment ? 'Trening i płatność usunięte.' : 'Trening usunięty.'))) return;
-    vids.forEach((v) => void deleteSetVideo(v.video));
+    // przez Kosz: komunikat z „Cofnij”, potem 30 dni w Ustawieniach; nagrania zostają, dopóki trening da się przywrócić
+    const who = clientById(db, existing.clientId)?.name ?? '';
+    const ok = await trash(
+      { kind: 'session', title: existing.workoutName || 'Trening', sub: [who, fmtDay(existing.date)].filter(Boolean).join(', '), apptId: linkedAppt?.id ?? null },
+      deleteSession(db, existing.id, removePayment),
+      removePayment ? 'Trening i płatność przeniesione do Kosza.' : 'Trening przeniesiony do Kosza.',
+      removePayment && sp ? [{ clientId: sp.client.id, payment: sp.payment }] : undefined,
+    );
+    if (!ok) return;
     closeModal();
   };
 

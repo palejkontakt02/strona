@@ -4734,3 +4734,40 @@ grant execute on function public.class_live_open(text, text, int), public.class_
   public.class_live_me(text), public.class_live_tick(text, text, text, boolean, boolean, boolean) to authenticated;
 grant execute on function public.class_live_join(text), public.class_live_screen(text) to anon, authenticated;
 notify pgrst, 'reload schema';
+
+-- ============================================================================================================
+-- 64. Notatka głosowa trenera po treningu (karta podopiecznego → Notatki; podsumowanie po treningu): nagranie
+--     tylko dla trenera. Dotąd plik trafiał do koszyka „client-files”, do folderu podopiecznego
+--     (<id podopiecznego>/glos-…), a ten folder podopieczny może czytać (sekcja 18). Od teraz aplikacja zapisuje
+--     takie nagrania w osobnym folderze „trener-notatki/<id podopiecznego>/…”. Istniejące reguły (sekcje 18, 23,
+--     28, 33, 35, 49) zostają bez zmian; ta sekcja dokłada jedną regułę OGRANICZAJĄCĄ (restrictive), czyli
+--     niczego nie poluzowuje:
+--       a) folder „trener-notatki/” w koszyku „client-files”: odczyt, zapis, zmiana i usuwanie tylko dla trenera;
+--       b) starsze nagrania, które leżą jeszcze w folderze podopiecznego: plik, do którego odnośnik jest w
+--          notatkach trenera (trainer_notes), też jest tylko dla trenera (podopieczny i współpracownik go nie
+--          odczytają, nie nadpiszą i nie usuną). Zwykłe pliki podopiecznego i załączniki rozmowy działają jak dotąd.
+--     Wymaga sekcji 15 (trainer_notes), 18 (koszyk) i 49 (is_trainer). Można uruchomić ponownie.
+-- ============================================================================================================
+create index if not exists trainer_notes_client_id_idx on public.trainer_notes (client_id);
+
+-- Czy plik „client-files/<p_name>” jest załącznikiem prywatnej notatki trenera (odnośnik „sb:<ścieżka>” w trainer_notes).
+create or replace function public.trainer_private_file(p_name text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(p_name, '') <> '' and strpos(p_name, '"') = 0 and exists (
+    select 1 from trainer_notes n
+    where n.client_id = split_part(p_name, '/', 1)
+      and strpos(n.data::text, '"sb:' || p_name || '"') > 0);
+$$;
+revoke all on function public.trainer_private_file(text) from public, anon;
+grant execute on function public.trainer_private_file(text) to authenticated;
+
+drop policy if exists client_files_trainer_private on storage.objects;
+create policy client_files_trainer_private on storage.objects as restrictive for all to authenticated
+  using (
+    bucket_id <> 'client-files'
+    or (select public.is_trainer())
+    or (coalesce((storage.foldername(name))[1], '') <> 'trener-notatki' and not public.trainer_private_file(name)))
+  with check (
+    bucket_id <> 'client-files'
+    or (select public.is_trainer())
+    or (coalesce((storage.foldername(name))[1], '') <> 'trener-notatki' and not public.trainer_private_file(name)));

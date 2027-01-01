@@ -5,11 +5,13 @@ import { clientById, sessionsOf } from '../data/ops';
 import { useStore } from '../data/store';
 import { fnum } from '../format';
 import { fmtLast, lastExerciseLog, workIndex } from '../lib/lastResult';
-import { pinnedApplies, pinnedOver } from '../lib/liveCoach';
+import { pinnedApplies, pinnedOver, type RecentEx } from '../lib/liveCoach';
 import { fmtClock, nextTurn, pairNext, pairProgress, pairTarget, pairVariant, type PairTarget } from '../lib/pairView';
 import { num } from '../lib/parse';
 import { loadPerOf, runBlocks, type Run } from '../lib/run';
 import { loadStep, stepLoad } from '../lib/strength';
+import { Sheet } from '../components/Sheet';
+import { QuickAdd, SetNoteSheet } from './LiveTools';
 import { sendLive } from './liveCmd';
 import '../styles/prowadzenie.css';
 
@@ -50,8 +52,12 @@ export function PairBoard({
   onOpen: (id: string) => void;
   onTimer: () => void;
 }) {
-  const { db } = useStore();
+  const { db, toast } = useStore();
   const [, tick] = useState(0);
+  // szybka notatka do serii i dodanie ćwiczenia w trakcie: te same arkusze co w pełnym widoku osoby
+  const [noteFor, setNoteFor] = useState<{ id: string; k: number; i: number } | null>(null);
+  const [addFor, setAddFor] = useState<string | null>(null);
+  const [ownName, setOwnName] = useState('');
   useEffect(() => {
     const t = window.setInterval(() => tick((x) => x + 1), 1000);
     return () => window.clearInterval(t);
@@ -146,6 +152,7 @@ export function PairBoard({
         <button type="button" className="btn btn-primary btn-block" onClick={() => onOpen(p.id)}>
           Zakończ i zapisz
         </button>
+        {tools(p)}
       </div>
     );
   const pin = (p: Person, exName: string, load?: string) =>
@@ -173,6 +180,23 @@ export function PairBoard({
           <PbInput key={`r${k}-${i}`} inputMode={unit ? 'text' : 'numeric'} value={s.reps} disabled={s.done} onChange={(v) => setReps(p, k, i, v)} label={`${unit ? 'Czas' : 'Powtórzenia'}, ${p.first}, ${e.name}, seria ${i + 1}`} />
           {unit && <span>s</span>}
         </label>
+      </span>
+    );
+  };
+  /** Rząd narzędzi pod kartą osoby: notatka do bieżącej serii i dodanie ćwiczenia spoza planu. */
+  const tools = (p: Person) => {
+    if (!p.run || !p.run.ex.length) return null;
+    const s = setOf(p);
+    return (
+      <span className="pb-tools">
+        {p.target && s && (
+          <button type="button" className={`link small pb-tool ${s.note ? 'has-note' : ''}`} aria-label={`Notatka do serii, ${p.first}, ${p.target.name}`} onClick={() => setNoteFor({ id: p.id, k: p.target!.k, i: p.target!.i })}>
+            {s.note ? 'Notatka ✓' : 'Notatka'}
+          </button>
+        )}
+        <button type="button" className="link small pb-tool" aria-label={`Dodaj ćwiczenie: ${p.first}`} onClick={() => (setOwnName(''), setAddFor(p.id))}>
+          + Ćwiczenie
+        </button>
       </span>
     );
   };
@@ -281,6 +305,7 @@ export function PairBoard({
                         Zrobione
                       </button>
                       {pips(p)}
+                      {tools(p)}
                     </>
                   ) : (
                     empty(p)
@@ -341,6 +366,7 @@ export function PairBoard({
                   </button>
                 </div>
                 {pips(p)}
+                {tools(p)}
               </section>
             );
           })()}
@@ -434,6 +460,7 @@ export function PairBoard({
                       </p>
                     ) : null;
                   })()}
+                  {tools(p)}
                 </section>
               );
             })}
@@ -441,6 +468,64 @@ export function PairBoard({
           {restPanel}
         </>
       )}
+      {(() => {
+        const p = noteFor && people.find((x) => x.id === noteFor.id);
+        const e = p && p.run?.ex[noteFor!.k];
+        const s = e?.sets[noteFor!.i];
+        if (!p || !e || !s) return null;
+        const wi = workIndex(e.sets, noteFor!.i);
+        return (
+          <SetNoteSheet
+            exName={`${p.first} · ${e.name}`}
+            setNo={wi != null ? String(wi + 1) : 'wstępnej'}
+            result={[s.load && `${String(s.load).replace('.', ',')} kg`, s.reps && `× ${s.reps}`].filter(Boolean).join(' ')}
+            note={s.note}
+            onClose={() => setNoteFor(null)}
+            onSave={(note) => {
+              sendLive(p.id, { cmd: 'set', k: noteFor!.k, i: noteFor!.i, patch: { note: note || undefined } });
+              setNoteFor(null);
+            }}
+          />
+        );
+      })()}
+      {(() => {
+        const p = addFor && people.find((x) => x.id === addFor);
+        if (!p || !p.run) return null;
+        const inRun = p.run.ex.map((e) => e.name);
+        const add = (pick: { name: string; recent?: RecentEx }, where: 'end' | 'after') => {
+          sendLive(p.id, { cmd: 'add', pick, where });
+          setAddFor(null);
+        };
+        return (
+          <Sheet label={`Dodaj ćwiczenie: ${p.name}`} onClose={() => setAddFor(null)}>
+            <p className="muted small lt-sub">
+              {p.name} · ćwiczenie spoza planu, serie jak ostatnio
+            </p>
+            <QuickAdd sessions={sessionsOf(db, p.id)} library={db.library} inRun={inRun} before={p.run.date} canAfter={!!p.target} onAdd={add} />
+            <form
+              className="lt-own"
+              onSubmit={(ev) => {
+                ev.preventDefault();
+                const name = ownName.trim().slice(0, 80);
+                if (!name) return;
+                if (inRun.some((n) => n.trim().toLowerCase() === name.toLowerCase())) return toast('To ćwiczenie już jest w tym treningu.');
+                add({ name }, 'end');
+              }}
+            >
+              <label className="field grow">
+                <span>Dopisz własne (na koniec)</span>
+                <input className="input" value={ownName} maxLength={80} placeholder="np. Przysiad do skrzyni" onChange={(ev) => setOwnName(ev.target.value)} />
+              </label>
+              <button type="submit" className="btn btn-secondary" disabled={!ownName.trim()}>
+                Dodaj
+              </button>
+            </form>
+            <button type="button" className="btn btn-ghost btn-block" onClick={() => setAddFor(null)}>
+              Anuluj
+            </button>
+          </Sheet>
+        );
+      })()}
     </div>
   );
 }

@@ -3,12 +3,15 @@ import { Icon } from '../components/ui';
 import { safeUrl } from '../format';
 import { parseVideoLink } from '../lib/welcomeVideo';
 import { WelcomePlayer } from './WelcomeVideo';
+import { movePattern } from '../lib/movePattern';
+import { MoveFigure } from './MoveFigure';
 import '../styles/player-focus.css';
 
 /**
  * „Film i wskazówka”: jedno dotknięcie nad serią, bez wychodzenia z treningu. Film z biblioteki (YouTube / Vimeo / plik)
  * gra w arkuszu, pod nim wskazówki trenera, notatka z planu i własna notatka podopiecznego.
- * Miejsce na model 3D wykonania jest zostawione (`.exh-model`), funkcja czeka na ustalenie.
+ * Modeli 3D nie mamy: w miejscu animacji wykonania gra film, a bez filmu prosty animowany schemat ruchu
+ * (MoveFigure, tylko podstawowe wzorce rozpoznane po nazwie ćwiczenia).
  */
 export function ExHelpSheet({
   name,
@@ -38,6 +41,7 @@ export function ExHelpSheet({
     .split(/\n+/)
     .map((l) => l.replace(/^\s*[-•*]\s*/, '').trim())
     .filter(Boolean);
+  const pattern = movePattern(name);
   const empty = !url && !lines.length && !planNote?.trim();
   return (
     <Sheet label={`Film i wskazówka: ${name}`} onClose={onClose}>
@@ -50,8 +54,8 @@ export function ExHelpSheet({
             <Icon name="play" size={16} /> Otwórz film
           </a>
         ) : null}
-        {/* miejsce na model 3D wykonania ćwiczenia (jeszcze nieustalone) — celowo puste, bez atrapy */}
-        <div className="exh-model" data-slot="model-3d" hidden />
+        {/* miejsce na animację wykonania: film, a gdy go nie ma, prosty schemat ruchu dla kilku podstawowych wzorców */}
+        {!url && pattern && <MoveFigure pattern={pattern} />}
         {lines.length > 0 && (
           <section className="exh-sec">
             <h3>Wskazówki trenera</h3>

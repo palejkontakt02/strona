@@ -22,7 +22,8 @@ export const afterDraftEmpty = (d: AfterDraft) => !d.text.trim() && !d.clip;
 /** Zapisuje nagranie (jeśli jest) i składa wpis do notatek trenera. Rzuca błąd, gdy pliku nie da się zapisać. */
 export async function afterNoteFrom(d: AfterDraft, clientId: string, date: string, sessionId?: string): Promise<ClinicalNote> {
   let audio: MsgMedia | undefined;
-  if (d.clip) audio = await saveChatMedia(d.clip.blob, 'audio', clientId, d.clip.dur);
+  // prywatna notatka trenera: nagranie idzie do folderu tylko dla trenera (podopieczny nie ma do niego dostępu)
+  if (d.clip) audio = await saveChatMedia(d.clip.blob, 'audio', clientId, d.clip.dur, { trainerOnly: true });
   return {
     id: uid(),
     date,

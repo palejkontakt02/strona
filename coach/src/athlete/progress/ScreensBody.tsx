@@ -1,9 +1,11 @@
 /** Podekrany: ciało na jednej osi czasu (148), porównanie wtedy i dziś (50), moje cele (52), moja droga (150). */
 import { useMemo, useState } from 'react';
 import type { Client } from '../../domain';
-import { plural } from '../../format';
+import { plural, uid } from '../../format';
+import { useStore } from '../../data/store';
+import { numIn } from '../../lib/parse';
 import { bodyLanes, comparison } from '../../lib/bodyTimeline';
-import { addDays } from '../../lib/dates';
+import { addDays, todayISO } from '../../lib/dates';
 import { bodyDirection, GOAL_STATE_LABEL, goalForecastText, goalKindLabel, goalProgress, goalTitle, goalUnit, goalValue } from '../../lib/goals';
 import { agoRows, forecast, liftPts, nextRound, stones, togetherText, whenReached } from '../../lib/journey';
 import { kgPl, liftDays, mainLifts, rangeAgo, rangeFrom, signedPl, type RangeKey } from '../../lib/progressBase';
@@ -21,6 +23,45 @@ const LONG: RangeKey[] = ['1m', '3m', '6m', 'start'];
 const num = (v: number) => v.toLocaleString('pl-PL', { maximumFractionDigits: 1 });
 
 /* ---------- 148: ciało ---------- */
+
+/** 61: pusty ekran pomiarów. Jedno pole (masa ciała) i zapis; reszta pól pod odnośnikiem. */
+function FirstMeasure({ client, onMore }: { client: Client; onMore: () => void }) {
+  const { addMeasurement, toast } = useStore();
+  const [v, setV] = useState('');
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    const n = numIn(v, 20, 400);
+    if (n == null) return toast('Masa ciała: wpisz liczbę od 20 do 400 kg.');
+    setBusy(true);
+    await addMeasurement(client.id, { id: uid(), date: todayISO(), weight: Math.round(n * 10) / 10 });
+    setBusy(false);
+  };
+  return (
+    <div className="mp-card mp-first">
+      <b className="mp-first-title">Dodaj pierwszy pomiar</b>
+      <p className="mp-q-text">Wystarczy masa ciała. Po drugim wpisie zobaczysz tu wykres.</p>
+      <form
+        className="mp-first-row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="mp-first-field">
+          <input className="input" aria-label="Masa ciała w kilogramach" inputMode="decimal" value={v} placeholder="np. 81,6" maxLength={6} onChange={(e) => setV(e.target.value)} />
+          <span aria-hidden="true">kg</span>
+        </label>
+        <button type="submit" className="btn btn-primary" disabled={busy || !v.trim()}>
+          Zapisz
+        </button>
+      </form>
+      <button type="button" className="link small" onClick={onMore}>
+        Dodaj też talię i inne obwody
+      </button>
+      <p className="mp-muted mp-small">Najlepiej rano, raz w tygodniu, w ten sam dzień.</p>
+    </div>
+  );
+}
 
 export function BodyScreen({ client, onBack, onMeasure }: Common & { onMeasure: () => void }) {
   const { data, today } = useProgress(client);
@@ -85,10 +126,12 @@ export function BodyScreen({ client, onBack, onMeasure }: Common & { onMeasure: 
             <b>Patrz na linię, nie na kropki.</b> Masa z dnia na dzień skacze nawet o kilogram. Linia to średnia z trzech kolejnych pomiarów.
           </p>
         </>
+      ) : data.measurements.length === 0 ? (
+        <FirstMeasure client={client} onMore={onMeasure} />
       ) : (
         <div className="mp-card">
-          <b>Jeszcze bez pomiarów</b>
-          <p className="mp-q-text">Dodaj masę albo obwód, a pojawi się tu linia zmian.</p>
+          <b>Brak pomiarów w tym zakresie</b>
+          <p className="mp-q-text">Wybierz dłuższy zakres albo dodaj nowy pomiar, a pojawi się tu linia zmian.</p>
           <button type="button" className="btn btn-primary btn-block" onClick={onMeasure}>
             Dodaj pomiar
           </button>

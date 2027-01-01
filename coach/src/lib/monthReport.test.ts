@@ -52,3 +52,20 @@ describe('miesięczny raport od trenera', () => {
     expect([monthTitle('2026-12'), monthLoc('2027-01'), monthEnd('2026-02')]).toEqual(['Grudzień 2026', 'styczniu', '2026-02-28']);
   });
 });
+
+import { reportReadAt, reportReadText } from './monthReport';
+
+describe('potwierdzenie przeczytania raportu (wiadomość zwrotna)', () => {
+  const r = { id: '2026-12', sentAt: '2026-12-31T10:00:00.000Z' };
+  it('tekst bez myślnika długiego, z nazwą miesiąca', () => {
+    expect(reportReadText('2026-12')).toBe('Raport od trenera (Grudzień 2026): przeczytane.');
+  });
+  it('liczy się wiadomość wysłana po raporcie; starsza (poprzednia wersja) nie', () => {
+    const t = reportReadText('2026-12');
+    expect(reportReadAt(undefined, r)).toBeNull();
+    expect(reportReadAt([{ at: '2026-12-30T09:00:00.000Z', text: t }], r)).toBeNull();
+    expect(reportReadAt([{ at: '2026-12-31T12:00:00.000Z', text: 'Dzięki!' }], r)).toBeNull();
+    expect(reportReadAt([{ at: '2027-01-02T08:00:00.000Z', text: t }, { at: '2026-12-31T12:00:00.000Z', text: t }], r)).toBe('2026-12-31T12:00:00.000Z');
+    expect(reportReadAt([{ at: '2026-12-31T12:00:00.000Z', text: reportReadText('2026-11') }], r)).toBeNull();
+  });
+});

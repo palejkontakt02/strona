@@ -1230,3 +1230,30 @@ p.mp-note {
   align-items: center;
   text-align: center;
 }
+
+/* 61: pusty ekran pomiarów (pierwszy pomiar jednym polem) */
+.mp-first-title {
+  font-size: 1.15rem;
+}
+.mp-first-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: stretch;
+  margin: var(--space-1) 0;
+}
+.mp-first-field {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.mp-first-field .input {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.mp-first .link {
+  align-self: flex-start;
+}

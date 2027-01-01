@@ -9,11 +9,19 @@ import { deleteSetVideo, saveSetVideo, videoUrl } from './videos';
  * Załączniki w rozmowie — te same miejsca co reszta plików podopiecznego:
  * wideo → koszyk „set-videos” (jak nagrania serii), zdjęcia i wiadomości głosowe → „client-files” (jak pliki z ankiety).
  * Folder = id podopiecznego (dostęp: trener i ten podopieczny). Bez chmury — IndexedDB tej przeglądarki.
+ * Wyjątek: pliki tylko dla trenera (`trainerOnly`) idą do osobnego folderu, do którego podopieczny nie ma dostępu.
  */
 
 /** Limit wiadomości głosowej (s). */
 export const VOICE_MAX_S = 180;
 export const CHAT_IMAGE_MAX_MB = 20;
+
+/**
+ * Folder plików tylko dla trenera (np. notatka głosowa po treningu): `trener-notatki/<id podopiecznego>/…`.
+ * Pierwszy człon ścieżki nie jest id podopiecznego, więc reguły dostępu podopiecznego (folder = jego id) go nie obejmują;
+ * sekcja 64 w hardening.sql dodatkowo zamyka ten folder regułą ograniczającą.
+ */
+export const TRAINER_ONLY_DIR = 'trener-notatki';
 
 const rid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -48,8 +56,8 @@ export async function shrinkPhoto(file: Blob, max = 1600): Promise<Blob> {
   }
 }
 
-/** Zapisuje plik do wiadomości i zwraca załącznik. Wideo musi już mieścić się w limicie (fitVideoFile w SetVideo). */
-export async function saveChatMedia(blob: Blob, kind: MsgMedia['kind'], clientId: string, dur?: number): Promise<MsgMedia> {
+/** Zapisuje plik do wiadomości i zwraca załącznik. Wideo musi już mieścić się w limicie (fitVideoFile w SetVideo). `trainerOnly`: zdjęcie / nagranie głosowe widoczne tylko dla trenera. */
+export async function saveChatMedia(blob: Blob, kind: MsgMedia['kind'], clientId: string, dur?: number, opts: { trainerOnly?: boolean } = {}): Promise<MsgMedia> {
   const extra = dur != null && Number.isFinite(dur) ? { dur: Math.round(dur * 10) / 10 } : {};
   if (kind === 'video') {
     const file = blob instanceof File ? blob : new File([blob], `film.${extFor(blob.type)}`, { type: blob.type || 'video/mp4' });
@@ -58,7 +66,7 @@ export async function saveChatMedia(blob: Blob, kind: MsgMedia['kind'], clientId
   const data = kind === 'image' ? await shrinkPhoto(blob) : blob;
   const mime = (data.type || (kind === 'audio' ? 'audio/mp4' : 'image/jpeg')).split(';')[0];
   if (cloudMode()) {
-    const path = `${clientId}/${kind === 'audio' ? 'glos' : 'czat'}-${rid()}.${extFor(mime)}`;
+    const path = `${opts.trainerOnly ? `${TRAINER_ONLY_DIR}/` : ''}${clientId}/${kind === 'audio' ? 'glos' : 'czat'}-${rid()}.${extFor(mime)}`;
     const { error } = await supabase.storage.from(FILE_BUCKET).upload(path, data, { contentType: mime, upsert: false });
     if (error) throw new Error(/mime|not supported|invalid.*type/i.test(error.message) ? 'Baza wymaga aktualizacji (sekcja 23 w hardening.sql). Wiadomości głosowe nie są jeszcze włączone.' : error.message);
     return { kind, ref: `sb:${path}`, mime, ...extra };

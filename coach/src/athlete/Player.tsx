@@ -68,6 +68,7 @@ import '../styles/kamera.css';
 import { NextUpBar, PinnedBar, PinnedChips, QuickAdd, SetNoteSheet, SwapSheet } from './LiveTools';
 import { ModeTimer } from './ModeTimer';
 import { useLiveCmd } from './liveCmd';
+import { restCountKey, restEndKey, signalGate } from '../lib/restSignal';
 import { insertExercise, insertIndex, pinnedOver, quickExercise, swapInPlan } from '../lib/liveCoach';
 import { PlayerFocus, RunProgressBar, WholeWorkoutSheet } from './PlayerFocus';
 import { ExHelpSheet } from './ExHelpSheet';
@@ -81,6 +82,8 @@ import { nextDate } from '../lib/plan';
 /** Kamera przy ćwiczeniu (licznik powtórzeń, prędkość sztangi) — osobna paczka, ładowana po „Licz kamerą”. */
 const CameraCoach = lazy(() => import('./CameraCoach').then((m) => ({ default: m.CameraCoach })));
 
+/** Jeden sygnał na koniec tej samej przerwy, także gdy liczy ją kilka odtwarzaczy naraz (trening pary). */
+const restGate = signalGate();
 let audio: AudioContext | null = null;
 function beep(freq: number, dur: number) {
   try {
@@ -795,7 +798,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       );
     if (hurt) void ask(`Ból ${session.pain}/10. Trener wie. Do jego odpowiedzi nie zwiększaj ciężarów. Jeśli ból narasta albo nie mija do jutra, odpuść trening, który go wywołuje.`, { confirm: 'Rozumiem', danger: false, cancel: 'Zamknij' });
     setFinish(null);
-    if (trainer && onBack) {
+    // podsumowanie trenera (liczby, notatka do karty, wiadomość): także w treningu pary, zanim przejdziemy do kolejnej osoby
+    if (trainer && (onBack || run.pairWith?.length)) {
       const rows: CoachDone['rows'] = run.ex
         .filter((e) => e.name)
         .map((e) => {
@@ -1284,7 +1288,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       for (const k of ks) {
         const sets = r.ex[k].sets;
         const src = sets[sets.length - 1];
-        while (sets.length < target) sets.push({ ...src, done: false, rpe: '', sug: '', edited: false, entered: false, first: false, warmup: false, video: undefined });
+        while (sets.length < target) sets.push({ ...src, done: false, rpe: '', sug: '', edited: false, entered: false, first: false, warmup: false, video: undefined, coachNote: undefined });
       }
     });
   const removeSet = async (ks: number[]) => {
@@ -1800,6 +1804,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     if (c.cmd === 'done' && run.ex[c.k]?.sets[c.i]) void onDone(c.k, c.i);
     else if (c.cmd === 'set' && run.ex[c.k]?.sets[c.i]) setSet(c.k, c.i, c.patch);
     else if (c.cmd === 'rest') setRest(c.rest);
+    else if (c.cmd === 'add') quickAdd(c.pick, c.where);
     else if (c.cmd === 'idx' && run.ex[c.k] && run.idx !== c.k) {
       setHintNext(null);
       setNextSet(null);
@@ -2740,13 +2745,15 @@ function RestBar({
     if (left > 0 || fired.current === rest.end) return;
     fired.current = rest.end;
     if (onEnd) return onEnd();
+    // para z przerwą wspólną: liczniki obu osób kończą się razem, sygnał i komunikat idą raz
+    const first = restGate.pass(restEndKey(rest.end));
     // „Wibracja i krótki dźwięk na koniec przerwy” (Więcej → Podczas treningu); sygnał z pliku przerwy gra niezależnie
-    if (restBuzzOn()) {
+    if (first && restBuzzOn()) {
       vibrate([200, 100, 200]);
       // sygnał z pliku przerwy już gra — bez drugiego piknięcia
-      if (!restAudioPlaying()) beep(880, 0.25);
+      if (!restAudioPlaying(rest.end)) beep(880, 0.25);
     }
-    toast(endText);
+    if (first) toast(endText);
     setRest(null);
     onFinished?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2755,10 +2762,11 @@ function RestBar({
   // ostatnie 3 sekundy: kółko i cyfry pulsują, delikatna wibracja przy każdej (Android)
   const last = label === 'Przerwa' && left > 0 && left <= 3;
   useEffect(() => {
-    if (!last) return;
+    if (!last || !restGate.pass(restCountKey(rest.end, left))) return;
     vibrate(18);
     // „Odliczanie ostatnich 3 sekund”: krótki sygnał przy 3, 2, 1
     if (restCountOn()) beep(660, 0.08);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [last, left]);
   const minus = () => {
     const end = Math.max(Date.now() + 1000, rest.end - 15000);

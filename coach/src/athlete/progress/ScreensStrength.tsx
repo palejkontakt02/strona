@@ -14,6 +14,7 @@ import { Body } from './ProgressExtra';
 import { Bar, SheetHead, dLong, dShort, dWeekday, Pick, RangePick, Ring, ScreenTop } from './parts';
 import { TrendChart } from './TrendChart';
 import { useProgress } from './useProgress';
+import { RecordsShareSheet } from './RecordsShare';
 
 interface Common {
   client: Client;
@@ -138,12 +139,25 @@ export function RecordsScreen({ client, onBack, near, nextName, onChart }: Commo
   const { data, today } = useProgress(client);
   const [mode, setMode] = useState<'top' | 'e1'>('top');
   const [detail, setDetail] = useState<string | null>(null);
+  const [share, setShare] = useState(false);
   const rows = useMemo(() => recordBoard(data.sessions, today, 8), [data.sessions, today]);
   if (detail) return <RepsDetail name={detail} client={client} onBack={() => setDetail(null)} onChart={() => onChart(detail)} />;
   const start = data.sessions.length ? [...data.sessions].sort((a, b) => a.date.localeCompare(b.date))[0].date : null;
   return (
     <>
-      <ScreenTop onBack={onBack} right="Rekordy" />
+      <ScreenTop
+        onBack={onBack}
+        right={
+          rows.length ? (
+            <button type="button" className="mp-toplink" onClick={() => setShare(true)}>
+              Udostępnij
+            </button>
+          ) : (
+            'Rekordy'
+          )
+        }
+      />
+      {share && <RecordsShareSheet rows={rows} firstName={client.name.trim().split(/\s+/)[0]} onClose={() => setShare(false)} />}
       <h2 className="mp-title">Moje rekordy</h2>
       <Pick
         options={[
