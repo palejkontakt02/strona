@@ -50,6 +50,8 @@ html.sheet-open { overflow: hidden; }
 .top .btn-line { color: var(--paper); border-color: var(--paper); }
 .top .btn-line:hover { background: var(--paper); color: var(--ink); }
 @media (min-width: 1200px) { .top-call + .top-cta { margin-left: -16px; } }
+/* „Zaloguj się” w menu na laptopie: węższe odstępy, żeby wszystko zmieściło się w jednym wierszu */
+@media (min-width: 1200px) and (max-width: 1365px) { .top-nav { gap: 18px; } }
 
 /* PIERWSZY EKRAN: jeden motyw, sam tekst. Linie wyjeżdżają zza maski jak w makiecie H */
 .hero { display: flex; flex-direction: column; gap: clamp(14px, 2.2vw, 26px); min-height: max(420px, calc(100vh - var(--off, 62px) - var(--bar))); min-height: max(420px, calc(100svh - var(--off, 62px) - var(--bar))); padding: 18px var(--pad) clamp(18px, 4vh, 40px); }

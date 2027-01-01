@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { normalizeProfile } from '../lib/trainerProfile';
-import { isMissingTable, mergeProfile, normalizePrivate, privateChanged, publicChanged, splitProfile, type TrainerPrivate } from '../lib/trainerPrivate';
+import { PRIVATE_KEYS, isMissingTable, mergeProfile, normalizePrivate, privateChanged, publicChanged, splitProfile, type TrainerPrivate } from '../lib/trainerPrivate';
 import type { MonthGoals } from '../lib/monthGoals';
 import type { TravelTable } from '../lib/hourlyRate';
 import { cloudMode } from './config';
@@ -126,10 +126,12 @@ async function loadPrivateCloud(): Promise<TrainerPrivate | null> {
 }
 
 export async function loadProfileCloud(): Promise<TrainerProfile> {
-  const [pubRes, priv] = await Promise.all([supabase.from('trainer_profile').select('data').eq('id', 'me').maybeSingle(), loadPrivateCloud()]);
+  const [pubRes, read] = await Promise.all([supabase.from('trainer_profile').select('data').eq('id', 'me').maybeSingle(), loadPrivateCloud()]);
   const { data, error } = pubRes;
   if (error && isMissingTable(error)) return {};
   if (error) throw error;
+  // chwilowy błąd odczytu części prywatnej: zostaje ostatnia znana (cele i grafik nie znikają z ekranu)
+  const priv = (privState as PrivState) === 'error' ? privKnown : read;
   privKnown = priv; // null = wiersza jeszcze nie ma: pierwszy zapis przeniesie tam stare wartości z profilu
   return mergeProfile(normalizeProfile((data as { data?: unknown } | null)?.data), priv);
 }
@@ -141,12 +143,24 @@ export async function loadProfileCloud(): Promise<TrainerProfile> {
  * `prev` = profil sprzed zmiany (pomija zapis części, która się nie zmieniła).
  */
 export async function saveProfileCloud(p: TrainerProfile, prev?: TrainerProfile | null): Promise<void> {
-  const { pub, priv } = splitProfile(normalizeProfile(p));
+  const { pub, priv: wanted } = splitProfile(normalizeProfile(p));
+  let priv = wanted;
   const now = new Date().toISOString();
   let legacy = false; // cele i dojazdy w starym miejscu (brak tabeli prywatnej)
   const privDirty = !privKnown || privateChanged(priv, privKnown);
   if (privDirty) {
-    if (privState !== 'ok') await loadPrivateCloud(); // po błędzie odczytu sprawdź jeszcze raz, zanim coś nadpiszesz
+    if (privState !== 'ok') {
+      // po błędzie odczytu sprawdź jeszcze raz, zanim coś nadpiszesz: pola, których ten zapis nie zmieniał, zostają z bazy
+      const blind = privState === 'error' && !privKnown;
+      const stored = await loadPrivateCloud();
+      if ((privState as PrivState) === 'error') throw new Error('Failed to fetch');
+      if (blind && stored) {
+        const was = splitProfile(normalizeProfile(prev ?? {})).priv;
+        const merged: TrainerPrivate = { ...stored };
+        for (const k of PRIVATE_KEYS) if (privateChanged({ [k]: wanted[k] }, { [k]: was[k] })) Object.assign(merged, { [k]: wanted[k] });
+        priv = normalizePrivate(merged);
+      }
+    }
     if (privState === 'missing') legacy = true;
     else {
       const { error } = await supabase.from('trainer_private').upsert({ id: 'me', data: priv, updated_at: now });
@@ -176,6 +190,10 @@ export function resetPrivateStateForTests(): void {
 let cache: TrainerProfile | null = null;
 let loading: Promise<void> | null = null;
 const subs = new Set<(p: TrainerProfile) => void>();
+/** false = na ekranie jest pusty profil, bo odczyt z chmury się nie udał (nie wolno nim nadpisać bazy). */
+let known = false;
+/** Numer zapisu: odczyt rozpoczęty przed zapisem nie cofa go na ekranie. */
+let saves = 0;
 const emit = (p: TrainerProfile) => {
   cache = p;
   subs.forEach((f) => f(p));
@@ -184,12 +202,26 @@ const emit = (p: TrainerProfile) => {
 function ensureLoaded(): void {
   if (cache || loading) return;
   if (!cloudMode()) {
+    known = true;
     emit(loadProfileLocal());
     return;
   }
+  fetchCloud();
+}
+
+function fetchCloud(): void {
+  if (loading) return;
+  const at = saves;
   loading = loadProfileCloud()
-    .then(emit)
-    .catch(() => emit({}))
+    .then((p) => {
+      if (at !== saves) return;
+      known = true;
+      emit(p);
+    })
+    .catch(() => {
+      // brak sieci: zostaje to, co już wczytane; bez niczego na ekranie pusty profil, ale oznaczony jako niepewny
+      if (!cache) emit({});
+    })
     .finally(() => {
       loading = null;
     });
@@ -197,8 +229,11 @@ function ensureLoaded(): void {
 
 /** Odświeżenie z chmury (np. po powrocie do aplikacji). */
 export function reloadTrainerProfile(): void {
-  cache = null;
-  ensureLoaded();
+  if (cloudMode()) fetchCloud();
+  else {
+    cache = null;
+    ensureLoaded();
+  }
 }
 
 if (typeof window !== 'undefined') {
@@ -213,8 +248,19 @@ if (typeof window !== 'undefined') {
 
 /** Zapis profilu (trener). Zwraca false przy błędzie; `error` — komunikat do pokazania. */
 export async function saveTrainerProfile(p: TrainerProfile): Promise<{ ok: boolean; error?: string }> {
-  const next = normalizeProfile(p);
-  const prev = cache;
+  let next = normalizeProfile(p);
+  let prev = cache;
+  if (cloudMode() && !known) {
+    // profil się nie wczytał, więc `p` powstało z pustego: najpierw prawdziwy profil, a na niego tylko wpisane pola
+    try {
+      prev = await loadProfileCloud();
+    } catch {
+      return { ok: false, error: 'Profil się jeszcze nie wczytał. Sprawdź połączenie i zapisz ponownie.' };
+    }
+    next = normalizeProfile({ ...prev, ...Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined)) } as TrainerProfile);
+    known = true;
+  }
+  saves++;
   emit(next);
   try {
     if (cloudMode()) await saveProfileCloud(next, prev);
@@ -237,6 +283,8 @@ export async function saveBackupMark(mark: import('../lib/trainerPrivate').Backu
     const next = normalizeProfile({ ...fresh, backup: { ...fresh.backup, ...mark } });
     if (cloudMode()) await saveProfileCloud(next, fresh);
     else saveProfileLocal(next);
+    known = true;
+    saves++;
     emit(next);
     return true;
   } catch {

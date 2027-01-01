@@ -164,7 +164,8 @@ export function createSupabaseRepository(role: 'trainer' | 'client'): Repository
         let missing = false;
         for (let from = 0; ; from += PAGE) {
           const { data, error } = await supabase.from(t).select('id').order('id').range(from, from + PAGE - 1);
-          if (error && OPTIONAL.includes(t)) {
+          // tylko BRAK tabeli: chwilowy błąd sieci nie może po cichu pominąć grup albo notatek przy wczytywaniu kopii
+          if (error && OPTIONAL.includes(t) && MISSING.test(`${error.code ?? ''} ${error.message ?? ''}`)) {
             missing = true;
             break;
           }

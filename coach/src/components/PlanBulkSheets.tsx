@@ -3,7 +3,7 @@
  * z dokładnym zakresem, porównanie dwóch tygodni i historia zmian z przywróceniem wersji. Logika: lib/planBulk.ts,
  * lib/planCompare.ts, lib/planHistory.ts.
  */
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { Client, Plan, TrainingSession } from '../domain';
 import { put } from '../data/db';
 import { savePlan } from '../data/ops';
@@ -22,16 +22,14 @@ import '../styles/r10-plany.css';
  * Zwraca funkcję: (plan przed, plan po, opis zmiany, komunikat) → czy zapisano.
  */
 export function usePlanSave() {
-  const { db, apply, toast } = useStore();
-  const ref = useRef(db);
-  ref.current = db;
+  const { latestDb, apply, toast } = useStore();
   return async (before: Plan, after: Plan, label: string, message: string, extra: import('../data/db').Change[] = []): Promise<boolean> => {
-    const d = ref.current;
+    const d = latestDb();
     if (!(await apply([...savePlan(d, after), ...recordVersion(d, before, after, label), ...extra]))) return false;
     toast(message, {
       label: 'Cofnij',
       run: () => {
-        const now = ref.current;
+        const now = latestDb();
         const cur = now.plans.find((p) => p.id === before.id) ?? after;
         void apply([put('plans', { ...before, updatedAt: new Date().toISOString() }), ...recordVersion(now, cur, before, `Cofnięto: ${label.charAt(0).toLowerCase()}${label.slice(1)}`)], 'Cofnięto. Poprzednia wersja jest też w historii planu.');
       },

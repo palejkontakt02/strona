@@ -2545,7 +2545,7 @@ revoke execute on function public.push_on_plans() from public, anon, authenticat
 revoke execute on function public.push_on_sessions() from public, anon, authenticated;
 
 -- 30. (grudzień 2026) Własne pytania w raporcie tygodniowym i reakcje trenera.
---     Wdrożone w bazie migracjami „report_answers_and_inbox_react” i „session_coach_react_guard_push”:
+--     Wdrożone w bazie migracjami „report_answers_and_inbox_react” i „session_coach_react_guard_push” (kod: sekcja 69):
 --     a) save_client_entry (weeklyReports): pole answers = [{q, a}] (najwyżej 10, q ≤ 200, a ≤ 1000 znaków);
 --     b) guard_client_owned: pole react w inbox ustawia tylko zapis trenera (podopieczny nie zmienia reakcji);
 --     c) guard_client_session: coachReact jak coachNote — tylko trener;
@@ -5152,5 +5152,268 @@ begin
 end $$;
 revoke all on function public.client_class_signup(text, text, text, text, text, boolean) from public, anon;
 grant execute on function public.client_class_signup(text, text, text, text, text, boolean) to authenticated;
+
+notify pgrst, 'reload schema';
+
+-- ------------------------------------------------------------------------------------------------------------
+-- 69. (styczeń 2027) Zgodność pliku z bazą i zapisy ze starszej kopii.
+--     Sekcja „30. Własne pytania w raporcie tygodniowym i reakcje trenera” opisywała zmiany zrobione tylko w bazie
+--     (migracje „report_answers_and_inbox_react” i „session_coach_react_guard_push”). Plik miał starsze definicje, więc
+--     uruchomienie go jeszcze raz cofnęłoby te zmiany: znikałyby odpowiedzi na pytania trenera i reakcje na wiadomości.
+--     a) save_client_entry: raport tygodniowy zachowuje odpowiedzi na własne pytania trenera (answers);
+--     b) guard_client_owned: reakcja trenera na wiadomość (inbox.react) zapisuje się i daje się zdjąć;
+--     c) guard_client_session: reakcję na trening (coachReact) ustawia tylko trener. Nowe: zapis podopiecznego ze starszej
+--        kopii (np. ból rano) nie kasuje komentarzy trenera przy seriach, a zapis trenera nie kasuje wpisu „ból rano” (painNext);
+--     d) push_on_sessions: powiadomienie „Trener zareagował …”, gdy trener dał samą reakcję bez komentarza.
+--     Uprawnień nie zmienia. Można uruchomić wiele razy.
+-- ------------------------------------------------------------------------------------------------------------
+create or replace function public.save_client_entry(p_client_id text, p_kind text, p_entry jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  trainer boolean := is_trainer();
+  e jsonb;
+  old_e jsonb;
+  ans jsonb;
+  key text;
+  keyval text;
+  k text;
+  v numeric;
+  lo numeric;
+  hi numeric;
+begin
+  perform set_config('fitowa.rpc', '1', true); -- zapis przez funkcję podopiecznego (patrz guard_client_owned)
+  if not (trainer or p_client_id in (select my_client_ids())) then raise exception 'Brak dostępu'; end if;
+  if jsonb_typeof(p_entry) is distinct from 'object' then raise exception 'Nieprawidłowy wpis'; end if;
+  key := case p_kind when 'dayLog' then 'date' when 'weeklyReports' then 'id' when 'progressPhotos' then 'id'
+                      when 'absences' then 'id' when 'exNotes' then 'id' end;
+  if key is null then raise exception 'Nieznany rodzaj wpisu: %', p_kind; end if;
+  keyval := p_entry ->> key;
+  if key = 'id' and (coalesce(keyval, '') = '' or length(keyval) > 64) then raise exception 'Brak id wpisu'; end if;
+  -- dotychczasowy wpis o tym samym kluczu (poprawka) — zostają z niego pola trenera
+  select x into old_e from clients c,
+    jsonb_array_elements(case when jsonb_typeof(c.data -> p_kind) = 'array' then c.data -> p_kind else '[]'::jsonb end) x
+  where c.id = p_client_id and x ->> key = keyval limit 1;
+
+  if p_kind = 'weeklyReports' then
+    if coalesce(p_entry ->> 'week', '') !~ '^\d{4}-\d{2}-\d{2}$' or (p_entry ->> 'week')::date > current_date + 7
+       or (p_entry ->> 'week')::date < date '2000-01-01' then raise exception 'Zły tydzień'; end if;
+    e := jsonb_build_object('id', keyval, 'week', p_entry ->> 'week', 'at', coalesce(old_e -> 'at', to_jsonb(now())));
+    foreach k in array array['sleep', 'stress', 'energy', 'adherence', 'weight', 'steps'] loop
+      if p_entry ? k and jsonb_typeof(p_entry -> k) <> 'null' then
+        if jsonb_typeof(p_entry -> k) <> 'number' then raise exception 'Zła wartość: %', k; end if;
+        v := (p_entry ->> k)::numeric;
+        lo := case k when 'weight' then 20 when 'steps' then 0 else 1 end;
+        hi := case k when 'weight' then 400 when 'steps' then 100000 else 5 end;
+        if v < lo or v > hi then raise exception 'Zła wartość: %', k; end if;
+        e := e || jsonb_build_object(k, v);
+      end if;
+    end loop;
+    if length(coalesce(p_entry ->> 'comment', '')) > 2000 then raise exception 'Komentarz za długi (najwyżej 2000 znaków)'; end if;
+    if length(trim(coalesce(p_entry ->> 'comment', ''))) > 0 then e := e || jsonb_build_object('comment', p_entry ->> 'comment'); end if;
+    -- odpowiedzi na własne pytania trenera: [{q, a}], najwyżej 10; pytanie zapisane razem z odpowiedzią
+    if jsonb_typeof(p_entry -> 'answers') = 'array' then
+      ans := (select jsonb_agg(jsonb_build_object('q', left(x ->> 'q', 200), 'a', left(x ->> 'a', 1000)) order by ord)
+              from (select x, ord from jsonb_array_elements(p_entry -> 'answers') with ordinality t(x, ord)
+                    where jsonb_typeof(x) = 'object' and btrim(coalesce(x ->> 'q', '')) <> '' and btrim(coalesce(x ->> 'a', '')) <> ''
+                    order by ord limit 10) s);
+      if ans is not null then e := e || jsonb_build_object('answers', ans); end if;
+    end if;
+    if jsonb_typeof(p_entry -> 'photoIds') = 'array' then
+      if jsonb_array_length(p_entry -> 'photoIds') > 3 then raise exception 'Najwyżej 3 zdjęcia w raporcie'; end if;
+      e := e || jsonb_build_object('photoIds', coalesce((select jsonb_agg(left(x #>> '{}', 64)) from jsonb_array_elements(p_entry -> 'photoIds') x
+                                                         where jsonb_typeof(x) = 'string'), '[]'::jsonb));
+    end if;
+    -- pola trenera: trener ustawia je sam, podopieczny ich nie zmienia (zostają z poprzedniej wersji raportu)
+    e := e || jsonb_strip_nulls(jsonb_build_object(
+      'seenAt', case when trainer then left(p_entry ->> 'seenAt', 40) else old_e ->> 'seenAt' end,
+      'coachNote', case when trainer then left(p_entry ->> 'coachNote', 2000) else old_e ->> 'coachNote' end));
+
+  elsif p_kind = 'progressPhotos' then
+    if coalesce(p_entry ->> 'date', '') !~ '^\d{4}-\d{2}-\d{2}$' or (p_entry ->> 'date')::date > current_date + 1 then raise exception 'Zła data'; end if;
+    -- tylko plik z folderu tego podopiecznego w magazynie albo z pamięci przeglądarki
+    if length(coalesce(p_entry ->> 'ref', '')) > 300
+       or not ((p_entry ->> 'ref') like 'sb:' || p_client_id || '/%' or (p_entry ->> 'ref') like 'idb:%')
+       or (p_entry ->> 'ref') like '%..%' then raise exception 'Zły plik zdjęcia'; end if;
+    if coalesce(p_entry ->> 'pose', '') not in ('przód', 'bok', 'tył', 'inne') then raise exception 'Zła poza'; end if;
+    e := jsonb_build_object('id', keyval, 'date', p_entry ->> 'date', 'ref', p_entry ->> 'ref', 'pose', p_entry ->> 'pose',
+                            'at', coalesce(old_e -> 'at', to_jsonb(now())));
+    if (case when trainer then (p_entry ->> 'hidden') else (old_e ->> 'hidden') end) = 'true' then
+      e := e || '{"hidden": true}'::jsonb;
+    end if;
+
+  elsif p_kind = 'absences' then
+    -- nieobecność: od–do (włącznie), powód, notatka; to < from = odwołana („Wracam wcześniej” w dniu startu)
+    if coalesce(p_entry ->> 'from', '') !~ '^\d{4}-\d{2}-\d{2}$' or coalesce(p_entry ->> 'to', '') !~ '^\d{4}-\d{2}-\d{2}$' then raise exception 'Zła data'; end if;
+    if (p_entry ->> 'from')::date < current_date - 400 or (p_entry ->> 'from')::date > current_date + 400 then raise exception 'Zła data'; end if;
+    if (p_entry ->> 'to')::date < (p_entry ->> 'from')::date - 1 or (p_entry ->> 'to')::date > (p_entry ->> 'from')::date + 366 then raise exception 'Zły zakres dat'; end if;
+    if coalesce(p_entry ->> 'reason', '') not in ('urlop', 'choroba', 'kontuzja', 'inne') then raise exception 'Zły powód'; end if;
+    e := jsonb_build_object('id', keyval, 'from', p_entry ->> 'from', 'to', p_entry ->> 'to', 'reason', p_entry ->> 'reason',
+                            'at', coalesce(old_e -> 'at', to_jsonb(now())));
+    if length(trim(coalesce(p_entry ->> 'note', ''))) > 0 then e := e || jsonb_build_object('note', left(trim(p_entry ->> 'note'), 500)); end if;
+
+  elsif p_kind = 'exNotes' then
+    -- prywatna notatka do ćwiczenia: klucz = znormalizowana nazwa (id), pusty tekst = usunięta
+    if keyval !~ '^[a-z0-9 ]+$' then raise exception 'Zły klucz notatki'; end if;
+    e := jsonb_build_object('id', keyval, 'name', left(coalesce(p_entry ->> 'name', keyval), 120),
+                            'text', left(trim(coalesce(p_entry ->> 'text', '')), 300), 'at', to_jsonb(now()));
+
+  else -- dayLog: jeden wpis na dzień
+    if coalesce(keyval, '') !~ '^\d{4}-\d{2}-\d{2}$' or keyval::date > current_date + 1 then raise exception 'Zła data'; end if;
+    e := jsonb_build_object('date', keyval);
+    foreach k in array array['protein', 'kcal', 'steps', 'water', 'fat', 'carbs'] loop
+      if p_entry ? k and jsonb_typeof(p_entry -> k) <> 'null' then
+        if jsonb_typeof(p_entry -> k) <> 'number' then raise exception 'Zła wartość: %', k; end if;
+        v := (p_entry ->> k)::numeric;
+        hi := case k when 'protein' then 600 when 'kcal' then 10000 when 'steps' then 100000 when 'fat' then 600 when 'carbs' then 1500 else 15 end;
+        if v < 0 or v > hi then raise exception 'Zła wartość: %', k; end if;
+        e := e || jsonb_build_object(k, v);
+      end if;
+    end loop;
+    -- zrzut ekranu z aplikacji do liczenia kalorii (np. Fitatu): tylko plik z folderu tego podopiecznego albo z pamięci przeglądarki
+    if coalesce(p_entry ->> 'shot', '') <> '' then
+      if length(p_entry ->> 'shot') > 300
+         or not ((p_entry ->> 'shot') like 'sb:' || p_client_id || '/%' or (p_entry ->> 'shot') like 'idb:%')
+         or (p_entry ->> 'shot') like '%..%' then raise exception 'Zły plik zrzutu'; end if;
+      e := e || jsonb_build_object('shot', p_entry ->> 'shot');
+    end if;
+  end if;
+
+  update clients
+  set data = jsonb_set(data, array[p_kind],
+        coalesce((select jsonb_agg(x order by ord) from (
+          select x, ord from jsonb_array_elements(case when jsonb_typeof(data -> p_kind) = 'array' then data -> p_kind else '[]'::jsonb end)
+            with ordinality t(x, ord)
+          where x ->> key is distinct from keyval
+          order by ord desc limit 399) s), '[]'::jsonb)
+        || jsonb_build_array(e)),
+      updated_at = now()
+  where id = p_client_id;
+end $$;
+revoke all on function public.save_client_entry(text, text, jsonb) from public, anon;
+grant execute on function public.save_client_entry(text, text, jsonb) to authenticated;
+
+create or replace function public.guard_client_owned() returns trigger
+language plpgsql set search_path = public, extensions as $$
+begin
+  if coalesce(current_setting('fitowa.rpc', true), '') = '1' then return new; end if;
+  new.data := new.data || jsonb_build_object(
+    'habitLog', coalesce(old.data -> 'habitLog', '[]'::jsonb),
+    'checkins', coalesce(old.data -> 'checkins', '[]'::jsonb),
+    -- wiadomości podopiecznego: trener oznacza „przeczytane”, ukrywa i reaguje (react); treści nie zmienia.
+    -- Reakcja idzie z zapisu trenera (jej brak = zdjęta), o ile ma on tę wiadomość u siebie.
+    'inbox', coalesce((
+      select jsonb_agg(case when n is null then o
+                            else (o - 'react')
+                                 || case when (n ->> 'read') = 'true' then '{"read": true}'::jsonb else '{}'::jsonb end
+                                 || case when (n ->> 'hidden') = 'true' then '{"hidden": true}'::jsonb else '{}'::jsonb end
+                                 || case when coalesce(n ->> 'react', '') <> '' then jsonb_build_object('react', left(n ->> 'react', 16)) else '{}'::jsonb end end order by ord)
+      from jsonb_array_elements(case when jsonb_typeof(old.data -> 'inbox') = 'array' then old.data -> 'inbox' else '[]'::jsonb end)
+             with ordinality t(o, ord)
+      left join lateral (select n from jsonb_array_elements(case when jsonb_typeof(new.data -> 'inbox') = 'array' then new.data -> 'inbox' else '[]'::jsonb end) n
+                         where n ->> 'id' = o ->> 'id' limit 1) m on true), '[]'::jsonb),
+    'selfMeasurements', coalesce((
+      select jsonb_agg(o
+        || case when exists (select 1 from jsonb_array_elements(coalesce(new.data -> 'selfMeasurements', '[]'::jsonb)) n
+                             where n ->> 'id' = o ->> 'id' and (n ->> 'hidden')::boolean is true) then '{"hidden": true}'::jsonb else '{}'::jsonb end)
+      from jsonb_array_elements(coalesce(old.data -> 'selfMeasurements', '[]'::jsonb)) o), '[]'::jsonb),
+    -- raporty: treść od podopiecznego; „przeczytane” i komentarz — z zapisu trenera (gdy ma ten raport u siebie)
+    'weeklyReports', coalesce((
+      select jsonb_agg(case when n is null then o
+                            else (o - 'seenAt' - 'coachNote') || jsonb_strip_nulls(jsonb_build_object(
+                                   'seenAt', left(n ->> 'seenAt', 40), 'coachNote', left(n ->> 'coachNote', 2000))) end order by ord)
+      from jsonb_array_elements(case when jsonb_typeof(old.data -> 'weeklyReports') = 'array' then old.data -> 'weeklyReports' else '[]'::jsonb end)
+             with ordinality t(o, ord)
+      left join lateral (select n from jsonb_array_elements(case when jsonb_typeof(new.data -> 'weeklyReports') = 'array' then new.data -> 'weeklyReports' else '[]'::jsonb end) n
+                         where n ->> 'id' = o ->> 'id' limit 1) m on true), '[]'::jsonb),
+    -- zdjęcia: trener może tylko ukryć / odkryć
+    'progressPhotos', coalesce((
+      select jsonb_agg(case when n is null then o
+                            else (o - 'hidden') || case when (n ->> 'hidden') = 'true' then '{"hidden": true}'::jsonb else '{}'::jsonb end end order by ord)
+      from jsonb_array_elements(case when jsonb_typeof(old.data -> 'progressPhotos') = 'array' then old.data -> 'progressPhotos' else '[]'::jsonb end)
+             with ordinality t(o, ord)
+      left join lateral (select n from jsonb_array_elements(case when jsonb_typeof(new.data -> 'progressPhotos') = 'array' then new.data -> 'progressPhotos' else '[]'::jsonb end) n
+                         where n ->> 'id' = o ->> 'id' limit 1) m on true), '[]'::jsonb),
+    'dayLog', coalesce(old.data -> 'dayLog', '[]'::jsonb));
+  return new;
+end $$;
+
+create or replace function public.guard_client_session() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare k text;
+begin
+  if is_trainer() then
+    -- „Jak rano po treningu?” wpisuje podopieczny: zapis trenera ze starszej kopii (ocena, komentarz) tego nie kasuje
+    if tg_op = 'UPDATE' and old.data ? 'painNext' and not (new.data ? 'painNext') then
+      new.data := new.data || jsonb_build_object('painNext', old.data -> 'painNext');
+    end if;
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    new.data := (new.data - 'clubRate' - 'paymentId' - 'reviewedAt' - 'coachNote' - 'coachReact' - 'withIds') || jsonb_build_object('charge', 'brak');
+  else
+    foreach k in array array['charge', 'date', 'locationId', 'clubRate', 'paymentId', 'clientId', 'id', 'reviewedAt', 'coachNote', 'coachReact', 'withIds'] loop
+      if old.data ? k then
+        new.data := jsonb_set(new.data, array[k], old.data -> k);
+      else
+        new.data := new.data - k;
+      end if;
+    end loop;
+    -- komentarze trenera przy seriach (coachNote, note): zostają z bazy, gdy to samo ćwiczenie ma tyle samo serii
+    if jsonb_typeof(new.data -> 'exercises') = 'array' and jsonb_typeof(old.data -> 'exercises') = 'array' then
+      new.data := jsonb_set(new.data, '{exercises}', coalesce((
+        select jsonb_agg(case
+                 when jsonb_typeof(x) = 'object' and jsonb_typeof(x -> 'setsLog') = 'array'
+                      and x ->> 'name' = old.data -> 'exercises' -> (i::int - 1) ->> 'name'
+                      and jsonb_typeof(old.data -> 'exercises' -> (i::int - 1) -> 'setsLog') = 'array'
+                      and jsonb_array_length(x -> 'setsLog') = jsonb_array_length(old.data -> 'exercises' -> (i::int - 1) -> 'setsLog')
+                 then jsonb_set(x, '{setsLog}', coalesce((
+                        select jsonb_agg(case when jsonb_typeof(s) = 'object'
+                                              then (s - 'coachNote') || jsonb_strip_nulls(jsonb_build_object('coachNote', p -> 'coachNote', 'note', coalesce(p -> 'note', s -> 'note')))
+                                              else s end order by j)
+                        from jsonb_array_elements(x -> 'setsLog') with ordinality u(s, j)
+                        cross join lateral (select old.data -> 'exercises' -> (i::int - 1) -> 'setsLog' -> (j::int - 1) as p) q), '[]'::jsonb))
+                 else x end order by i)
+        from jsonb_array_elements(new.data -> 'exercises') with ordinality t(x, i)), '[]'::jsonb));
+    end if;
+    new.id := old.id;
+    new.client_id := old.client_id;
+  end if;
+  return new;
+end $$;
+
+create or replace function public.push_on_sessions() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare r record; trainer boolean := is_trainer();
+begin
+  if (select count(*) from new_rows) > 20 then return null; end if;
+  for r in
+    select n.client_id, n.data nd, null::jsonb od from new_rows n where tg_op = 'INSERT'
+  loop
+    if not trainer and jsonb_typeof(r.nd -> 'pain') = 'number' and (r.nd ->> 'pain')::numeric >= 5 then
+      perform push_send('trainer', r.client_id, 'Ból ' || (r.nd ->> 'pain') || '/10 — ' || push_first_name(r.client_id),
+        coalesce(r.nd ->> 'workoutName', 'Trening') || ' · ' || push_dm(r.nd ->> 'date'), '/app/?c=' || r.client_id || '&t=Treningi', 'pain-' || r.client_id);
+    end if;
+  end loop;
+  if tg_op = 'UPDATE' then
+    for r in select n.client_id, n.data nd, o.data od from new_rows n join old_rows o on o.id = n.id loop
+      if not trainer and jsonb_typeof(r.nd -> 'pain') = 'number' and (r.nd ->> 'pain')::numeric >= 5
+         and coalesce((case when jsonb_typeof(r.od -> 'pain') = 'number' then (r.od ->> 'pain')::numeric end), 0) < 5 then
+        perform push_send('trainer', r.client_id, 'Ból ' || (r.nd ->> 'pain') || '/10 — ' || push_first_name(r.client_id),
+          coalesce(r.nd ->> 'workoutName', 'Trening') || ' · ' || push_dm(r.nd ->> 'date'), '/app/?c=' || r.client_id || '&t=Treningi', 'pain-' || r.client_id);
+      end if;
+      if trainer and length(trim(coalesce(r.nd ->> 'coachNote', ''))) > 0 and (r.nd ->> 'coachNote') is distinct from (r.od ->> 'coachNote') then
+        perform push_send('client', r.client_id, 'Trener skomentował trening', r.nd ->> 'coachNote', '/app/', 'note-' || (r.nd ->> 'id'));
+      -- sama reakcja (bez nowego komentarza): krótkie powiadomienie
+      elsif trainer and coalesce(r.nd ->> 'coachReact', '') <> '' and (r.nd ->> 'coachReact') is distinct from (r.od ->> 'coachReact') then
+        perform push_send('client', r.client_id, 'Trener zareagował ' || left(r.nd ->> 'coachReact', 16), coalesce(r.nd ->> 'workoutName', 'Trening') || ' · ' || push_dm(r.nd ->> 'date'), '/app/', 'react-' || (r.nd ->> 'id'));
+      end if;
+    end loop;
+  end if;
+  return null;
+exception when others then
+  raise warning 'push_on_sessions: %', sqlerrm;
+  return null;
+end $$;
+revoke execute on function public.push_on_sessions() from public, anon, authenticated;
 
 notify pgrst, 'reload schema';

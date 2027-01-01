@@ -98,6 +98,17 @@ describe('profil trenera w chmurze: część prywatna', () => {
     expect(state.upserts).toEqual([]);
   });
 
+  it('zapis po chwilowym błędzie odczytu nie kasuje celów ani dojazdów z bazy', async () => {
+    set({ data: { name: 'Seba' } }, { data: { monthGoals: goals, travel } });
+    state.fail.trainer_private = { message: 'Failed to fetch' };
+    const prev = await loadProfileCloud();
+    expect(prev.monthGoals).toBeUndefined();
+    state.fail = {};
+    await saveProfileCloud({ ...prev, phone: '600' }, prev);
+    expect(state.rows.trainer_private?.data).toEqual({ monthGoals: goals, travel });
+    expect(state.rows.trainer_profile?.data).toEqual({ name: 'Seba', phone: '600' });
+  });
+
   it('usunięcie celów czyści wiersz prywatny', async () => {
     set({ data: { name: 'Seba' } }, { data: { monthGoals: goals } });
     const prev = await loadProfileCloud();

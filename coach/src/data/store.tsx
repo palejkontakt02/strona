@@ -9,7 +9,7 @@ import { emailTrainer } from './mail';
 import { useDialog } from '../components/useDialog';
 import { applyChanges, revertChanges, withEntry, type Change, type ClientEntryKind, type Db, type Repository } from './db';
 import { createEmpty, createSeed } from './seed';
-import { Outbox, isNetworkError } from './outbox';
+import { APPLY_TIMEOUT_MS, Outbox, isNetworkError, withTimeout } from './outbox';
 import { changeLabel, enqueueCall, errorText, readCalls, readRejected, writeCalls, writeRejected, type QueuedCall, type Rejected } from './callQueue';
 import { vacationAutoReply } from '../lib/trainerProfile';
 import { getTrainerProfileCache } from './trainerProfile';
@@ -302,7 +302,17 @@ export function StoreProvider({
   }, []);
 
   /** Wysyła czekające zapisy offline (po kolei); po sukcesie — powiadomienie. */
-  const runCall = useCallback((c: QueuedCall) => (repo[c.method] as (...a: unknown[]) => Promise<void>).apply(repo, c.args), [repo]);
+  // jedno wywołanie naraz: dwa szybkie zapisy tego samego (ankieta, raport, samopoczucie) nie dojdą do bazy w odwrotnej
+  // kolejności; bez odpowiedzi przez 15 s — jak brak sieci (wpis idzie do kolejki, ekran nie wisi)
+  const callChain = useRef<Promise<unknown>>(Promise.resolve());
+  const runCall = useCallback(
+    (c: QueuedCall) => {
+      const run = callChain.current.then(() => withTimeout((repo[c.method] as (...a: unknown[]) => Promise<void>).apply(repo, c.args), cloud ? APPLY_TIMEOUT_MS : 0));
+      callChain.current = run.catch(() => undefined);
+      return run;
+    },
+    [repo, cloud],
+  );
   const flushingCalls = useRef<Promise<{ sent: number; failed: number }> | null>(null);
   const flushCalls = useCallback(() => {
     if (flushingCalls.current) return flushingCalls.current;
@@ -344,6 +354,8 @@ export function StoreProvider({
       }
       try {
         await runCall(c);
+        // starsza wersja tego wpisu, która w międzyczasie trafiła do kolejki, nie może pójść po tej
+        if (callsRef.current.some((x) => x.key === c.key && x.at <= c.at)) setCalls(callsRef.current.filter((x) => !(x.key === c.key && x.at <= c.at)));
         keep((d) => applyCalls(d, [c]));
         return 'sent';
       } catch (e) {
@@ -777,20 +789,22 @@ export function StoreProvider({
       const next = mode === 'seed' ? createSeed() : createEmpty();
       await repo.replaceAll(next);
       outbox.current?.clear();
+      setCalls([]);
       setDb(next);
       toast(mode === 'seed' ? 'Wczytano dane przykładowe.' : 'Wyczyszczono dane.');
     },
-    [toast, repo],
+    [toast, repo, setCalls],
   );
 
   const importDb = useCallback(
     async (next: Db) => {
       await repo.replaceAll(next);
       outbox.current?.clear();
+      setCalls([]);
       setDb(next);
       toast('Zaimportowano dane.');
     },
-    [toast, repo],
+    [toast, repo, setCalls],
   );
 
   const value = useMemo(

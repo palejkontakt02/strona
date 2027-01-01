@@ -11,7 +11,7 @@ const PREFIX = 'fitowa-outbox:';
 /** Zapis, który nie odpowie w tym czasie, traktujemy jak brak sieci (słaby zasięg na sali) — trafia do kolejki. */
 export const APPLY_TIMEOUT_MS = 15_000;
 
-function withTimeout<T>(p: Promise<T>, ms: number, onTimeout?: () => void): Promise<T> {
+export function withTimeout<T>(p: Promise<T>, ms: number, onTimeout?: () => void): Promise<T> {
   if (!(ms > 0)) return p;
   return new Promise<T>((resolve, reject) => {
     const t = setTimeout(() => {
