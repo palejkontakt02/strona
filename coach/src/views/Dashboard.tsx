@@ -44,6 +44,7 @@ import { weekLabel } from "../lib/comms";
 import { useSendMessage } from "../components/Chat";
 import type { Appointment, Client } from "../domain";
 import { openInbox } from "./Inbox";
+import { PromisedCard } from "./dash/PromisedCard";
 import { REVIEW_LABEL, reviewQueue } from "../lib/reviewQueue";
 import { dm, dueBuckets, plansToRenew, weekReports } from "../lib/dashboard";
 import { ReportRow } from "../components/WeeklyReport";
@@ -1503,6 +1504,7 @@ export function Dashboard() {
           <WeekReviewCard />
           {dayTop}
           {todayCard}
+          <PromisedCard />
           <AttentionCard limit={4} />
           <SheetPendingCard />
           <UrgentDashCard />
@@ -1615,6 +1617,7 @@ export function Dashboard() {
             <WeekReviewCard />
             {dayTop}
             {todayCard}
+            <PromisedCard />
             <SheetPendingCard />
             <UrgentDashCard />
             <StartPendingCard />

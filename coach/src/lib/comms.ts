@@ -81,13 +81,17 @@ export interface ChatMsg {
   urgent?: boolean;
   /** Ogłoszenie do stałej grupy (lib/groups.ts). */
   group?: { id: string; name: string; ann: string };
+  /** Godzina zapisu w bazie, poprawka i wcześniejsze treści (lib/chatOps.ts). */
+  sat?: string;
+  editedAt?: string;
+  prev?: import('../domain').MsgPrev[];
 }
 
 /** Wiadomości podopiecznego i odpowiedzi trenera w jednym wątku, od najstarszej. */
 export function chatThread(c: Pick<Client, 'inbox' | 'replies'>): ChatMsg[] {
   return [
-    ...(c.inbox ?? []).filter((n) => !n.hidden).map((n: ClientNote): ChatMsg => ({ id: n.id, at: n.at, text: n.text, from: 'client', sessionId: n.sessionId, read: !!n.read, react: n.react, ref: n.ref, media: n.media, textAuto: n.textAuto, ...(n.urgent ? { urgent: true } : {}) })),
-    ...(c.replies ?? []).map((r): ChatMsg => ({ id: r.id, at: r.at, text: r.text, from: 'coach', read: true, ref: r.ref, media: r.media, textAuto: r.textAuto, replyTo: r.replyTo, ...(r.auto ? { auto: r.auto } : {}), ...(r.group ? { group: r.group } : {}) })),
+    ...(c.inbox ?? []).filter((n) => !n.hidden).map((n: ClientNote): ChatMsg => ({ id: n.id, at: n.at, text: n.text, from: 'client', sessionId: n.sessionId, read: !!n.read, react: n.react, ref: n.ref, media: n.media, textAuto: n.textAuto, ...(n.urgent ? { urgent: true } : {}), ...(n.editedAt ? { editedAt: n.editedAt, prev: n.prev } : {}) })),
+    ...(c.replies ?? []).map((r): ChatMsg => ({ id: r.id, at: r.at, text: r.text, from: 'coach', read: true, ref: r.ref, media: r.media, textAuto: r.textAuto, replyTo: r.replyTo, ...(r.auto ? { auto: r.auto } : {}), ...(r.group ? { group: r.group } : {}), ...(r.sat ? { sat: r.sat } : {}), ...(r.editedAt ? { editedAt: r.editedAt, prev: r.prev } : {}) })),
   ].sort((a, b) => (a.at || '').localeCompare(b.at || ''));
 }
 

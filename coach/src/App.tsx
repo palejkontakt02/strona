@@ -14,6 +14,7 @@ import { AthleteApp, loadRun } from './athlete/AthleteApp';
 import { LiveSession, PairLive } from './athlete/LiveSession';
 import { groupOf } from './data/ops';
 import { useStore } from './data/store';
+import { useLocalScheduler } from './data/scheduled';
 import { put } from './data/db';
 import { savePlan } from './data/ops';
 import { defaultCharge } from './lib/billing';
@@ -253,6 +254,9 @@ export function App() {
     navigator.serviceWorker?.addEventListener('message', onMsg);
     return () => navigator.serviceWorker?.removeEventListener('message', onMsg);
   }, [openClient]);
+
+  // wersja próbna: otwarty panel wysyła zaplanowane wiadomości (w chmurze robi to baza)
+  useLocalScheduler();
 
   // skrót z ikony aplikacji (manifest, /app/?go=…): Kalendarz dziś / tydzień, Wiadomości, Dodaj wizytę
   useEffect(() => {

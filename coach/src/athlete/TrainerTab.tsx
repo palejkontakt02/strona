@@ -1,6 +1,9 @@
 import { GroupClassesCard } from './GroupSchedule';
 import { ClassLiveCard } from './ClassLive';
 import { useState } from 'react';
+import { ClientTalkSheet } from '../components/TalkList';
+import { openTalk } from '../lib/chatOps';
+import { useOwnApp } from './ownApp';
 import { Chat } from '../components/Chat';
 import { ArrivalLink } from './Arrival';
 import { LocationTag } from '../components/location';
@@ -211,6 +214,37 @@ function CancelSheet({ a, preview, onClose }: { a: Appointment; preview?: boolea
   );
 }
 
+/** Wejście do „O czym pogadamy?” (183) pod wizytami. */
+function TalkCard({ client, preview }: { client: Client; preview?: boolean }) {
+  const { db } = useStore();
+  const { profile } = useTrainerProfile();
+  const own = useOwnApp();
+  const [open, setOpen] = useState(false);
+  const v = upcomingVisits(db.appointments, client.id).find((a) => !a.kind);
+  const n = openTalk(client.talk).length;
+  return (
+    <>
+      <button type="button" className="ctalk-card" onClick={() => setOpen(true)}>
+        <span>
+          <b>O czym pogadamy?</b>
+          <small>{n ? openTalk(client.talk).slice(0, 2).map((x) => x.text).join(' · ') : 'Zapisz tematy na najbliższy trening'}</small>
+        </span>
+        {n > 0 && <span className="num">{n}</span>}
+        <Icon name="chevR" size={18} />
+      </button>
+      {open && (
+        <ClientTalkSheet
+          client={client}
+          coach={profile.name?.trim().split(' ')[0] || 'Trener'}
+          next={v && `${v.date === todayISO() ? 'dziś' : new Date(`${v.date}T12:00:00`).toLocaleDateString('pl-PL', { weekday: 'long' })}, ${v.time}`}
+          readOnly={preview || !own}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
 /**
  * Zakładka „Trener”: zwijany blok najbliższych wizyt, pod nim rozmowa na całą wysokość
  * (pole wpisywania przyklejone na dole nad dolnym paskiem, przewinięta do najnowszej wiadomości).
@@ -240,6 +274,7 @@ export function TrainerTab({ client, mode }: { client: Client; mode: 'client' | 
       <MaterialsShelf client={client} />
       <AthletePayments client={client} preview={preview} />
       <Visits client={client} preview={preview} />
+      <TalkCard client={client} preview={preview} />
       <GroupClassesCard client={client} />
       <GlossaryButton className="btn btn-ghost btn-block trainer-glossary" />
       <section id="trainer-chat" className="trainer-chat" aria-label={preview ? `Rozmowa: ${client.name}` : 'Rozmowa z trenerem'}>

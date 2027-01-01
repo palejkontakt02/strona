@@ -255,6 +255,12 @@ export interface Client {
   replies?: CoachReply[];
   /** Znacznik ostatniej automatycznej wiadomości (ustawia baza, sekcja 25) — chroni ją przed zapisem z nieaktualnej kopii. */
   autoMsgRev?: string;
+  /** Jak autoMsgRev, dla wiadomości zaplanowanych (sekcja 72). */
+  schedRev?: string;
+  /** „O czym pogadamy?”: wspólne tematy na następny trening (zapis: lib/chatOps.ts). Prywatne trenera są w trainer_notes. */
+  talk?: TalkItem[];
+  /** „Mój plan na gorszy dzień” (ustawia podopieczny). */
+  badDay?: BadDayPlan;
   /** Raporty tygodniowe (zapisuje podopieczny przez funkcję w bazie). */
   weeklyReports?: WeeklyReport[];
   /** Zdjęcia sylwetki w czasie (zapisuje podopieczny przez funkcję w bazie). */
@@ -408,6 +414,36 @@ export interface HabitDay {
   done: string[];
 }
 
+/** Temat do omówienia na najbliższym treningu. */
+export interface TalkItem {
+  id: string;
+  text: string;
+  by: 'client' | 'trainer';
+  at: string;
+  /** Omówione (odhacza trener). */
+  doneAt?: string;
+}
+
+/** „Jeśli do {time} nie zacznę treningu, to zrobię {action} i na tym koniec.” */
+export interface BadDayPlan {
+  time: string;
+  action: string;
+  kind: 'two' | 'walk' | 'warmup' | 'own';
+  at: string;
+}
+
+/** „Obiecane”: zadanie trenera z rozmowy. Prywatne (trainer_notes). */
+export interface PromiseTask {
+  id: string;
+  text: string;
+  due: ISODate;
+  /** Wiadomość, z której powstało, i jej fragment. */
+  msgId?: string;
+  quote?: string;
+  at: string;
+  doneAt?: string;
+}
+
 export interface ClientNote {
   id: string;
   /** Data i godzina (ISO). */
@@ -429,6 +465,15 @@ export interface ClientNote {
   textAuto?: boolean;
   /** Podopieczny oznaczył jako pilne (ból, odwołanie dziś) — lib/urgent.ts, limit 3 na tydzień. */
   urgent?: boolean;
+  /** Poprawiona w ciągu 15 minut: kiedy i wcześniejsze treści (ustawia baza, sekcja 72) — lib/chatOps.ts. */
+  editedAt?: string;
+  prev?: MsgPrev[];
+}
+
+/** Wcześniejsza treść poprawionej wiadomości. */
+export interface MsgPrev {
+  text: string;
+  at?: string;
 }
 
 /** Odpowiedź trenera na wiadomości podopiecznego (widoczna u podopiecznego). */
@@ -446,6 +491,12 @@ export interface CoachReply {
   group?: { id: string; name: string; ann: string };
   /** Propozycja przełożenia wizyty (lib/moveAnswer.ts): podopieczny ma pod nią „Pasuje” / „Nie pasuje”. */
   move?: { apptId: string; fromDate: ISODate; fromTime: string; date: ISODate; time: string };
+  /** Godzina zapisu w bazie (od niej liczy się 15 minut na poprawkę). */
+  sat?: string;
+  editedAt?: string;
+  prev?: MsgPrev[];
+  /** Wysłana przez serwer o zaplanowanej godzinie (sekcja 72). */
+  sched?: boolean;
 }
 
 /** Kontekst wiadomości: trening (sesja) i ewentualnie ćwiczenie. */
@@ -874,6 +925,12 @@ export interface TrainerNotes {
   pinned?: PinnedNote;
   /** Prywatne komentarze trenera do serii (podopieczny ich nie widzi) — lib/setComments.ts. */
   setNotes?: import('./lib/setComments').PrivateSetNote[];
+  /** „Odpisz później”: kiedy rozmowa ma wrócić na górę skrzynki (ISO), na którą wiadomość. */
+  replyLater?: { at: string; msgId: string; setAt: string };
+  /** Prywatne punkty do omówienia na treningu (podopieczny ich nie widzi). */
+  talk?: TalkItem[];
+  /** „Obiecane” — lib/later.ts. */
+  promises?: PromiseTask[];
   /**
    * Wiersze techniczne (clientId zaczyna się od „__”, nie należą do żadnego podopiecznego):
    * historia zmian planu (id „__planhist__:<id planu>”, lib/planHistory.ts) i Kosz (id „__trash__:<id>”, lib/trash.ts).

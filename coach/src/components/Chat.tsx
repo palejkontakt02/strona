@@ -19,6 +19,12 @@ import { canRecordVoice, useVoiceRecorder, VoicePlayer, type VoiceClip } from '.
 import { Icon } from './ui';
 import { URGENT_PER_WEEK, urgentLeft, urgentNote } from '../lib/urgent';
 import { useCan } from '../data/access';
+import { useOwnApp } from '../athlete/ownApp';
+import { editLeft } from '../lib/chatOps';
+import { useScheduled } from '../data/scheduled';
+import { copyText, EditedNote, EditedText, LaterSheet, MsgMenu, ScheduledBubbles, ScheduleSheet, TaskSheet, talkText, useNow, type MenuItem } from './ChatLater';
+import { TrainerTalkSheet } from './TalkList';
+import { useLongPress } from './useLongPress';
 
 /* ---------- „przeczytane” po stronie podopiecznego (na tym urządzeniu) ---------- */
 
@@ -313,8 +319,8 @@ export function useSendMessage(client: Client, asCoach: boolean) {
  * - `side="coach"` — panel trenera: odpowiedź zapisuje się w `replies`, wiadomości podopiecznego oznacza jako przeczytane.
  * - `full` — rozmowa na całą wysokość (zakładka „Trener”): przewija się strona, pole wpisywania przyklejone na dole.
  */
-export function Chat({ client, side, asTrainer, onOpenSession, full }: { client: Client; side: 'client' | 'coach'; asTrainer?: boolean; onOpenSession?: (sessionId: string, exIndex?: number) => void; full?: boolean }) {
-  const { db, apply, ask, toast, cloud } = useStore();
+export function Chat({ client, side, asTrainer, onOpenSession, full, focusMsg }: { /** Przewiń do tej wiadomości i podświetl ją (z „Obiecane”). */ focusMsg?: string; client: Client; side: 'client' | 'coach'; asTrainer?: boolean; onOpenSession?: (sessionId: string, exIndex?: number) => void; full?: boolean }) {
+  const { db, apply, ask, toast, cloud, chatOp } = useStore();
   // współpracownik: wiadomości tylko do podglądu (sekcja 49) — bez pola odpowiedzi
   const readOnly = useCan().staff;
   const [text, setText] = useState('');
@@ -334,6 +340,11 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
   // podopieczny: „Pilne” (ból, odwołanie dziś) — trener widzi na górze skrzynki
   const [urgent, setUrgent] = useState(false);
   const [shown, setShown] = useState<TrainingSession | null>(null);
+  // runda 7: poprawianie wysłanej, menu wiadomości, wysyłka później (ChatLater.tsx)
+  const [editing, setEditing] = useState<ChatMsg | null>(null);
+  const [menu, setMenu] = useState<ChatMsg | null>(null);
+  const [extra, setExtra] = useState<{ kind: 'later' | 'task' | 'talk'; m: ChatMsg } | null>(null);
+  const [scheduling, setScheduling] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
@@ -342,6 +353,11 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
   const first = client.name.split(' ')[0];
   const coachView = side === 'coach';
   const writeAsCoach = coachView || !!asTrainer;
+  const ownApp = useOwnApp();
+  // własne narzędzia trenera w jego panelu; podopieczny tylko w swojej aplikacji (nie w podglądzie trenera)
+  const coachTools = coachView && !readOnly;
+  const canEdit = coachTools || (!coachView && !asTrainer && !readOnly && ownApp);
+  const sched = useScheduled(client.id, coachTools);
   const thread = chatThread(client);
   const unreadCoach = trainerUnread(client);
   const send = useSendMessage(client, writeAsCoach);
@@ -382,7 +398,17 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
       const el = logRef.current;
       if (el) el.scrollTop = el.scrollHeight;
     }
-  }, [last, full]);
+  }, [last, full, sched.list.length]);
+
+  // z „Obiecane”: dokładnie ta wiadomość, na chwilę podświetlona
+  useEffect(() => {
+    const el = focusMsg ? [...(logRef.current?.querySelectorAll<HTMLElement>('[data-msg]') ?? [])].find((x) => x.dataset.msg === focusMsg) : undefined;
+    if (!el) return;
+    el.scrollIntoView?.({ block: 'center' });
+    el.classList.add('msg-hit');
+    const t = window.setTimeout(() => el.classList.remove('msg-hit'), 2600);
+    return () => window.clearTimeout(t);
+  }, [focusMsg]);
 
   // na całej wysokości: zdjęcia i filmy wczytują się po przewinięciu — gdy czytający jest przy końcu, trzymamy koniec
   useEffect(() => {
@@ -425,6 +451,22 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
   const readAll = () => (client.inbox ?? []).map((n) => ({ ...n, read: true }));
   const submit = async () => {
     if (busy || (!text.trim() && !draft)) return;
+    if (editing) {
+      if (!editLeft(editing)) {
+        toast('Minęło 15 minut. Tej wiadomości nie da się już poprawić.');
+        return;
+      }
+      const t = text.trim().slice(0, 2000);
+      if (t !== editing.text) {
+        setBusy(true);
+        const done = await chatOp({ t: 'edit', clientId: client.id, by: coachView ? 'trainer' : 'client', id: editing.id, text: t, at: new Date().toISOString() }, `Poprawka wiadomości: ${t.slice(0, 40)}`);
+        setBusy(false);
+        if (!done) return;
+      }
+      setEditing(null);
+      setText('');
+      return;
+    }
     setBusy(true);
     const replyVideo = reply && videoOf(reply) ? reply.id : undefined;
     const ok = await send(text, {
@@ -456,6 +498,27 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
     );
     if (ok && fromCoach) m.media?.forEach((x) => void deleteChatMedia(x));
   };
+  const startEdit = (m: ChatMsg) => {
+    setMenu(null);
+    setReply(null);
+    setDraftSafe(null);
+    setEditing(m);
+    setText(m.text);
+    requestAnimationFrame(() => areaRef.current?.focus());
+  };
+  /** Co można zrobić z wiadomością (długie przytrzymanie albo przycisk „…”). */
+  const menuItems = (m: ChatMsg): MenuItem[] => {
+    const own = mine(m.from);
+    const open = (kind: 'later' | 'task' | 'talk') => () => (setMenu(null), setExtra({ kind, m }));
+    return [
+      ...(canEdit && own && editLeft(m) > 0 ? [{ key: 'edit', label: 'Popraw tekst', ring: 1, run: () => startEdit(m) }] : []),
+      ...(coachTools && !own ? [{ key: 'later', label: 'Odpisz później', hint: 'wróci na górę skrzynki', icon: 'timer', run: open('later') }] : []),
+      ...(coachTools ? [{ key: 'task', label: 'Zrób z tego zadanie', hint: 'trafi do „Obiecane” na Pulpicie', icon: 'check', run: open('task') }] : []),
+      ...(coachTools ? [{ key: 'talk', label: 'Omów na treningu', icon: 'clipboard', run: open('talk') }] : []),
+      ...(m.textAuto ? [] : [{ key: 'copy', label: 'Kopiuj', icon: 'copy', run: () => (setMenu(null), void copyText(m.text).then((ok) => toast(ok ? 'Skopiowane.' : 'Ta przeglądarka nie pozwala kopiować.'))) }]),
+      ...(coachTools ? [{ key: 'del', label: 'Usuń', icon: 'trash', danger: true, run: () => (setMenu(null), void remove(m)) }] : []),
+    ];
+  };
   const openSession = (id: string, exIndex?: number) => {
     if (onOpenSession) return onOpenSession(id, exIndex);
     const s = db.sessions.find((x) => x.id === id);
@@ -480,6 +543,8 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
   const byId = new Map(thread.map((m) => [m.id, m]));
 
   const recording = voice.state !== 'idle';
+  // przytrzymanie „Wyślij” = „Wyślij jutro rano”
+  const sendHold = useLongPress(coachTools && !editing && !!text.trim() && !draft ? () => setScheduling(true) : undefined, { self: true });
   const placeholder = coachView ? `Odpowiedz ${first}…` : asTrainer ? 'Twoja wiadomość (jako trener)…' : 'Twoja wiadomość…';
 
   return (
@@ -529,14 +594,14 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
                 const seekable = target && videoOf(target) ? (t: number) => seek(target.id, t) : undefined;
                 const canReply = !mine(m.from) && (!!m.ref || !!videoOf(m));
                 return (
-                  <div key={m.id} role="listitem" className="chat-row-wrap">
+                  <div key={m.id} role="listitem" className="chat-row-wrap" data-msg={m.id}>
                     {m.id === firstNew && (
                       <div className="chat-new" role="separator">
                         <span>Nowe</span>
                       </div>
                     )}
                     <div className={`chat-row ${mine(m.from) ? 'me' : 'them'} ${m.from === 'client' && !m.read && coachView ? 'unread' : ''}`}>
-                      <div className={`chat-bubble${m.media?.length ? ' has-media' : ''}`}>
+                      <Bubble media={!!m.media?.length} onHold={coachTools || canEdit ? () => setMenu(m) : undefined}>
                         <span className="sr-only">{who(m.from)}: </span>
                         {m.urgent && <span className="chat-urgent">Pilne</span>}
                         {m.group && <AnnTag group={m.group} />}
@@ -545,7 +610,7 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
                         {m.media?.map((x, i) => (
                           <MediaItem key={i} m={x} videoRef={x.kind === 'video' ? (el) => (el ? videos.current.set(m.id, el) : videos.current.delete(m.id)) : undefined} />
                         ))}
-                        {!m.textAuto && <MsgText text={m.text} onSeek={seekable} />}
+                        {!m.textAuto && (m.editedAt && !seekable && !/https?:/.test(m.text) ? <EditedText m={m} render={(t) => <MsgText text={t} />} /> : <MsgText text={m.text} onSeek={seekable} />)}
                         {m.sessionId && !m.ref && (
                           <button type="button" className="chat-chip" disabled={!s} onClick={() => openSession(m.sessionId!)} title={s ? `Otwórz: ${s.workoutName || 'trening'}` : 'Trening został usunięty'}>
                             <Icon name="play" size={12} /> {s ? `Trening ${fmtDay(s.date)}` : 'Trening (usunięty)'}
@@ -555,18 +620,21 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
                           {coachView && m.auto && <span className="chat-auto" title="Wysłana automatycznie (reguła z Ustawień)">automatyczna · </span>}
                           {time(m.at)}
                         </time>
-                      </div>
+                      </Bubble>
                       {canReply && !readOnly && (
                         <button type="button" className="chat-act" aria-label="Odpowiedz na tę wiadomość" title={videoOf(m) && writeAsCoach ? 'Odpowiedz. Możesz wstawić czas z nagrania' : 'Odpowiedz'} onClick={() => (setReply(m), areaRef.current?.focus())}>
                           <Icon name="chat" size={14} />
                         </button>
                       )}
-                      {coachView && !readOnly && (
-                        <button type="button" className="chat-del" aria-label="Usuń wiadomość" title="Usuń wiadomość" onClick={() => void remove(m)}>
-                          <Icon name="trash" size={14} />
+                      {coachTools ? (
+                        <button type="button" className="chat-act chat-more" aria-label="Więcej: wiadomość" title="Popraw, zadanie, usuń i inne" aria-haspopup="dialog" onClick={() => setMenu(m)}>
+                          <Icon name="more" size={16} />
                         </button>
+                      ) : (
+                        canEdit && mine(m.from) && <EditBtn m={m} onClick={() => startEdit(m)} />
                       )}
                     </div>
+                    <EditedNote m={m} mine={mine(m.from)} />
                     {m.from === 'client' &&
                       (writeAsCoach && !readOnly ? (
                         <div className={`chat-reacts ${mine(m.from) ? 'me' : 'them'}`} role="group" aria-label="Reakcja na wiadomość">
@@ -590,6 +658,16 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
             </div>
           ))
         )}
+        {coachTools && (
+          <ScheduledBubbles
+            client={client}
+            sched={sched}
+            onBack={(t) => {
+              setText((cur) => (cur.trim() && !editing ? `${cur}\n${t}` : t));
+              setEditing(null);
+            }}
+          />
+        )}
       </div>
       {!coachView && !asTrainer && !readOnly && <QuickAnswers client={client} />}
       {ann.open && !busy && !text.trim() && !draft && (
@@ -612,6 +690,15 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
           void submit();
         }}
       >
+        {editing && (
+          <EditBar
+            m={editing}
+            onCancel={() => {
+              setEditing(null);
+              setText('');
+            }}
+          />
+        )}
         {reply && (
           <div className="chat-replying">
             <span className="grow small">
@@ -633,7 +720,7 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
           </p>
         )}
         {draft && <DraftPreview d={draft} onRemove={() => setDraftSafe(null)} />}
-        {!writeAsCoach && !recording && (
+        {!writeAsCoach && !recording && !editing && (
           <UrgentToggle on={urgent} left={urgentLeft(client)} onChange={setUrgent} />
         )}
         {recording ? (
@@ -649,7 +736,7 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
           </div>
         ) : (
           <div className={`chat-compose-row${coachView ? ' chat-compose-stack' : ''}`}>
-            <button type="button" className="chat-tool chat-clip" aria-label="Dodaj zdjęcie lub film" title="Zdjęcie lub film" onClick={attach.open} disabled={busy}>
+            <button type="button" className="chat-tool chat-clip" aria-label="Dodaj zdjęcie lub film" title="Zdjęcie lub film" onClick={attach.open} disabled={busy || !!editing}>
               <Icon name="clip" size={20} />
             </button>
             <textarea
@@ -673,8 +760,13 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
                 <Icon name="mic" size={20} />
               </button>
             )}
-            <button type="submit" className="btn btn-primary chat-send" disabled={(!text.trim() && !draft) || busy}>
-              {busy ? 'Wysyłam…' : coachView ? 'Wyślij odpowiedź' : 'Wyślij'}
+            {coachTools && !editing && !!text.trim() && !draft && (
+              <button type="button" className="chat-tool chat-when" aria-label="Wyślij później" title="Wyślij później, np. jutro rano" disabled={busy} onClick={() => setScheduling(true)}>
+                <Icon name="timer" size={20} />
+              </button>
+            )}
+            <button type="submit" className="btn btn-primary chat-send" disabled={(!text.trim() && !draft) || busy} {...sendHold}>
+              {busy ? (editing ? 'Zapisuję…' : 'Wysyłam…') : editing ? 'Zapisz' : coachView ? 'Wyślij odpowiedź' : 'Wyślij'}
             </button>
           </div>
         )}
@@ -682,7 +774,58 @@ export function Chat({ client, side, asTrainer, onOpenSession, full }: { client:
       )}
       {full && <div ref={endRef} className="chat-end" aria-hidden="true" />}
       {attach.ui}
+      {menu && <MsgMenu m={menu} mine={mine(menu.from)} items={menuItems(menu)} onClose={() => setMenu(null)} />}
+      {extra?.kind === 'later' && <LaterSheet client={client} msg={extra.m} onClose={() => setExtra(null)} />}
+      {extra?.kind === 'task' && <TaskSheet client={client} msg={extra.m} onClose={() => setExtra(null)} />}
+      {extra?.kind === 'talk' && <TrainerTalkSheet client={client} initial={talkText(extra.m)} onClose={() => setExtra(null)} />}
+      {scheduling && (
+        <ScheduleSheet
+          client={client}
+          sched={sched}
+          text={text}
+          replyTo={reply?.id}
+          onClose={() => setScheduling(false)}
+          onDone={() => {
+            setScheduling(false);
+            setText('');
+            setReply(null);
+          }}
+        />
+      )}
       {shown && <SessionSheet plain s={shown} onClose={() => setShown(null)} />}
+    </div>
+  );
+}
+
+/** Dymek; przytrzymanie otwiera menu wiadomości. */
+function Bubble({ media, onHold, children }: { media: boolean; onHold?: () => void; children: ReactNode }) {
+  const hold = useLongPress(onHold);
+  return (
+    <div className={`chat-bubble${media ? ' has-media' : ''}${onHold ? ' can-hold' : ''}`} {...hold}>
+      {children}
+    </div>
+  );
+}
+
+/** Podopieczny: „Popraw” przy własnej wiadomości, dopóki trwa 15 minut. */
+function EditBtn({ m, onClick }: { m: ChatMsg; onClick: () => void }) {
+  const fresh = editLeft(m) > 0;
+  useNow(15_000, fresh);
+  return fresh ? (
+    <button type="button" className="chat-act" aria-label="Popraw tę wiadomość" title="Popraw tekst (15 minut od wysłania)" onClick={onClick}>
+      <Icon name="edit" size={14} />
+    </button>
+  ) : null;
+}
+
+function EditBar({ m, onCancel }: { m: ChatMsg; onCancel: () => void }) {
+  const left = editLeft(m, useNow(5_000));
+  return (
+    <div className="chat-replying">
+      <span className="grow small">{left ? `Poprawiasz wiadomość. Zostało ${left} min.` : 'Minęło 15 minut. Tej wiadomości nie da się już poprawić.'}</span>
+      <button type="button" className="icon-btn" aria-label="Anuluj poprawkę" onClick={onCancel}>
+        <Icon name="x" size={16} />
+      </button>
     </div>
   );
 }

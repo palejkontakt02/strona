@@ -26,6 +26,9 @@ import { Sheet } from "../components/Sheet";
 import { ArrivalLink, FirstVisitCard } from "./Arrival";
 import { PalettePicker } from "../components/PalettePicker";
 import { PushSettings } from "../components/PushSettings";
+import { PushPrefs } from "../components/PushPrefs";
+import { BadDayCard, BadDayEntry } from "./BadDay";
+import { waitingToday } from "../lib/chatOps";
 import { PlanTable } from "../components/PlanTable";
 import { refreshPush } from "../data/push";
 import { OfflinePackButton, usePackCleanup } from "./OfflinePack";
@@ -795,6 +798,7 @@ function AthleteScreens({
           <div className="set-groups">
             <SetGroup icon="eye" title="Wygląd i powiadomienia" hint="Kolory, powiadomienia na telefonie" open>
               {mode === "client" && !readOnly && <PushSettings role="client" />}
+              {mode === "client" && !readOnly && <PushPrefs role="client" />}
               {/* podgląd trenera: wybór kolorów zmieniłby wygląd panelu trenera, nie aplikacji podopiecznego */}
               {!readOnly && <LookSettings />}
               {readOnly ? <p className="muted small">Kolory i wygląd podopieczny wybiera u siebie. W podglądzie nic się nie zmienia.</p> : <PalettePicker />}
@@ -817,6 +821,7 @@ function AthleteScreens({
               >
                 <Icon name="cal" size={18} /> Wypadam z planu
               </button>
+              {mode === "client" && !readOnly && <BadDayEntry client={client} />}
             </SetGroup>
             {isFemale(client) && (
               <SetGroup icon="heart" title="Cykl miesiączkowy" hint="Dobrowolnie: dzień cyklu i orientacyjna faza">
@@ -1312,6 +1317,10 @@ function TodayTab({
   const heroLater = !!packDay && packDay > today;
   return (
     <div className="ath-home fade">
+      {(() => {
+        const k = !run && !away ? waitingToday(db.plans.filter((p) => p.clientId === clientId), sessions, today) : undefined;
+        return <BadDayCard client={client} waiting={!!k} min={k && workoutMinutes({ ...k, exercises: k.exercises.filter((e) => e.name.trim()).slice(0, 2) }, [], client.run, plan)} />;
+      })()}
       {/* bez powitania: ekran zaczyna się od dzisiejszej jednostki (data nad nią, mała) */}
       <header className="ath-hello today-date b5-today-head">
         <p className="muted first-cap">{fmtLong(today)}</p>

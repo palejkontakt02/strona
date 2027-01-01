@@ -176,6 +176,11 @@ self.addEventListener('push', (e) => {
       tag: d.tag || undefined,
       renotify: !!d.tag,
       data: { url },
+    }).then(async () => {
+      // próbne: otwarta aplikacja mierzy, po ilu sekundach doszło
+      if (d.tag !== 'test') return;
+      const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      list.forEach((c) => c.postMessage({ type: 'fitowa-push-test' }));
     }),
   );
 });

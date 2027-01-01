@@ -12,6 +12,7 @@ import { createEmpty, createSeed } from './seed';
 import { APPLY_TIMEOUT_MS, Outbox, changeKey, isNetworkError, withTimeout } from './outbox';
 import { callItem, changeItem, stampTimes, type SentItem, type WaitItem } from '../lib/queueView';
 import { changeLabel, enqueueCall, errorText, journal, readCalls, readRejected, writeCalls, writeRejected, type QueuedCall, type Rejected } from './callQueue';
+import { applyChatOp } from '../lib/chatOps';
 import { vacationAutoReply } from '../lib/trainerProfile';
 import { getTrainerProfileCache } from './trainerProfile';
 import { setMuscleLibrary } from '../lib/progressMuscles';
@@ -51,6 +52,8 @@ interface StoreValue {
   /** Wpis podopiecznego: raport tygodniowy, zdjęcie sylwetki albo dzień makro / kroków. */
   saveClientEntry: (clientId: string, kind: ClientEntryKind, entry: WeeklyReport | ProgressPhoto | DayLog | import('../domain').ConsentEntry | import('../domain').Absence | import('../domain').ExNote | import('../lib/dayExtra').DayExtra, okMessage?: string) => Promise<boolean>;
   saveHabitDay: (clientId: string, date: string, done: string[]) => Promise<void>;
+  /** Poprawka wiadomości, temat na trening, plan na gorszy dzień (lib/chatOps.ts). false: nie zapisało się (komunikat już pokazany). */
+  chatOp: (op: import('../lib/chatOps').ChatOp, label: string) => Promise<boolean>;
   sendClientNote: (clientId: string, text: string, sessionId?: string) => Promise<boolean>;
   /** Wiadomość z kontekstem treningu / ćwiczenia i załącznikami (zdjęcie, wideo, głos). */
   sendClientMessage: (clientId: string, text: string, extra: Pick<ClientNote, 'ref' | 'media' | 'textAuto' | 'sessionId' | 'urgent'>) => Promise<boolean>;
@@ -695,6 +698,25 @@ export function StoreProvider({
     [sendClientMessage],
   );
 
+  const chatOp = useCallback(
+    async (op: import('../lib/chatOps').ChatOp, label: string): Promise<boolean> => {
+      const cid = op.clientId;
+      setDb((cur) => (cur ? { ...cur, clients: cur.clients.map((c) => (c.id === cid ? applyChatOp(c, op) : c)) } : cur));
+      const key = op.t === 'badDay' ? `badDay:${cid}` : op.t === 'edit' ? `edit:${op.id}` : `talk:${op.op}:${op.id}`;
+      try {
+        const r = await viaQueue({ key, method: 'chatOp', args: [cid, op], label });
+        if (r === 'queued') toast('Brak internetu. Zapisane na tym telefonie, wyślę, gdy wróci połączenie.');
+        return true;
+      } catch (e) {
+        const m = (e as Error)?.message ?? '';
+        toast(m === 'DB_OUTDATED' ? 'Nie zapisało się. Baza wymaga aktualizacji po stronie trenera (Supabase, sekcja 72 w hardening.sql).' : /^(Minęło|Najwyżej|Ta wiadomość|Tej wiadomości|Nie ma)/.test(m) ? `${m.replace(/\.$/, '')}.` : 'Nie udało się zapisać. Sprawdź połączenie i spróbuj ponownie.');
+        void load(true); // wraca stan z bazy
+        return false;
+      }
+    },
+    [viaQueue, toast, load],
+  );
+
   const respondAppointment = useCallback(
     async (id: string, kind: 'confirm' | 'cancel', reason?: string): Promise<boolean> => {
       if (!repo.respondAppointment) return false;
@@ -933,9 +955,9 @@ export function StoreProvider({
   const value = useMemo(
     () =>
       db
-        ? { db, latestDb, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, classSignup, markAnn, myReferrals, leads, saveLead, deleteLead, cloud, fresh, freshAt, refresh, pocketed, signOut, pending: pending + callCount, sendPending, waiting, sentLog, unsent, rejected, retryRejected, dropRejected }
+        ? { db, latestDb, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, chatOp, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, classSignup, markAnn, myReferrals, leads, saveLead, deleteLead, cloud, fresh, freshAt, refresh, pocketed, signOut, pending: pending + callCount, sendPending, waiting, sentLog, unsent, rejected, retryRejected, dropRejected }
         : null,
-    [db, latestDb, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, classSignup, markAnn, myReferrals, leads, saveLead, deleteLead, cloud, fresh, freshAt, refresh, pocketed, signOut, pending, callCount, sendPending, waiting, sentLog, unsent, rejected, retryRejected, dropRejected],
+    [db, latestDb, apply, toast, ask, choose, reset, importDb, saveCheckin, addMeasurement, saveIntake, saveClientEntry, saveHabitDay, sendClientNote, sendClientMessage, chatOp, respondAppointment, setAthleteLive, movePlanWorkout, skipPlanWorkout, classSignup, markAnn, myReferrals, leads, saveLead, deleteLead, cloud, fresh, freshAt, refresh, pocketed, signOut, pending, callCount, sendPending, waiting, sentLog, unsent, rejected, retryRejected, dropRejected],
   );
   if (loadError)
     return (
@@ -1009,7 +1031,8 @@ export function applyCalls(db: Db, calls: readonly QueuedCall[]): Db {
   const on = (cid: string, f: (c: Db['clients'][number]) => Db['clients'][number]) => (db = { ...db, clients: db.clients.map((c) => (c.id === cid ? f(c) : c)) });
   for (const k of calls) {
     const [cid] = k.args as [string];
-    if (k.method === 'saveCheckin') {
+    if (k.method === 'chatOp') on(cid, (c) => applyChatOp(c, k.args[1] as import('../lib/chatOps').ChatOp));
+    else if (k.method === 'saveCheckin') {
       const ch = k.args[1] as Checkin;
       on(cid, (c) => ({ ...c, checkins: [...c.checkins.filter((x) => x.date !== ch.date), ch] }));
     } else if (k.method === 'saveHabitDay') on(cid, (c) => ({ ...c, habitLog: withDay(c.habitLog, k.args[1] as string, k.args[2] as string[]) }));
@@ -1091,6 +1114,7 @@ export function ReadOnlyStore({ children, message = 'To tylko podgląd. Nic się
       saveHabitDay: noVoid,
       sendClientNote: no,
       sendClientMessage: no,
+      chatOp: no,
       respondAppointment: no,
       // znacznik treningu w toku ustawia się sam (bez komunikatu) — w podglądzie po cichu nic
       setAthleteLive: () => Promise.resolve(),

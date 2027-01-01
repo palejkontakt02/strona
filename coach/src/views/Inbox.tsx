@@ -11,6 +11,10 @@ import { mediaLabel, refFor } from '../lib/chat';
 import { chatThread, dayLabel, msgDay, trainerUnread, weekLabel, type ChatMsg } from '../lib/comms';
 import { todayISO } from '../lib/dates';
 import { REVIEW_LABEL, reviewContext, reviewQueue, withReviewed, type ReviewItem, type ReviewKind } from '../lib/reviewQueue';
+import { dueLabel, laterState, waitingLabel } from '../lib/later';
+import { openTalk } from '../lib/chatOps';
+import { LaterSheet, useNow } from '../components/ChatLater';
+import { TrainerTalkSheet } from '../components/TalkList';
 import { useNav } from '../nav';
 import { BroadcastModal } from './Broadcast';
 import { UrgentList } from './UrgentList';
@@ -24,9 +28,11 @@ type InboxTab = (typeof TABS)[number];
 /** Przekazanie z Pulpitu: otwórz od razu rozmowę / zakładkę (sessionStorage, jednorazowo). */
 const OPEN_KEY = 'inbox-open';
 const TAB_KEY = 'inbox-tab';
-export function openInbox(go: (s: 'Wiadomości') => void, opts: { clientId?: string; tab?: InboxTab } = {}) {
+const MSG_KEY = 'inbox-msg';
+export function openInbox(go: (s: 'Wiadomości') => void, opts: { clientId?: string; tab?: InboxTab; /** Przewiń do tej wiadomości. */ msgId?: string } = {}) {
   try {
     if (opts.clientId) sessionStorage.setItem(OPEN_KEY, opts.clientId);
+    if (opts.msgId) sessionStorage.setItem(MSG_KEY, opts.msgId);
     if (opts.tab) sessionStorage.setItem(TAB_KEY, opts.tab);
   } catch {
     /* bez sessionStorage — zwykłe przejście */
@@ -45,6 +51,7 @@ function clearHandoff() {
   try {
     sessionStorage.removeItem(OPEN_KEY);
     sessionStorage.removeItem(TAB_KEY);
+    sessionStorage.removeItem(MSG_KEY);
   } catch {
     /* bez sessionStorage */
   }
@@ -87,6 +94,15 @@ export function conversations(clients: Client[]): Convo[] {
     .sort((a, b) => Number((b.urgent ?? 0) > 0) - Number((a.urgent ?? 0) > 0) || Number(b.unread > 0) - Number(a.unread > 0) || (b.last.at || '').localeCompare(a.last.at || ''));
 }
 
+/** Kolejność z „Odpisz później”: pilne, te na które przyszła pora, nowe, reszta; odłożone czekają wśród zwykłych. */
+export function withLater(list: Convo[], state: (clientId: string) => 'later' | 'due' | undefined): Convo[] {
+  const rank = (x: Convo) => (x.urgent ? 0 : state(x.c.id) === 'due' ? 1 : x.unread > 0 && state(x.c.id) !== 'later' ? 2 : 3);
+  return list
+    .map((x, i) => ({ x, i, r: rank(x) }))
+    .sort((a, b) => a.r - b.r || (a.r === 3 ? (b.x.last.at || '').localeCompare(a.x.last.at || '') : a.i - b.i))
+    .map((y) => y.x);
+}
+
 export function Inbox() {
   const { db, apply, ask } = useStore();
   const { openClient, openModal } = useNav();
@@ -96,12 +112,22 @@ export function Inbox() {
   const [tab0, setTab] = useState<InboxTab>(() => (peek(TAB_KEY) === 'Do przejrzenia' ? 'Do przejrzenia' : 'Rozmowy'));
   const tab: InboxTab = readOnly ? 'Rozmowy' : tab0;
   const [openId, setOpenId] = useState<string | null>(() => peek(OPEN_KEY));
+  const [focus] = useState(() => ({ id: peek(OPEN_KEY), msg: peek(MSG_KEY) ?? undefined }));
   useEffect(clearHandoff, []);
   const [bcast, setBcast] = useState(false);
-  const convos = useMemo(() => conversations(db.clients), [db.clients]);
+  // „Odpisz później”: odłożone znikają z góry, a o ustawionej porze wracają na samą górę
+  const now = useNow(20_000, db.trainer_notes.some((n) => n.replyLater));
+  const later = useMemo(() => new Map(db.clients.map((c) => [c.id, readOnly ? null : laterState(db.trainer_notes.find((n) => n.clientId === c.id), c, now)])), [db.clients, db.trainer_notes, now, readOnly]);
+  const convos = useMemo(() => withLater(conversations(db.clients), (id) => later.get(id)?.state), [db.clients, later]);
+  const [tool, setTool] = useState<'later' | 'talk' | null>(null);
   const queue = useMemo(() => reviewQueue(db.clients, db.sessions, today), [db.clients, db.sessions, today]);
   const unread = convos.reduce((a, x) => a + x.unread, 0);
   const open = db.clients.find((c) => c.id === openId);
+  const openLater = open && later.get(open.id);
+  // odłożyć można rozmowę, w której ostatnie słowo ma podopieczny
+  const lastOpen = open && chatThread(open).filter((m) => !m.auto).at(-1);
+  const lastOfClient = lastOpen?.from === 'client' ? lastOpen : undefined;
+  const talkCount = open ? openTalk(open.talk).length + openTalk(db.trainer_notes.find((n) => n.clientId === open.id)?.talk).length : 0;
   const without = db.clients.filter((c) => c.status === 'aktywny' && !convos.some((x) => x.c.id === c.id)).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
 
   const readAll = async () => {
@@ -171,7 +197,7 @@ export function Inbox() {
               <ul className="inbox-list">
                 {convos.map((x) => (
                   <li key={x.c.id}>
-                    <button className={`inbox-row${x.c.id === openId ? ' selected' : ''}${x.unread ? ' is-unread' : ''}${x.urgent ? ' is-urgent' : ''}`} onClick={() => setOpenId(x.c.id)}>
+                    <button className={`inbox-row${x.c.id === openId ? ' selected' : ''}${x.unread ? ' is-unread' : ''}${x.urgent ? ' is-urgent' : ''}${later.get(x.c.id)?.state === 'due' ? ' is-due' : ''}`} onClick={() => setOpenId(x.c.id)}>
                       <Avatar name={x.c.name} size={40} />
                       <span className="inbox-row-body">
                         <span className="inbox-row-top">
@@ -199,6 +225,19 @@ export function Inbox() {
                             </span>
                           )}
                         </span>
+                        {later.get(x.c.id) && (
+                          <span className={`inbox-later${later.get(x.c.id)!.state === 'due' ? ' due' : ''}`}>
+                            {later.get(x.c.id)!.state === 'due' ? (
+                              <>
+                                <i aria-hidden="true" /> {waitingLabel(later.get(x.c.id)!.since, now)}
+                              </>
+                            ) : (
+                              <>
+                                <Icon name="timer" size={14} /> wróci {dueLabel(later.get(x.c.id)!.at, new Date(now))}
+                              </>
+                            )}
+                          </span>
+                        )}
                       </span>
                     </button>
                   </li>
@@ -234,7 +273,21 @@ export function Inbox() {
                     </span>
                   </button>
                 </div>
-                <Chat key={open.id} client={open} side="coach" onOpenSession={(sessionId) => openModal({ kind: 'review', sessionId })} />
+                {!readOnly && (
+                  <div className="inbox-tools">
+                    {lastOfClient && (
+                      <button type="button" className="chip-btn" onClick={() => setTool('later')}>
+                        <Icon name="timer" size={14} /> {openLater ? (openLater.state === 'due' ? 'Przypomnij znów' : `Wróci ${dueLabel(openLater.at, new Date(now))}`) : 'Odpisz później'}
+                      </button>
+                    )}
+                    <button type="button" className="chip-btn" onClick={() => setTool('talk')}>
+                      <Icon name="clipboard" size={14} /> Do omówienia{talkCount ? ` (${talkCount})` : ''}
+                    </button>
+                  </div>
+                )}
+                {tool === 'later' && lastOfClient && <LaterSheet client={open} msg={lastOfClient} onClose={() => setTool(null)} />}
+                {tool === 'talk' && <TrainerTalkSheet client={open} onClose={() => setTool(null)} />}
+                <Chat key={open.id} client={open} focusMsg={focus.id === open.id ? focus.msg : undefined} side="coach" onOpenSession={(sessionId) => openModal({ kind: 'review', sessionId })} />
               </>
             ) : (
               <p className="empty">Wybierz rozmowę z listy.</p>

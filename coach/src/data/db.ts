@@ -173,6 +173,8 @@ export interface Repository {
    * albo dzienny zapis makro / kroków (po `date`). Zastępuje wpis o tym samym kluczu.
    */
   saveClientEntry(clientId: string, kind: ClientEntryKind, entry: WeeklyReport | ProgressPhoto | DayLog | import('../domain').ConsentEntry | import('../domain').Absence | import('../domain').ExNote | import('../lib/dayExtra').DayExtra): Promise<void>;
+  /** Poprawka wiadomości, tematy na trening, plan na gorszy dzień (funkcje edit_message, talk_save, save_bad_day, sekcja 72). */
+  chatOp?(clientId: string, op: import('../lib/chatOps').ChatOp): Promise<void>;
   /** Czyja kolejka zapisów offline na tym urządzeniu (konto); brak = „local”. */
   outboxScope?(): Promise<string>;
   /** Podopieczny potwierdza albo odwołuje wizytę (funkcja client_respond_appointment, sekcja 23). Zwraca zapisaną wizytę. */
