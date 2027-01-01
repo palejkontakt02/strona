@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWakeLock } from '../../athlete/playerDevice';
 import { Tag } from '../../components/ui';
 import { LiveOutdated, liveOpen, livePollMs, livePush, liveTicksLocal, onLiveChange } from '../../data/classLive';
-import { put } from '../../data/db';
+import { del, put } from '../../data/db';
 import { cleanExName } from '../../data/ops';
 import { useStore } from '../../data/store';
 import type { Group, GroupClass } from '../../domain';
@@ -10,8 +10,8 @@ import { clockPos, sharedNow } from '../../lib/classTimer';
 import { blocksOf } from '../../lib/classBlocks';
 import { firstName, withAttendance } from '../../lib/groups';
 import {
-  active, allIn, applyTicks, attended, autoLog, buildSummary, defaultWorkoutId, healthList, healthNote, initLive, markCounts, markLine, memberViews, mmss, planWithLoads, publicView, roundInfo,
-  sessionsFromLive, setMark, setWorkout, startLive, type AttMark, type HealthNote, type LiveState, type LiveTab, type MemberTicks,
+  active, allIn, applyTicks, dropTicks, inList, setTab, attended, autoLog, buildSummary, defaultWorkoutId, healthList, healthNote, initLive, markCounts, markLine, memberViews, mmss, planWithLoads, publicView, refreshCheckin, roundInfo,
+  sessionId, sessionsFromLive, setMark, setWorkout, startLive, type AttMark, type HealthNote, type LiveState, type LiveTab, type MemberTicks,
 } from '../../lib/groupLive';
 import { classWhen } from '../groupBits';
 import { BoardMode, StationsMode, TimerMode } from './Circuit';
@@ -55,7 +55,12 @@ const shortName = (name: string) => {
 export function GroupLive({ group, cls, onExit }: { /** Brak: zajęcia jednorazowe bez stałej grupy. */ group?: Group; cls: GroupClass; onExit: () => void }) {
   const { db, apply, ask } = useStore();
   const wide = useWide();
-  const [s, setS] = useState<LiveState>(() => loadState(cls.id) ?? initLive(cls, group, db.clients, defaultWorkoutId(group, cls, db.group_classes ?? [])));
+  const [s, setS] = useState<LiveState>(() => {
+    const saved = loadState(cls.id);
+    if (saved && saved.phase !== 'checkin') return saved;
+    // przed startem lista, plan i ciężary zawsze z bieżących danych; zostają znaczniki obecności i goście
+    return refreshCheckin(initLive(cls, group, db.clients, saved?.workoutId && group?.plan?.workouts.some((w) => w.id === saved.workoutId) ? saved.workoutId : defaultWorkoutId(group, cls, db.group_classes ?? [])), saved);
+  });
   const up: Up = useCallback((f) => setS((cur) => f(cur)), []);
   const sRef = useRef(s);
   sRef.current = s;
@@ -106,26 +111,38 @@ export function GroupLive({ group, cls, onExit }: { /** Brak: zajęcia jednorazo
       const { code } = await liveOpen(cls.id, cls.groupId, Math.max(60, (cls.duration ?? 60) * 3));
       setSynced(true);
       setSyncErr('');
+      // nowe połączenie (np. po wznowieniu zakończonych zajęć) ma nowy kod ekranu sali
+      up((x) => (x.screen && x.screen.code !== code ? { ...x, screen: { ...x.screen, code } } : x));
       return code;
     } catch (e) {
       setSynced(false);
       setSyncErr(e instanceof LiveOutdated ? e.message : 'Brak połączenia z serwerem. Zajęcia działają dalej na tym urządzeniu.');
       return null;
     }
-  }, [cls.id, cls.groupId, cls.duration]);
+  }, [cls.id, cls.groupId, cls.duration, up]);
   useEffect(() => {
     if (!wantSync || synced || opening.current) return;
     opening.current = true;
     void open().finally(() => (opening.current = false));
   }, [wantSync, synced, open]);
+  const lastTicks = useRef<Record<string, MemberTicks>>({});
+  /** To, co zapisali uczestnicy: nowe odhaczenia dochodzą, cofnięte w telefonie znikają. */
+  const take = useCallback(
+    (got: Record<string, MemberTicks>) => {
+      const prev = lastTicks.current;
+      lastTicks.current = got;
+      setTicks(got);
+      up((x) => applyTicks(dropTicks(x, prev, got), got));
+    },
+    [up],
+  );
   const push = useCallback(
     async (ended?: boolean) => {
       const cur = sRef.current;
       const t = Date.now();
       try {
         const got = await livePush(cur.classId, { pub: publicView(cur, t), members: cur.share || cur.self ? memberViews(cur, t) : {}, self: cur.self, ended });
-        setTicks(got);
-        if (cur.self) up((x) => applyTicks(x, got));
+        take(got);
       } catch (e) {
         if (e instanceof LiveOutdated) {
           setSynced(false);
@@ -133,7 +150,7 @@ export function GroupLive({ group, cls, onExit }: { /** Brak: zajęcia jednorazo
         }
       }
     },
-    [up],
+    [take],
   );
   useEffect(() => {
     if (!synced || !live) return;
@@ -145,15 +162,13 @@ export function GroupLive({ group, cls, onExit }: { /** Brak: zajęcia jednorazo
     const i = window.setInterval(() => void push(), livePollMs());
     const off = onLiveChange(() => {
       const got = liveTicksLocal(cls.id);
-      if (!got) return;
-      setTicks(got);
-      up((x) => (x.self ? applyTicks(x, got) : x));
+      if (got) take(got);
     });
     return () => {
       window.clearInterval(i);
       off();
     };
-  }, [synced, live, push, cls.id, up]);
+  }, [synced, live, push, cls.id, take]);
   const showCode = async () => {
     const code = await open();
     if (code) up((x) => ({ ...x, screen: { code, timer: true, stations: x.screen?.stations ?? true, table: x.screen?.table ?? false } }));
@@ -173,15 +188,19 @@ export function GroupLive({ group, cls, onExit }: { /** Brak: zajęcia jednorazo
     if (!(await ask('Zakończyć zajęcia? Zapiszą się obecność, treningi w historii osób i podsumowanie.', { confirm: 'Zakończ zajęcia', danger: false }))) return;
     setBusy(true);
     const t = Date.now();
-    const logged = autoLog(s, t);
+    // stan z tej chwili: w czasie pytania mogły dojść odhaczenia z telefonów i zakończone stacje
+    const logged = autoLog(sRef.current, t);
     const fin: LiveState = { ...logged, phase: 'done', endedAt: t, clock: { pos: clockPos(logged.clock, t), at: t, on: false }, rest: undefined };
     const summary = buildSummary(fin, db.sessions, db.group_classes ?? [], t);
     const sessions = sessionsFromLive(fin, t).map((x) => ({ ...x, exercises: x.exercises.map((e) => ({ ...e, name: cleanExName(e.name) })) }));
+    // ponowne zakończenie: komu cofnięto wszystkie serie, temu znika wcześniejszy zapis z tych zajęć
+    const stale = db.sessions.filter((x) => fin.people.some((p) => x.id === sessionId(cls.id, p.id)) && !sessions.some((y) => y.id === x.id));
     const present = attended(fin).filter((p) => !p.guest).map((p) => p.id);
-    const nextCls: GroupClass = { ...withAttendance(current, group, present), summary, ...(fin.workoutId ? { workoutId: fin.workoutId } : {}) };
+    const sent = current.summary as { messageAt?: string; messageTo?: number } | undefined;
+    const nextCls: GroupClass = { ...withAttendance(current, group, present), summary: { ...summary, ...(sent?.messageAt ? { messageAt: sent.messageAt, messageTo: sent.messageTo } : {}) }, ...(fin.workoutId ? { workoutId: fin.workoutId } : {}) };
     const g = group && ((db.groups ?? []).find((x) => x.id === group.id) ?? group);
     const ok = await apply(
-      [...sessions.map((x) => put('sessions', x)), put('group_classes', nextCls), ...(g?.plan && fin.confirmed.length ? [put('groups', { ...g, plan: planWithLoads(g.plan, fin) })] : [])],
+      [...sessions.map((x) => put('sessions', x)), ...stale.map((x) => del('sessions', x.id)), put('group_classes', nextCls), ...(g?.plan && fin.confirmed.length ? [put('groups', { ...g, plan: planWithLoads(g.plan, fin) })] : [])],
       `Zajęcia zapisane: ${present.length} obecnych, treningi w historii: ${sessions.length}.`,
     );
     setBusy(false);
@@ -209,7 +228,15 @@ export function GroupLive({ group, cls, onExit }: { /** Brak: zajęcia jednorazo
             live={s.phase === 'done' ? s : undefined}
             wide={wide}
             onBack={onExit}
-            onReopen={s.phase === 'done' ? () => up((x) => ({ ...x, phase: 'live', endedAt: undefined })) : undefined}
+            onReopen={
+              s.phase === 'done'
+                ? () => {
+                    setSynced(false);
+                    lastTicks.current = {};
+                    up((x) => ({ ...x, phase: 'live', endedAt: undefined }));
+                  }
+                : undefined
+            }
           />
         </div>
       </div>
@@ -380,12 +407,12 @@ export function GroupLive({ group, cls, onExit }: { /** Brak: zajęcia jednorazo
             <span className="num muted"> · {mmss(Math.floor((now - (s.startedAt ?? now)) / 1000))}</span>
           </span>
           <span className="gl-pill">
-            {s.tab === 'list' ? 'seria' : 'runda'} {info.round} z {info.rounds}
+            {inList(s) ? 'seria' : 'runda'} {info.round} z {info.rounds}
           </span>
         </header>
         <div className="gl-tabs" role="tablist" aria-label="Tryb zajęć">
           {tabs.map(([t, label]) => (
-            <button key={t} type="button" role="tab" aria-selected={s.tab === t} className={s.tab === t ? 'active' : ''} onClick={() => up((x) => ({ ...x, tab: t }))}>
+            <button key={t} type="button" role="tab" aria-selected={s.tab === t} className={s.tab === t ? 'active' : ''} onClick={() => up((x) => setTab(x, t))}>
               {label}
             </button>
           ))}

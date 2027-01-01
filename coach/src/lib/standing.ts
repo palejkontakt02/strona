@@ -1,5 +1,5 @@
 import type { Absence, Appointment, Client, ISODate } from '../domain';
-import { addDays } from './dates';
+import { addDays, daysBetween } from './dates';
 import { dow } from './freeSlots';
 import { holidayOn } from './holidays';
 
@@ -52,9 +52,10 @@ export interface StandingDue {
 
 /**
  * Co trzeba dopisać dla jednego podopiecznego: wizyty stałych terminów od dziś do `tygodni` naprzód, których jeszcze
- * nie dopisano. Zwraca null, gdy nie ma nic do zrobienia. `newId` — generator id wizyt.
+ * nie dopisano. Zwraca null, gdy nie ma nic do zrobienia. `newId` — generator id wizyt; `now` — „18:05”: dzisiejszy
+ * termin, którego godzina już minęła, nie jest dopisywany.
  */
-export function standingDue(client: Client, today: ISODate, newId: () => string): StandingDue | null {
+export function standingDue(client: Client, today: ISODate, newId: () => string, now = ''): StandingDue | null {
   if (client.status !== 'aktywny' || !client.standing?.length) return null;
   const weeks = (STANDING_WEEKS as readonly number[]).includes(client.standingWeeks ?? 0) ? client.standingWeeks! : DEFAULT_STANDING_WEEKS;
   const until = addDays(today, weeks * 7);
@@ -66,7 +67,7 @@ export function standingDue(client: Client, today: ISODate, newId: () => string)
     if (start > until) return s;
     const skips = [...(s.skips ?? [])];
     for (let d = start; d <= until; d = addDays(d, 1)) {
-      if (dow(d) !== s.day) continue;
+      if (dow(d) !== s.day || (now && d === today && s.time < now)) continue;
       const why = holidayOn(d) ? 'święto' : onAbsence(client.absences, d) ? 'nieobecność' : null;
       if (why) {
         if (!skips.some((x) => x.date === d)) skips.push({ date: d, why });
@@ -96,11 +97,17 @@ export function standingExceptions(slot: StandingSlot, appts: Appointment[], tod
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
-/** „Ta i następne” w oknie wizyty: stały termin przechodzi na nowy dzień tygodnia, godzinę, czas i miejsce. */
-export function retimeSlot(client: Client, a: Pick<Appointment, 'seriesId'>, to: Pick<Appointment, 'date' | 'time' | 'duration' | 'locationId'>): Client | null {
+/**
+ * „Ta i następne”: stały termin przechodzi na nowy dzień tygodnia wizyty `a`, godzinę, czas i miejsce.
+ * `doneTo` idzie razem z ostatnią dopisaną wizytą: bez tego po przesunięciu na późniejszy dzień tygodnia dopisałaby się
+ * druga wizyta w tym samym tygodniu, a na wcześniejszy jeden tydzień zostałby pusty.
+ */
+export function retimeSlot(client: Client, a: Pick<Appointment, 'seriesId' | 'date' | 'stDate'>, to: Pick<Appointment, 'date' | 'time' | 'duration' | 'locationId'>): Client | null {
   const slot = slotOfAppt(client, a);
   if (!slot) return null;
-  return { ...client, standing: client.standing!.map((s) => (s.id === slot.id ? { ...s, day: dow(to.date), time: to.time, duration: to.duration || s.duration, locationId: to.locationId ?? s.locationId } : s)) };
+  const delta = daysBetween(a.stDate ?? a.date, to.date);
+  const last = slot.doneTo && delta ? addDays(slot.doneTo, -((dow(slot.doneTo) - slot.day + 7) % 7)) : null;
+  return { ...client, standing: client.standing!.map((s) => (s.id === slot.id ? { ...s, day: dow(to.date), ...(last ? { doneTo: addDays(last, delta) } : {}), time: to.time, duration: to.duration || s.duration, locationId: to.locationId ?? s.locationId } : s)) };
 }
 
 /** Zaplanowane przyszłe wizyty stałego terminu bez zapisanego treningu (do usunięcia przy „Zakończ”). */

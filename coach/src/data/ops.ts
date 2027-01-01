@@ -396,10 +396,19 @@ export function updateSeries(db: Db, appt: Appointment): Change[] {
 export function undoChanges(db: Db, changes: Change[]): Change[] {
   const out: Change[] = [];
   for (const c of changes) {
-    if (c.op !== 'put' || (c.col !== 'appointments' && c.col !== 'plans')) continue;
+    if (c.op !== 'put') continue;
     const id = (c.item as { id: string }).id;
-    const prev = c.col === 'appointments' ? db.appointments.find((x) => x.id === id) : db.plans.find((x) => x.id === id);
-    out.push(prev ? put(c.col, prev) : del(c.col, id));
+    if (c.col === 'appointments') {
+      const prev = db.appointments.find((x) => x.id === id);
+      out.push(prev ? put(c.col, prev) : del(c.col, id));
+    } else if (c.col === 'plans') {
+      const prev = db.plans.find((x) => x.id === id);
+      out.push(prev ? put(c.col, prev) : del(c.col, id));
+    } else if (c.col === 'clients') {
+      // przesunięcie serii przenosi też stały termin w karcie podopiecznego
+      const prev = db.clients.find((x) => x.id === id);
+      if (prev) out.push(put(c.col, prev));
+    }
   }
   return out;
 }
@@ -415,10 +424,12 @@ export function deleteAppointment(db: Db, appt: Appointment, wholeSeries: boolea
   const gone = [...own, ...partners.filter((p) => !own.some((o) => o.id === p.id))];
   // usunięta wizyta nie zostawia pobrania z pakietu (nieobecność / późne odwołanie) — wejście wraca
   const ids = new Set(gone.map((a) => a.id));
-  const refunds = db.clients
-    .filter((c) => c.noShowCharges?.some((x) => ids.has(x)))
-    .map((c) => put('clients', { ...c, noShowCharges: c.noShowCharges!.filter((x) => !ids.has(x)) }));
-  return [...gone.map((a) => del('appointments', a.id)), ...refunds];
+  // „tę i kolejne” ze stałego terminu kończy też sam termin: inaczej za kilka tygodni wizyty dopisałyby się znowu
+  const ended = new Set(wholeSeries ? gone.filter((a) => a.seriesId?.startsWith('st-')).map((a) => a.seriesId!.slice(3)) : []);
+  const clients = db.clients
+    .filter((c) => c.noShowCharges?.some((x) => ids.has(x)) || c.standing?.some((s) => ended.has(s.id)))
+    .map((c) => put('clients', { ...c, ...(c.noShowCharges ? { noShowCharges: c.noShowCharges.filter((x) => !ids.has(x)) } : {}), ...(c.standing ? { standing: c.standing.filter((s) => !ended.has(s.id)) } : {}) }));
+  return [...gone.map((a) => del('appointments', a.id)), ...clients];
 }
 
 /* ---------- plany ---------- */
@@ -461,6 +472,8 @@ export function cloneWeek(w: Plan['weeks'][number], name: string, mode: Progress
   return {
     id: uid(),
     name,
+    // zwykła kopia lżejszego tygodnia dalej jest lżejsza (inaczej „Lżejszy tydzień” zmniejszyłby ją drugi raz)
+    ...(w.lighter && mode === 'none' ? { lighter: w.lighter } : {}),
     workouts: w.workouts.map(({ skipped: _s, unskipped: _u, redoFrom: _r, moved: _m, ...k }) => ({
       ...k,
       id: uid(),

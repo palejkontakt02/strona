@@ -242,6 +242,11 @@ describe('staffCanWrite', () => {
     expect(staffCanWrite(editor, put('sessions', view.sessions[0]), view, []).ok).toBe(false);
     expect(staffCanWrite(editor, put('locations', view.locations[0]), view, []).ok).toBe(false);
     expect(staffCanWrite(editor, put('trainer_notes', { id: 'c1', clientId: 'c1' }), view, []).ok).toBe(false);
+    // wiersz historii zmian planu: nic się nie zapisuje, ale nie blokuje zapisu planu z edytora
+    expect(staffCanWrite(editor, put('trainer_notes', { id: '__planhist__:p1', clientId: '__planhist__' }), view, [])).toMatchObject({ ok: true, silent: true });
+    expect(staffCanWrite(editor, put('trainer_notes', { id: '__trash__:k1', clientId: '__trash__' }), view, [])).toMatchObject({ ok: true, silent: true });
+    expect(staffCanWrite(editor, del('trainer_notes', '__trash__:k1'), view, [])).toMatchObject({ ok: true, silent: true });
+    expect(staffCanWrite(editor, del('trainer_notes', 'c1'), view, []).ok).toBe(false);
     expect(staffCanWrite(editor, put('library', { id: 'l2', name: 'Wykrok', cat: 'Dół ciała' }), view, []).ok).toBe(true);
     expect(staffCanWrite(editor, del('library', 'l1'), view, []).ok).toBe(false);
   });

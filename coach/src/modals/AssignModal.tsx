@@ -69,7 +69,7 @@ export function AssignModal({ m }: { m: Extract<ModalState, { kind: 'assign' }> 
   const date = when === 'Dziś' ? today : when === 'Jutro' ? addDays(today, 1) : when === 'Inny dzień' ? day : undefined;
 
   /** Ćwiczenia i domyślna nazwa z wybranego źródła. */
-  const fromSource = (s: Source, id: string): { name: string; exercises: PlanExercise[] } | null => {
+  const fromSource = (s: Source, id: string): { name: string; exercises: PlanExercise[]; warmup?: PlanWorkout['warmup'] } | null => {
     if (s === 'paste') return pasted && pasted.exercises.length ? { name: pasted.name ?? '', exercises: pasted.exercises } : null;
     if (s === 'run') {
       if (id === 'custom') return { name: 'Bieg', exercises: [emptyRunExercise()] };
@@ -78,7 +78,7 @@ export function AssignModal({ m }: { m: Extract<ModalState, { kind: 'assign' }> 
     }
     if (s === 'plan') {
       const st = steps.find((x) => x.workout.id === id);
-      return st ? { name: st.workout.name, exercises: copyEx(st.workout.exercises) } : null;
+      return st ? { name: st.workout.name, exercises: copyEx(st.workout.exercises), warmup: structuredClone(st.workout.warmup) } : null;
     }
     if (s === 'repeat') {
       const se = done.find((x) => x.id === id);
@@ -105,7 +105,7 @@ export function AssignModal({ m }: { m: Extract<ModalState, { kind: 'assign' }> 
     if (time && !date) return toast('Do godziny wizyty wybierz też dzień (nie „Kiedy chce”).'), null;
     if (time && !/^\d{1,2}:\d{2}$/.test(time)) return toast('Godzina wizyty, np. 9:00.'), null;
     const n = extraPlanOf(db, client.id)?.weeks.reduce((a, w) => a + w.workouts.length, 0) ?? 0;
-    return { id: uid(), name: name.trim() || chosen?.name || (src === 'paste' && date ? `Trening ${date.slice(8, 10)}.${date.slice(5, 7)}` : `Trening dodatkowy ${n + 1}`), date, assignedAt: date ? today : undefined, exercises: chosen?.exercises ?? [] };
+    return { id: uid(), name: name.trim() || chosen?.name || (src === 'paste' && date ? `Trening ${date.slice(8, 10)}.${date.slice(5, 7)}` : `Trening dodatkowy ${n + 1}`), date, assignedAt: date ? today : undefined, exercises: chosen?.exercises ?? [], ...(chosen?.warmup ? { warmup: chosen.warmup } : {}) };
   };
 
   /** Od razu zapis (gdy trening ma ćwiczenia). */

@@ -1,3 +1,4 @@
+import { useCan } from '../../data/access';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Field, Icon, Modal } from '../../components/ui';
 import { put } from '../../data/db';
@@ -7,7 +8,7 @@ import { useTrainerProfile } from '../../data/trainerProfile';
 import type { Appointment, CoachReply, ISODate } from '../../domain';
 import { fmtLong, fmtShort, fmtWeekday, plural, uid } from '../../format';
 import { addDays, todayISO, toMinutes } from '../../lib/dates';
-import { hhmm, hourLabel } from '../../lib/freeSlots';
+import { hhmm } from '../../lib/freeSlots';
 import { holidayOn, holidayVisits, proposeMoves } from '../../lib/holidays';
 import { offerNote, offerRefused, PROPOSED } from '../../lib/moveAnswer';
 import { hoursText, weekLoad } from '../../lib/occupancy';
@@ -19,6 +20,8 @@ import '../../styles/b5-trener.css';
 
 const OPEN_BLOCK = 'fitowa-block-open';
 const DAYS: [number, string][] = [[1, 'pon'], [2, 'wt'], [3, 'śr'], [4, 'czw'], [5, 'pt'], [6, 'sob'], [7, 'nd']];
+/** 420 → „7:00”, 930 → „15:30”. */
+const clock = (min: number) => hhmm(min).replace(/^0/, '');
 const dayLabel = (d: ISODate) => `${fmtWeekday(d).replace('.', '')} ${fmtShort(d)}`;
 
 /** Przerwy i czas prywatny z profilu jako zajęte terminy (tylko w pamięci) w dniach `from`–`to`. */
@@ -60,8 +63,11 @@ export function CalendarExtras({ ws, anchor, canEdit }: { ws: ISODate; anchor: I
   const [block, setBlock] = useState<{ date: ISODate; edit?: TimeBlock } | null>(null);
   const [load, setLoad] = useState(false);
   const [hol, setHol] = useState(false);
+  // blokady czasu i godziny pracy są w profilu trenera, a propozycje terminów idą jako jego wiadomości: współpracownik ich nie zapisze
+  const staff = useCan().staff;
   useStandingSync();
   useEffect(() => {
+    if (staff) return;
     const f = (e: Event) => {
       const d = (e as CustomEvent<{ id: string; date: ISODate }>).detail;
       const b = (profile.blocks ?? []).find((x) => x.id === d.id);
@@ -69,7 +75,7 @@ export function CalendarExtras({ ws, anchor, canEdit }: { ws: ISODate; anchor: I
     };
     window.addEventListener(OPEN_BLOCK, f);
     return () => window.removeEventListener(OPEN_BLOCK, f);
-  }, [profile.blocks]);
+  }, [profile.blocks, staff]);
   const from = ws > today ? ws : today;
   const to = addDays(ws, 6) > addDays(today, 28) ? addDays(ws, 6) : addDays(today, 28);
   const inHoliday = holidayVisits(db.appointments, from, to, profile.holidayWork).filter((a) => !(a.note ?? '').includes(PROPOSED) || offerRefused(clientById(db, a.clientId), a.id));
@@ -77,9 +83,11 @@ export function CalendarExtras({ ws, anchor, canEdit }: { ws: ISODate; anchor: I
   return (
     <div className="b5-cal-extras">
       <div className="b5-cal-tools">
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setBlock({ date: anchor < today ? today : anchor })}>
-          <Icon name="lock" size={14} /> Zablokuj czas
-        </button>
+        {!staff && (
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setBlock({ date: anchor < today ? today : anchor })}>
+            <Icon name="lock" size={14} /> Zablokuj czas
+          </button>
+        )}
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => setLoad(true)}>
           <Icon name="dash" size={14} /> Obłożenie tygodnia
         </button>
@@ -92,9 +100,11 @@ export function CalendarExtras({ ws, anchor, canEdit }: { ws: ISODate; anchor: I
             </b>{' '}
             <span className="muted small">{[...new Set(inHoliday.map((a) => holidayOn(a.date)!.name))].slice(0, 3).join(', ')}</span>
           </span>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setHol(true)}>
-            Przełóż
-          </button>
+          {!staff && (
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setHol(true)}>
+              Przełóż
+            </button>
+          )}
         </div>
       )}
       {block && <BlockModal date={block.date} edit={block.edit} onClose={() => setBlock(null)} />}
@@ -211,7 +221,8 @@ function LoadModal({ ws, onClose }: { ws: ISODate; onClose: () => void }) {
   const [week, setWeek] = useState(ws);
   const today = todayISO();
   const blocks = useBlockAppts(week, addDays(week, 6));
-  const w = weekLoad(db.appointments, blocks, week, profile.workHours, { off: profile.vacation, from: today });
+  const now = new Date();
+  const w = weekLoad(db.appointments, blocks, week, profile.workHours, { off: profile.vacation, from: today, nowMin: now.getHours() * 60 + now.getMinutes() });
   const propose = async (date: ISODate, from: number, to: number) => {
     const text = `Mam wolny termin: ${fmtLong(date)}, między ${hhmm(from)} a ${hhmm(to)}. Pasuje Ci któraś godzina?`;
     try {
@@ -272,7 +283,7 @@ function LoadModal({ ws, onClose }: { ws: ISODate; onClose: () => void }) {
                 <li key={`${t.date}-${t.slot.from}`} className="row b5-load-win">
                   <span className="grow">
                     <b className="first-cap">
-                      {dayLabel(t.date)}, {hourLabel(t.slot.from)}:00–{hourLabel(t.slot.to)}:00
+                      {dayLabel(t.date)}, {clock(t.slot.from)}–{clock(t.slot.to)}
                     </b>{' '}
                     <span className="muted small">{hoursText(t.min)}</span>
                   </span>

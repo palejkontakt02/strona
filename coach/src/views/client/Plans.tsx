@@ -31,7 +31,7 @@ import { PrintModal } from '../../components/PlanPrint';
 import { PlanEndingCard } from '../../components/PlanEnding';
 import { VacationCard, vacationCardShown } from '../../components/PlanVacation';
 import { useTrash } from '../../components/Trash';
-import { dropHistory, versionsOf } from '../../lib/planHistory';
+import { dropHistory, recordVersion, versionsOf } from '../../lib/planHistory';
 
 /** Plik CSV do pobrania (eksport planu). */
 function downloadCsv(name: string, text: string) {
@@ -491,7 +491,7 @@ export function ClientPlans({ client }: { client: Client }) {
           onClose={() => setSyncing(null)}
           onDone={(plan) => {
             setSyncing(null);
-            void apply([put('plans', plan)], `Zaktualizowano „${plan.name}” z arkusza.`);
+            void apply([put('plans', plan), ...recordVersion(db, db.plans.find((x) => x.id === plan.id), plan, 'Zmiany wczytane z arkusza')], `Zaktualizowano „${plan.name}” z arkusza.`);
           }}
         />
       )}

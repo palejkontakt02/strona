@@ -117,3 +117,25 @@ export function timerTotal(mode: TimerMode, c: { emom: EmomCfg; amrap: AmrapCfg;
   if (mode === 'tabata') return clampInt(c.tabata.rounds, 1, 50) * clampInt(c.tabata.work, 5, 300) + (clampInt(c.tabata.rounds, 1, 50) - 1) * clampInt(c.tabata.rest, 0, 300);
   return c.tempo.phases.reduce((a, b) => a + clampInt(b, 0, 30), 0) * clampInt(c.tempo.reps, 1, 50);
 }
+
+/** Stoper w toku zapamiętany na urządzeniu: po odświeżeniu albo zamknięciu okna liczy dalej od swojego startu. */
+export interface TimerRun {
+  mode: TimerMode;
+  /** Chwila startu (ms), sekundy sprzed pauzy, czy teraz odlicza. */
+  t0: number;
+  base: number;
+  on: boolean;
+  /** AMRAP: policzone rundy. */
+  rounds: number;
+  /** Chwila ostatniej zmiany (ms). */
+  at: number;
+}
+
+/** Zapisany stoper, jeśli jeszcze ma sens: odlicza albo skończył się najwyżej 30 min temu; wstrzymany do 3 godzin. */
+export function timerToResume(v: Partial<TimerRun> | null | undefined, total: (m: TimerMode) => number, now: number): TimerRun | null {
+  if (!v || !TIMER_MODES.some(([m]) => m === v.mode) || ![v.t0, v.base, v.rounds, v.at].every((x) => typeof x === 'number' && Number.isFinite(x))) return null;
+  const r = v as TimerRun;
+  if (!r.on) return r.base > 0 && now - r.at < 3 * 3600_000 ? r : null;
+  const elapsed = r.base + (now - r.t0) / 1000;
+  return elapsed >= 0 && elapsed < total(r.mode) + 1800 ? r : null;
+}

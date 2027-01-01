@@ -23,7 +23,7 @@ export function StandingCard({ client }: { client: Client }) {
   const loc = (id?: string) => db.locations.find((l) => l.id === (id ?? client.locationId))?.name;
   /** Zapis podopiecznego i od razu dopisanie brakujących wizyt. */
   const saveClient = (next: Client, msg: string) => {
-    const due = standingDue(next, today, uid);
+    const due = standingDue(next, today, uid, new Date().toTimeString().slice(0, 5));
     return apply(due ? [put('clients', due.client), ...due.appts.map((a) => put('appointments', a))] : [put('clients', next)], msg + (due?.appts.length ? ` Dopisano ${due.appts.length} ${plural(due.appts.length, 'wizytę', 'wizyty', 'wizyt')}.` : ''));
   };
   const end = async (s: StandingSlot) => {

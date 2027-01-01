@@ -9,6 +9,8 @@
 import type { Change, Db } from '../data/db';
 import type { Client, Location, TrainerNotes, TrainingSession } from '../domain';
 import type { ClientTab, Section } from '../nav';
+import { HISTORY_CLIENT } from './planHistory';
+import { TRASH_CLIENT } from './trash';
 
 export type StaffRole = 'asystent' | 'specjalista';
 export type StaffArea = 'calendar' | 'payments' | 'messages' | 'plans' | 'health' | 'body' | 'nutrition';
@@ -303,6 +305,12 @@ export function staffCanWrite(m: StaffMember, ch: Change, db: Db, access: readon
       if (!hasStaffPerm(m, 'payments', 'edit', ch.item.id, access)) return no('Brak uprawnień do płatności.');
       return { ok: true, kind: 'płatności', action: 'zmiana', clientId: ch.item.id, label: undefined };
     }
+    case 'trainer_notes':
+      // historia zmian planu i Kosz to wiersze techniczne trenera: współpracownik ich nie widzi i nie zapisuje,
+      // ale nie mogą blokować jego zmiany w planie ani usunięcia wizyty (te mają osobną kontrolę uprawnień)
+      if (ch.op === 'put' && cid === HISTORY_CLIENT) return { ok: true, kind: 'plan', action, silent: true };
+      if (ch.op === 'put' ? cid === TRASH_CLIENT : ch.id.startsWith(`${TRASH_CLIENT}:`)) return { ok: true, kind: 'wizyta', action, silent: true };
+      return no('Ten zapis może zrobić tylko trener.');
     default:
       return no('Ten zapis może zrobić tylko trener.');
   }

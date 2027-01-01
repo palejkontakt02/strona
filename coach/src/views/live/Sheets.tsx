@@ -5,7 +5,7 @@ import { screenUrl } from '../../data/classLive';
 import { uid } from '../../format';
 import { firstName } from '../../lib/groups';
 import {
-  GUEST_HEALTH, LEAVE_REASONS, active, addGuest, freeStation, joinLate, joinText, leave, phonesOn, roundInfo, roundsOf, setsOf, shiftNow, stationsAt, timeline,
+  GUEST_HEALTH, LEAVE_REASONS, active, addGuest, freeStation, inList, joinLate, joinText, leave, phonesOn, roundInfo, roundsOf, setTab, setsOf, shiftNow, stationsAt, timeline,
   type LiveState, type MemberTicks,
 } from '../../lib/groupLive';
 import { stationAt } from '../../lib/classTimer';
@@ -147,7 +147,8 @@ function JoinSheet({ s, up, now, pid, onClose }: { s: LiveState; up: Up; now: nu
   const [st, setSt] = useState<number | null>(null);
   const [other, setOther] = useState(false);
   const stations = stationsAt(s, shift);
-  const circuit = s.tab !== 'list' && s.stations.length > 0;
+  const onList = inList(s);
+  const circuit = !onList && s.timer.mode === 'circuit' && s.stations.length > 0;
   const fromRound = from === 'now' ? round : Math.min(rounds, round + 1);
   const first = firstName(p.name);
   return (
@@ -164,11 +165,11 @@ function JoinSheet({ s, up, now, pid, onClose }: { s: LiveState; up: Up; now: nu
       </span>
       <div className="chips gl-chips">
         <button type="button" className={`chip ${from === 'now' ? 'active' : ''}`} onClick={() => setFrom('now')}>
-          tej rundy ({round})
+          {onList ? 'tej serii' : 'tej rundy'} ({round})
         </button>
         {round < rounds && (
           <button type="button" className={`chip ${from === 'next' ? 'active' : ''}`} onClick={() => setFrom('next')}>
-            rundy {round + 1}
+            {onList ? 'serii' : 'rundy'} {round + 1}
           </button>
         )}
       </div>
@@ -199,7 +200,7 @@ function JoinSheet({ s, up, now, pid, onClose }: { s: LiveState; up: Up; now: nu
       )}
       <div className="gl-hint">
         <span className="small muted">Co się zapisze</span>
-        <p>{joinText(fromRound, rounds)}</p>
+        <p>{joinText(fromRound, rounds, onList)}</p>
       </div>
       <button
         type="button"
@@ -234,7 +235,7 @@ function LeaveSheet({ s, up, now, pid, onClose }: { s: LiveState; up: Up; now: n
         <span className="small muted">Co się zapisze</span>
         <p>
           <b>
-            {roundsOf(s, pid)} z {rounds} rund · {sets} {sets === 1 ? 'seria' : sets > 1 && sets < 5 ? 'serie' : 'serii'}
+            {inList(s) ? '' : `${roundsOf(s, pid)} z ${rounds + (s.base ?? 0)} rund · `}{sets} {sets === 1 ? 'seria' : sets > 1 && sets < 5 ? 'serie' : 'serii'}
           </b>
         </p>
         <p className="small muted">Obecność zaliczona. Reszta zajęć nie liczy się jako pominięta.</p>
@@ -303,7 +304,7 @@ export function ConnSheet({ s, up, now, ticks, synced, error, onCode, onClose }:
       <h3 className="gl-h3">Telefony uczestników</h3>
       <div className="gl-set">
         <Toggle label="Stoper i własna stacja w aplikacji" hint="Każdy widzi tylko swoje ćwiczenie i swój ciężar." on={s.share} onChange={(v) => up((x) => ({ ...x, share: v, ...(v ? {} : { self: false }) }))} />
-        <Toggle label="Uczestnicy odhaczają sami" hint="Tylko na tych zajęciach. Dochodzi zakładka „Tablica”." on={s.self} onChange={(v) => up((x) => ({ ...x, self: v, ...(v ? { share: true, tab: 'board' as const } : { tab: x.tab === 'board' ? ('stations' as const) : x.tab }) }))} />
+        <Toggle label="Uczestnicy odhaczają sami" hint="Tylko na tych zajęciach. Dochodzi zakładka „Tablica”." on={s.self} onChange={(v) => up((x) => (v ? { ...setTab(x, 'board'), self: true, share: true } : { ...x, self: false, tab: x.tab === 'board' ? (inList(x) ? 'list' : 'stations') : x.tab }))} />
       </div>
       <p className="small muted">
         {!synced ? 'Połączenie nie jest jeszcze aktywne.' : `Połączone telefony: ${phones} z ${active(s).filter((p) => !p.guest).length}.`} Uczestnik otwiera swoją aplikację i widzi kartę „Zajęcia trwają”.

@@ -566,7 +566,7 @@ function ClassView({ group, classId, onBack, onBlocks, onLive, onEdit }: { group
   const others = db.clients.filter((c) => c.status === 'aktywny' && !r.in.includes(c.id)).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   const outText = (s: GroupClass['signups'][number]) => {
     const c = who(s.clientId);
-    const d = s.at.slice(0, 10);
+    const d = todayISO(new Date(s.at));
     const when = d === today ? 'dziś' : d === addDays(today, -1) ? 'wczoraj' : fmtDay(d);
     return `${c ? pastForm(c, 'odwołała', 'odwołał') : 'odwołanie'} ${when}`;
   };

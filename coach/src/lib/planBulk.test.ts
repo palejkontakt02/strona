@@ -77,3 +77,16 @@ describe('zmiana ciężarów o procent', () => {
     expect(scaleLoads(fxPlan(), ALL_SCOPE, 0).changed).toBe(0);
   });
 });
+
+describe('bieg w narzędziach planu', () => {
+  it('zmiana ciężarów nie rusza dystansu biegu, także bez zaznaczonego „cardio”', () => {
+    const p = fxPlan(1);
+    p.weeks[0].workouts[0].exercises[0] = fx('Bieg', [['1', '40', '5']]);
+    const r = scaleLoads(p, ALL_SCOPE, -10);
+    expect(r.plan.weeks[0].workouts[0].exercises[0].groups[0].load).toBe('5');
+    expect(r.rows.some((x) => x.name === 'Bieg')).toBe(false);
+  });
+  it('opis zakresu: odmiana liczby ćwiczeń', () => {
+    expect(scopeText(fxPlan(), { ...ALL_SCOPE, exercises: ['a', 'b', 'c', 'd', 'e'] })).toContain('5 ćwiczeń');
+  });
+});

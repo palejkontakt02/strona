@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDialog } from '../components/useDialog';
 import { Icon } from '../components/ui';
-import { TEMPO_PHASES, TIMER_MODES, amrapAt, clampInt, emomAt, tabataAt, tempoAt, timerTotal, type TimerMode, type TimerState } from '../lib/modeTimer';
+import { TEMPO_PHASES, TIMER_MODES, amrapAt, clampInt, emomAt, tabataAt, tempoAt, timerToResume, timerTotal, type TimerMode, type TimerRun, type TimerState } from '../lib/modeTimer';
 import { fmtClock } from '../lib/pairView';
 import { useWakeLock } from './playerDevice';
 import '../styles/prowadzenie.css';
 
 const KEY = 'fitowa-mode-timer';
+const RUN_KEY = 'fitowa-mode-timer-run';
 
 interface Cfg {
   emom: { every: number; rounds: number };
@@ -23,6 +24,15 @@ function loadCfg(): Cfg {
     return v ? { ...DEFAULTS, ...v, emom: { ...DEFAULTS.emom, ...v.emom }, amrap: { ...DEFAULTS.amrap, ...v.amrap }, tabata: { ...DEFAULTS.tabata, ...v.tabata }, tempo: { ...DEFAULTS.tempo, ...v.tempo } } : DEFAULTS;
   } catch {
     return DEFAULTS;
+  }
+}
+
+/** Stoper sprzed odświeżenia albo zamknięcia okna (bez tempa: to kilka sekund przy jednej serii). */
+function loadTimer(cfg: Cfg): TimerRun | null {
+  try {
+    return timerToResume(JSON.parse(localStorage.getItem(RUN_KEY) || 'null') as Partial<TimerRun> | null, (m) => timerTotal(m, cfg), Date.now());
+  } catch {
+    return null;
   }
 }
 
@@ -64,10 +74,11 @@ export function ModeTimer({ what, tempo, reps, onClose }: { /** Podpis pod cyfra
     const c = loadCfg();
     return tempo ? { ...c, tempo: { phases: tempo, reps: reps && reps > 0 ? clampInt(reps, 1, 50) : c.tempo.reps } } : c;
   });
-  const [mode, setMode] = useState<TimerMode>(tempo ? 'tempo' : 'emom');
+  const [saved] = useState(() => loadTimer(cfg));
+  const [mode, setMode] = useState<TimerMode>(() => saved?.mode ?? (tempo ? 'tempo' : 'emom'));
   // czas liczony od startu; pauza zapamiętuje, ile już upłynęło
-  const [run, setRun] = useState<{ t0: number; base: number; on: boolean }>({ t0: 0, base: 0, on: false });
-  const [rounds, setRounds] = useState(0);
+  const [run, setRun] = useState<{ t0: number; base: number; on: boolean }>(saved ? { t0: saved.t0, base: saved.base, on: saved.on } : { t0: 0, base: 0, on: false });
+  const [rounds, setRounds] = useState(saved?.rounds ?? 0);
   const [, tick] = useState(0);
   useWakeLock(run.on);
   useEffect(() => {
@@ -77,6 +88,14 @@ export function ModeTimer({ what, tempo, reps, onClose }: { /** Podpis pod cyfra
       /* bez zapamiętania */
     }
   }, [cfg]);
+  useEffect(() => {
+    try {
+      if (mode !== 'tempo' && (run.on || run.base > 0)) localStorage.setItem(RUN_KEY, JSON.stringify({ mode, ...run, rounds, at: Date.now() } satisfies TimerRun));
+      else localStorage.removeItem(RUN_KEY);
+    } catch {
+      /* bez zapamiętania */
+    }
+  }, [mode, run, rounds]);
   useEffect(() => {
     if (!run.on) return;
     const t = window.setInterval(() => tick((x) => x + 1), 100);

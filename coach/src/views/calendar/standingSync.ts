@@ -20,7 +20,7 @@ export function useStandingSync(): void {
     const today = todayISO();
     const changes: Change[] = [];
     for (const c of db.clients) {
-      const due = standingDue(c, today, uid);
+      const due = standingDue(c, today, uid, new Date().toTimeString().slice(0, 5));
       if (!due) continue;
       changes.push(put('clients', due.client), ...due.appts.map((a) => put('appointments', a)));
     }

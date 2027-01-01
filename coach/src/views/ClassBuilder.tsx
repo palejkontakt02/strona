@@ -276,7 +276,7 @@ function BlockModal({ block, stock, onClose, onSave, onDelete }: { block: ClassB
             </button>
             {(n.shifts || n.swap) && (
               <span className="small muted grp-need-note">
-                {[n.shifts && n.shifts > 1 ? `na ${n.shifts} zmiany` : '', n.swap ? `${n.swap} os. z zamiennikiem` : ''].filter(Boolean).join(', ')} ·{' '}
+                {[n.shifts && n.shifts > 1 ? `na ${n.shifts} ${plural(n.shifts, 'zmianę', 'zmiany', 'zmian')}` : '', n.swap ? `${n.swap} os. z zamiennikiem` : ''].filter(Boolean).join(', ')} ·{' '}
                 <button type="button" className="link" onClick={() => setNeed(i, { shifts: undefined, swap: undefined })}>
                   cofnij
                 </button>
@@ -321,7 +321,7 @@ function EquipmentCard({ rows, shortages, people, location, title, blocks, onBlo
               <div className="grp-insight-actions">
                 {shifts && (
                   <button type="button" className="btn btn-primary btn-sm" onClick={() => onBlocks(withShifts(blocks, s.blockId, s.name, shifts))}>
-                    Na {shifts} zmiany
+                    Na {shifts} {plural(shifts, 'zmianę', 'zmiany', 'zmian')}
                   </button>
                 )}
                 {s.short < people && (

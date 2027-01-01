@@ -1,4 +1,5 @@
 import type { Client, Plan, PlanWorkout, SessionExercise, SetLog, TrainingSession } from '../domain';
+import { plural } from '../format';
 import { madeInPass, exerciseLabels, exerciseSummary, expandSets, nextWorkout, workoutDate } from './plan';
 import { planRows } from './sheetImport';
 import { planGrid, type GridCell } from './planGrid';
@@ -543,7 +544,7 @@ export function planCompareSheet(plan: Plan, client?: Pick<Client, 'name'>, sess
         if (bk && (ri === 0 || bKey(slot.rows[ri - 1]) !== bk)) {
           const size = slot.rows.filter((x) => bKey(x) === bk).length;
           const lastIn = [...slot.rows].reverse().find((x) => bKey(x) === bk);
-          merge(r, 0, r, noteCol, `${bk} · ${size === 2 ? 'Superseria' : size === 3 ? 'Triseria' : 'Obwód'}: ${size} ćwiczenia na zmianę${lastIn?.rest ? ` · przerwa po rundzie ${mmss(lastIn.rest)}` : ''}`, st(C.note, { bold: true, size: 9, align: 'left', indent: 1, edge: { l: true, r: true, t: true } }));
+          merge(r, 0, r, noteCol, `${bk} · ${size === 2 ? 'Superseria' : size === 3 ? 'Triseria' : 'Obwód'}: ${size} ${plural(size, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} na zmianę${lastIn?.rest ? ` · przerwa po rundzie ${mmss(lastIn.rest)}` : ''}`, st(C.note, { bold: true, size: 9, align: 'left', indent: 1, edge: { l: true, r: true, t: true } }));
           heights[r] = 16;
           r++;
         }

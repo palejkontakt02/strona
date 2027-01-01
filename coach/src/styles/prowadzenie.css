@@ -513,14 +513,14 @@ button.lt-row:hover {
   background: var(--color-surface);
   border: 1px solid var(--color-divider);
 }
-.pb-head {
+.pb .pb-head {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2);
   min-width: 0;
 }
-.pb-who {
+.pb .pb-who {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -532,7 +532,7 @@ button.lt-row:hover {
   font: inherit;
   cursor: pointer;
 }
-.pb-who b {
+.pb .pb-who b {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -721,7 +721,7 @@ button.lt-row:hover {
   gap: var(--space-2);
   margin-top: var(--space-2);
 }
-.pb-table {
+.pb .pb-table {
   display: grid;
   gap: 6px;
 }

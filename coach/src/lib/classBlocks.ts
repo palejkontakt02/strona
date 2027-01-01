@@ -1,4 +1,5 @@
 import type { BlockKind, ClassBlock, EquipItem, EquipNeed, Group, GroupClass } from '../domain';
+import { plural } from '../format';
 
 /*
  * Kreator zajęć z gotowych bloków (łączny czas na górze) i sprzęt na zajęcia („potrzeba / jest”).
@@ -142,6 +143,6 @@ export function addStock(stock: EquipItem[] = [], name: string, count: number, i
 
 /** Opis potrzeby w bloku: „6 × Kettlebell 16 kg (na 2 zmiany)”. */
 export function needLabel(n: EquipNeed, people: number): string {
-  const extra = [n.shifts && n.shifts > 1 ? `na ${n.shifts} zmiany` : '', n.swap ? `${n.swap} os. z zamiennikiem` : ''].filter(Boolean).join(', ');
+  const extra = [n.shifts && n.shifts > 1 ? `na ${n.shifts} ${plural(n.shifts, 'zmianę', 'zmiany', 'zmian')}` : '', n.swap ? `${n.swap} os. z zamiennikiem` : ''].filter(Boolean).join(', ');
   return `${needCount(n, people)} × ${n.name}${n.per === 'person' ? ' (każdy)' : ''}${extra ? ` · ${extra}` : ''}`;
 }

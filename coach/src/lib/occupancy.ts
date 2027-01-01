@@ -33,7 +33,7 @@ const overlap = (spans: Span[], within: Span) => spans.reduce((a, s) => a + Math
  * Tydzień od poniedziałku `monday`: dni pracy z profilu, wizyty (`visits`) i bloki bez podopiecznego (`blocks`).
  * Urlop (`off`) i dni bez godzin pracy nie liczą się do obłożenia. `from` — nie pokazuj wolnych okien sprzed tego dnia.
  */
-export function weekLoad(visits: Busy[], blocks: Busy[], monday: ISODate, wh?: WorkHours | null, opts: { off?: { from: ISODate; to: ISODate } | null; minWindow?: number; from?: ISODate } = {}): WeekLoad {
+export function weekLoad(visits: Busy[], blocks: Busy[], monday: ISODate, wh?: WorkHours | null, opts: { off?: { from: ISODate; to: ISODate } | null; minWindow?: number; from?: ISODate; /** Minuty od północy: w dniu `from` bez godzin, które już minęły. */ nowMin?: number } = {}): WeekLoad {
   const minWindow = opts.minWindow ?? 180;
   const days: DayLoad[] = [];
   for (let i = 0; i < 7; i++) {
@@ -43,7 +43,7 @@ export function weekLoad(visits: Busy[], blocks: Busy[], monday: ISODate, wh?: W
     if (!h || onLeave) continue;
     const work = Math.max(0, h.to - h.from - overlap(busyOn(blocks, date), h));
     const busy = Math.min(work, overlap(busyOn(visits, date), h));
-    const windows = opts.from && date < opts.from ? [] : freeSlots([...visits, ...blocks], date, wh, { min: minWindow });
+    const windows = opts.from && date < opts.from ? [] : freeSlots([...visits, ...blocks], date, wh, { min: minWindow, notBefore: date === opts.from ? opts.nowMin : undefined });
     days.push({ date, work, busy, windows });
   }
   const busy = days.reduce((a, d) => a + d.busy, 0);

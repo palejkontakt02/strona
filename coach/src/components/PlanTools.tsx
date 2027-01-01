@@ -194,7 +194,8 @@ export function QuickShift({ plan, sessions }: { plan: Plan; sessions?: Training
     const total = rows.reduce((a, r) => a + r.count, 0);
     const before = plan;
     setOpen(false);
-    if (!(await apply(savePlan(db, shiftPlanFrom(plan, today, days, sessions))))) return;
+    const shifted = shiftPlanFrom(plan, today, days, sessions);
+    if (!(await apply([...savePlan(db, shifted), ...recordVersion(db, before, shifted, `Plan przesunięty o ${nDays(days)} od dziś`)]))) return;
     toast(`Przesunięto ${total} ${plural(total, 'jednostkę', 'jednostki', 'jednostek')} o ${nDays(days)} (od dziś).`, {
       label: 'Cofnij',
       run: () => void apply([put('plans', before)], 'Cofnięto przesunięcie planu.'),

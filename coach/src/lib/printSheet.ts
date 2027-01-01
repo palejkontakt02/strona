@@ -3,9 +3,11 @@
  * na wpisy, wynik z ostatniego razu, wskazówki, miejsce na notatki i większą czcionkę. Zwraca gotowy dokument HTML
  * (czarno-biały), który aplikacja pokazuje w podglądzie i drukuje.
  */
-import type { Client, ISODate, Plan, PlanExercise, PlanWorkout, TrainingSession } from '../domain';
+import type { Client, ISODate, Plan, PlanExercise, PlanWorkout, SetGroup, TrainingSession } from '../domain';
 import { addDays, weekStart } from './dates';
-import { DAY_SHORT, loadShort, sameExercise, setsShort } from './planBulk';
+import { mergeGroups } from './plan';
+import { fmtDur, fmtKm, runTotals } from './running';
+import { DAY_SHORT, isCardioEx, loadShort, sameExercise, setsShort } from './planBulk';
 
 export type PrintScope = 'plan' | 'week' | 'workout';
 
@@ -47,6 +49,12 @@ export function lastShort(sessions: TrainingSession[], name: string): string {
     const e = s.exercises.find((x) => sameExercise(x.name, name));
     if (!e) continue;
     const sets = (e.setsLog ?? []).filter((x) => !x.warmup && x.done !== false && x.reps != null);
+    // bieg: „ciężar” to kilometry, a „powtórzenia” to minuty
+    if (isCardioEx({ name, cardio: e.cardio })) {
+      const t = runTotals({ ...s, exercises: [{ ...e, cardio: true }] });
+      if (!t) continue;
+      return [t.km > 0 ? fmtKm(t.km) : '', t.min > 0 ? fmtDur(t.min) : ''].filter(Boolean).join(', ');
+    }
     if (sets.length) {
       const best = [...sets].sort((a, b) => (b.load ?? 0) - (a.load ?? 0) || (b.reps ?? 0) - (a.reps ?? 0))[0];
       return `${best.load ? `${nf(best.load)} kg ` : ''}× ${best.reps}${best.unit ? ` ${best.unit}` : ''}`;
@@ -56,9 +64,22 @@ export function lastShort(sessions: TrainingSession[], name: string): string {
   return '';
 }
 
-const planCell = (e: PlanExercise) => {
-  const l = loadShort(e);
-  return `${setsShort(e) || '—'}${l !== '—' ? ` · ${l}` : ''}`;
+/** Kolumna „Plan”: „4 × 10 · 145 kg @8”. Serie różne (np. najcięższa i lżejsze) każda osobno, żeby nie wyszło, że wszystkie są tak samo ciężkie. */
+export const planCell = (e: PlanExercise) => {
+  const rpe = (g: SetGroup) => (g.rpe?.trim() ? ` @${g.rpe.trim().replace('.', ',')}` : '');
+  const work = mergeGroups(e.groups.filter((g) => g.type !== 'Rozgrzewka' && g.type !== 'Schłodzenie' && g.type !== 'Przerwa').map((g) => ({ ...g })));
+  if (isCardioEx(e) || !work.length) return setsShort(e) || '—';
+  return work
+    .map((g) => {
+      const l = loadShort({ groups: [g] });
+      return `${g.sets || '1'} × ${g.reps || '?'}${l !== '—' ? ` · ${l}` : ''}${rpe(g)}`;
+    })
+    .join(' + ');
+};
+/** „poniedziałek” albo, gdy jednostka ma datę, „czwartek, 07.01”. */
+const dayText = (k: PlanWorkout) => {
+  if (k.date) return `${DAY_FULL[(new Date(`${k.date}T12:00:00`).getDay() + 6) % 7]}, ${k.date.slice(8, 10)}.${k.date.slice(5, 7)}`;
+  return k.day ? (DAY_FULL[k.day - 1] ?? DAY_SHORT[k.day - 1]) : '';
 };
 
 function workoutHtml(k: PlanWorkout, o: PrintOptions, sessions: TrainingSession[]): string {
@@ -69,7 +90,7 @@ function workoutHtml(k: PlanWorkout, o: PrintOptions, sessions: TrainingSession[
     .map((e) => `<tr><td class="ex">${esc(e.name)}${e.perSide ? ' <span class="m">na stronę</span>' : ''}</td><td class="pl">${esc(planCell(e))}</td>${o.last ? `<td class="la">${esc(lastShort(sessions, e.name))}</td>` : ''}${'<td class="in"></td>'.repeat(cols)}</tr>`)
     .join('');
   const cues = o.cues ? ex.filter((e) => e.notes?.trim()).map((e) => `<p class="cue"><b>${esc(e.name)}:</b> ${esc(e.notes!.trim())}</p>`).join('') : '';
-  const title = `${esc(k.name)}${k.day ? ` · ${DAY_FULL[k.day - 1] ?? DAY_SHORT[k.day - 1]}` : ''}`;
+  const title = `${esc(k.name)}${dayText(k) ? ` · ${dayText(k)}` : ''}`;
   return `<section class="wo"><h2>${title}</h2>${ex.length ? `<table>${head}${rows}</table>` : '<p class="m">Brak ćwiczeń.</p>'}${cues}${o.notes ? '<div class="notes"><span>Notatki</span></div>' : ''}</section>`;
 }
 
@@ -106,7 +127,7 @@ export function sheetData(plan: Plan, client: Pick<Client, 'name'>, sessions: Tr
       workouts: p.workouts.map((k) => {
         const ex = k.exercises.filter((e) => e.name.trim());
         return {
-          title: `${k.name}${k.day ? ` · ${DAY_FULL[k.day - 1] ?? DAY_SHORT[k.day - 1]}` : ''}`,
+          title: `${k.name}${dayText(k) ? ` · ${dayText(k)}` : ''}`,
           rows: ex.map((e) => ({ name: `${e.name}${e.perSide ? ' (na stronę)' : ''}`, plan: planCell(e), last: o.last ? lastShort(sessions, e.name) : '' })),
           cues: o.cues ? ex.filter((e) => e.notes?.trim()).map((e) => `${e.name}: ${e.notes!.trim()}`) : [],
         };
@@ -130,7 +151,7 @@ h1{font-size:${o.big ? 22 : 19}px;margin:0;font-weight:700}.sub{color:rgb(0 0 0/
 .head{padding-bottom:7px;border-bottom:2.5px solid black;margin-bottom:8px}
 h2{font-size:${o.big ? 15.5 : 13}px;margin:12px 0 4px;font-weight:700;break-after:avoid}h3.wk{font-size:${o.big ? 17 : 14.5}px;margin:16px 0 0;padding-top:6px;border-top:1.5px solid black}
 table{border-collapse:collapse;width:100%}th,td{border:1px solid rgb(0 0 0/30%);padding:${o.big ? '7px 7px' : '5px 6px'};text-align:left;vertical-align:middle}
-th{background:rgb(0 0 0/7%);font-size:${fs - 1.5}px;font-weight:600}td.ex{font-weight:600}th.pl,td.pl{width:19%;white-space:nowrap}th.la,td.la{width:15%;white-space:nowrap;color:rgb(0 0 0/70%)}
+th{background:rgb(0 0 0/7%);font-size:${fs - 1.5}px;font-weight:600}td.ex{font-weight:600}th.pl,td.pl{width:19%}th.la,td.la{width:15%;white-space:nowrap;color:rgb(0 0 0/70%)}
 th.in,td.in{width:${o.big ? 11 : 9.5}%;text-align:center}td.in{height:${o.big ? 34 : 27}px}
 .cue{margin:4px 0 0;font-size:${fs - 1}px;color:rgb(0 0 0/75%)}.wo{break-inside:avoid}
 .notes{border:1px solid rgb(0 0 0/30%);min-height:${o.big ? 64 : 50}px;margin-top:6px;padding:4px 6px}.notes span{font-size:${fs - 2}px;color:rgb(0 0 0/55%)}

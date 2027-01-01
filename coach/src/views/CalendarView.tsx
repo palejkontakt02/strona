@@ -25,7 +25,7 @@ import {
   undoChanges,
 } from "../data/ops";
 import { useStore } from "../data/store";
-import { fmtMonth, fmtShort, fmtWeekday } from "../format";
+import { fmtMonth, fmtShort, fmtWeekday, plural } from "../format";
 import { clashes, clientHue } from "../lib/calendar";
 import { addDays, todayISO, weekStart } from "../lib/dates";
 import { useNav } from "../nav";
@@ -42,7 +42,7 @@ import {
   SESSION_KIND_LABEL,
   type SessionKind,
 } from "../lib/dataColors";
-import type { Db } from "../data/db";
+import type { Change, Db } from "../data/db";
 import { LocationTag, locStyle } from "../components/location";
 import { canMove, moveVisit } from "../lib/calendarMove";
 import { useCan } from "../data/access";
@@ -89,12 +89,16 @@ const WHO = ["Wszyscy", "Ze mną", "Samodzielnie"] as const;
 type Who = (typeof WHO)[number];
 
 export function CalendarView() {
-  const { db, apply, choose, toast } = useStore();
+  const { db, apply: applyAll, choose, toast } = useStore();
   const { profile: calProfile } = useTrainerProfile();
   const [dropDay, setDropDay] = useState<ISODate | null>(null);
   const { openModal } = useNav();
   // współpracownik bez edycji kalendarza: sam podgląd (bez dodawania i przesuwania wizyt)
-  const canAdd = useCan().edit("calendar");
+  const can = useCan();
+  const canAdd = can.edit("calendar");
+  // współpracownik zapisuje same wizyty (i plan, gdy ma plany); resztę danych podopiecznego zmienia trener (jak w oknie wizyty)
+  const apply = (changes: Change[], msg?: string) =>
+    applyAll(can.staff ? changes.filter((c) => c.col === "appointments" || (c.col === "plans" && can.edit("plans"))) : changes, msg);
   const today = todayISO();
   // telefon: domyślnie jeden dzień (tydzień przy wielu podopiecznych to bardzo długa strona)
   const [mode, setMode] = useState<Mode>(() =>
@@ -311,7 +315,7 @@ export function CalendarView() {
     if (!(await apply(changes))) return;
     const who = clientById(db, a.clientId)?.name.split(" ")[0] ?? "Wizyta";
     toast(
-      `${who}: przeniesiono na ${fmtWeekday(date)} ${fmtShort(date)}, ${a.time}${all ? ` (i ${moved - 1} kolejne)` : ""}.${clash.length ? ` Uwaga: kolizja z ${clash.map((c) => `${clientById(db, c.clientId)?.name.split(" ")[0] ?? "—"} ${c.time}`).join(", ")}.` : ""}`,
+      `${who}: przeniesiono na ${fmtWeekday(date)} ${fmtShort(date)}, ${a.time}${all ? ` (i ${moved - 1} ${plural(moved - 1, "kolejną", "kolejne", "kolejnych")})` : ""}.${clash.length ? ` Uwaga: kolizja z ${clash.map((c) => `${clientById(db, c.clientId)?.name.split(" ")[0] ?? "—"} ${c.time}`).join(", ")}.` : ""}`,
       {
         label: "Cofnij",
         run: () =>
