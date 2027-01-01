@@ -43,6 +43,7 @@ import './styles/plan-assist.css';
 import './styles/r9-c.css';
 import './styles/r9-funkcje-f.css';
 import './styles/neon-akcenty.css';
+import './styles/wyglad-r5.css';
 import { installCollapsingTitle } from './lib/collapsingTitle';
 import { installUpdateBar } from './lib/updateBar';
 import { applyPalette, applyStyle, getPalette, getStyle, hasOwnPalette, systemPalette } from './theme';

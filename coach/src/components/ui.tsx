@@ -12,9 +12,16 @@ export function Dot({ tone }: { tone: Tone }) {
   return <span className={`dot dot-${tone}`} aria-hidden />;
 }
 
+/** Spokojne tło awatara przypisane do osoby: to samo imię zawsze daje to samo z sześciu teł (styles/wyglad-r5.css). */
+export function avatarTone(name: string): number {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return h % 6;
+}
+
 export function Avatar({ name, size = 38 }: { name: string; size?: number }) {
   return (
-    <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.38 }} aria-hidden>
+    <span className={`avatar av-t${avatarTone(name)}`} style={{ width: size, height: size, fontSize: size * 0.38 }} aria-hidden>
       {initials(name)}
     </span>
   );
@@ -179,7 +186,8 @@ export function Field({ label, children, wide, hint }: { label: string; children
 }
 
 /**
- * Zestaw ikon Fitowej (DESIGN.md, „Ikony”): siatka 24, kreska 2,25, końce i narożniki kwadratowe (square / miter),
+ * Zestaw ikon Fitowej (DESIGN.md, „Ikony”): siatka 24, jedna kreska 1,75 z zaokrąglonymi końcami i narożnikami
+ * (wygląd „Kanciasty” wraca w CSS do 2,25 i końców kwadratowych: styles/wyglad-r5.css),
  * kształty z prostych odcinków i kątów 90° / 45°; łuki tylko tam, gdzie przedmiot jest okrągły (zegar, głowa, talerz).
  * Rysunek trzyma się pola 3–21, żeby kwadratowe końce nie wychodziły poza siatkę. Kolor = kolor tekstu.
  */
@@ -261,10 +269,10 @@ export function Icon({ name, size = 18 }: { name: keyof typeof ICONS | string; s
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={2.25}
-      strokeLinecap="square"
-      strokeLinejoin="miter"
-      strokeMiterlimit={10}
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      data-ic=""
       aria-hidden
       style={{ verticalAlign: '-0.18em', flexShrink: 0 }}
     >

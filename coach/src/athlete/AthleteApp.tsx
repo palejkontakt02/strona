@@ -12,6 +12,7 @@ import { WelcomeTodayCard } from "./WelcomeVideo";
 import { StrengthNormsCard } from "./progress/StrengthNorms";
 import { isFemale } from "../lib/gender";
 import { consumeGo, onIntent, setIntent, takeIntent } from "../lib/shortcuts";
+import { setsText } from '../lib/lighterWeek';
 import { PlanWeek, type PlanDayItem } from "./PlanWeek";
 import { useBack } from "../lib/backStack";
 import { downloadXlsx } from "../lib/xlsxWrite";
@@ -2193,6 +2194,7 @@ function plannedByDay(
           planId: plan.id,
           workoutId: k.id,
           exercises: k.exercises.filter((e) => e.name).map((e) => e.name),
+          exSets: k.exercises.filter((e) => e.name).map(setsText),
           movable: plan.id === plan0?.id,
           lighter: !!w.lighter || undefined,
         });
@@ -2224,6 +2226,7 @@ function plannedByDay(
           planId: plan.id,
           workoutId: k.id,
           exercises: k.exercises.filter((e) => e.name).map((e) => e.name),
+          exSets: k.exercises.filter((e) => e.name).map(setsText),
           movable: plan.id === plan0?.id,
         });
       }
@@ -2242,6 +2245,7 @@ function plannedByDay(
         planId: extra!.id,
         workoutId: k.id,
         exercises: k.exercises.filter((e) => e.name).map((e) => e.name),
+          exSets: k.exercises.filter((e) => e.name).map(setsText),
       });
   for (const a of db.appointments.filter(
     (x) => x.clientId === clientId && x.status === "planned",

@@ -1,4 +1,5 @@
 import { moveWorkoutInPlan, skipWorkoutInPlan, unskipWorkoutInPlan } from '../lib/plan';
+import { BootSkeleton } from '../components/BootSkeleton';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Checkin, ClientNote, DayLog, Measurement, ProgressPhoto, WeeklyReport } from '../domain';
 import type { Intake } from '../lib/intake';
@@ -91,7 +92,10 @@ export function StoreProvider({
   cloud = false,
   signOut,
   onEmpty,
+  skeleton,
 }: {
+  /** Kształt szkieletu ładowania: panel trenera (domyślnie) albo ekran „Dziś” podopiecznego. */
+  skeleton?: 'pulpit' | 'dzis';
   children: ReactNode;
   repo: Repository;
   cloud?: boolean;
@@ -802,13 +806,7 @@ export function StoreProvider({
     );
   if (!value)
     return (
-      <div className="boot-skeleton" role="status" aria-label="Wczytywanie">
-        <span className="sk sk-title" />
-        <span className="sk sk-sub" />
-        <span className="sk sk-card" />
-        <span className="sk sk-card" />
-        <span className="sk sk-card sk-short" />
-      </div>
+      <BootSkeleton variant={skeleton} />
     );
 
   const close = (ok: boolean | 'alt') => {

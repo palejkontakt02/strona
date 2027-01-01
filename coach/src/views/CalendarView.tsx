@@ -611,6 +611,15 @@ export function CalendarView() {
           }}
         />
       )}
+      {mode !== "Miesiąc" && (
+        <p className="r5-cal-legend" aria-label="Legenda rodzajów wizyt">
+          <span><i /> indywidualna</span>
+          <span><i data-vk="para" /> para</span>
+          <span><i data-vk="grupa" /> grupa</span>
+          <span><i data-vk="inna" /> inna wizyta</span>
+          <span>wyblakłe: odbyte</span>
+        </p>
+      )}
       <p className="muted small legend-note">
         „sam”: trening samodzielny · przerywana ramka: zadany do zrobienia
       </p>
@@ -655,6 +664,7 @@ function ApptTileInner({
   return (
     <button
       className={`tile tile-${status} ${className} ${clash ? "tile-clash" : ""} ${a.status === "planned" && a.date < todayISO() ? "tile-overdue" : ""} ${drag ? "tile-draggable" : ""} ${dragging ? "is-dragging" : ""}`}
+      data-vk={partners.length > 1 ? "grupa" : partners.length === 1 ? "para" : a.kind ? "inna" : undefined}
       style={{ ...hueStyle(a.clientId), ...style }}
       title={
         clash

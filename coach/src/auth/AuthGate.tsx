@@ -23,8 +23,9 @@ import { DEMO_AS_KEY, localAccess, localStaffMember } from '../data/staff';
 
 // panel trenera w osobnej paczce: podopieczny go nie pobiera (szybszy start na telefonie)
 const App = lazy(() => lazyChunk(() => import('../App')).then((m) => ({ default: m.App })));
-const Loading = () => <div className="center-screen muted">Wczytywanie…</div>;
+const Loading = () => <BootSkeleton />;
 import { Icon } from '../components/ui';
+import { AppMark, BootSkeleton, Splash } from '../components/BootSkeleton';
 import { OAuthConsent, pendingAuthorizationId } from './OAuthConsent';
 import { clearSnapshots } from '../data/snapshot';
 import { disablePush } from '../data/push';
@@ -130,7 +131,7 @@ function CloudGate() {
     return () => data.subscription.unsubscribe();
   }, []);
 
-  if (session === undefined) return <div className="center-screen muted">Wczytywanie…</div>;
+  if (session === undefined) return <Splash />;
   if (recovery) return <NewPassword onDone={() => setRecovery(false)} />;
   if (!session) return <LoginScreen connecting={!!oauthId} />;
   if (oauthId) return <OAuthConsent authorizationId={oauthId} onDone={() => setOauthId(null)} />;
@@ -160,7 +161,7 @@ function MfaGate({ email }: { email: string }) {
     setRequired(true);
     setState('code');
   }, []);
-  if (state === 'check') return <div className="center-screen muted">Wczytywanie…</div>;
+  if (state === 'check') return <Splash />;
   if (state === 'code') return <MfaChallenge onDone={done} onSignOut={signOut} required={required} />;
   return <RoleGate email={email} onNeedCode={needCode} />;
 }
@@ -283,7 +284,7 @@ function RoleGate({ email, onNeedCode }: { email: string; onNeedCode: () => void
 
   switch (role.kind) {
     case 'loading':
-      return <div className="center-screen muted">Wczytywanie…</div>;
+      return <Splash />;
     case 'trainer':
       return (
         <StoreProvider repo={trainerRepo} cloud signOut={signOut} onEmpty={seedEmpty}>
@@ -313,7 +314,7 @@ function RoleGate({ email, onNeedCode }: { email: string; onNeedCode: () => void
       );
     case 'client':
       return (
-        <StoreProvider repo={clientRepo} cloud signOut={signOut}>
+        <StoreProvider repo={clientRepo} cloud signOut={signOut} skeleton="dzis">
           <ClientEntry clientId={role.clientId} onExit={signOut} />
         </StoreProvider>
       );
@@ -480,6 +481,7 @@ export function Screen({ title, children }: { title: string; children: React.Rea
       </aside>
       <main className="auth-side">
         <div className="auth-card">
+          <AppMark size={60} />
           <div className="auth-logo auth-logo-mobile">
             Fitowa
           </div>
