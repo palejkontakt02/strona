@@ -1,0 +1,1410 @@
+/*
+  Runda 5, sam wygląd (makiety 121–140). Ładowany jako ostatni.
+  Motyw zostaje: jasne tło, czarne elementy, wąskie wersaliki w tytułach, pomarańczowy akcent (--neo-o).
+  Akcent tylko jako drobiazg: kropka „teraz / dziś”, znacznik rekordu, kreska aktywnej zakładki (zasada z nr 140).
+  Zielony, bursztyn i czerwony mówią wyłącznie o stanie. Kształty (rogi, cień) dotyczą wyglądów „Nowoczesny”
+  i „Sportowy”; „Kanciasty” zachowuje swoje proste kąty.
+  Numer makiety stoi przy każdej sekcji.
+*/
+:root {
+  --r5-accent: var(--neo-o, #ff5a1f);
+  --r5-card-r: 24px;
+  --r5-tile-r: 20px;
+  --r5-ctl-r: 16px;
+  --r5-shadow: 0 1px 2px rgb(13 13 13 / 0.04), 0 6px 20px rgb(13 13 13 / 0.05);
+  --r5-field-border: color-mix(in srgb, var(--color-text) 16%, transparent);
+  --r5-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* awatary: sześć spokojnych teł, napis zawsze w kolorze tekstu */
+  --r5-av-0: #ece4d8;
+  --r5-av-1: #dde7da;
+  --r5-av-2: #dae3ec;
+  --r5-av-3: #ecdcdc;
+  --r5-av-4: #e1ddee;
+  --r5-av-5: #e3e3df;
+}
+:root:is([data-palette='mono'], [data-palette='kobalt'], [data-palette='morski'], [data-palette='grafit'], [data-palette='fiolet']) {
+  --r5-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  --r5-av-0: #4a4234;
+  --r5-av-1: #36453a;
+  --r5-av-2: #33414f;
+  --r5-av-3: #4d3838;
+  --r5-av-4: #3f3a55;
+  --r5-av-5: #3a3a3c;
+}
+/* jasne tło marki dla ciemnych motywów kolorowych w „Nowoczesny” i „Sportowy” (jak w brand.css) */
+:root:is([data-style='ios'], [data-style='sport']):is([data-palette='kobalt'], [data-palette='morski'], [data-palette='grafit'], [data-palette='fiolet']) {
+  --r5-shadow: 0 1px 2px rgb(13 13 13 / 0.04), 0 6px 20px rgb(13 13 13 / 0.05);
+  --r5-av-0: #ece4d8;
+  --r5-av-1: #dde7da;
+  --r5-av-2: #dae3ec;
+  --r5-av-3: #ecdcdc;
+  --r5-av-4: #e1ddee;
+  --r5-av-5: #e3e3df;
+}
+
+/* ================= 121 · jedna rodzina ikon ================= */
+/* kreska i końce ustawia komponent Icon (1,75 px, zaokrąglone); „Kanciasty” zostaje przy kwadratowych */
+:root[data-style='lookbook'] svg[data-ic] {
+  stroke-width: 2.25;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+/* ikony rysowane poza komponentem Icon (zakładki podopiecznego, strzałki trendu): ta sama kreska */
+:root:not([data-style='lookbook']) svg[viewBox='0 0 24 24'][fill='none'][stroke='currentColor'] {
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* paski nawigacji i wiersze menu: jedno pole 22 px */
+.bottombar > button:not(.fab) > svg[data-ic],
+.ath-tabbar > button svg[data-ic],
+.topbar .icon-lbl-btn > svg[data-ic] {
+  width: 22px;
+  height: 22px;
+}
+
+/* ================= 127 · awatary ================= */
+.avatar.av-t0, .r5-av.av-t0 { background: var(--r5-av-0); }
+.avatar.av-t1, .r5-av.av-t1 { background: var(--r5-av-1); }
+.avatar.av-t2, .r5-av.av-t2 { background: var(--r5-av-2); }
+.avatar.av-t3, .r5-av.av-t3 { background: var(--r5-av-3); }
+.avatar.av-t4, .r5-av.av-t4 { background: var(--r5-av-4); }
+.avatar.av-t5, .r5-av.av-t5 { background: var(--r5-av-5); }
+.avatar[class*='av-t'] {
+  border-radius: 50%;
+  border: 0;
+  color: var(--color-text);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+/* stałe wielkości: 40 px w listach, 56 px w nagłówku karty, 28 px w rozmowie */
+.client-card > .avatar,
+.b5-attn-who > .avatar,
+.start-pending-row > .avatar,
+.inbox-row > .avatar,
+.conv-row > .avatar {
+  width: 40px !important;
+  height: 40px !important;
+  font-size: 14px !important;
+  flex: none;
+}
+.detail-header > .avatar {
+  width: 56px !important;
+  height: 56px !important;
+  font-size: 19px !important;
+  flex: none;
+}
+
+:root:is([data-style='ios'], [data-style='sport']) {
+  /* ================= 122 · miększe karty, równy rytm ================= */
+  /* cień w miejscu ramek: karty z tłem biorą go z tokenu, karty „płaskie” zostają bez cienia */
+  --shadow: var(--r5-shadow);
+  .card,
+  .acard,
+  .pf-card,
+  .pw-card {
+    border-radius: var(--r5-card-r);
+  }
+  /* karta w karcie: mniejszy promień, bez drugiego cienia */
+  .card .card,
+  .acard .card,
+  .modal .card,
+  .sheet .card {
+    border-radius: var(--r5-ctl-r);
+    box-shadow: none;
+  }
+  /* kafle liczb: osobne karty zamiast tabelki z liniami */
+  .kpi-strip {
+    gap: 12px;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: visible;
+  }
+  .kpi-strip > .kpi {
+    border: 0;
+    border-radius: var(--r5-tile-r);
+    background: var(--color-surface);
+    box-shadow: var(--r5-shadow);
+    padding: 14px 16px;
+  }
+  .kpi-strip .kpi-label {
+    font-size: 13px;
+    color: var(--ios-label-2);
+  }
+  .kpi-strip .kpi-sub {
+    font-size: 13px;
+  }
+  /* stan na kaflu: liczba zostaje czarna, o stanie mówi kropka przy etykiecie */
+  .kpi-strip .kpi-warn .kpi-value,
+  .kpi-strip .kpi-danger .kpi-value,
+  .kpi-strip .kpi-ok .kpi-value {
+    color: var(--color-text);
+  }
+  .kpi-strip :is(.kpi-warn, .kpi-danger) .kpi-label::before {
+    content: '';
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 6px;
+    border-radius: 50%;
+    vertical-align: 1px;
+    background: var(--color-warn);
+  }
+  .kpi-strip .kpi-danger .kpi-label::before {
+    background: var(--color-danger);
+  }
+
+  /* ================= 133 · listy: jeden wiersz, jedna myśl ================= */
+  .client-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    border: 0;
+    background: transparent;
+  }
+  .client-list > li,
+  .client-list > li + li {
+    border: 0;
+    margin: 0;
+  }
+  .client-list > li::before,
+  .client-list > li::after {
+    display: none;
+  }
+  .client-list .client-card {
+    min-height: 64px;
+    padding: 12px 14px;
+    gap: 12px;
+    border: 0;
+    border-radius: var(--r5-tile-r);
+    background: var(--color-surface);
+    box-shadow: var(--r5-shadow);
+    transition: background-color 120ms ease, transform 120ms ease;
+  }
+  .client-list .client-card.selected {
+    background: var(--color-surface);
+    box-shadow: var(--r5-shadow), inset 0 0 0 2px var(--color-text);
+  }
+  .client-list .client-card:active {
+    background: var(--color-surface-2);
+  }
+  .client-list .client-card-top strong {
+    font-size: 16px;
+    font-weight: 700;
+  }
+  /* stan po prawej jako mała etykieta, termin zwykłym tekstem */
+  .client-right {
+    gap: 4px;
+    align-items: flex-end;
+  }
+  .client-right b:is(.cr-red, .cr-warn) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    background: color-mix(in srgb, var(--color-warn) 14%, var(--color-surface));
+    color: var(--warn-fg);
+  }
+  .client-right b.cr-red {
+    background: color-mix(in srgb, var(--color-danger) 12%, var(--color-surface));
+    color: var(--danger-fg);
+  }
+  .client-right b:is(.cr-red, .cr-warn) i {
+    display: none;
+  }
+  .client-right b.cr-today {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 24px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--color-text);
+    color: var(--color-bg);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .client-right b.cr-today::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--r5-accent);
+  }
+
+  /* ================= 128 · nagłówek karty podopiecznego w jednej całości ================= */
+  .detail > .detail-header {
+    align-items: center;
+    gap: 14px;
+    margin: 0;
+    padding: 16px 16px 12px;
+    border-radius: var(--r5-card-r) var(--r5-card-r) 0 0;
+    background: var(--color-surface);
+  }
+  .detail > .detail-header h2 {
+    font-size: 24px;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+  .detail > .pin-add,
+  .detail > .pinned-note,
+  .detail > .pin-card {
+    margin: 0;
+    border-radius: 0;
+    background: var(--color-surface);
+  }
+  .detail > .pin-add {
+    width: 100%;
+    padding: 0 16px 8px;
+    text-align: left;
+    text-decoration: none;
+    color: var(--ios-label-2);
+    font-weight: 600;
+  }
+  .detail > .tabs-scroll.client-tabs5 {
+    margin: 0 0 12px;
+    padding: 0 8px;
+    border-radius: 0 0 var(--r5-card-r) var(--r5-card-r);
+    background: var(--color-surface);
+    box-shadow: var(--r5-shadow);
+    border-top: 1px solid var(--color-divider);
+  }
+  .detail > .tabs-scroll.client-tabs5 .seg {
+    display: flex;
+    gap: 0;
+    width: 100%;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .detail > .tabs-scroll.client-tabs5 {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .detail > .tabs-scroll.client-tabs5::-webkit-scrollbar {
+    display: none;
+  }
+  .detail > .tabs-scroll.client-tabs5 .seg > :is(button, .menu-wrap, span) {
+    flex: 1 1 auto;
+    min-width: 44px;
+  }
+  .detail > .tabs-scroll.client-tabs5 .seg .client-more {
+    max-width: 132px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .detail > .tabs-scroll.client-tabs5 .seg button {
+    position: relative;
+    min-height: 48px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--ios-label-2);
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .detail > .tabs-scroll.client-tabs5 .seg button:is(.active, [aria-selected='true'], [aria-pressed='true']) {
+    background: transparent;
+    color: var(--color-text);
+    font-weight: 700;
+  }
+  .detail > .tabs-scroll.client-tabs5 .seg button:is(.active, [aria-selected='true'], [aria-pressed='true'])::after {
+    content: '';
+    display: block;
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 0;
+    height: 3px;
+    border-radius: 2px 2px 0 0;
+    background: var(--color-text);
+  }
+
+  /* ================= 129 · pulpit: białe kafle w jednej siatce ================= */
+  .dash-bento {
+    gap: 12px;
+  }
+  .dash-bento .bt,
+  .dash-bento .bt:is(.bt-silver, .bt-paper, .bt-mid) {
+    border-radius: var(--r5-tile-r);
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: var(--r5-shadow);
+  }
+  /* kropka tylko tam, gdzie coś wymaga reakcji */
+  .dash-bento .bt .bt-tag::before {
+    display: none;
+  }
+  .dash-bento .bt.bt-silver .bt-tag::before {
+    display: inline-block;
+    background: var(--color-danger);
+  }
+  .dash-bento .bt-tag {
+    color: var(--ios-label-2);
+  }
+  .dash-bento .bt-more {
+    color: var(--color-text);
+  }
+}
+
+/* ================= 124 · przejścia między ekranami ================= */
+/* w głąb (lista → karta → trening): nowy ekran wsuwa się z prawej nad stary, stary cofa się o ćwierć i szarzeje;
+   wstecz: ekran odjeżdża w prawo, poprzedni wraca na miejsce; zakładki: samo przenikanie 160 ms */
+@keyframes r5-in-new {
+  from {
+    transform: translateX(100%);
+    box-shadow: -16px 0 40px rgb(0 0 0 / 0.14);
+  }
+  to {
+    transform: none;
+    box-shadow: -16px 0 40px rgb(0 0 0 / 0);
+  }
+}
+@keyframes r5-in-old {
+  to {
+    transform: translateX(-25%);
+    filter: brightness(0.9);
+  }
+}
+@keyframes r5-out-old {
+  from {
+    box-shadow: -16px 0 40px rgb(0 0 0 / 0.14);
+  }
+  to {
+    transform: translateX(100%);
+    box-shadow: -16px 0 40px rgb(0 0 0 / 0);
+  }
+}
+@keyframes r5-out-new {
+  from {
+    transform: translateX(-25%);
+    filter: brightness(0.9);
+  }
+}
+@keyframes r5-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes r5-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-style='lookbook'])::view-transition-old(root) {
+    animation: r5-fade-out 160ms ease both;
+  }
+  :root:not([data-style='lookbook'])::view-transition-new(root) {
+    animation: r5-fade-in 160ms ease both;
+  }
+  :root:not([data-style='lookbook'])[data-vt='in']::view-transition-old(root) {
+    animation: r5-in-old 280ms var(--r5-ease) both;
+  }
+  :root:not([data-style='lookbook'])[data-vt='in']::view-transition-new(root) {
+    animation: r5-in-new 280ms var(--r5-ease) both;
+    mix-blend-mode: normal;
+  }
+  :root:not([data-style='lookbook'])[data-vt='out']::view-transition-old(root) {
+    z-index: 1;
+    animation: r5-out-old 240ms var(--r5-ease) both;
+    mix-blend-mode: normal;
+  }
+  :root:not([data-style='lookbook'])[data-vt='out']::view-transition-new(root) {
+    animation: r5-out-new 240ms var(--r5-ease) both;
+  }
+  /* wiersz przygasa pod palcem, żeby było widać, co wybrano */
+  :is(.client-card, .inbox-row, .conv-row, .dash-visit-main, .b5-attn-who, .start-pending-row, .pw-day):active {
+    background-color: var(--color-surface-2);
+    transition: background-color 60ms ease;
+  }
+}
+/* ekran przykrywa cały widok w trakcie przejścia (bez prześwitu tła strony) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  background: var(--color-bg);
+}
+
+/* ================= 125 · odhaczenie serii ================= */
+@keyframes r5-fill {
+  from {
+    box-shadow: inset 0 0 0 0 var(--color-ok);
+  }
+  to {
+    box-shadow: inset 0 0 0 24px var(--color-ok);
+  }
+}
+@keyframes r5-press {
+  50% {
+    transform: scale(0.94);
+  }
+}
+@keyframes r5-draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes r5-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--r5-accent) 55%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 9px transparent;
+  }
+}
+/* zielona fala i złoty błysk znikają */
+:root[data-style='ios'] .player .sgrid.done .ok::after {
+  animation: none;
+  content: none;
+}
+:root[data-style='ios'] .prhint {
+  background: none;
+  animation: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .player .sgrid.done .ok {
+    animation: r5-press 120ms ease-out;
+  }
+  .player .sgrid.done .ok svg path {
+    stroke-dasharray: 24;
+    animation: r5-draw 140ms 120ms ease-out both;
+  }
+}
+/* rekord: czarna etykieta z jedną kropką akcentu, jeden cichy puls */
+.prhint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 3px 10px 3px 9px;
+  border-radius: 999px;
+  background: var(--color-text);
+  color: var(--color-bg);
+  font-size: 12px;
+  font-weight: 700;
+}
+.prhint::before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--r5-accent);
+}
+.prhint svg {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .prhint::before {
+    animation: r5-pulse 600ms ease-out 1;
+  }
+}
+
+/* ================= 126 · szkielet właściwego ekranu ================= */
+@keyframes r5-sk {
+  50% {
+    opacity: 0.55;
+  }
+}
+.r5-boot {
+  min-height: 100dvh;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + 20px) 16px calc(88px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--color-bg);
+}
+:root .r5-boot h2.r5-boot-title {
+  margin: 0;
+  font-family: var(--font-brand, var(--font-display));
+  font-weight: 900;
+  font-size: 46px;
+  line-height: 0.9;
+  text-transform: uppercase;
+  color: var(--color-text);
+}
+.r5-boot-date {
+  margin: 0 0 4px;
+  color: var(--ios-label-2, var(--color-neutral-400));
+  font-size: 15px;
+}
+.r5-boot :is(.r5-sk-card, .r5-sk-hero) {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--r5-card-r);
+  background: var(--color-surface);
+  box-shadow: var(--r5-shadow);
+}
+.r5-boot .r5-sk-hero {
+  min-height: 150px;
+  background: var(--color-surface-2);
+  box-shadow: none;
+}
+.r5-boot .r5-sk-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.r5-boot .r5-sk-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+.r5-boot i {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--color-surface-2);
+  animation: r5-sk 1.2s ease-in-out infinite;
+}
+.r5-boot .r5-sk-hero i {
+  background: color-mix(in srgb, var(--color-text) 12%, transparent);
+}
+.r5-boot i.r5-sk-big {
+  height: 28px;
+  border-radius: 9px;
+}
+.r5-boot i.r5-sk-btn {
+  height: 48px;
+  border-radius: var(--r5-ctl-r);
+  margin-top: auto;
+}
+.r5-boot i.r5-sk-av {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+.r5-boot .r5-sk-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.r5-boot-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(64px + env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-start;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-divider);
+  background: var(--color-bg);
+}
+.r5-boot-bar i {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+}
+@media (min-width: 900px) {
+  .r5-boot .r5-sk-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .r5-boot-bar {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .r5-boot i {
+    animation: none;
+  }
+}
+/* ekran startowy (znak aplikacji na jasnym tle) */
+.r5-splash {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--color-bg);
+}
+.r5-mark {
+  display: block;
+  width: 72px;
+  height: 72px;
+}
+
+:root:is([data-style='ios'], [data-style='sport']) {
+  /* ================= 131 · przyciski w trzech poziomach ================= */
+  /* 1. główny: czarny; 2. drugi: jasny; 3. trzeci: sam tekst. Ten sam kształt, tekst na środku. */
+  .btn:not(.btn-sm):not(.fab):not(.pf-side) {
+    border-radius: var(--r5-ctl-r);
+    justify-content: center;
+    text-align: center;
+  }
+  .btn-secondary:not(.is-on):not(.active):not([aria-pressed='true']) {
+    background: var(--color-surface-2);
+    color: var(--color-text);
+    border-color: transparent;
+  }
+  .btn-secondary:not(.is-on):not(.active):not([aria-pressed='true']):hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-text) 14%, var(--color-surface));
+  }
+  .btn-ghost,
+  .link,
+  button.link {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    color: var(--ios-label-2);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .btn-ghost:hover:not(:disabled),
+  .link:hover:not(:disabled) {
+    color: var(--color-text);
+    background: transparent;
+    text-decoration: none;
+  }
+  .btn-danger.btn-ghost,
+  .link.danger,
+  .btn-ghost.danger {
+    color: var(--danger-fg);
+  }
+  .btn:disabled,
+  .btn[aria-disabled='true'] {
+    opacity: 1;
+    background: var(--color-surface-2);
+    color: color-mix(in srgb, var(--color-text) 46%, var(--color-surface-2));
+    border-color: transparent;
+  }
+  .btn-ghost:disabled,
+  .link:disabled {
+    background: transparent;
+  }
+  /* małe przyciski: wygląd zostaje, pole dotyku rośnie do 44 px */
+  :where(.btn-sm, .link, .icon-btn-sm) {
+    position: relative;
+  }
+  :where(.btn-sm, .link, .icon-btn-sm)::after {
+    content: '';
+    position: absolute;
+    inset: -6px 0;
+  }
+
+  /* ================= 132 · pola formularzy ================= */
+  .field > span:first-child,
+  .field > label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-text);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .field :is(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), select, textarea),
+  .input:not(.pf-in):not(.sgrid *):not(table *) {
+    background: var(--color-surface);
+    border: 1px solid var(--r5-field-border);
+    border-radius: 14px;
+    box-shadow: none;
+    color: var(--color-text);
+    transition: border-color 120ms ease, box-shadow 120ms ease;
+  }
+  .field :is(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), select),
+  .sidebar > .input,
+  .auth-form .input {
+    min-height: 48px;
+  }
+  .field :is(input, select, textarea)::placeholder,
+  .input::placeholder {
+    color: var(--ios-label-2);
+    opacity: 1;
+  }
+  .field :is(input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea):focus,
+  .input:not(.pf-in):not(.sgrid *):not(table *):focus {
+    outline: none;
+    border-color: var(--color-text);
+    box-shadow: 0 0 0 1px var(--color-text), 0 0 0 4px color-mix(in srgb, var(--color-text) 10%, transparent);
+  }
+  .field :is(input, select, textarea):user-invalid,
+  .input:user-invalid,
+  .field :is(input, select, textarea)[aria-invalid='true'] {
+    border-color: var(--color-danger);
+    box-shadow: 0 0 0 1px var(--color-danger);
+  }
+  .field:has(:user-invalid) > span:first-child {
+    color: var(--danger-fg);
+  }
+  .field > small,
+  .field > .muted {
+    font-size: 12.5px;
+  }
+
+  /* ================= 136 · arkusze i okna w jednym stylu ================= */
+  .modal-backdrop,
+  .sheet-bg {
+    background: rgb(0 0 0 / 0.28);
+  }
+  .sheet {
+    border: 0;
+    border-radius: 26px 26px 0 0;
+  }
+  .sheet::before,
+  .modal::before {
+    width: 38px;
+    height: 4px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--color-text) 18%, transparent);
+  }
+  .modal {
+    border-radius: 26px;
+  }
+  .modal .modal-head h3,
+  .sheet > h3:first-of-type,
+  .sheet > .between > h3,
+  .sheet-head h3 {
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    text-transform: none;
+    text-align: left;
+  }
+  .modal-actions {
+    border-top: 0;
+  }
+  .modal-actions .btn,
+  .ask-backdrop .modal-actions .btn {
+    min-height: 48px;
+  }
+  .modal-actions .btn-ghost {
+    background: var(--color-surface-2);
+    color: var(--color-text);
+  }
+}
+/* telefon: okno formularza jest arkuszem od dołu, wysokim jak treść; uchwyt zamiast krzyżyka */
+@media (max-width: 640px) {
+  :root:is([data-style='ios'], [data-style='sport']) {
+    .modal-backdrop {
+      place-items: end center;
+      padding: 0;
+    }
+    .modal,
+    .modal.modal-sm,
+    .modal.modal-wide {
+      width: 100%;
+      max-width: none;
+      height: auto;
+      min-height: 0;
+      max-height: 92dvh;
+      margin: 0;
+      border-radius: 26px 26px 0 0;
+    }
+    .modal::before {
+      content: '';
+      flex: none;
+      align-self: center;
+      margin: 10px 0 0;
+    }
+    .modal.modal-sm {
+      padding: 0 20px calc(20px + env(safe-area-inset-bottom));
+    }
+    .modal.modal-sm::before {
+      margin-bottom: 14px;
+    }
+    .modal:has(> .modal-actions) > .modal-head > .icon-btn[aria-label='Zamknij'] {
+      display: none;
+    }
+    .modal > .modal-head {
+      padding: 12px 20px 0;
+    }
+    .modal > .modal-body {
+      padding: 12px 20px 20px;
+    }
+    .modal > .modal-actions {
+      padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
+    }
+    .modal-actions-main {
+      display: flex;
+      flex: 1 1 100%;
+      gap: 8px;
+    }
+    .modal-actions-main > .btn {
+      flex: 1 1 0;
+    }
+    .modal-actions-main > .btn-primary {
+      flex: 1.4 1 0;
+    }
+    .modal.modal-sm .modal-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .modal.modal-sm .modal-actions > .btn {
+      flex: 1 1 0;
+    }
+  }
+}
+
+/* ================= 137 · komunikaty w jednym stylu ================= */
+/* jeden kształt: białe tło, czarny tekst, o znaczeniu mówi tylko mała kropka */
+:root:is([data-style='ios'], [data-style='sport']) {
+  .b5-hol-banner,
+  .warn-box,
+  .consent-alert,
+  .auth-error,
+  .auth-info {
+    position: relative;
+    border: 0;
+    border-radius: var(--r5-tile-r);
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: var(--r5-shadow);
+    padding: 12px 14px 12px 34px;
+    font-size: 14px;
+    line-height: 1.4;
+    text-align: left;
+  }
+  :is(.b5-hol-banner, .warn-box, .consent-alert, .auth-error, .auth-info)::before {
+    content: '';
+    position: absolute;
+    left: 15px;
+    top: 18px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--color-warn);
+  }
+  .auth-error::before {
+    background: var(--color-danger);
+  }
+  .auth-info::before {
+    background: var(--color-ok);
+  }
+  .dash-leads-line.card {
+    border: 0;
+    border-radius: var(--r5-tile-r);
+    background: var(--color-surface);
+    box-shadow: var(--r5-shadow);
+    padding: 12px 14px;
+    min-height: 48px;
+  }
+  .consent-alert svg,
+  .warn-box > svg:first-child {
+    display: none;
+  }
+  .modal .warn-box,
+  .sheet .warn-box,
+  .card .warn-box,
+  .acard .warn-box {
+    background: var(--color-bg);
+    box-shadow: none;
+  }
+  /* powiadomienie: czarny pasek z kropką, najwyżej jedna akcja */
+  .toast {
+    gap: 10px;
+    min-height: 48px;
+    padding: 8px 8px 8px 16px;
+    border-radius: var(--r5-ctl-r);
+    background: var(--toast-bg);
+    color: var(--toast-fg);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    font-size: 14px;
+    font-weight: 600;
+    animation: r5-fade-in 160ms ease both;
+  }
+  .toast::before {
+    content: '';
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--color-ok);
+  }
+  .toast:not(:has(.btn)) {
+    padding-right: 16px;
+  }
+  .toast .btn {
+    min-height: 36px;
+    border-radius: 12px;
+    background: var(--toast-fg);
+    color: var(--toast-bg);
+  }
+  .offline-badge {
+    border: 0;
+    background: var(--color-surface);
+    box-shadow: var(--r5-shadow);
+  }
+}
+
+/* ================= 138 · kalendarz: stonowane kolory i linia „teraz” ================= */
+:root:is([data-style='ios'], [data-style='sport']) {
+  .tile:not(.tile-loose) {
+    --r5-tile-bg: color-mix(in srgb, var(--color-text) 9%, var(--color-surface));
+    border: 0;
+    border-radius: 10px;
+    background: var(--r5-tile-bg);
+    color: var(--color-text);
+  }
+  .tile[data-vk='para'] {
+    --r5-tile-bg: color-mix(in srgb, #5b84c4 26%, var(--color-surface));
+  }
+  .tile[data-vk='grupa'] {
+    --r5-tile-bg: color-mix(in srgb, #8a6fc9 24%, var(--color-surface));
+  }
+  .tile[data-vk='inna'] {
+    --r5-tile-bg: color-mix(in srgb, #3f9aa3 24%, var(--color-surface));
+  }
+  .tile:not(.tile-loose):hover {
+    background: color-mix(in srgb, var(--color-text) 6%, var(--r5-tile-bg));
+  }
+  .tile .tile-time {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  /* odbyte wizyty bledną */
+  .tile.tile-done,
+  .month-item.tile-done {
+    opacity: 0.55;
+  }
+  .tile.tile-cancel,
+  .tile.tile-noshow {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--color-divider);
+  }
+  /* linia „teraz”: czarna kreska, kropka w akcencie z czarną obwódką */
+  .day-now {
+    border-top: 2px solid var(--color-text);
+  }
+  .day-now::before {
+    left: -5px;
+    top: -6px;
+    width: 10px;
+    height: 10px;
+    box-sizing: border-box;
+    border: 2px solid var(--color-text);
+    background: var(--r5-accent);
+  }
+  .r5-cal-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    margin: 12px 2px 0;
+    font-size: 13px;
+    color: var(--ios-label-2);
+  }
+  .r5-cal-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .r5-cal-legend i {
+    width: 14px;
+    height: 14px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--color-text) 9%, var(--color-surface));
+    box-shadow: inset 0 0 0 1px var(--color-divider);
+  }
+  .r5-cal-legend i[data-vk='para'] {
+    background: color-mix(in srgb, #5b84c4 26%, var(--color-surface));
+  }
+  .r5-cal-legend i[data-vk='grupa'] {
+    background: color-mix(in srgb, #8a6fc9 24%, var(--color-surface));
+  }
+  .r5-cal-legend i[data-vk='inna'] {
+    background: color-mix(in srgb, #3f9aa3 24%, var(--color-surface));
+  }
+}
+:root:not([data-style='ios']):not([data-style='sport']) .r5-cal-legend {
+  display: none;
+}
+
+/* ================= 130 · wykresy w jednym stylu ================= */
+/* te same linie siatki, podpisy osi, czarna kreska 2 px, ostatnia wartość zaznaczona kropką akcentu */
+:root:is([data-style='ios'], [data-style='sport']) {
+  .chart .grid {
+    stroke: var(--color-divider);
+    stroke-width: 1;
+    stroke-dasharray: none;
+  }
+  .chart-axis {
+    fill: var(--ios-label-2);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  .chart-val {
+    fill: var(--color-text);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .chart .bar {
+    fill: color-mix(in srgb, var(--color-text) 22%, var(--color-surface));
+  }
+  .chart .bar-now {
+    fill: var(--color-text);
+  }
+  .line polyline {
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .line-accent polyline {
+    stroke: var(--color-text);
+  }
+  .line circle {
+    r: 0;
+  }
+  .line circle:last-of-type {
+    r: 4.5px;
+    fill: var(--r5-accent);
+    stroke: var(--color-text);
+    stroke-width: 1.5;
+  }
+  .legend-swatch.line-accent {
+    background: var(--color-text);
+  }
+}
+
+/* ================= 123 · typografia: równe cyfry, wyraźna hierarchia ================= */
+:root:is([data-style='ios'], [data-style='sport']) {
+  .sgrid input,
+  .sgrid .sn,
+  .pf-in,
+  .kpi-value,
+  .bt-num,
+  .row-time,
+  .tile-time,
+  table td,
+  .wt td,
+  .pw-num,
+  .client-right,
+  .pw-ex-sets {
+    font-variant-numeric: tabular-nums;
+  }
+  /* podpisy i etykiety: jeden rozmiar w całej aplikacji */
+  .kpi-label,
+  .bt-tag,
+  .pf-cap,
+  .pf-progress-sets {
+    font-size: 12.5px;
+  }
+  /* nazwa ćwiczenia w odtwarzaczu to tytuł ekranu */
+  .pf-head .pf-name {
+    font-size: 26px;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+  .pf-head .pf-sub {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ios-label-2);
+  }
+  /* tabele serii: cyfry do prawej, nagłówki małymi wersalikami */
+  table.wt :is(td, th).num,
+  .wt-num {
+    text-align: right;
+  }
+}
+
+/* ================= 139 · plan u podopiecznego: ćwiczenia jako kafle ================= */
+.pw-ex.r5-ex {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pw-ex.r5-ex > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 12px 8px 8px;
+  border-radius: var(--r5-ctl-r);
+  background: var(--color-bg);
+}
+.pw-ex.r5-ex .r5-ex-ic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--color-surface-2);
+  color: var(--color-text);
+}
+.pw-ex.r5-ex .r5-ex-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pw-ex.r5-ex .r5-ex-name {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.pw-ex.r5-ex .pw-ex-sets {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ios-label-2);
+}
+
+/* ================= 134 · logowanie: spokojnie ================= */
+.auth-card .r5-mark {
+  display: none;
+}
+:root:is([data-style='ios'], [data-style='sport']) {
+  .auth-split .auth-card {
+    gap: 14px;
+    background: transparent;
+    box-shadow: none;
+    border: 0;
+  }
+  .auth-h {
+    font-family: var(--font-display);
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    text-transform: none;
+  }
+  .auth-form {
+    gap: 14px;
+  }
+  .auth-card > .seg {
+    display: flex;
+  }
+  .auth-card > .seg > button {
+    flex: 1 1 0;
+  }
+  .auth-form .btn-primary {
+    min-height: 56px;
+    border-radius: 18px;
+    font-size: 17px;
+  }
+  .auth-card > .link {
+    align-self: center;
+    min-height: 44px;
+    font-size: 15px;
+  }
+}
+@media (max-width: 860px) {
+  :root:is([data-style='ios'], [data-style='sport']) {
+    .auth-split {
+      grid-template-rows: 1fr;
+    }
+    .auth-hero {
+      display: none;
+    }
+    .auth-side {
+      place-items: start center;
+      padding: max(56px, calc(env(safe-area-inset-top) + 32px)) 24px 32px;
+    }
+    .auth-card .r5-mark {
+      display: block;
+      width: 60px;
+      height: 60px;
+      margin-bottom: 6px;
+    }
+    .auth-card .auth-logo-mobile {
+      display: none;
+    }
+  }
+}
+
+/* ================= 140 · zasady akcentu ================= */
+/* akcent dostają tylko drobiazgi: kropka „teraz / dziś”, znacznik rekordu, kreska aktywnej zakładki.
+   Licznik wiadomości i kropki etykiet zostają w kolorze tekstu, stany mają swoje kolory. */
+:root:is([data-style='ios'], [data-style='sport']) {
+  .nav-badge,
+  .bottombar .nav-badge,
+  .ath-tab-badge {
+    background: var(--color-text) !important;
+    color: var(--color-bg) !important;
+  }
+  /* aktywna zakładka: krótka kreska akcentu z ciemną obwódką, ikona i podpis czarne */
+  .bottombar > button.active:not(.fab)::before,
+  .ath-tabbar > button.active::before {
+    top: 1px;
+    width: 22px;
+    height: 5px;
+    margin-left: -11px;
+    box-sizing: border-box;
+    border: 1.5px solid var(--color-text);
+    border-radius: 3px;
+    background: var(--r5-accent);
+  }
+  /* bieżący krok treningu */
+  .pf-segs > button.is-now {
+    background: var(--r5-accent);
+    box-shadow: inset 0 0 0 1.5px var(--color-text);
+  }
+  .pf-segs > button.is-done {
+    background: var(--color-text);
+  }
+}
+
+/* ================= 122 / 129 · sekcje pulpitu i przeglądu jako miękkie karty ================= */
+:root:is([data-style='ios'], [data-style='sport']) {
+  .ov-sections > .card,
+  .ov-sections > .two-col > .card,
+  .page-dash .dash-col > .card:not(.dash-today),
+  .page-dash .dash-stack > .card:not(.dash-fold):not(.dash-today):not(.dash-leads-line) {
+    padding: 16px;
+    border: 0;
+    border-radius: var(--r5-card-r);
+    background: var(--color-surface);
+    box-shadow: var(--r5-shadow);
+  }
+  .ov-sections > .card > .card-head,
+  .ov-sections > .two-col > .card > .card-head,
+  .page-dash .dash-col > .card > .card-head,
+  .page-dash .dash-stack > .card:not(.dash-fold) > .card-head {
+    min-height: 32px;
+    margin-bottom: 8px;
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+  .ov-sections > .card,
+  .ov-sections > .two-col {
+    margin-bottom: 12px;
+  }
+  .ov-sections > .two-col {
+    gap: 12px;
+  }
+  .page-dash .dash-stack,
+  .page-dash .dash-col {
+    gap: 12px;
+  }
+  .ov-sections > .card > .card-head :is(h3, h4),
+  .ov-sections > .two-col > .card > .card-head :is(h3, h4),
+  .page-dash .dash-stack > .card:not(.dash-today) > .card-head :is(h3, h4),
+  .page-dash .dash-col > .card:not(.dash-today) > .card-head :is(h3, h4) {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  /* notatki: dwa wiersze z cienką linią zamiast dwóch ramek */
+  .ov-sections .notes-split > * {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 8px 0;
+  }
+  .ov-sections .notes-split > * + * {
+    border-top: 1px solid var(--color-divider);
+  }
+  /* podpowiedź na karcie (koniec pakietu itd.): ten sam kształt co komunikaty */
+  .ov-sections > .coach-note {
+    border: 0;
+    border-radius: var(--r5-tile-r);
+    background: var(--color-surface);
+    box-shadow: var(--r5-shadow);
+    padding: 14px 16px;
+    margin-bottom: 12px;
+  }
+}
+
+:root:is([data-style='ios'], [data-style='sport']) {
+  /* nagłówek karty: tytuł i akcja w jednej linii także na wąskim ekranie */
+  .card > .card-head > :is(h3, h4) {
+    flex: 1 1 120px;
+  }
+  /* „Kto wymaga uwagi”: imię w całości, powód pod nim zwykłym tekstem z kropką stanu (bez kolorowej plamy) */
+  .b5-attn-who {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    column-gap: 12px;
+    row-gap: 2px;
+    align-items: center;
+    text-align: left;
+    border-radius: 12px;
+  }
+  .b5-attn-who > .avatar {
+    grid-row: 1 / span 2;
+    align-self: start;
+  }
+  .b5-attn-who > .b5-attn-txt {
+    min-width: 0;
+  }
+  .b5-attn-who > .b5-attn-why,
+  .b5-attn-item.is-urgent .b5-attn-who > .b5-attn-why {
+    grid-column: 2;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--ios-label-2);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.35;
+    text-align: left;
+  }
+  .b5-attn-item.is-urgent .b5-attn-who > .b5-attn-why::before {
+    content: '';
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 6px;
+    border-radius: 50%;
+    vertical-align: 1px;
+    background: var(--color-danger);
+  }
+  .b5-attn-acts {
+    padding-left: 52px;
+  }
+}
+
+/* ================= czytelność: kontrast drobnych tekstów stanu (min. 4,5:1) ================= */
+:root:is([data-style='ios'], [data-style='sport']) {
+  .pg-stat-label,
+  .pg-stat-delta,
+  .pg-stat small,
+  .ov-sort {
+    color: var(--ios-label-2);
+  }
+}
+:root:is([data-style='ios'], [data-style='sport']):not([data-palette='mono']) {
+  .text-danger,
+  .dash-fold-badge.tone-danger,
+  .btn-danger {
+    color: #c3241d;
+  }
+  .pg-warn {
+    color: #8f4f00;
+  }
+  .tag.tag-ok {
+    color: #0f5f2a;
+  }
+  .b5-bell-n {
+    background: #cf2a22;
+  }
+}
+:root:is([data-style='ios'], [data-style='sport'])[data-palette='mono'] .btn-danger {
+  color: #ff8078;
+}
+@media (min-width: 641px) {
+  :root:is([data-style='ios'], [data-style='sport']):not([data-palette='mono']) .b5-brief-item.is-warn {
+    color: #8f4f00;
+  }
+}
+
+/* 139: nazwy ćwiczeń na kafelkach zawsze pełnym kolorem tekstu (także w dniach przyszłych) */
+:root .pw-ex.r5-ex {
+  color: var(--color-text);
+}
+:root .pw-ex.r5-ex .r5-ex-name {
+  color: var(--color-text);
+  opacity: 1;
+}
