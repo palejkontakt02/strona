@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { EmptyArt } from '../../components/EmptyArt';
 import { Icon, Modal } from '../../components/ui';
 import { put } from '../../data/db';
 import { useStore } from '../../data/store';
@@ -100,8 +101,9 @@ export function ChatExtras({ client, side, asTrainer, empty, readOnly, onPick }:
       )}
       {!coach && !asTrainer && empty && (
         <div className="b5-chat-empty">
-          <b>Napisz do trenera</b>
-          <span className="muted small">Możesz zacząć od gotowego pytania. Dotknij, a potem dopisz szczegóły.</span>
+          <EmptyArt kind="chat" />
+          <b>Tu będzie rozmowa</b>
+          <span className="muted small">Pytanie o ćwiczenie, nagranie serii albo zwykłe „hej”. Możesz dotknąć gotowego pytania i dopisać szczegóły.</span>
           <span className="repeat-chips">
             {READY.map((q) => (
               <button key={q} type="button" className="chip-btn" onClick={() => onPick(q + ' ')}>

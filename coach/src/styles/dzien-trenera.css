@@ -4,9 +4,9 @@
 .dn { display: block; width: 100%; box-sizing: border-box; border: 0; border-top: 1px solid var(--color-divider); background: none; color: var(--color-neutral-400); font: inherit; font-size: var(--fs-xs); text-align: left; padding: 6px 4px; min-height: var(--tap); cursor: pointer; overflow-wrap: anywhere; }
 .dn svg { vertical-align: -2px; }
 .dn:hover { color: var(--color-text); }
-.dn.is-set { border-top: 3px solid var(--sky, #1f6fff); color: var(--color-text); font-weight: 700; line-height: 1.3; }
+.dn.is-set { border-top: 3px solid var(--sky); color: var(--color-text); font-weight: 700; line-height: 1.3; }
 .dn.is-done { border-top-color: var(--color-divider); font-weight: 500; color: var(--color-neutral-400); text-decoration: line-through; }
-.dn-edit { border-top: 3px solid var(--sky, #1f6fff); padding: 6px 2px; cursor: auto; }
+.dn-edit { border-top: 3px solid var(--sky); padding: 6px 2px; cursor: auto; }
 .dn-edit .input { width: 100%; box-sizing: border-box; resize: none; }
 
 .week-axis-grid.has-notes { grid-template-rows: auto auto auto; }
@@ -14,7 +14,7 @@
 .wk-note { min-width: 0; padding-bottom: var(--space-2); }
 .wk-note .dn { min-height: 32px; }
 
-:root:root:root .dn-hero { border-top: 3px solid var(--sky, #1f6fff); transition: opacity 0.3s 0.35s; }
+:root:root:root .dn-hero { border-top: 3px solid var(--sky); transition: opacity 0.3s 0.35s; }
 .dn-hero.is-done { opacity: 0.35; }
 .dn-hero-main { display: flex; gap: var(--space-4); align-items: flex-start; cursor: pointer; position: relative; }
 .dn-hero-main input { position: absolute; opacity: 0; width: 44px; height: 44px; margin: 0; cursor: pointer; }

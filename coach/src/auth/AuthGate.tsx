@@ -183,7 +183,7 @@ const signOut = async () => {
   await clearSnapshots();
   await clearOfflineFilms();
   try {
-    for (const k of Object.keys(localStorage)) if (k.startsWith('fitowa-role:') || k.startsWith('fitowa-fresh-at:')) localStorage.removeItem(k);
+    for (const k of Object.keys(localStorage)) if (k.startsWith('fitowa-role:') || k.startsWith('fitowa-fresh-at:') || k === 'fitowa-imie') localStorage.removeItem(k);
   } catch {
     // bez localStorage
   }

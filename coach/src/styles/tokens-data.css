@@ -28,6 +28,20 @@
   --st-missed: var(--color-warn);
   --st-moved: var(--color-neutral-500);
   --st-deload: var(--color-neutral-500);
+  /* 221: dwa kolory symboli. Błękit = plan, termin, informacja; śliwka = rekord, cel. Tylko kropki, ikony i linie:
+     nigdy tło, przycisk ani tekst. *-inv: te same kolory na odwróconym tle (czarna karta w jasnym motywie i odwrotnie). */
+  --sky: #1f6fff;
+  --plum: #7a3ff0;
+  --sky-inv: #6ba0ff;
+  --plum-inv: #a987ff;
+}
+/* ciemne tło mają „Czarny” (zawsze) i ciemne motywy kolorowe w wyglądzie „Kanciasty” (w pozostałych tło jest jasne: brand.css) */
+:root[data-palette='mono'],
+:root[data-style='lookbook']:is([data-palette='kobalt'], [data-palette='morski'], [data-palette='grafit'], [data-palette='fiolet']) {
+  --sky: #6ba0ff;
+  --plum: #a987ff;
+  --sky-inv: #1f6fff;
+  --plum-inv: #7a3ff0;
 }
 
 /* ciemne: Czarny i pozostałe ciemne motywy */

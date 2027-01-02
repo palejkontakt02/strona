@@ -8,7 +8,7 @@
 .ar-step > span:last-child { min-width: 0; display: grid; overflow-wrap: anywhere; }
 .ar-step .muted { font-size: var(--fs-sm); }
 .ar-step.is-right { flex-direction: row-reverse; text-align: right; }
-.ar-ico { flex: none; width: 48px; height: 48px; border-radius: 50%; background: var(--color-surface-2); color: var(--sky, #1f6fff); display: grid; place-items: center; }
+.ar-ico { flex: none; width: 48px; height: 48px; border-radius: 50%; background: var(--color-surface-2); color: var(--sky); display: grid; place-items: center; }
 .ar-link { margin: 0 23px; animation: ar-in 0.25s both; }
 .ar-link i { display: block; height: 16px; box-sizing: border-box; border: 0 solid var(--color-text); }
 .ar-link i:first-child { border-width: 0 0 2px 2px; border-bottom-left-radius: 14px; }

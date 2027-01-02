@@ -4,7 +4,7 @@
 .kadr-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(env(safe-area-inset-top, 0px) + 6px) 14px 6px; }
 .kadr-link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 4px; border: 0; background: none; color: inherit; font-weight: 600; cursor: pointer; }
 .kadr-link:disabled { opacity: 0.4; cursor: default; }
-.kadr button:focus-visible, .kadr-send:focus-within, .kadr-line:focus-visible { outline: 2px solid var(--neo-b); outline-offset: 2px; }
+.kadr button:focus-visible, .kadr-send:focus-within, .kadr-line:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
 .kadr-msg { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 16px; text-align: center; color: #c9c9cc; font-size: 14px; }
 
 /* 156 */
@@ -111,5 +111,5 @@
 .kadr-acts .btn { flex: 1 1 150px; }
 .kadr-chip { margin-top: 6px; }
 .pp-cam { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: none; cursor: pointer; }
-.pp-cam:focus-visible { outline: 2px solid var(--neo-b); outline-offset: -3px; }
+.pp-cam:focus-visible { outline: 2px solid var(--sky); outline-offset: -3px; }
 .kadr-cam-stage .kadr-msg { z-index: 1; }

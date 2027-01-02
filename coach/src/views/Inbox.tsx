@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Client, CoachReply, WeeklyReport } from '../domain';
 import { Chat } from '../components/Chat';
 import { BarChart, LineChart } from '../components/charts';
-import { Avatar, Empty, Icon, Tag, type Tone } from '../components/ui';
+import { Avatar, Icon, Tag, type Tone } from '../components/ui';
+import { EmptyArt } from '../components/EmptyArt';
 import { put } from '../data/db';
 import { useStore } from '../data/store';
 import { fmtDay, plural, uid } from '../format';
@@ -192,7 +193,11 @@ export function Inbox() {
         <div className={`inbox-md${open ? ' show-detail' : ''}`}>
           <div className="inbox-list-wrap">
             {convos.length === 0 ? (
-              <Empty>Jeszcze nikt nie napisał. Wiadomości od podopiecznych pojawią się tutaj.</Empty>
+              <div className="b5-empty">
+                <EmptyArt kind="chat" />
+                <h3>Tu będą rozmowy</h3>
+                <p className="muted">Jeszcze nikt nie napisał. Wiadomości od podopiecznych pojawią się tutaj.</p>
+              </div>
             ) : (
               <ul className="inbox-list">
                 {convos.map((x) => (
@@ -453,7 +458,7 @@ function ReviewQueue({ items }: { items: ReviewItem[] }) {
         <div className="review-main">
         <header className="review-head">
           <Tag tone={KIND_TONE[item.kind]}>
-            <Icon name={KIND_ICON[item.kind]} size={13} /> {REVIEW_LABEL[item.kind]}
+            <Icon name={KIND_ICON[item.kind]} size={13} tone={item.kind === 'record' ? 'plum' : undefined} /> {REVIEW_LABEL[item.kind]}
           </Tag>
           <span className="muted small">{dayLabel(item.date, today)}</span>
         </header>

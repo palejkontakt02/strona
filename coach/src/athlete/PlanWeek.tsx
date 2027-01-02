@@ -116,7 +116,7 @@ export function PlanWeek({
         {items.map((it, i) =>
           it.kind === 'visit' ? (
             <p key={i} className="pw-visit">
-              <Icon name="cal" size={16} /> {it.text}
+              <Icon name="cal" size={16} tone="sky" /> {it.text}
             </p>
           ) : it.skipped ? (
             <div key={i} className="pw-card pw-skipped">

@@ -100,11 +100,11 @@
   right: 0;
   left: calc(-80% - 10px);
   height: 2px;
-  background: var(--neo-b, #1f8bff);
+  background: var(--sky);
   transform-origin: 0 0;
   animation: a7-line 0.4s 0.1s var(--ease-brand) both;
 }
-.a7-endline .icon, .a7-endline svg { color: var(--neo-b, #1f8bff); }
+.a7-endline .icon, .a7-endline svg { color: var(--sky); }
 .a7-drop {
   display: flex;
   justify-content: space-between;
@@ -274,9 +274,9 @@
 .a7-minv p span { color: var(--ios-label-2); }
 .a7-minv .btn { white-space: nowrap; background: color-mix(in srgb, var(--color-text) 14%, var(--color-surface-2)); }
 .a7-minv small { grid-column: 1 / -1; margin-top: var(--space-2); text-align: center; color: var(--ios-label-2); font-size: var(--fs-sm); }
-.icon-btn.a7-star.on { color: var(--neo-v, #9b5cff); }
+.icon-btn.a7-star.on { color: var(--plum); }
 .icon-btn.a7-star.on svg { fill: currentColor; }
-.a7-star-mark { display: inline-flex; margin-left: 4px; color: var(--neo-v, #9b5cff); vertical-align: -2px; }
+.a7-star-mark { display: inline-flex; margin-left: 4px; color: var(--plum); vertical-align: -2px; }
 .a7-star-mark svg { fill: currentColor; }
 .a7-trend { display: flex; align-items: center; gap: var(--space-4); }
 .a7-trend-bars { display: flex; align-items: flex-end; gap: 4px; flex: 0 1 260px; height: 34px; }
@@ -361,9 +361,9 @@
 .a7-bars .b.nx { background: none; box-shadow: inset 0 0 0 2.5px var(--color-text); animation: a7-grow 0.45s var(--ease-brand) both; }
 .a7-bars .b.bad { opacity: 0.55; }
 .a7-bars .b.bad b { text-decoration: line-through; }
-.a7-rec { position: absolute; left: 0; right: 0; height: 0; border-top: 2px dashed var(--neo-v, #9b5cff); pointer-events: none; }
+.a7-rec { position: absolute; left: 0; right: 0; height: 0; border-top: 2px dashed var(--plum); pointer-events: none; }
 .a7-rec span { position: absolute; left: 0; bottom: 5px; display: flex; gap: 5px; align-items: center; font-size: var(--fs-sm); font-weight: 600; }
-.a7-rec svg { color: var(--neo-v, #9b5cff); }
+.a7-rec svg { color: var(--plum); }
 .a7-feel { display: flex; padding: 3px; border-radius: 14px; background: var(--color-surface-2); }
 .a7-feel button { flex: 1; min-height: 46px; border: 0; border-radius: 11px; background: none; color: var(--color-text); font: inherit; font-weight: 600; cursor: pointer; }
 .a7-feel button.on { background: var(--color-surface); box-shadow: 0 1px 3px rgb(0 0 0 / 0.16); }

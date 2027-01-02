@@ -26,8 +26,8 @@
 
 .sm-mark { flex: none; fill: none; stroke-width: 2.4; }
 .sm-base { stroke: color-mix(in srgb, currentColor 22%, transparent); }
-.sm-ring { stroke: var(--sky, #1f6fff); stroke-dasharray: 1.04; stroke-dashoffset: 1.04; transform: rotate(-90deg); transform-origin: center; opacity: 0; transition: stroke-dashoffset 0.5s ease-out; }
-.sm-dot { fill: var(--sky, #1f6fff); transform-origin: center; transition: transform 0.2s; }
+.sm-ring { stroke: var(--sky); stroke-dasharray: 1.04; stroke-dashoffset: 1.04; transform: rotate(-90deg); transform-origin: center; opacity: 0; transition: stroke-dashoffset 0.5s ease-out; }
+.sm-dot { fill: var(--sky); transform-origin: center; transition: transform 0.2s; }
 .sm-mark.is-empty .sm-dot { transform: scale(0); }
 .sm-mark.is-sent .sm-ring { stroke-dashoffset: 0; opacity: 1; }
 .sm-btn { display: inline-grid; place-items: center; width: 44px; height: 44px; margin: -11px -11px -11px 0; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }

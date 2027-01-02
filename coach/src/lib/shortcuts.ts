@@ -63,7 +63,7 @@ export function consumeGo(): GoAction | null {
 
 /* Zamiary ze skrótu dla ekranów, które otwierają się później (np. arkusz „Dodaj pomiar” w Postępach). */
 const intents = new Set<string>();
-export type Intent = 'weight' | 'cal-day' | 'cal-week';
+export type Intent = 'weight' | 'cal-day' | 'cal-week' | 'records' | 'goals' | 'body';
 // ekrany już otwarte w chwili skrótu (np. zapamiętana zakładka Postępy) dostają zamiar od razu
 const listeners = new Map<Intent, Set<() => void>>();
 export const setIntent = (k: Intent) => {

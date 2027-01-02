@@ -1,0 +1,27 @@
+/* 222: ikona, która zapala się tylko wtedy, gdy coś w niej czeka (components/LiveIcon.tsx), i kafle „Co u Ciebie”. */
+.live-ic { display: block; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.li-lit { stroke: var(--li-c); transform-box: fill-box; transform-origin: center; animation: li-pop 0.4s 0.15s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.li-lit .li-dot { fill: var(--li-c); stroke: none; }
+.li-acc { --li-c: var(--r5-accent); }
+.li-sky { --li-c: var(--sky); }
+.li-plum { --li-c: var(--plum); }
+@keyframes li-pop { from { opacity: 0; transform: scale(0.2); } }
+
+.ath .cu { margin-top: var(--space-4); }
+.ath .cu h2 { margin: 0 0 var(--space-3); font-size: 2.125rem; line-height: 0.95; }
+:root:is([data-style='ios'], [data-style='sport']) .ath .cu h2 { font-family: var(--font-brand); font-weight: 900; text-transform: uppercase; letter-spacing: 0; }
+.cu-grid { display: grid; grid-template-columns: 1fr 1fr; margin-inline: calc(var(--ath-gutter, 16px) * -1); border-block: 1px solid var(--color-divider); }
+.cu-tile { display: block; min-width: 0; min-height: 44px; padding: 13px 16px 12px; border: 0; border-top: 1px solid var(--color-divider); background: none; color: var(--color-text); font: inherit; line-height: 1.3; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cu-tile:nth-child(-n + 2) { border-top: 0; }
+.cu-tile:nth-child(odd) { border-right: 1px solid var(--color-divider); }
+.cu-tile b { display: block; margin-top: 9px; font-size: 0.9375rem; }
+.cu-tile span { display: block; font-size: 0.8125rem; color: var(--color-neutral-400); overflow-wrap: anywhere; }
+.cu-tile:active { background: color-mix(in srgb, var(--color-text) 6%, transparent); }
+.cu-tile:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -3px; }
+@media (min-width: 700px) {
+  .cu-grid { margin-inline: 0; grid-template-columns: repeat(4, 1fr); border: 0; }
+  .cu-tile { border: 0; }
+  .cu-tile:nth-child(n + 5) { border-top: 1px solid var(--color-divider); }
+  .cu-tile:not(:nth-child(4n)) { border-right: 1px solid var(--color-divider); }
+}
+@media (prefers-reduced-motion: reduce) { .li-lit { animation: none; } }

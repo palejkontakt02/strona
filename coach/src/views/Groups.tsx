@@ -63,6 +63,7 @@ export function GroupsView({ onPeople }: { onPeople: () => void }) {
   return (
     <div className={`master-detail grp-md ${group || soloCls ? 'show-detail' : ''}`}>
       <aside className="sidebar">
+        <h2 className="cl-title">Podopieczni</h2>
         <div className="cl-mode grp-who">
           <Seg options={['Osoby', 'Grupy'] as const} value="Grupy" onChange={(v) => v === 'Osoby' && onPeople()} label="Podopieczni: osoby albo grupy" />
         </div>

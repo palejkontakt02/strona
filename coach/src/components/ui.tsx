@@ -260,7 +260,7 @@ const ICONS: Record<string, ReactNode> = {
   search: <path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20.5 20.5" />,
 };
 
-export function Icon({ name, size = 18 }: { name: keyof typeof ICONS | string; size?: number }) {
+export function Icon({ name, size = 18, tone }: { name: keyof typeof ICONS | string; size?: number; /** 221: kolor symbolu. `sky` = plan i termin, `plum` = rekord i cel. Bez tego kolor tekstu. */ tone?: 'sky' | 'plum' }) {
   // vertical-align: w zwykłym tekście ikona siada na linii pisma; we flexie (przyciski) nie ma znaczenia
   return (
     <svg
@@ -274,7 +274,7 @@ export function Icon({ name, size = 18 }: { name: keyof typeof ICONS | string; s
       strokeLinejoin="round"
       data-ic=""
       aria-hidden
-      style={{ verticalAlign: '-0.18em', flexShrink: 0 }}
+      style={{ verticalAlign: '-0.18em', flexShrink: 0, color: tone && `var(--${tone})` }}
     >
       {ICONS[name]}
     </svg>

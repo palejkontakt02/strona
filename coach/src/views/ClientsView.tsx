@@ -139,6 +139,7 @@ export function ClientsView() {
   return (
     <div className={`master-detail ${selected ? 'show-detail' : ''}`}>
       <aside className={`sidebar${mode === 'Tabela' ? ' sidebar-table' : ''}`}>
+        <h2 className="cl-title">Podopieczni</h2>
         {!can.staff && (
           <div className="cl-mode grp-who">
             <Seg options={WHO} value={selected ? 'Osoby' : who} onChange={(w) => (setWho(w), w === 'Grupy' && closeClient())} label="Podopieczni: osoby albo grupy" />

@@ -54,7 +54,7 @@ export function LibraryView() {
     <div className="page fade page-lib">
       <div className="page-head">
         <div>
-          <h2>Biblioteka ćwiczeń</h2>
+          <h2 data-bar="Ćwiczenia">Biblioteka ćwiczeń</h2>
           <p className="muted small">{nEx(db.library.length)} · podpowiadane przy tworzeniu planów i zapisie treningu</p>
         </div>
         <div className="actions">

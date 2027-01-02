@@ -94,7 +94,7 @@ export function ReturnPlanCard({ client, overview }: { client: Client; overview?
       {plan.doneAt ? (
         <div className="rtp-done">
           <p>
-            <Icon name="trophy" size={16} /> Powrót zakończony {fmtDay(plan.doneAt)}.
+            <Icon name="trophy" size={16} tone="plum" /> Powrót zakończony {fmtDay(plan.doneAt)}.
           </p>
           <button type="button" className="link small" onClick={() => void save(backStage(plan), 'Plan wznowiony na ostatnim etapie.')}>
             Wznów ostatni etap

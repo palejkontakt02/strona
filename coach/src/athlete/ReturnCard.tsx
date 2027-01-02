@@ -21,7 +21,7 @@ export function ReturnCard({ client }: { client: Client }) {
       <section className="acard rtp-ath is-done" aria-label="Twój powrót">
         <span className="eyebrow">Powrót po kontuzji</span>
         <h3>
-          <Icon name="trophy" size={18} /> Powrót zakończony
+          <Icon name="trophy" size={18} tone="plum" /> Powrót zakończony
         </h3>
         <p className="muted small">
           {plan.injury}

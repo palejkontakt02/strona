@@ -47,7 +47,7 @@ export function VacationBanner({ profile }: { profile: TrainerProfile }) {
   if (!st) return null;
   return (
     <div className={`r7-vac ${st.now ? 'now' : ''}`} role="status">
-      <Icon name="cal" size={18} />
+      <Icon name="cal" size={18} tone="sky" />
       <span>{st.text}</span>
     </div>
   );

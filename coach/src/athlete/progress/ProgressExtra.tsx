@@ -126,7 +126,7 @@ function MonthCard({ sessions, today }: { sessions: TrainingSession[]; today: st
           {cur.records.slice(0, 5).map((r) => (
             <li key={r.name} className="pg-rec">
               <span className="pg-rec-ico">
-                <Icon name="star" size={16} />
+                <Icon name="star" size={16} tone="plum" />
               </span>
               <span className="pg-grow">
                 {r.name}

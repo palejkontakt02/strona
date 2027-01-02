@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { EmptyArt } from '../../components/EmptyArt';
 import { Icon } from '../../components/ui';
 import { Sheet } from '../../components/Sheet';
 import { useStore } from '../../data/store';
@@ -278,7 +279,7 @@ export function SundayCard({ client }: { client: Client }) {
       </dl>
       {w.record && (
         <p className="b5-sunday-rec">
-          <Icon name="trophy" size={16} />
+          <Icon name="trophy" size={16} tone="plum" />
           <span>
             <b>Rekord tygodnia:</b> {w.record.name} {w.record.load} kg × {w.record.reps}
           </span>
@@ -430,15 +431,15 @@ const BellIcon = () => (
 /* ---------- 61: pusty ekran planu ---------- */
 
 export function NoPlanEmpty({ client, onOwn, onTrainer }: { client: Client; onOwn: () => void; onTrainer: () => void }) {
+  const { profile } = useTrainerProfile();
+  const coach = profile.name?.trim().split(' ')[0] || 'Trener';
   const done = client.intake?.completedAt ?? client.intake?.updatedAt;
   const at = done ? localDay(done) : undefined;
   return (
     <section className="acard b5-empty">
-      <span className="b5-empty-ic" aria-hidden>
-        <Icon name="clipboard" size={26} />
-      </span>
-      <h3>Trener układa Twój plan</h3>
-      <p className="muted">Zwykle trwa to 1–2 dni. Zobaczysz go tutaj, gdy będzie gotowy.</p>
+      <EmptyArt kind="plan" />
+      <h3>Zacznij od planu</h3>
+      <p className="muted">{coach} jeszcze go układa, zwykle trwa to 1 do 2 dni. Gdy będzie gotowy, pojawi się tutaj.</p>
       <button type="button" className="btn btn-primary btn-block" onClick={onOwn}>
         Zrób trening własny
       </button>
