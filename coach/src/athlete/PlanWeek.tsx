@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Icon } from '../components/ui';
+import { ExSign } from './ruch/ExSign';
 import { addDays, weekStart } from '../lib/dates';
 import { fmtDay } from '../format';
 
@@ -137,12 +138,10 @@ export function PlanWeek({
                 {it.lighter && <span className="tag tag-accent pw-lighter">Lżejszy tydzień</span>}
               </b>
               {it.exercises && it.exercises.length > 0 && (
-                <ol className="pw-ex r5-ex">
+                <ol className="pw-ex r5-ex g7-mv">
                   {it.exercises.map((e, j) => (
                     <li key={j}>
-                      <span className="r5-ex-ic" aria-hidden="true">
-                        <Icon name={it.run ? 'run' : 'dumbbell'} size={22} />
-                      </span>
+                      <ExSign name={e} run={it.run} />
                       <span className="r5-ex-body">
                         <span className="r5-ex-name">{e}</span>
                         {it.exSets?.[j] && it.exSets[j] !== '—' && <span className="pw-ex-sets">{it.exSets[j]}</span>}

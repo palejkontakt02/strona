@@ -122,6 +122,8 @@ import {
 import { Player } from "./Player";
 import { IntakeWizard } from "./Intake";
 import { WorkoutPreview } from "./WorkoutPreview";
+import { WorkoutName, WorkoutOpen } from "./ruch/WorkoutOpen";
+import { saveSetStack, setStackOn } from "./ruch/motion";
 import { TodayHabits } from "./TodayHabits";
 import { ReturnCard } from "./ReturnCard";
 import { NutritionCard } from "./Nutrition";
@@ -430,6 +432,7 @@ function AthleteScreens({
   }, []);
   const [look, setLook] = useState(false);
   // prosty ekran (215): wybór z tego telefonu i trenera (liczy się późniejszy); `full` = „Więcej”, cała aplikacja
+  const [stack, setStack] = useState(setStackOn);
   const [ownSimple, setOwnSimple] = useState(() => readOwnSimple(clientId));
   const [full, setFull] = useState(false);
   const simple = !!client && simpleOn(client, ownSimple);
@@ -902,6 +905,22 @@ function AthleteScreens({
                   </span>
                 </label>
               )}
+              {!readOnly && mode === "client" && (
+                <label className="tp-check sm-switch">
+                  <input
+                    type="checkbox"
+                    checked={stack}
+                    onChange={(e) => {
+                      saveSetStack(e.target.checked);
+                      setStack(e.target.checked);
+                    }}
+                  />
+                  <span>
+                    <b>Zrobiona seria odjeżdża</b>
+                    <span className="muted small f-block">W treningu na środku stoi tylko ta seria, którą robisz. Zrobione zwijają się u góry.</span>
+                  </span>
+                </label>
+              )}
               {readOnly ? <p className="muted small">Kolory i wygląd podopieczny wybiera u siebie. W podglądzie nic się nie zmienia.</p> : <PalettePicker />}
             </SetGroup>
             <SetGroup icon="users" title="Poleć znajomego" hint="Twój link dla znajomych">
@@ -1371,7 +1390,9 @@ function TodayTab({
   const { profile } = useTrainerProfile();
   const client = clientById(db, clientId)!;
   const today = todayISO();
-  const [peek, setPeek] = useState(false);
+  // „open”: karta rozwinięta w trening (228), „table”: pełna tabela planu
+  const [peek, setPeek] = useState<false | "open" | "table">(false);
+  const heroRef = useRef<HTMLElement>(null);
   const [shown, setShown] = useState<TrainingSession | null>(null);
   const intakeLater = readLater(clientId);
   const sessions = sessionsOf(db, clientId);
@@ -1678,7 +1699,7 @@ function TodayTab({
           <VacationInfo client={client} absence={away} canStart={!run} onStart={(planId, workoutId) => onStartFrom({ planId, workoutId })} />
         </>
       ) : illNow && !illMore ? null : nx ? (
-        <section className="acard acard-hero today-hero">
+        <section ref={heroRef} className="acard acard-hero today-hero">
           {(() => {
             // jedna wielka rzecz: kiedy (dziś albo dzień następnej jednostki), nazwa, szacowany czas
             const d =
@@ -1717,10 +1738,12 @@ function TodayTab({
           <button
             type="button"
             className="r7-hero-open"
-            onClick={() => setPeek(true)}
+            onClick={() => setPeek("open")}
             aria-label={`Zobacz ćwiczenia: ${nx.workout.name}`}
           >
-            <h1 className="today-name">{nx.workout.name}</h1>
+            <h1 className="today-name">
+              <WorkoutName name={nx.workout.name} />
+            </h1>
             <p className="today-meta">
               {(() => {
                 const m = workoutMinutes(nx.workout, sessions, client.run, plan);
@@ -1844,7 +1867,7 @@ function TodayTab({
             <Icon name="play" /> {visitInHero ? "Start samodzielnie" : heroLater ? "Zrób dziś" : "Zacznij trening"}
           </button>
           <div className="td-hero-acts">
-            <button type="button" className="btn btn-secondary" onClick={() => setPeek(true)}>
+            <button type="button" className="btn btn-secondary" onClick={() => setPeek("open")}>
               Zobacz ćwiczenia
             </button>
             {plan && !visitInHero && (
@@ -1873,7 +1896,25 @@ function TodayTab({
               );
             })()}
           <OfflinePackButton key={nx.workout.id} clientId={client.id} planId={plan?.id} workout={nx.workout} when={packDay && packDay > today ? fmtLong(packDay) : "Następny trening"} />
-          {peek &&
+          {peek === "open" && (
+            <WorkoutOpen
+              workout={nx.workout}
+              meta={[nEx(nx.workout.exercises.filter((e) => e.name).length), (() => {
+                const m = workoutMinutes(nx.workout, sessions, client.run, plan);
+                return m ? `ok. ${m} min` : "";
+              })()].filter(Boolean).join(" · ")}
+              from={() => heroRef.current}
+              changed={changedIds(client, plan)}
+              startLabel={visitInHero ? "Start samodzielnie" : heroLater ? "Zrób dziś" : "Zacznij trening"}
+              onStart={() => {
+                setPeek(false);
+                onStart(nx.workout.id);
+              }}
+              onTable={() => setPeek("table")}
+              onClose={() => setPeek((p) => (p === "open" ? false : p))}
+            />
+          )}
+          {peek === "table" &&
             (() => {
               const last = sessions.find(
                 (x) => x.planId === plan?.id && x.workoutId === nx.workout.id,
