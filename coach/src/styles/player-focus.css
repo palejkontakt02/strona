@@ -1029,7 +1029,9 @@
   }
   .player-focus .pf-card {
     grid-column: 1;
-    align-content: center;
+    /* za wysoka treść (prosty opis) zaczyna się od góry i się przewija, zamiast ucinać cyfry */
+    align-content: safe center;
+    overflow-y: auto;
     padding: var(--space-3) var(--space-6);
     min-height: 0;
   }
