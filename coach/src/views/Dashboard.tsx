@@ -1,7 +1,7 @@
 import { LimitQuestions } from "../components/HealthLimits";
 import { useEffect, useState, type ReactNode } from "react";
 import { BackupReminder } from "../components/MoneyExtras";
-import { AttentionCard, DaySpanLine, VisitBriefLine, WeekReviewCard } from "./dash/DashExtras";
+import { AttentionCard, WeekReviewCard } from "./dash/DashExtras";
 import {
   Avatar,
   Card,
@@ -15,9 +15,7 @@ import {
 } from "../components/ui";
 import {
   allPayments,
-  apptStart,
   clientById,
-  groupOf,
   lastSessionDate,
   paymentLabel,
   parallelPlansOf,
@@ -37,15 +35,12 @@ import { healthFlags, trainerNotesOf } from "./client/Health";
 import { isOverdue, packageStatus, PACKAGE_WARN_AT } from "../lib/billing";
 import { addDays, daysBetween, todayISO, weekStart } from "../lib/dates";
 import { useNav } from "../nav";
-import { SwipeRow } from "../components/SwipeRow";
-import { ApptStatusTag } from "./CalendarView";
 import { LocationTag, locStyle } from "../components/location";
 import { clubAmount, clubOutstanding, clubSessions } from "../lib/club";
 import { weekLabel } from "../lib/comms";
 import { useSendMessage } from "../components/Chat";
 import type { Appointment, Client } from "../domain";
 import { openInbox } from "./Inbox";
-import { PromisedCard } from "./dash/PromisedCard";
 import { REVIEW_LABEL, reviewQueue } from "../lib/reviewQueue";
 import { dm, dueBuckets, plansToRenew, weekReports } from "../lib/dashboard";
 import { ReportRow } from "../components/WeeklyReport";
@@ -65,9 +60,8 @@ import { First90DashCard } from './client/First90';
 import { ShowcaseButton } from '../components/Showcase';
 import { ProgressDashCard } from "./ProgressBoard";
 import { MonthGoalsCard } from "./MonthGoals";
-import { CloseDayCard } from "./dash/CloseDay";
+import { TrainerDay } from "./dash/TrainerDay";
 import { DayPocketCard } from "./dash/DayPocket";
-import { DayNoteHero } from "./calendar/DayNote";
 
 /** Zgodność z zapytaniem CSS (np. telefon) — aktualizowana przy zmianie rozmiaru okna. */
 export function useMedia(query: string): boolean {
@@ -180,7 +174,7 @@ interface Sec {
 
 export function Dashboard() {
   const { db, apply, toast, leads } = useStore();
-  const { openClient, openModal, startLive, go } = useNav();
+  const { openClient, openModal, go } = useNav();
   // nowe zgłoszenia ze strony / wpisy w „Zainteresowani” (Podopieczni)
   const newLeads = (leads ?? []).filter((l) => l.status === "nowe");
   // „Dobry moment na opinię”: jedna osoba (rekord, pół roku współpracy, koniec pakietu)
@@ -197,15 +191,11 @@ export function Dashboard() {
     setTile((cur) => (cur === t ? null : t));
     setTimeout(() => document.getElementById("dash-tile-body")?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 60);
   };
-  const [showAllToday, setShowAllToday] = useState(false);
   const [showAllRenew, setShowAllRenew] = useState(false);
   // raport tygodniowy otwarty z pulpitu: od razu z odpowiedzią i „Przeczytany”
   const [reportView, setReportView] = useState<{ cid: string; rid: string } | null>(null);
   const active = db.clients.filter((c) => c.status === "aktywny");
 
-  const todayAppts = db.appointments
-    .filter((a) => a.date === today && a.status !== "cancel")
-    .sort((a, b) => a.time.localeCompare(b.time));
   const tomorrow = addDays(today, 1);
   const tomorrowAppts = db.appointments
     .filter((a) => a.date === tomorrow && a.status !== "cancel")
@@ -305,190 +295,9 @@ export function Dashboard() {
   );
 
   const shortName = (id: string) => clientById(db, id)?.name ?? "—";
-  // najbliższa wizyta (trwa albo przed Tobą) — tylko ona ma czarne „Prowadź”; pozostałe wiersze otwierają szczegóły
-  const nowMin = now.getHours() * 60 + now.getMinutes();
-  const toMin = (t: string) => {
-    const [h, m] = t.split(":").map(Number);
-    return (h || 0) * 60 + (m || 0);
-  };
-  const nearestId = (
-    todayAppts.find(
-      (a) =>
-        !a.kind &&
-        a.status === "planned" &&
-        toMin(a.time) + (a.duration || 60) > nowMin,
-    )
-  )?.id;
-
-  // notatka na dziś, a pod nią: zamknięcie dnia i „cały dzień w kieszeni”
-  const dayTop = (
-    <>
-      <DayNoteHero date={today} appts={todayAppts} nowMin={nowMin} />
-      <CloseDayCard nowMin={nowMin} />
-      <DayPocketCard />
-    </>
-  );
-
+  // 230: jedna oś dnia (notatka, wizyty, wolne okna, obiecane, zamknięcie dnia); pod nią jutro i tydzień
   const todayCard = (
-    <Card
-      title={`Dziś w kalendarzu${todayAppts.length > 6 ? ` (${todayAppts.length})` : ""}`}
-      className="span-2 dash-today"
-    >
-      {todayAppts.length === 0 ? (
-        <Empty>Brak wizyt na dziś.</Empty>
-      ) : (
-        <>
-        <DaySpanLine appts={todayAppts} />
-        <ul className="rows">
-          {/* dużo wizyt: najpierw te, które jeszcze przed Tobą (reszta po rozwinięciu) */}
-          {(showAllToday || todayAppts.length <= 8
-            ? todayAppts
-            : (todayAppts.filter((a) => a.status === "planned").length
-                ? todayAppts.filter((a) => a.status === "planned")
-                : todayAppts
-              ).slice(0, 6)
-          ).map((a) => {
-            const c = clientById(db, a.clientId);
-            const nearest = a.id === nearestId;
-            const pr = groupOf(db.appointments, a).filter(
-              (x) => x.id !== a.id && x.status !== "cancel",
-            );
-            const saved =
-              a.sessionId && db.sessions.find((x) => x.id === a.sessionId);
-            // po czasie i bez zapisu — „Zapisz trening po fakcie”
-            const late =
-              (a.status === "planned" &&
-                !nearest &&
-                toMin(a.time) + (a.duration || 60) <= nowMin) ||
-              (a.status === "done" && !a.sessionId);
-            // zaplanowana wizyta: przesunięcie w lewo odsłania „Przenieś” i „Odwołaj” (jak w Poczcie na iPhonie)
-            const swipeable = a.status === "planned";
-            const Row = swipeable ? "div" : "li";
-            const row = (
-              <Row
-                key={a.id}
-                className={`row dash-visit ${nearest && !a.kind ? "is-nearest" : ""}`}
-                data-status={a.status}
-              >
-                <button
-                  type="button"
-                  className="dash-visit-main"
-                  onClick={() => openModal({ kind: "appt", appt: a })}
-                  aria-label={`${a.time} ${c?.name ?? ""}: szczegóły wizyty`}
-                >
-                  <span className="row-time">{a.time}</span>
-                  <span className="grow row-main">
-                    <span className="dash-visit-name ellipsis">
-                      {c?.name ?? "—"}
-                    </span>
-                    {pr.length > 0 && (
-                      <span
-                        className="muted small nowrap"
-                        title="Trening w parze, „Prowadź” otwiera obie osoby"
-                      >
-                        <Icon name="users" size={13} /> +{" "}
-                        {pr
-                          .map(
-                            (x) =>
-                              clientById(db, x.clientId)?.name.split(" ")[0] ??
-                              "—",
-                          )
-                          .join(", ")}
-                      </span>
-                    )}
-                    {a.kind && <span className="visit-kind-tag">{a.kind}</span>}
-                    <LocationTag id={a.locationId} short />
-                    <VisitBriefLine a={a} />
-                  </span>
-                  {a.status !== "planned" && <ApptStatusTag status={a.status} />}
-                </button>
-                {nearest && !a.kind && (
-                  <button
-                    className="btn btn-primary btn-sm"
-                    onClick={() => startLive(a.clientId, a.id, undefined, apptStart(a))}
-                    title="Prowadź trening na żywo, seria po serii"
-                    aria-label="Prowadź trening"
-                  >
-                    <Icon name="play" size={14} />{" "}
-                    <span className="hide-xs">Prowadź trening</span>
-                  </button>
-                )}
-                {(nearest || late) && !a.kind && (
-                  <IconBtn
-                    icon="edit"
-                    label="Wpisz wykonany trening"
-                    onClick={() =>
-                      openModal({
-                        kind: "session",
-                        appt: a,
-                        clientId: a.clientId,
-                        date: a.date,
-                      })
-                    }
-                  />
-                )}
-                {saved && (
-                  <IconBtn
-                    icon="eye"
-                    label="Pokaż zapisany trening"
-                    onClick={() =>
-                      openModal({ kind: "session", session: saved })
-                    }
-                  />
-                )}
-              </Row>
-            );
-            return swipeable ? (
-              <SwipeRow
-                key={a.id}
-                label={`Akcje wizyty: ${c?.name ?? ""}`}
-                actions={[
-                  {
-                    label: "Przenieś",
-                    run: () => openModal({ kind: "appt", appt: a }),
-                  },
-                  {
-                    label: "Odwołaj",
-                    tone: "danger",
-                    run: () =>
-                      void apply(
-                        [put("appointments", { ...a, status: "cancel" })],
-                      ).then((ok) => {
-                        if (ok)
-                          toast(
-                            `Odwołano wizytę ${a.time}: ${c?.name ?? ""}.`,
-                            {
-                              label: "Cofnij",
-                              run: () =>
-                                void apply(
-                                  [put("appointments", a)],
-                                  "Przywrócono wizytę.",
-                                ),
-                            },
-                          );
-                      }),
-                  },
-                ]}
-              >
-                {row}
-              </SwipeRow>
-            ) : (
-              row
-            );
-          })}
-        </ul>
-        </>
-      )}
-      {todayAppts.length > 8 && (
-        <button
-          className="btn btn-ghost btn-sm"
-          onClick={() => setShowAllToday(!showAllToday)}
-        >
-          {showAllToday
-            ? "Pokaż mniej"
-            : `Pokaż wszystkie wizyty (${todayAppts.length})`}
-        </button>
-      )}
+    <TrainerDay>
       <div className="dash-ahead">
         <button
           type="button"
@@ -536,7 +345,7 @@ export function Dashboard() {
           <Icon name="cal" size={14} /> <span>{wk.label}</span>
         </button>
       </div>
-    </Card>
+    </TrainerDay>
   );
 
   const msgsCard = (() => {
@@ -1507,10 +1316,9 @@ export function Dashboard() {
         <div className="dash-stack">
           <BackupReminder onOpen={() => openModal({ kind: "data" })} />
           <WeekReviewCard />
-          {dayTop}
-          <LimitQuestions />
           {todayCard}
-          <PromisedCard />
+          <DayPocketCard />
+          <LimitQuestions />
           <AttentionCard limit={4} />
           <SheetPendingCard />
           <UrgentDashCard />
@@ -1625,10 +1433,9 @@ export function Dashboard() {
           <div className="dash-col dash-col-main">
             <BackupReminder onOpen={() => openModal({ kind: "data" })} />
             <WeekReviewCard />
-            {dayTop}
-            <LimitQuestions />
             {todayCard}
-            <PromisedCard />
+            <DayPocketCard />
+            <LimitQuestions />
             <SheetPendingCard />
             <UrgentDashCard />
             <PauseDashCards />

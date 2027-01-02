@@ -2,9 +2,8 @@ import { useRef, useState } from 'react';
 import { Icon } from '../../components/ui';
 import { useStore } from '../../data/store';
 import { saveDayNote, useTrainerProfile } from '../../data/trainerProfile';
-import type { Appointment, ISODate } from '../../domain';
-import { fmtShort, plural } from '../../format';
-import { clientById } from '../../data/ops';
+import type { ISODate } from '../../domain';
+import { fmtShort } from '../../format';
 import { DAY_NOTE_MAX } from '../../lib/dayNotes';
 import '../../styles/dzien-trenera.css';
 
@@ -65,16 +64,13 @@ export function DayNoteLine({ date }: { date: ISODate }) {
   );
 }
 
-const NUM = ['', 'jedna', 'dwie', 'trzy', 'cztery', 'pięć', 'sześć', 'siedem', 'osiem', 'dziewięć', 'dziesięć'];
-
-/** Notatka na dziś na samej górze Pulpitu, z ptaszkiem. Pod spodem: co jest potem. */
-export function DayNoteHero({ date, appts, nowMin }: { date: ISODate; appts: Appointment[]; nowMin: number }) {
-  const { db, toast } = useStore();
+/** Notatka na dziś na górze osi dnia (230), z ptaszkiem; wizyty są na osi pod nią. */
+export function DayNoteHero({ date }: { date: ISODate }) {
+  const { toast } = useStore();
   const { profile } = useTrainerProfile();
   const note = profile.dayNotes?.[date];
   const [going, setGoing] = useState(false);
   if (!note || (note.done && !going)) return null;
-  const left = appts.filter((a) => a.status === 'planned' && Number(a.time.slice(0, 2)) * 60 + Number(a.time.slice(3, 5)) + (a.duration || 60) > nowMin);
   const check = async () => {
     if (going) return;
     setGoing(true);
@@ -88,7 +84,7 @@ export function DayNoteHero({ date, appts, nowMin }: { date: ISODate; appts: App
     window.setTimeout(() => setGoing(false), 700);
   };
   return (
-    <section className={`card dn-hero ${going ? 'is-done' : ''}`} aria-label="Notatka na dziś">
+    <section className={`dn-hero ${going ? 'is-done' : ''}`} aria-label="Notatka na dziś">
       <label className="dn-hero-main">
         <input type="checkbox" checked={going} onChange={() => void check()} />
         <span className="dn-box" aria-hidden>
@@ -96,20 +92,6 @@ export function DayNoteHero({ date, appts, nowMin }: { date: ISODate; appts: App
         </span>
         <span className="dn-hero-text">{note.text}</span>
       </label>
-      {left.length > 0 && (
-        <div className="dn-next">
-          <p className="muted small">
-            potem {NUM[left.length] ?? left.length} {plural(left.length, 'wizyta', 'wizyty', 'wizyt')}
-          </p>
-          <ul>
-            {left.slice(0, 4).map((a) => (
-              <li key={a.id}>
-                <b>{a.time.replace(/^0/, '')}</b> <span className="ellipsis">{clientById(db, a.clientId)?.name ?? 'Podopieczny'}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
     </section>
   );
 }

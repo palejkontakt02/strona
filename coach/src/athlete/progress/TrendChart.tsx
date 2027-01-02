@@ -46,6 +46,7 @@ export function TrendChart({
   maxY,
   dots = true,
   tone = 'ink',
+  answer,
 }: {
   pts: Pt[];
   raw?: Pt[];
@@ -67,12 +68,14 @@ export function TrendChart({
   maxY?: number;
   dots?: boolean;
   tone?: 'ink' | 'warn';
+  /** 233: wykres kończy się odpowiedzią. Linia się rysuje, na końcu ląduje kropka i dymek z różnicą; bez siatki. */
+  answer?: { text: string; record: boolean } | null;
 }) {
   const W = 340;
-  const L = 34;
-  const R = forecast ? 16 : 10;
-  const T = 16;
-  const B = flags.length ? 58 : ticks.length ? 30 : 22;
+  const L = answer ? 8 : 34;
+  const R = forecast ? 16 : answer ? 34 : 10;
+  const T = answer ? 50 : 16;
+  const B = flags.length ? 58 : ticks.length ? 30 : answer ? 14 : 22;
   const all = [...pts, ...raw, ...(forecast ? [forecast] : [])];
   if (!all.length) return <p className="mp-muted mp-small mp-chart-empty">Za mało danych do wykresu.</p>;
   const time = (x: ISODate) => new Date(`${x}T12:00:00`).getTime();
@@ -98,7 +101,7 @@ export function TrendChart({
   const line = [...pts].sort((a, b) => a.x.localeCompare(b.x));
   const last = line[line.length - 1];
   return (
-    <svg className={`mp-chart mp-chart-${tone}`} viewBox={`0 0 ${W} ${height}`} role="img" aria-label={label}>
+    <svg className={`mp-chart mp-chart-${tone} ${answer ? 'has-answer' : ''} ${answer?.record ? 'is-record' : ''}`} viewBox={`0 0 ${W} ${height}`} role="img" aria-label={label}>
       {band && (
         <g>
           <rect className="mp-chart-band" x={X(band.from) - 5} y={T - 8} width={Math.max(10, X(band.to) - X(band.from) + 10)} height={height - T - B + 12} rx={5} />
@@ -109,7 +112,7 @@ export function TrendChart({
           )}
         </g>
       )}
-      {grid.map((g) => (
+      {!answer && grid.map((g) => (
         <g key={g}>
           <line className="mp-chart-grid" x1={L} x2={W - R} y1={Y(g)} y2={Y(g)} />
           <text className="mp-chart-axis" x={L - 5} y={Y(g) + 3.5} textAnchor="end">
@@ -125,10 +128,11 @@ export function TrendChart({
           </text>
         </g>
       )}
-      <text className="mp-chart-axis" x={L} y={height - (ticks.length ? 4 : 6)} textAnchor="start">
+      {answer && line[0] && <line className="mp-chart-base" x1={0} x2={W} y1={Y(line[0].y)} y2={Y(line[0].y)} />}
+      {!answer && <text className="mp-chart-axis" x={L} y={height - (ticks.length ? 4 : 6)} textAnchor="start">
         {dm(xs[0], t1 - t0 > 200 * 864e5)}
-      </text>
-      {t1 > t0 && (
+      </text>}
+      {!answer && t1 > t0 && (
         <text className="mp-chart-axis" x={W - R} y={height - (ticks.length ? 4 : 6)} textAnchor="end">
           {dm(xs[xs.length - 1], t1 - t0 > 200 * 864e5)}
         </text>
@@ -159,7 +163,7 @@ export function TrendChart({
       {raw.map((p) => (
         <circle key={`r${p.x}`} className="mp-chart-raw" cx={X(p.x)} cy={Y(p.y)} r={2.6} />
       ))}
-      {line.length > 1 && <polyline className="mp-chart-line" points={line.map((p) => `${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`).join(' ')} />}
+      {line.length > 1 && <polyline className="mp-chart-line" pathLength={answer ? 1 : undefined} points={line.map((p) => `${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`).join(' ')} />}
       {forecast && last && (
         <g>
           <line className="mp-chart-forecast" x1={X(last.x)} y1={Y(last.y)} x2={X(forecast.x)} y2={Y(forecast.y)} />
@@ -167,10 +171,29 @@ export function TrendChart({
         </g>
       )}
       {(dots || onSelect) &&
-        line.map((p) => (
+        line.filter((p) => !answer || selected === p.x).map((p) => (
           <circle key={p.x} className={`mp-chart-dot ${selected === p.x ? 'is-sel' : ''}`} cx={X(p.x)} cy={Y(p.y)} r={selected === p.x ? 4.5 : line.length > 30 ? 1.8 : 3} />
         ))}
       {!dots && !onSelect && last && <circle className="mp-chart-dot is-sel" cx={X(last.x)} cy={Y(last.y)} r={3.5} />}
+      {answer && last && (() => {
+        const w = answer.text.length * 8.6 + 22;
+        const cx = X(last.x);
+        const bx = Math.min(W - w, Math.max(0, cx - w / 2));
+        const top = Y(last.y) - 46;
+        return (
+          <>
+            <circle className="mp-chart-start" cx={X(line[0].x)} cy={Y(line[0].y)} r={3} />
+            <circle className="mp-chart-end" cx={cx} cy={Y(last.y)} r={6.5} />
+            <g className="mp-chart-tip">
+              <rect x={bx} y={top} width={w} height={30} rx={12} />
+              <path d={`M${cx - 6} ${top + 29}h12l-6 7z`} />
+              <text x={bx + w / 2} y={top + 20.5} textAnchor="middle">
+                {answer.text}
+              </text>
+            </g>
+          </>
+        );
+      })()}
       {marks.map((m) => {
         const x = Math.max(L + 4, Math.min(W - R - 4, X(m.x)));
         const anchor = x > W - 70 ? 'end' : x < L + 40 ? 'start' : 'middle';

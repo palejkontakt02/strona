@@ -4,7 +4,7 @@ import { put } from '../../data/db';
 import { allPayments, clientById, groupOf, lastSessionDate, parallelPlansOf, plansOf, sessionsOf, undoChanges } from '../../data/ops';
 import { useStore } from '../../data/store';
 import { useTrainerProfile } from '../../data/trainerProfile';
-import type { Appointment, Client, CoachReply, ISODate } from '../../domain';
+import type { Client, CoachReply, ISODate } from '../../domain';
 import { fmtDay, fmtLong, plural, pln, uid } from '../../format';
 import { dropReasons } from '../../lib/adherence';
 import { clientAlerts } from '../../lib/alerts';
@@ -13,7 +13,6 @@ import { attentionList, attnActions, snooze, type AttnPerson, type AttnSignal } 
 import { isOverdue, packageStatus, PACKAGE_WARN_AT } from '../../lib/billing';
 import { plansToRenew } from '../../lib/dashboard';
 import { addDays, daysBetween, todayISO, weekStart, localDay } from '../../lib/dates';
-import { daySpan, startsIn, visitBrief } from '../../lib/dayPlan';
 import { moveClashes, whenLabel } from '../../lib/moveAppt';
 import { acceptedMoves, acceptMove, offerDay } from '../../lib/moveAnswer';
 import { karnetOf } from '../../lib/karnet';
@@ -24,47 +23,7 @@ import { isReviewDay, rangeLabel, signed, weekReview } from '../../lib/weekRevie
 import { useNav } from '../../nav';
 import { healthFlags, trainerNotesOf } from '../client/Health';
 import { openInbox } from '../Inbox';
-import { useStandingSync } from '../calendar/standingSync';
 import '../../styles/b5-trener.css';
-
-/* ---------- 18: plan dnia rano ---------- */
-
-/** „Pierwszy o 7:00 · koniec ok. 19:00” nad listą dzisiejszych wizyt. */
-export function DaySpanLine({ appts }: { appts: Appointment[] }) {
-  useStandingSync();
-  const s = daySpan(appts);
-  if (!s || s.count < 2) return null;
-  return (
-    <p className="b5-dayspan muted small">
-      Pierwszy o {s.first} · koniec ok. {s.end}
-    </p>
-  );
-}
-
-/** Pod nazwiskiem w wizycie: miejsce, plan na dziś i jedna uwaga (ból, pakiet, rekord). */
-export function VisitBriefLine({ a }: { a: Appointment }) {
-  const { db } = useStore();
-  const today = todayISO();
-  const now = new Date();
-  const b = useMemo(() => visitBrief(a, clientById(db, a.clientId), sessionsOf(db, a.clientId), plansOf(db, a.clientId), db.locations, today), [a, db, today]);
-  const soon = a.status === 'planned' ? startsIn(a, now.getHours() * 60 + now.getMinutes()) : '';
-  if (!b.plan && !b.note && !soon) return null;
-  return (
-    <span className="b5-brief">
-      {soon && <span className="b5-brief-soon">{soon}</span>}
-      {b.plan && (
-        <span className="b5-brief-item">
-          <i>Plan</i> {b.plan}
-        </span>
-      )}
-      {b.note && (
-        <span className={`b5-brief-item ${b.note.tone === 'warn' ? 'is-warn' : ''}`}>
-          <i>{b.note.label}</i> {b.note.text}
-        </span>
-      )}
-    </span>
-  );
-}
 
 /* ---------- 110: kto wymaga uwagi ---------- */
 

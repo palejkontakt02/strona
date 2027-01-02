@@ -59,6 +59,7 @@ import { useMedia } from "./Dashboard";
 
 /** Przeciąganie wizyt (komputer, mysz): typ danych przeciągania i czy urządzenie ma precyzyjny wskaźnik. */
 import { BlockTile, CalendarExtras, HolidayTag, isBlockAppt } from "./calendar/CalendarExtras";
+import { DragBar, DragLayer, useVisitDrag, type VisitDrag } from "./calendar/DragVisit";
 import { DayNoteLine } from "./calendar/DayNote";
 import { clearCalendarDay, wantedCalendarDay } from "../lib/calendarDay";
 import { blockAppts } from "../lib/timeBlocks";
@@ -288,10 +289,11 @@ export function CalendarView() {
   const assignedOn = (date: ISODate) =>
     who === "Ze mną" ? [] : assigned.filter((x) => x.workout.date === date);
 
-  /** Upuszczenie wizyty na inny dzień: ta sama godzina; para razem; seria — pytanie „Ta i następne?”. */
-  const moveTo = async (id: string, date: ISODate) => {
+  /** Upuszczenie wizyty na inny dzień albo inną godzinę (bez `time` ta sama godzina); para razem; seria — pytanie „Ta i następne?”. */
+  const moveTo = async (id: string, date: ISODate, time?: string) => {
     const a = db.appointments.find((x) => x.id === id);
-    if (!canAdd || !a || !canMove(a) || a.date === date) return;
+    const at = time ?? a?.time ?? "";
+    if (!canAdd || !a || !canMove(a) || (a.date === date && a.time === at)) return;
     const later =
       !!a.seriesId &&
       db.appointments.some(
@@ -303,24 +305,28 @@ export function CalendarView() {
     // Escape / zamknięcie pytania = wizyta zostaje na miejscu
     const pick = later
       ? await choose(
-          "To wizyta cykliczna. Przesunąć też kolejne zaplanowane wizyty z tej serii o tyle samo dni?",
+          a.time === at
+            ? "To wizyta cykliczna. Przesunąć też kolejne zaplanowane wizyty z tej serii o tyle samo dni?"
+            : a.date === date
+              ? "To wizyta cykliczna. Przesunąć też kolejne zaplanowane wizyty z tej serii na tę godzinę?"
+              : "To wizyta cykliczna. Przesunąć też kolejne zaplanowane wizyty z tej serii o tyle samo dni i na tę godzinę?",
           { confirm: "Ta i następne", alt: "Tylko ta", danger: false },
         )
       : "alt";
     if (!pick) return;
     const all = pick === "confirm";
-    const changes = moveVisit(db, a, date, a.time, all);
+    const changes = moveVisit(db, a, date, at, all);
     const ids = changes.filter((c) => c.col === 'appointments').map((c) => (c as { item: Appointment }).item.id);
     const undo = undoChanges(db, changes);
     const moved = changes.filter((c) => c.col === 'appointments' && (c as { item: Appointment }).item.seriesId === a.seriesId).length;
     const clash = clashes(
-      { ...a, date },
+      { ...a, date, time: at },
       db.appointments.filter((x) => !ids.includes(x.id)),
     );
     if (!(await apply(changes))) return;
     const who = clientById(db, a.clientId)?.name.split(" ")[0] ?? "Wizyta";
     toast(
-      `${who}: przeniesiono na ${fmtWeekday(date)} ${fmtShort(date)}, ${a.time}${all ? ` (i ${moved - 1} ${plural(moved - 1, "kolejną", "kolejne", "kolejnych")})` : ""}.${clash.length ? ` Uwaga: kolizja z ${clash.map((c) => `${clientById(db, c.clientId)?.name.split(" ")[0] ?? "—"} ${c.time}`).join(", ")}.` : ""}`,
+      `${who}: przeniesiono na ${fmtWeekday(date)} ${fmtShort(date)}, ${at}${all ? ` (i ${moved - 1} ${plural(moved - 1, "kolejną", "kolejne", "kolejnych")})` : ""}.${clash.length ? ` Uwaga: kolizja z ${clash.map((c) => `${clientById(db, c.clientId)?.name.split(" ")[0] ?? "—"} ${c.time}`).join(", ")}.` : ""}`,
       {
         label: "Cofnij",
         run: () =>
@@ -331,6 +337,7 @@ export function CalendarView() {
       },
     );
   };
+  const vd = useVisitDrag({ can: (a) => canAdd && can.edit("calendar", a.clientId), onDrop: (a, date, time) => void moveTo(a.id, date, time) });
   const dropProps = (date: ISODate) => ({
     onDragOver: (e: DragEvent) => {
       if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
@@ -551,9 +558,10 @@ export function CalendarView() {
               date={anchor}
               today={today}
               appts={apptsOn(anchor)}
-              onDragEnd={() => setDropDay(null)}
+              vd={vd}
             />
           </section>
+          <DragBar vd={vd} />
         </div>
       ) : mode !== "Miesiąc" && !phone ? (
         <WeekAxis
@@ -564,7 +572,7 @@ export function CalendarView() {
           apptsOn={apptsOn}
           looseOn={looseOn}
           assignedOn={assignedOn}
-          onDragEnd={() => setDropDay(null)}
+          vd={vd}
         />
       ) : mode !== "Miesiąc" ? (
         <div className="week">
@@ -638,17 +646,20 @@ export function CalendarView() {
   );
 }
 
-function ApptTile(p: { a: Appointment; onDragEnd?: () => void; style?: React.CSSProperties; className?: string }) {
+function ApptTile(p: { a: Appointment; onDragEnd?: () => void; lift?: React.HTMLAttributes<HTMLElement>; style?: React.CSSProperties; className?: string }) {
   return isBlockAppt(p.a) ? <BlockTile a={p.a} style={p.style} className={p.className} /> : <ApptTileInner {...p} />;
 }
 
 function ApptTileInner({
   a,
   onDragEnd,
+  lift,
   style,
   className = "",
 }: {
   a: Appointment;
+  /** Oś godzin: unoszenie wizyty palcem, myszą i klawiaturą (calendar/DragVisit.tsx). */
+  lift?: React.HTMLAttributes<HTMLElement>;
   onDragEnd?: () => void;
   style?: React.CSSProperties;
   className?: string;
@@ -674,7 +685,8 @@ function ApptTileInner({
   const [dragging, setDragging] = useState(false);
   return (
     <button
-      className={`tile tile-${status} ${className} ${clash ? "tile-clash" : ""} ${a.status === "planned" && a.date < todayISO() ? "tile-overdue" : ""} ${drag ? "tile-draggable" : ""} ${dragging ? "is-dragging" : ""}`}
+      {...lift}
+      className={`tile tile-${status} ${lift?.onPointerDown ? "is-movable" : ""} ${className} ${clash ? "tile-clash" : ""} ${a.status === "planned" && a.date < todayISO() ? "tile-overdue" : ""} ${drag ? "tile-draggable" : ""} ${dragging ? "is-dragging" : ""}`}
       data-vk={partners.length > 1 ? "grupa" : partners.length === 1 ? "para" : a.kind ? "inna" : undefined}
       style={{ ...hueStyle(a.clientId), ...style }}
       title={
@@ -682,7 +694,9 @@ function ApptTileInner({
           ? "Kolizja z inną wizytą o tej porze"
           : drag
             ? "Przeciągnij na inny dzień, by przesunąć wizytę"
-            : undefined
+            : lift?.onPointerDown && finePointer()
+              ? "Przeciągnij, by przesunąć wizytę (albo Alt i strzałki)"
+              : undefined
       }
       draggable={drag || undefined}
       onDragStart={
@@ -873,7 +887,7 @@ function WeekAxis({
   apptsOn,
   looseOn,
   assignedOn,
-  onDragEnd,
+  vd,
 }: {
   days: ISODate[];
   today: ISODate;
@@ -882,7 +896,7 @@ function WeekAxis({
   apptsOn: (d: ISODate) => Appointment[];
   looseOn: (d: ISODate) => TrainingSession[];
   assignedOn: (d: ISODate) => Assigned[];
-  onDragEnd: () => void;
+  vd: VisitDrag;
 }) {
   const { openModal } = useNav();
   const canAdd = useCan().edit("calendar");
@@ -962,12 +976,13 @@ function WeekAxis({
             date={date}
             today={today}
             appts={apptsOn(date)}
-            onDragEnd={onDragEnd}
+            vd={vd}
             shared={range}
             px={PX}
           />
         </section>
       ))}
+      <DragBar vd={vd} />
     </div>
   );
 }
@@ -1011,14 +1026,15 @@ function DayAxis({
   date,
   today,
   appts,
-  onDragEnd,
+  vd,
   shared,
   px,
 }: {
   date: ISODate;
   today: ISODate;
   appts: Appointment[];
-  onDragEnd: () => void;
+  /** Przenoszenie wizyt palcem (calendar/DragVisit.tsx). */
+  vd: VisitDrag;
   /** Widok tygodnia: wysokość minuty wspólna dla wszystkich dni (dopasowana do ekranu). */
   px?: number;
   /** Widok tygodnia: wspólny zakres osi dla wszystkich dni, godziny opisane w osobnej kolumnie. */
@@ -1067,7 +1083,11 @@ function DayAxis({
   return (
     <div
       ref={axisRef}
-      className={`day-axis ${shared ? "day-axis-week" : ""} ${off ? "is-off" : ""}`}
+      className={`day-axis ${shared ? "day-axis-week" : ""} ${off ? "is-off" : ""} ${vd.drag ? "is-dragging-day" : ""}`}
+      data-date={date}
+      data-from={range.from}
+      data-to={range.to}
+      data-px={PX}
       style={{ height: `${y(range.to)}px` }}
     >
       {hours.map((m) => (
@@ -1106,8 +1126,8 @@ function DayAxis({
           <ApptTile
             key={item.id}
             a={item}
-            onDragEnd={onDragEnd}
-            className={`tile-axis ${h < 56 ? "tile-short" : ""}`}
+            lift={vd.tile(item)}
+            className={`tile-axis ${h < 56 ? "tile-short" : ""} ${vd.drag?.a.id === item.id ? "is-away" : ""} ${vd.drag?.date === date && vd.info?.hits.includes(item.id) ? "is-hit" : ""}`}
             style={
               {
                 top: `${y(from) + 1}px`,
@@ -1122,6 +1142,7 @@ function DayAxis({
       {!timed.length && !free.length && !shared && (
         <p className="muted small day-axis-empty">Brak wizyt.</p>
       )}
+      <DragLayer vd={vd} date={date} range={range} px={PX} />
     </div>
   );
 }

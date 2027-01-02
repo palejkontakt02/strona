@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 export interface SwipeAction {
   label: string;
@@ -15,7 +15,7 @@ const CLOSE_EVENT = 'fitowa-swipe-close';
  * pionowe przewijanie listy zostaje bez zmian. Akcje są też zwykłymi przyciskami (dostępne z klawiatury,
  * gdy wiersz jest otwarty), a te same czynności są w oknie wizyty. Wygląd: styles/features.css.
  */
-export function SwipeRow({ actions, children, label = 'Akcje wiersza' }: { actions: SwipeAction[]; children: ReactNode; label?: string }) {
+export function SwipeRow({ actions, children, label = 'Akcje wiersza', className = '', style }: { actions: SwipeAction[]; children: ReactNode; label?: string; className?: string; style?: CSSProperties }) {
   const front = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLDivElement>(null);
   const id = useRef(Math.random().toString(36).slice(2));
@@ -82,7 +82,7 @@ export function SwipeRow({ actions, children, label = 'Akcje wiersza' }: { actio
   };
 
   return (
-    <li className={`swipe-item ${open ? 'is-open' : ''} ${drag ? 'is-drag' : ''}`}>
+    <li className={`swipe-item ${open ? 'is-open' : ''} ${drag ? 'is-drag' : ''} ${className}`} style={style}>
       <div className="swipe-actions" ref={back} role="group" aria-label={label} aria-hidden={!open}>
         {actions.map((a) => (
           <button

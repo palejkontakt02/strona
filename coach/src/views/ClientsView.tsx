@@ -1,5 +1,5 @@
 import { consentWithdrawn, erasureStatus } from '../lib/rodo';
-import { ClientActionsSheet, useLongPress } from '../components/QuickAdd';
+import { ClientActionsSheet, QuickAddSheet, useLongPress } from '../components/QuickAdd';
 import { useCan } from '../data/access';
 import { StaffHealthCard, StaffNotesCard } from './Staff';
 import type { Client as RodoClient } from '../domain';
@@ -31,6 +31,9 @@ import { ClientPayments } from './client/Payments';
 import { ClientProfile } from './client/Profile';
 import { OverviewTable } from './OverviewTable';
 import { AddLeadSheet, LeadList, clearOpenLeads, peekOpenLeads } from './Leads';
+import { openInbox } from './Inbox';
+import { PersonSwipe } from '../components/PersonSwipe';
+import { plural } from '../format';
 import { GroupsView } from './Groups';
 import { countNew } from '../lib/leads';
 import { ClientLabels, LabelCloud, useLabels } from './Labels';
@@ -62,7 +65,7 @@ const FILTERS = ['Aktywni', 'Z alertem', 'Dziś', 'Wszyscy', 'Zainteresowani'] a
 export function ClientsView() {
   const { db, cloud, leads } = useStore();
   const accounts = useAccounts(cloud);
-  const { clientId, openClient, closeClient, clientTab, setClientTab, openModal, startAthlete, startLive, previewAthlete } = useNav();
+  const { go, clientId, openClient, closeClient, clientTab, setClientTab, openModal, startAthlete, startLive, previewAthlete } = useNav();
   const [query, setQuery] = useState('');
   const [who, setWhoState] = useState<(typeof WHO)[number]>(() => (sessionStorage.getItem(WHO_KEY) === 'Grupy' ? 'Grupy' : 'Osoby'));
   const setWho = (w: (typeof WHO)[number]) => {
@@ -82,6 +85,7 @@ export function ClientsView() {
   const [picking, setPicking] = useState<string[] | null>(null);
   // przytrzymanie osoby na liście (albo prawy przycisk myszy): szybkie akcje bez wchodzenia w kartę
   const [quickFor, setQuickFor] = useState<string | null>(null);
+  const [noteFor, setNoteFor] = useState<string | null>(null);
   const press = useLongPress((id) => !picking && !can.staff && setQuickFor(id));
   const [lighterFor, setLighterFor] = useState<string[] | null>(null);
   const togglePick = (id: string) => setPicking((cur) => (cur ? (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]) : cur));
@@ -170,6 +174,8 @@ export function ClientsView() {
         {showLeads && leads ? (
           <LeadList leads={leads} query={query} />
         ) : (
+        <>
+        {list.length > 0 && <p className="ps-count">{list.length} {plural(list.length, 'osoba', 'osoby', 'osób')}</p>}
         <ul className="client-list">
           {list.map((c) => {
             const alerts = c.status === 'aktywny' ? clientAlerts(c, sessionsOf(db, c.id), today, [...notesFlags(trainerNotesOf(db.trainer_notes, c.id), c.intake), ...skipAlerts(plansOf(db, c.id), today, sessionsOf(db, c.id))]) : [];
@@ -179,7 +185,7 @@ export function ClientsView() {
               .filter((a) => a.clientId === c.id && a.status === 'planned' && a.date >= today)
               .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
             return (
-              <li key={c.id}>
+              <PersonSwipe key={c.id} name={c.name} off={!!picking || can.staff} onWrite={() => openInbox(go, { clientId: c.id })} onTrain={() => startLive(c.id)} onNote={() => setNoteFor(c.id)} onMore={() => setQuickFor(c.id)}>
                 <button className={`client-card ${c.id === clientId && !picking ? 'selected' : ''} ${picking?.includes(c.id) ? 'is-picked' : ''}`} aria-pressed={picking ? picking.includes(c.id) : undefined} {...press.props(c.id)} onClick={() => (press.skipClick() ? undefined : picking ? togglePick(c.id) : openClient(c.id, clientTab))}>
                   {picking && (
                     <span className="cl-pick" aria-hidden="true">
@@ -247,11 +253,12 @@ export function ClientsView() {
                     );
                   })()}
                 </button>
-              </li>
+              </PersonSwipe>
             );
           })}
           {list.length === 0 && <li className="empty">Brak wyników.</li>}
         </ul>
+        </>
         )}
         {picking && !showLeads && (
           <div className="cl-pickbar" role="region" aria-label="Zaznaczeni podopieczni">
@@ -273,6 +280,7 @@ export function ClientsView() {
         )}
         {/* portal: panel listy ma własną warstwę, więc okno w nim chowało się pod przyklejoną kolumną tabeli (komputer) */}
         {quickFor && db.clients.some((c) => c.id === quickFor) && createPortal(<ClientActionsSheet client={db.clients.find((c) => c.id === quickFor)!} onClose={() => setQuickFor(null)} />, document.body)}
+        {noteFor && createPortal(<QuickAddSheet clientId={noteFor} note onClose={() => setNoteFor(null)} />, document.body)}
         {lighterFor && createPortal(<LighterWeekModal clientIds={lighterFor} onClose={() => setLighterFor(null)} />, document.body)}
         {mode === 'Tabela' && !selected && (
           <div className="cl-table-mobile">

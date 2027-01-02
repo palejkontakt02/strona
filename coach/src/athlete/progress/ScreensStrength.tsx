@@ -20,6 +20,8 @@ import { Body } from './ProgressExtra';
 import { Bar, SheetHead, dLong, dShort, dWeekday, Pick, RangePick, Ring, ScreenTop } from './parts';
 import { TrendChart } from './TrendChart';
 import { useProgress } from './useProgress';
+import { bestBefore, liftAnswer } from '../../lib/liftAnswer';
+import '../../styles/wykres-odpowiedz.css';
 import { RecordsShareSheet } from './RecordsShare';
 
 interface Common {
@@ -327,6 +329,7 @@ export function ExerciseChartScreen({ client, onBack, name, onName }: Common & {
   const ex = name && names.includes(name) ? name : (names[0] ?? null);
   const from = rangeFrom(range, today);
   const ch = useMemo(() => (ex ? exerciseChart(data.sessions, ex, from, today) : null), [data.sessions, ex, from, today]);
+  const answer = useMemo(() => (ex && ch ? liftAnswer(ch.pts, bestBefore(data.sessions, ex, from)) : null), [ch, data.sessions, ex, from]);
   const day = ch?.pts.find((p) => p.date === sel) ?? null;
   // 195: znaczniki „co było inaczej” pod wykresem; trener w podglądzie widzi tylko udostępnione
   const tags = useDayTags(client.id, !useOwnApp());
@@ -352,7 +355,41 @@ export function ExerciseChartScreen({ client, onBack, name, onName }: Common & {
         </div>
       ) : (
         <>
-          <p className="mp-muted mp-lead">najcięższa seria z każdego treningu</p>
+          {ch.last && (
+            <p className="mp-answer-num">
+              {kgPl(ch.last.load)}
+              <small>kg × {ch.last.reps}</small>
+            </p>
+          )}
+          <div className="mp-answer">
+            {flags.length > 0 && <p className="zd-trend">{trendWord(ch.pts)}</p>}
+            <TrendChart
+              key={`${ex}|${range}`}
+              flags={flags.map((f) => ({ x: f.date, icon: <TagPath tag={f.tags[0]} />, label: f.tags.map((t) => TAG_LABEL[t]).join(', ') }))}
+              onFlag={setSel}
+              height={flags.length ? 262 : 226}
+              pts={ch.pts.map((p) => ({ x: p.date, y: p.load }))}
+              from={answer ? undefined : from}
+              to={answer ? undefined : today}
+              answer={answer}
+              marks={!answer && ch.best ? [{ x: ch.best.date, y: ch.best.load, text: `${kgPl(ch.best.load)} kg · ${dShort(ch.best.date)}`, pill: true }] : []}
+              selected={sel ?? (answer ? null : ch.best?.date)}
+              onSelect={setSel}
+              label={`${ex}: najcięższa seria z każdego treningu, ${rangeAgo(range)}${answer ? `. Zmiana: ${answer.text}` : ''}`}
+            />
+            {answer && (
+              <p className="mp-answer-ends">
+                <span>
+                  {dLong(answer.first.date, answer.first.date.slice(0, 4) !== answer.last.date.slice(0, 4) && range === '12m')}
+                  <b>{kgPl(answer.first.load)} kg</b>
+                </span>
+                <span>
+                  {dLong(answer.last.date)}
+                  <b>{kgPl(answer.last.load)} kg</b>
+                </span>
+              </p>
+            )}
+          </div>
           <RangePick
             keys={CHART_RANGES}
             value={range}
@@ -361,21 +398,6 @@ export function ExerciseChartScreen({ client, onBack, name, onName }: Common & {
               setSel(null);
             }}
           />
-          <div className="mp-card">
-            {flags.length > 0 && <p className="zd-trend">{trendWord(ch.pts)}</p>}
-            <TrendChart
-              flags={flags.map((f) => ({ x: f.date, icon: <TagPath tag={f.tags[0]} />, label: f.tags.map((t) => TAG_LABEL[t]).join(', ') }))}
-              onFlag={setSel}
-              height={flags.length ? 206 : 170}
-              pts={ch.pts.map((p) => ({ x: p.date, y: p.load }))}
-              from={from}
-              to={today}
-              marks={ch.best ? [{ x: ch.best.date, y: ch.best.load, text: `${kgPl(ch.best.load)} kg · ${dShort(ch.best.date)}`, pill: true }] : []}
-              selected={sel ?? flag?.date ?? ch.best?.date}
-              onSelect={setSel}
-              label={`${ex}: najcięższa seria z każdego treningu, ${rangeAgo(range)}`}
-            />
-          </div>
           {flag && (
             <div className="mp-card" key={flag.date} role="status">
               <b>
@@ -386,20 +408,14 @@ export function ExerciseChartScreen({ client, onBack, name, onName }: Common & {
           )}
           {ch.first && ch.best && ch.last ? (
             <>
-              <div className="mp-stats">
-                <div>
-                  <b>{kgPl(ch.first.load)} kg</b>
-                  <span>na początku</span>
+              {ch.best.load > ch.last.load && (
+                <div className="mp-card mp-kv-card">
+                  <span>Najlepszy</span>
+                  <b>
+                    {kgPl(ch.best.load)} kg × {ch.best.reps} · {dShort(ch.best.date)}
+                  </b>
                 </div>
-                <div>
-                  <b>{kgPl(ch.best.load)} kg</b>
-                  <span>najlepszy</span>
-                </div>
-                <div>
-                  <b>{signedPl(ch.gain, 2)} kg</b>
-                  <span>{rangeAgo(range).replace('temu', '').trim() ? `w ${rangeAgo(range).replace(' temu', '')}` : ''}</span>
-                </div>
-              </div>
+              )}
               <div className="mp-card mp-kv-card">
                 <span>{day ? dWeekday(day.date) : 'Ostatni trening'}</span>
                 <b>{day ? day.sets.map((s) => `${kgPl(s.load)} kg × ${s.reps}`).join(', ') : `${kgPl(ch.last.load)} kg × ${ch.last.reps} · ${dShort(ch.last.date)}`}</b>

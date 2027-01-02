@@ -8,7 +8,8 @@ import { Chat } from '../components/Chat';
 import { ArrivalLink } from './Arrival';
 import { LocationTag } from '../components/location';
 import { Sheet } from '../components/Sheet';
-import { Icon } from '../components/ui';
+import { Avatar, Icon } from '../components/ui';
+import { workLine } from '../lib/chatState';
 import type { Appointment, Client } from '../domain';
 import { useStore } from '../data/store';
 import { fmtLong } from '../format';
@@ -278,7 +279,19 @@ export function TrainerTab({ client, mode }: { client: Client; mode: 'client' | 
       <GroupClassesCard client={client} />
       <GlossaryButton className="btn btn-ghost btn-block trainer-glossary" />
       <section id="trainer-chat" className="trainer-chat" aria-label={preview ? `Rozmowa: ${client.name}` : 'Rozmowa z trenerem'}>
-        <h2 className="trainer-chat-title">{preview ? `Rozmowa: ${client.name}` : 'Rozmowa z trenerem'}</h2>
+        {(() => {
+          const name = profile.name?.trim();
+          const line = preview ? null : workLine(profile.workHours, todayISO(), new Date().getHours() * 60 + new Date().getMinutes());
+          return (
+            <div className="chat-with">
+              <Avatar name={preview ? client.name : name || 'Trener'} size={38} />
+              <div>
+                <h2 className="trainer-chat-title">{preview ? `Rozmowa: ${client.name}` : name || 'Rozmowa z trenerem'}</h2>
+                {line && <small>{line}</small>}
+              </div>
+            </div>
+          );
+        })()}
         <Chat client={client} side="client" asTrainer={preview} full />
       </section>
     </div>

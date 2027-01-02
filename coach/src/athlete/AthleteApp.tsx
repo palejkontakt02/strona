@@ -148,6 +148,8 @@ import { PlanNoticeCard } from "./plan7/PlanNoticeCard";
 import { openNotice } from "../lib/planNotice";
 import { uiPref } from "../lib/uiPrefs";
 import { workoutMinutes } from "./estimate";
+import { WeekRing } from "./WeekRing";
+import { weekIndexAt } from "../lib/lighterWeek";
 import { useTrainerProfile } from "../data/trainerProfile";
 import { isUnchangedEdit } from "../lib/editRun";
 import { intakeFullDue, readLater, storeLater } from "../lib/intakeLater";
@@ -1408,6 +1410,49 @@ function TodayTab({
     return d && d < today && planDue(d, today, sessions, plan.id) !== "overdue" ? nextDate(plan, nx, today) : d;
   })();
   const heroLater = !!packDay && packDay > today;
+  // 224: cel tygodnia z kalendarza planu (po ostatnim treningu następna jednostka jest już w kolejnym tygodniu)
+  const ringGoal = planStreak?.thisWeek.planned || goal;
+  const calWeek = plan ? weekIndexAt(plan, today) : null;
+  const trainedToday = sessions.some((s) => s.date === today);
+  const ringNext = [...planned]
+    .filter(([d]) => d > today)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .flatMap(([date, its]) => its.filter((it) => it.kind !== "visit").map((it) => ({ date, name: it.text.replace(/ \([^()]*\)$/, "") })))[0];
+  const weekCard = (
+    <section
+      className="acard ath-week"
+      id="ath-week"
+      aria-label="Ten tydzień"
+    >
+      <div className="tr224-head">
+        <span>Ten tydzień</span>
+        {calWeek != null && plan && <span>tydzień {calWeek + 1} z {plan.weeks.length}</span>}
+      </div>
+      <WeekRing key={client.id} clientId={client.id} today={today} goal={ringGoal} done={thisWeek} strip={strip} next={ringNext} />
+      <dl className="ath-stats">
+        <div>
+          <dt>
+            {planStreak ? "Seria z planem (tyg.)" : `${plural(streakWeeks, "Tydzień", "Tygodnie", "Tygodni")} z rzędu`}
+          </dt>
+          <dd>
+            <CountUp
+              value={streakWeeks}
+              format={(n) => String(Math.round(n))}
+            />
+          </dd>
+        </div>
+        {lastWeight && (
+          <div>
+            <dt>Waga · {fmtDay(lastWeight.date)}</dt>
+            <dd>
+              {nf1.format(lastWeight.weight!)}
+              <small> kg</small>
+            </dd>
+          </div>
+        )}
+      </dl>
+    </section>
+  );
   return (
     <div className="ath-home fade">
       {(() => {
@@ -1419,6 +1464,9 @@ function TodayTab({
         <p className="muted first-cap">{fmtLong(today)}</p>
         <NotifBell client={client} onGo={(go) => window.dispatchEvent(new CustomEvent(ATH_GO, { detail: go }))} />
       </header>
+
+      {/* po dzisiejszym treningu tydzień jest na górze: widać, że odcinek się domknął */}
+      {trainedToday && weekCard}
 
       {liveMarkActive(client.liveBy) && (
         <div className="live-by-trainer" role="status">
@@ -1947,57 +1995,7 @@ function TodayTab({
         </section>
       )}
 
-      <section
-        className="acard ath-week"
-        id="ath-week"
-        aria-label="Ten tydzień"
-      >
-        <ol className="wk-strip">
-          {strip.map((d) => (
-            <li
-              key={d.date}
-              className={`wk-day ${d.state} ${d.today ? "is-today" : ""}`}
-              aria-label={`${fmtLong(d.date)}: ${d.state === "done" ? "trening zrobiony" : d.state === "planned" ? "zaplanowany" : "odpoczynek"}${d.today ? " (dziś)" : ""}`}
-            >
-              <span className="wk-dow" aria-hidden>
-                {d.label}
-              </span>
-              <i className="wk-mark" aria-hidden>
-                {d.state === "done" && <Icon name="check" size={14} />}
-              </i>
-            </li>
-          ))}
-        </ol>
-        <dl className="ath-stats">
-          <div>
-            <dt>W tym tygodniu</dt>
-            <dd className={thisWeek >= goal ? "ok-text" : ""}>
-              {thisWeek}
-              <small>/{goal}</small>
-            </dd>
-          </div>
-          <div>
-            <dt>
-              {planStreak ? "Seria z planem (tyg.)" : `${plural(streakWeeks, "Tydzień", "Tygodnie", "Tygodni")} z rzędu`}
-            </dt>
-            <dd>
-              <CountUp
-                value={streakWeeks}
-                format={(n) => String(Math.round(n))}
-              />
-            </dd>
-          </div>
-          {lastWeight && (
-            <div>
-              <dt>Waga · {fmtDay(lastWeight.date)}</dt>
-              <dd>
-                {nf1.format(lastWeight.weight!)}
-                <small> kg</small>
-              </dd>
-            </div>
-          )}
-        </dl>
-      </section>
+      {!trainedToday && weekCard}
 
       {/* prostszy „Dziś”: trening zawsze pierwszy, karty informacyjne pod nim, reszta w zwiniętych wierszach */}
       {!run && <SundayCard client={client} />}

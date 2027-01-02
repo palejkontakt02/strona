@@ -2,7 +2,7 @@ import { PairChip } from './PairView';
 import { AnnQuick, AnnTag, useAnnouncements } from './ChatAnnouncements';
 import { MoveApptBar } from './MoveAppt';
 import { ChatExtras, QuickAnswers } from '../athlete/b5/ChatExtras';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Client, CoachReply, MsgMedia, MsgRef, TrainingSession } from '../domain';
 import { put } from '../data/db';
 import { chatMediaUrl, deleteChatMedia, saveChatMedia } from '../data/chatMedia';
@@ -10,7 +10,7 @@ import { pushStatus } from '../data/push';
 import { useStore } from '../data/store';
 import { fmtDay, uid } from '../format';
 import { todayISO } from '../lib/dates';
-import { athleteUnread, byDay, chatThread, dayLabel, REACTIONS, trainerUnread, type ChatMsg } from '../lib/comms';
+import { athleteUnread, byDay, chatThread, dayLabel, trainerUnread, type ChatMsg } from '../lib/comms';
 import { fmtClock, mediaLabel, refText, splitLinks, splitStamps, videoOf } from '../lib/chat';
 import { SessionSheet } from '../athlete/History';
 import { Sheet } from './Sheet';
@@ -23,9 +23,12 @@ import { useCan } from '../data/access';
 import { useOwnApp } from '../athlete/ownApp';
 import { editLeft } from '../lib/chatOps';
 import { useScheduled } from '../data/scheduled';
-import { copyText, EditedNote, EditedText, LaterSheet, MsgMenu, ScheduledBubbles, ScheduleSheet, TaskSheet, talkText, useNow, type MenuItem } from './ChatLater';
+import { copyText, EditedNote, EditedText, LaterSheet, ScheduledBubbles, ScheduleSheet, TaskSheet, talkText, useNow, type MenuItem } from './ChatLater';
 import { TrainerTalkSheet } from './TalkList';
 import { useLongPress } from './useLongPress';
+import { flyFrom, MsgHold, MsgStateLine, ReactBadge } from './ChatMotion';
+import { msgState } from '../lib/chatState';
+import { addVisitNote } from '../lib/visitNote';
 
 /* ---------- „przeczytane” po stronie podopiecznego (na tym urządzeniu) ---------- */
 
@@ -321,7 +324,9 @@ export function useSendMessage(client: Client, asCoach: boolean) {
  * - `full` — rozmowa na całą wysokość (zakładka „Trener”): przewija się strona, pole wpisywania przyklejone na dole.
  */
 export function Chat({ client, side, asTrainer, onOpenSession, full, focusMsg }: { /** Przewiń do tej wiadomości i podświetl ją (z „Obiecane”). */ focusMsg?: string; client: Client; side: 'client' | 'coach'; asTrainer?: boolean; onOpenSession?: (sessionId: string, exIndex?: number) => void; full?: boolean }) {
-  const { db, apply, ask, toast, cloud, chatOp } = useStore();
+  const { db, latestDb, apply, ask, toast, cloud, chatOp, unsent, waiting, rejected } = useStore();
+  // wiadomości podopiecznego czekają w kolejce wywołań, której `unsent` nie obejmuje
+  const queued = useMemo(() => new Set([...unsent, ...waiting.map((w) => w.key)]), [unsent, waiting]);
   // współpracownik: wiadomości tylko do podglądu (sekcja 49) — bez pola odpowiedzi
   const readOnly = useCan().staff;
   const [text, setText] = useState('');
@@ -343,7 +348,10 @@ export function Chat({ client, side, asTrainer, onOpenSession, full, focusMsg }:
   const [shown, setShown] = useState<TrainingSession | null>(null);
   // runda 7: poprawianie wysłanej, menu wiadomości, wysyłka później (ChatLater.tsx)
   const [editing, setEditing] = useState<ChatMsg | null>(null);
-  const [menu, setMenu] = useState<ChatMsg | null>(null);
+  const [menuAt, setMenuAt] = useState<{ m: ChatMsg; at: DOMRect | null } | null>(null);
+  /** Przytrzymany dymek (albo przycisk „…” przy nim): menu otwiera się w miejscu wiadomości. */
+  const setMenu = (m: ChatMsg | null, el?: Element | null) => setMenuAt(m && { m, at: el?.closest('.chat-row')?.querySelector('.chat-bubble')?.getBoundingClientRect() ?? null });
+  const menu = menuAt?.m ?? null;
   const [extra, setExtra] = useState<{ kind: 'later' | 'task' | 'talk'; m: ChatMsg } | null>(null);
   const [scheduling, setScheduling] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
@@ -375,9 +383,8 @@ export function Chat({ client, side, asTrainer, onOpenSession, full, focusMsg }:
           return thread.find((m) => m.from === 'coach' && m.at > s)?.id;
         })()
       : undefined;
-  // „Przeczytane” pod ostatnią wiadomością podopiecznego (trener ją otworzył)
-  const lastClientMsg = [...thread].reverse().find((m) => m.from === 'client');
-  const lastIsClient = thread[thread.length - 1]?.from === 'client';
+  // stan pod ostatnią wiadomością, gdy jest moja: wysłana, czeka w telefonie, przeczytana (lib/chatState.ts)
+  const lastMsg = thread[thread.length - 1];
 
   const setDraftSafe = (d: Draft | null) =>
     setDraft((cur) => {
@@ -400,6 +407,13 @@ export function Chat({ client, side, asTrainer, onOpenSession, full, focusMsg }:
       if (el) el.scrollTop = el.scrollHeight;
     }
   }, [last, full, sched.list.length]);
+
+  // moja nowa wiadomość płynie z pola na swoje miejsce
+  const field = useRef<DOMRect | null>(null);
+  useLayoutEffect(() => {
+    if (field.current && last) flyFrom(logRef.current, last, field.current);
+    field.current = null;
+  }, [last]);
 
   // z „Obiecane”: dokładnie ta wiadomość, na chwilę podświetlona
   useEffect(() => {
@@ -469,6 +483,7 @@ export function Chat({ client, side, asTrainer, onOpenSession, full, focusMsg }:
       return;
     }
     setBusy(true);
+    if (!draft) field.current = areaRef.current?.getBoundingClientRect() ?? null;
     const replyVideo = reply && videoOf(reply) ? reply.id : undefined;
     const ok = await send(text, {
       draft,
@@ -484,6 +499,7 @@ export function Chat({ client, side, asTrainer, onOpenSession, full, focusMsg }:
       setDraftSafe(null);
       setReply(null);
     }
+    field.current = null;
     setBusy(false);
   };
   /** Reakcja trenera na wiadomość podopiecznego: drugie dotknięcie tej samej ją zdejmuje; wiadomość liczy się jako przeczytana. */
@@ -499,6 +515,12 @@ export function Chat({ client, side, asTrainer, onOpenSession, full, focusMsg }:
     );
     if (ok && fromCoach) m.media?.forEach((x) => void deleteChatMedia(x));
   };
+  /** „Dodaj do notatek”: prywatna notatka w karcie (jak „Notatka” pod „+”). */
+  const toNotes = async (m: ChatMsg) => {
+    setMenu(null);
+    const n = addVisitNote(latestDb(), client.id, `${m.from === 'client' ? first : 'Ja'}: ${m.text}`, uid(), today);
+    if (await apply([put('trainer_notes', n.item)])) toast('Dodane do notatek z wizyt w karcie.', { label: 'Cofnij', run: () => void apply([put('trainer_notes', n.undo(latestDb()))], 'Notatka usunięta.') });
+  };
   const startEdit = (m: ChatMsg) => {
     setMenu(null);
     setReply(null);
@@ -511,10 +533,18 @@ export function Chat({ client, side, asTrainer, onOpenSession, full, focusMsg }:
   const menuItems = (m: ChatMsg): MenuItem[] => {
     const own = mine(m.from);
     const open = (kind: 'later' | 'task' | 'talk') => () => (setMenu(null), setExtra({ kind, m }));
+    // odpowiedź z cytatem zapisuje się tylko u trenera (i przy treningu); w innym razie samo pole
+    const answer = () => {
+      setMenu(null);
+      if (writeAsCoach || m.ref) setReply(m);
+      requestAnimationFrame(() => areaRef.current?.focus());
+    };
     return [
+      ...(!own && !readOnly ? [{ key: 'reply', label: 'Odpowiedz', icon: 'chat', run: answer }] : []),
       ...(canEdit && own && editLeft(m) > 0 ? [{ key: 'edit', label: 'Popraw tekst', ring: 1, run: () => startEdit(m) }] : []),
       ...(coachTools && !own ? [{ key: 'later', label: 'Odpisz później', hint: 'wróci na górę skrzynki', icon: 'timer', run: open('later') }] : []),
       ...(coachTools ? [{ key: 'task', label: 'Zrób z tego zadanie', hint: 'trafi do „Obiecane” na Pulpicie', icon: 'check', run: open('task') }] : []),
+      ...(coachTools ? [{ key: 'note', label: 'Dodaj do notatek', icon: 'edit', run: () => void toNotes(m) }] : []),
       ...(coachTools ? [{ key: 'talk', label: 'Omów na treningu', icon: 'clipboard', run: open('talk') }] : []),
       ...(m.textAuto ? [] : [{ key: 'copy', label: 'Kopiuj', icon: 'copy', run: () => (setMenu(null), void copyText(m.text).then((ok) => toast(ok ? 'Skopiowane.' : 'Ta przeglądarka nie pozwala kopiować.'))) }]),
       ...(coachTools ? [{ key: 'del', label: 'Usuń', icon: 'trash', danger: true, run: () => (setMenu(null), void remove(m)) }] : []),
@@ -601,8 +631,8 @@ export function Chat({ client, side, asTrainer, onOpenSession, full, focusMsg }:
                         <span>Nowe</span>
                       </div>
                     )}
-                    <div className={`chat-row ${mine(m.from) ? 'me' : 'them'} ${m.from === 'client' && !m.read && coachView ? 'unread' : ''}`}>
-                      <Bubble media={!!m.media?.length} onHold={coachTools || canEdit ? () => setMenu(m) : undefined}>
+                    <div className={`chat-row ${mine(m.from) ? 'me' : 'them'} ${m.from === 'client' && !m.read && coachView ? 'unread' : ''} ${m.react ? 'has-react' : ''}`}>
+                      <Bubble media={!!m.media?.length} onHold={readOnly ? undefined : (el) => setMenu(m, el)}>
                         <span className="sr-only">{who(m.from)}: </span>
                         {m.urgent && <span className="chat-urgent">Pilne</span>}
                         {m.group && <AnnTag group={m.group} />}
@@ -622,6 +652,7 @@ export function Chat({ client, side, asTrainer, onOpenSession, full, focusMsg }:
                           {coachView && m.auto && <span className="chat-auto" title="Wysłana automatycznie (reguła z Ustawień)">automatyczna · </span>}
                           {time(m.at)}
                         </time>
+                        {m.react && <ReactBadge value={m.react} label={writeAsCoach ? 'Twoja reakcja' : 'Trener zareagował'} onClick={writeAsCoach && !readOnly ? (e) => setMenu(m, e.currentTarget) : undefined} />}
                       </Bubble>
                       {canReply && !readOnly && (
                         <button type="button" className="chat-act" aria-label="Odpowiedz na tę wiadomość" title={videoOf(m) && writeAsCoach ? 'Odpowiedz. Możesz wstawić czas z nagrania' : 'Odpowiedz'} onClick={() => (setReply(m), areaRef.current?.focus())}>
@@ -629,7 +660,7 @@ export function Chat({ client, side, asTrainer, onOpenSession, full, focusMsg }:
                         </button>
                       )}
                       {coachTools ? (
-                        <button type="button" className="chat-act chat-more" aria-label="Więcej: wiadomość" title="Popraw, zadanie, usuń i inne" aria-haspopup="dialog" onClick={() => setMenu(m)}>
+                        <button type="button" className="chat-act chat-more" aria-label="Więcej: wiadomość" title="Popraw, zadanie, usuń i inne" aria-haspopup="dialog" onClick={(e) => setMenu(m, e.currentTarget)}>
                           <Icon name="more" size={16} />
                         </button>
                       ) : (
@@ -637,23 +668,7 @@ export function Chat({ client, side, asTrainer, onOpenSession, full, focusMsg }:
                       )}
                     </div>
                     <EditedNote m={m} mine={mine(m.from)} />
-                    {m.from === 'client' &&
-                      (writeAsCoach && !readOnly ? (
-                        <div className={`chat-reacts ${mine(m.from) ? 'me' : 'them'}`} role="group" aria-label="Reakcja na wiadomość">
-                          {REACTIONS.map((e) => (
-                            <button key={e} type="button" className={`chat-react${m.react === e ? ' on' : ''}`} aria-pressed={m.react === e} aria-label={`Reakcja ${e}`} onClick={() => react(m, e)}>
-                              {e}
-                            </button>
-                          ))}
-                        </div>
-                      ) : (
-                        m.react && (
-                          <p className="chat-reacted" aria-label={`Trener zareagował: ${m.react}`}>
-                            <span aria-hidden="true">{m.react}</span> trener
-                          </p>
-                        )
-                      ))}
-                    {!coachView && !asTrainer && lastIsClient && m.id === lastClientMsg?.id && m.read && <p className="chat-read">Przeczytane</p>}
+                    {lastMsg?.id === m.id && m.from === (writeAsCoach ? 'coach' : 'client') && !readOnly && <MsgStateLine state={msgState(m, writeAsCoach ? 'coach' : 'client', client.id, { busy: busy && !editing, unsent: queued, rejected })} />}
                   </div>
                 );
               })}
@@ -776,7 +791,7 @@ export function Chat({ client, side, asTrainer, onOpenSession, full, focusMsg }:
       )}
       {full && <div ref={endRef} className="chat-end" aria-hidden="true" />}
       {attach.ui}
-      {menu && <MsgMenu m={menu} mine={mine(menu.from)} items={menuItems(menu)} onClose={() => setMenu(null)} />}
+      {menu && <MsgHold m={menu} anchor={menuAt!.at} mine={mine(menu.from)} items={menuItems(menu)} onReact={writeAsCoach && !readOnly && menu.from === 'client' ? (v) => react(menu, v) : undefined} onClose={() => setMenu(null)} />}
       {extra?.kind === 'later' && <LaterSheet client={client} msg={extra.m} onClose={() => setExtra(null)} />}
       {extra?.kind === 'task' && <TaskSheet client={client} msg={extra.m} onClose={() => setExtra(null)} />}
       {extra?.kind === 'talk' && <TrainerTalkSheet client={client} initial={talkText(extra.m)} onClose={() => setExtra(null)} />}
@@ -800,10 +815,11 @@ export function Chat({ client, side, asTrainer, onOpenSession, full, focusMsg }:
 }
 
 /** Dymek; przytrzymanie otwiera menu wiadomości. */
-function Bubble({ media, onHold, children }: { media: boolean; onHold?: () => void; children: ReactNode }) {
-  const hold = useLongPress(onHold);
+function Bubble({ media, onHold, children }: { media: boolean; onHold?: (el: Element | null) => void; children: ReactNode }) {
+  const el = useRef<HTMLDivElement>(null);
+  const hold = useLongPress(onHold && (() => onHold(el.current)));
   return (
-    <div className={`chat-bubble${media ? ' has-media' : ''}${onHold ? ' can-hold' : ''}`} {...hold}>
+    <div ref={el} className={`chat-bubble${media ? ' has-media' : ''}${onHold ? ' can-hold' : ''}`} {...hold}>
       {children}
     </div>
   );
