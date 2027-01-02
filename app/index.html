@@ -6,18 +6,107 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#f3f3f3">
 <title>Fitowa</title>
+<style>
+/* 243: ekran startowy. Sztanga z sześciu talerzy składa się w napis. Poza #root, tylko transform i opacity, nie łapie dotyku. */
+#start{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;justify-content:center;align-items:center;overflow:hidden;background:var(--sb);color:var(--sc);pointer-events:none;transition:opacity .16s ease;--sb:#f2f2f0;--sc:#0d0d0d;--se:cubic-bezier(.2,.8,.2,1)}
+#start.ciemny{--sb:#0d0d0d;--sc:#f2f2f0}
+#start.koniec{opacity:0}
+#start .bell{position:relative;display:flex;justify-content:center;align-items:center;gap:1px;height:120px;padding-left:22px}
+#start em{display:block;font:800 min(82px,21vw)/120px 'Sofia Sans Extra Condensed','Arial Narrow',system-ui,sans-serif;animation:s-em .4s calc(1s + var(--o)*.12s) var(--se) both}
+#start .bell span{position:relative;display:block}
+#start .bell span::before{content:"";position:absolute;left:50%;top:50%;width:15px;height:var(--h);margin:calc(var(--h)/-2) 0 0 -7.5px;border-radius:7px;background:var(--sc);animation:s-plt .85s calc(.35s + var(--o)*.12s) var(--se) both}
+#start .mk{position:absolute;left:-4px;top:50%;width:16px;height:52px;margin-top:-27px;border-radius:5px;background:#ff5a1f;animation:s-mk .45s 1.25s var(--se) both}
+#start .rod{position:absolute;left:0;right:0;top:50%;height:6px;margin-top:-3px;border-radius:9px;background:var(--sc);animation:s-rod 1.3s .1s var(--se) both}
+#start .hi{position:absolute;left:16px;right:16px;bottom:calc(34px + env(safe-area-inset-bottom));text-align:center;font:600 15px/1.4 Inter,system-ui,sans-serif;animation:s-hi .5s 1.6s ease-out both}
+#start .blad{pointer-events:auto;max-width:300px;padding:0 16px;text-align:center;font:500 16px/1.45 Inter,system-ui,sans-serif}
+#start .blad button{display:block;min-height:48px;margin:16px auto 0;padding:0 26px;border:0;border-radius:999px;background:var(--sc);color:var(--sb);font:600 16px Inter,system-ui,sans-serif}
+@keyframes s-rod{0%{opacity:1;transform:scaleX(0)}28%,76%{opacity:1;transform:none}100%{opacity:0;transform:scaleX(.5)}}
+@keyframes s-plt{0%{opacity:0;transform:translateX(calc(var(--d)*150px + var(--x)))}20%{opacity:1}50%,72%{opacity:1;transform:translateX(var(--x))}100%{opacity:0;transform:scale(1.5,.55)}}
+@keyframes s-em{from{opacity:0;transform:scaleX(.35)}}
+@keyframes s-mk{from{opacity:0;transform:scaleY(0)}}
+@keyframes s-hi{from{opacity:0}}
+</style>
 <link rel="icon" href="/app/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="/app/icon-180.png">
 <link rel="manifest" href="/app/manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <script type="module" crossorigin src="/app/assets/index-B4786KN2.js"></script>
+  <script type="module" crossorigin src="/app/assets/index-C6pmnvmi.js"></script>
   <link rel="modulepreload" crossorigin href="/app/assets/react-SIwY82C9.js">
   <link rel="modulepreload" crossorigin href="/app/assets/supabase-MbRB0llW.js">
-  <link rel="stylesheet" crossorigin href="/app/assets/index-BiY_uAhy.css">
+  <link rel="stylesheet" crossorigin href="/app/assets/index-Pp-TumDW.css">
 </head>
 <body>
 <div id="root"></div>
+<script>
+/* 243: pokazuje się tylko przy zimnym starcie (nowa karta albo zamknięta wcześniej aplikacja), nigdy po odświeżeniu, z powiadomienia
+   ani skrótu (adres z parametrem), w trybie pokazowym i przy „ogranicz ruch”. Znika od razu, gdy aplikacja ma co pokazać. */
+(function () {
+  var root = document.getElementById('root'), box = null, seen = null, t0 = Date.now(), timers = [];
+  function get(s, k) { try { return window[s].getItem(k); } catch (e) { return null; } }
+  function full() { return !!root.firstElementChild && !root.querySelector('.r5-splash,.r5-boot'); }
+  function make() {
+    if (box) return box;
+    box = document.createElement('div');
+    box.id = 'start';
+    var pal = get('localStorage', 'fitowa-palette2') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'mono' : 'biel');
+    if (pal === 'mono' || (get('localStorage', 'fitowa-style') === 'lookbook' && /^(kobalt|morski|grafit|fiolet)$/.test(pal))) box.className = 'ciemny';
+    document.body.appendChild(box);
+    return box;
+  }
+  function end() {
+    timers.forEach(clearTimeout);
+    if (seen) seen.disconnect();
+    seen = null;
+    if (!box) return;
+    var b = box;
+    box = null;
+    b.classList.add('koniec');
+    setTimeout(function () { b.remove(); }, 180);
+  }
+  function look() { if (full()) end(); }
+  function fail(text) {
+    if (root.firstElementChild) return end();
+    var b = make(), p = document.createElement('div'), k = document.createElement('button');
+    p.className = 'blad';
+    p.setAttribute('role', 'alert');
+    p.textContent = text;
+    k.type = 'button';
+    k.textContent = 'Odśwież';
+    k.onclick = function () { location.reload(); };
+    p.appendChild(k);
+    b.textContent = '';
+    b.appendChild(p);
+  }
+  seen = new MutationObserver(look);
+  seen.observe(root, { childList: true, subtree: true });
+  window.addEventListener('error', function (e) {
+    var el = e.target;
+    if (root.firstElementChild || (el && el !== window && el.tagName !== 'SCRIPT')) return;
+    fail('Nie udało się wczytać aplikacji. Sprawdź internet i spróbuj jeszcze raz.');
+  }, true);
+  timers.push(setTimeout(function () { if (!root.firstElementChild) fail('Wczytywanie trwa dłużej niż zwykle. Sprawdź internet.'); }, 15000));
+
+  var nav = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0]) || {};
+  var cold = !get('sessionStorage', 'fitowa-start');
+  try { sessionStorage.setItem('fitowa-start', '1'); } catch (e) { cold = false; }
+  if (!cold || (nav.type && nav.type !== 'navigate') || location.search || location.hash || document.visibilityState !== 'visible' || get('sessionStorage', 'fitowa-pokaz') || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (location.hash === '#p') history.replaceState(history.state, '', location.pathname);
+    return;
+  }
+  var b = make();
+  b.setAttribute('aria-hidden', 'true');
+  b.innerHTML = '<div class="bell"><i class="rod"></i><i class="mk"></i>' + [['F', -1, 2, 58, -22], ['I', -1, 1, 82, -24], ['T', -1, 0, 104, -27], ['O', 1, 0, 104, 46], ['W', 1, 1, 82, 23], ['A', 1, 2, 58, 2]].map(function (x) {
+    return '<span style="--d:' + x[1] + ';--o:' + x[2] + ';--h:' + x[3] + 'px;--x:' + x[4] + 'px"><em>' + x[0] + '</em></span>';
+  }).join('') + '</div><div class="hi"></div>';
+  var name = get('localStorage', 'fitowa-imie'), h = new Date().getHours();
+  b.lastChild.textContent = (h >= 18 || h < 4 ? 'Dobry wieczór' : 'Dzień dobry') + (name ? ', ' + name.slice(0, 24) : '');
+  /* napis gotowy, a dane jeszcze idą: odsłoń szkielet. Gdy nie ma nawet szkieletu, zostaje sam napis zamiast białej strony. */
+  (function wait() {
+    timers.push(setTimeout(function () { if (root.firstElementChild) end(); else wait(); }, Math.max(100, 2300 - (Date.now() - t0))));
+  })();
+})();
+</script>
 </body>
 </html>
