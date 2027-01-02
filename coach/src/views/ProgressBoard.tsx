@@ -3,7 +3,7 @@
  * z 4 tygodni, z gotową propozycją lżejszego tygodnia) i wejście do panelu „Jak komu idzie” (146: wszyscy
  * podopieczni w jednej tabeli z jednym sygnałem i następnym krokiem). Liczenie: lib/overload.ts, lib/progressTrend.ts.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Client } from '../domain';
 import { useSendMessage } from '../components/Chat';
 import { LighterWeekModal } from '../components/LighterWeek';
@@ -13,7 +13,8 @@ import { put } from '../data/db';
 import { plansOf, sessionsOf } from '../data/ops';
 import { useStore } from '../data/store';
 import { fmtDay, plural } from '../format';
-import { todayISO } from '../lib/dates';
+import { addDays, todayISO } from '../lib/dates';
+import { mainLiftRow, sinceMonth } from '../lib/liftAnswer';
 import { weekIndexAt, type LighterMode } from '../lib/lighterWeek';
 import { currentPlan } from '../lib/plan';
 import { lighterEstimate, overload, OVERLOAD_DEFAULT, OVERLOAD_STEPS, overloadKey, type Overload } from '../lib/overload';
@@ -24,6 +25,7 @@ import { useNav } from '../nav';
 import { RangePick, Spark } from '../athlete/progress/parts';
 import { progressDataOf } from '../athlete/progress/useProgress';
 import '../styles/postep-trener.css';
+import '../styles/wykres-odpowiedz.css';
 
 const TH_KEY = 'fitowa-overload-threshold';
 const nf0 = (v: number) => Math.round(v).toLocaleString('pl-PL');
@@ -41,6 +43,7 @@ function loadThreshold(): number {
 
 export function ProgressDashCard() {
   const { db } = useStore();
+  const { openClient } = useNav();
   const readOnly = useCan().staff;
   const today = todayISO();
   const [threshold, setThresholdState] = useState(loadThreshold);
@@ -91,6 +94,7 @@ export function ProgressDashCard() {
           </span>
         )}
       </div>
+      <LiftList clients={clients} onOpen={(id) => openClient(id, 'Monitoring')} />
       {warns.map(({ client, o }) => (
         <OverloadWarn key={client.id} client={client} o={o} readOnly={readOnly} />
       ))}
@@ -106,6 +110,83 @@ export function ProgressDashCard() {
       </p>
       {board && <BoardModal onClose={() => setBoard(false)} />}
     </Card>
+  );
+}
+
+/* ---------- 233: siła wszystkich w jednej liście, każda linia kończy się odpowiedzią ---------- */
+
+function LiftList({ clients, onOpen }: { clients: Client[]; onOpen: (id: string) => void }) {
+  const { db } = useStore();
+  const today = todayISO();
+  const from = addDays(today, -70);
+  const [all, setAll] = useState(false);
+  const rows = useMemo(
+    () =>
+      clients
+        .flatMap((client) => {
+          const row = mainLiftRow(sessionsOf(db, client.id), from, today);
+          return row ? [{ client, row }] : [];
+        })
+        .sort((a, b) => b.row.diff / b.row.first.load - a.row.diff / a.row.first.load),
+    [clients, db, from, today],
+  );
+  // linie rysują się jedna po drugiej, gdy lista jest na ekranie
+  const box = useRef<HTMLDivElement>(null);
+  const [go, setGo] = useState(false);
+  const any = rows.length > 0;
+  useEffect(() => {
+    const el = box.current;
+    if (!el || go) return;
+    if (typeof IntersectionObserver === 'undefined') return setGo(true);
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && (setGo(true), io.disconnect()), { threshold: 0.25 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [go, any]);
+  if (!any) return null;
+  const LIMIT = 4;
+  return (
+    <div className={`ll ${go ? 'is-go' : ''}`} ref={box}>
+      <div className="ll-head">
+        <h4>Siła {sinceMonth(from)}</h4>
+        <span className="mp-pill">główne ćwiczenie</span>
+      </div>
+      <ul>
+        {(all ? rows : rows.slice(0, LIMIT)).map(({ client, row }, i) => (
+          <li key={client.id} style={{ ['--d' as string]: Math.min(i, 8) }}>
+            <button type="button" onClick={() => onOpen(client.id)} aria-label={`${client.name}, ${row.name}: ${row.load}, ${row.text}`}>
+              <Avatar name={client.name} size={34} />
+              <span className="ll-name">
+                <b>{client.name}</b>
+                <small>{row.name}</small>
+              </span>
+              <LiftLine pts={row.pts.map((p) => p.load)} record={row.record} />
+              <span className="ll-val">
+                <b>{row.load}</b>
+                <small>{row.text}</small>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {rows.length > LIMIT && (
+        <button type="button" className="btn btn-ghost btn-sm" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? 'Pokaż mniej' : `Pokaż wszystkich (${rows.length})`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function LiftLine({ pts, record }: { pts: number[]; record: boolean }) {
+  const min = Math.min(...pts);
+  const max = Math.max(...pts);
+  const X = (i: number) => 4 + (i * 210) / (pts.length - 1);
+  const Y = (v: number) => (max === min ? 20 : 34 - ((v - min) / (max - min)) * 27);
+  return (
+    <svg className={`ll-line ${record ? 'is-record' : ''}`} viewBox="0 0 220 40" aria-hidden="true">
+      <polyline pathLength={1} points={pts.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')} />
+      <circle cx={X(pts.length - 1)} cy={Y(pts[pts.length - 1])} r={4} />
+    </svg>
   );
 }
 

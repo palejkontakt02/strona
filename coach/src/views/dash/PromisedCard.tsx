@@ -9,7 +9,7 @@ import { useNav } from '../../nav';
 import { openInbox } from '../Inbox';
 import '../../styles/rozmowa.css';
 
-/** „Obiecane” pod dzisiejszymi wizytami: zadania zrobione z wiadomości (184). Dziś i zaległe; następne w „Później”. */
+/** „Obiecane” na osi dnia pod wizytami (230): zadania zrobione z wiadomości (184). Dziś i zaległe; następne w „Później”. */
 export function PromisedCard() {
   const { db, toast } = useStore();
   const { go } = useNav();
@@ -24,8 +24,8 @@ export function PromisedCard() {
     save(clientId, (tn) => ({ ...tn, promises: (tn.promises ?? []).flatMap((p) => (p.id === id ? (change(p) ?? []) : p)) }));
   const undone = ({ doneAt: _, ...p }: PromiseTask): PromiseTask => p;
   return (
-    <section className="card span-2 prom" aria-label="Obiecane">
-      <h3 className="rz-big">Obiecane</h3>
+    <section className="prom ax-prom" aria-label="Obiecane">
+      <h3>Obiecane</h3>
       {!list.length && <p className="muted small">Na dziś nic.</p>}
       <ul>
         {list.map(({ c, p, late }) => {

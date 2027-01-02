@@ -33,7 +33,7 @@ const since = (at: string, today: string) => {
   return d === today ? `od ${clock(time)}` : d === addDays(today, -1) ? 'od wczoraj' : `od ${d.slice(8)}.${d.slice(5, 7)}`;
 };
 
-/** Karta na Pulpicie: pojawia się po ostatniej wizycie (albo wieczorem), gdy jest co domknąć. */
+/** Koniec osi dnia na Pulpicie (230): pojawia się po ostatniej wizycie (albo wieczorem), gdy jest co domknąć. */
 export function CloseDayCard({ nowMin }: { nowMin: number }) {
   const { db } = useStore();
   const today = todayISO();
@@ -55,7 +55,7 @@ export function CloseDayCard({ nowMin }: { nowMin: number }) {
   const n = d.gaps.length;
   return (
     <>
-      <button type="button" className={`card cd-card ${n ? '' : 'is-closed'}`} onClick={() => setOpen(true)}>
+      <button type="button" className={`cd-card ax-close ${n ? '' : 'is-closed'}`} onClick={() => setOpen(true)}>
         <span className="cd-card-tx">
           <span className="muted small">{n ? 'Zamknij dzień' : 'Dzień zamknięty'}</span>
           <b>{n ? leftText(n) : d.next ? `${d.next.appt.date === addDays(today, 1) ? 'Jutro' : fmtLong(d.next.appt.date)} od ${clock(d.next.appt.time)}` : 'Nic nie czeka'}</b>

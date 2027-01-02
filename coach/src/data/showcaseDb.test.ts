@@ -6,7 +6,8 @@ import { showcaseDb, showcaseLeads, SHOWCASE_PROFILE } from './showcaseDb';
 const today = '2027-01-11';
 describe('tryb pokazowy', () => {
   const db = showcaseDb(today);
-  const text = JSON.stringify({ db: { ...db, library: [] }, leads: showcaseLeads(today), p: SHOWCASE_PROFILE });
+  // bez identyfikatorów: są losowe i czasem same układają się w „acl”
+  const text = JSON.stringify({ db: { ...db, library: [] }, leads: showcaseLeads(today), p: SHOWCASE_PROFILE }, (k, v) => (/^id$|Ids?$/.test(k) ? undefined : v));
   it('same przykładowe osoby, bez nazwisk z danych demo', () => {
     expect(db.clients.every((c) => /^\S+ Przykładow[ya]$/.test(c.name))).toBe(true);
     expect(new Set(db.clients.map((c) => c.name)).size).toBe(db.clients.length);

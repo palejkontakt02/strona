@@ -33,12 +33,12 @@ function Row({ icon, text, hint, onClick }: { icon: string; text: string; hint?:
 const sorted = (list: Client[]) => [...list].sort((a, b) => Number(a.status !== 'aktywny') - Number(b.status !== 'aktywny') || a.name.localeCompare(b.name, 'pl'));
 
 /** Arkusz „Dodaj”: `clientId` = otwarta karta podopiecznego (akcje od razu dla niego). */
-export function QuickAddSheet({ clientId, onClose, canPay = true, canAddClient = true }: { clientId?: string; onClose: () => void; canPay?: boolean; canAddClient?: boolean }) {
+export function QuickAddSheet({ clientId, onClose, canPay = true, canAddClient = true, note = false }: { /** Od razu pole notatki (bez menu). */ note?: boolean; clientId?: string; onClose: () => void; canPay?: boolean; canAddClient?: boolean }) {
   const { db, latestDb, apply, toast } = useStore();
   const { openModal } = useNav();
   const ctx = clientById(db, clientId);
   const first = ctx?.name.split(' ')[0];
-  const [stage, setStage] = useState<Stage>('menu');
+  const [stage, setStage] = useState<Stage>(note ? 'note' : 'menu');
   const [who, setWho] = useState(clientId ?? '');
   const [text, setText] = useState('');
   const busy = useRef(false);
@@ -101,8 +101,8 @@ export function QuickAddSheet({ clientId, onClose, canPay = true, canAddClient =
             <textarea className="input" rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder="np. plecy ok po masażu, bark bez bólu" aria-label="Treść notatki" autoFocus />
           </label>
           <div className="pt-actions">
-            <button type="button" className="btn btn-ghost" onClick={() => setStage('menu')}>
-              Wróć
+            <button type="button" className="btn btn-ghost" onClick={() => (note ? onClose() : setStage('menu'))}>
+              {note ? 'Anuluj' : 'Wróć'}
             </button>
             <button type="button" className="btn btn-primary" onClick={() => void saveNote()}>
               Zapisz notatkę
@@ -134,16 +134,19 @@ export function QuickAddSheet({ clientId, onClose, canPay = true, canAddClient =
 export function ClientActionsSheet({ client, onClose, canPay = true }: { client: Client; onClose: () => void; canPay?: boolean }) {
   const { db } = useStore();
   const { go, openModal, openClient, startLive } = useNav();
+  const [note, setNote] = useState(false);
   const plan = plansOf(db, client.id).find((p) => p.active && !p.extra && !p.parallel);
   const run = (fn: () => void) => {
     onClose();
     window.setTimeout(fn, 0);
   };
+  if (note) return <QuickAddSheet clientId={client.id} note onClose={onClose} />;
   return (
     <Sheet label={`Szybkie akcje: ${client.name}`} onClose={onClose}>
       <strong className="pl-sheet-title">{client.name}</strong>
       <div className="pl-sheet-list">
         <Row icon="chat" text="Wiadomość" onClick={() => run(() => openInbox(go, { clientId: client.id }))} />
+        <Row icon="edit" text="Notatka" hint="prywatna, widzisz ją tylko Ty" onClick={() => setNote(true)} />
         <Row icon="calendar" text="Umów wizytę" onClick={() => run(() => openModal({ kind: 'appt', clientId: client.id }))} />
         {canPay && <Row icon="money" text="Zapisz wpłatę" onClick={() => run(() => openModal({ kind: 'payment', clientId: client.id, type: 'pojedyncza' }))} />}
         <Row icon="clipboard" text="Otwórz plan" hint={plan ? plan.name : 'brak aktywnego planu'} onClick={() => run(() => openClient(client.id, 'Plan'))} />

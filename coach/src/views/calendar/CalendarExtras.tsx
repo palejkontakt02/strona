@@ -124,13 +124,13 @@ export function CalendarExtras({ ws, anchor, canEdit }: { ws: ISODate; anchor: I
 
 /* ---------- 34: przerwy i czas prywatny ---------- */
 
-function BlockModal({ date, edit, onClose }: { date: ISODate; edit?: TimeBlock; onClose: () => void }) {
+export function BlockModal({ date, edit, span, onClose }: { date: ISODate; edit?: TimeBlock; /** Nowa blokada z gotowymi godzinami (wolne okno z osi dnia). */ span?: { from: string; to: string }; onClose: () => void }) {
   const { toast, db } = useStore();
   const { profile, save } = useTrainerProfile();
   const [kind, setKind] = useState<BlockKind>('Przerwa');
   const [day, setDay] = useState(date);
-  const [from, setFrom] = useState('13:00');
-  const [to, setTo] = useState('14:00');
+  const [from, setFrom] = useState(span?.from ?? '13:00');
+  const [to, setTo] = useState(span?.to ?? '14:00');
   const [rep, setRep] = useState<'one' | 'work' | 'pick'>('one');
   const [days, setDays] = useState<number[]>([]);
   const blocks = profile.blocks ?? [];

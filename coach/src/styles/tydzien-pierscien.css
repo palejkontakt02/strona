@@ -1,0 +1,37 @@
+/* 224. Pierścień tygodnia: odcinek na każdy trening, po ostatnim pełny krąg. */
+.tr224 { display: grid; gap: var(--space-4); min-width: 0; }
+.tr224-ring { position: relative; width: min(260px, 100%); aspect-ratio: 1; margin: 0 auto; }
+.tr224-ring svg { display: block; width: 100%; height: 100%; fill: none; }
+.tr224-ring circle { stroke: var(--color-text); stroke-width: 18; stroke-linecap: round; }
+.tr224-ring .tr224-track { stroke: var(--color-surface-2); }
+.tr224-ring .tr224-miss { stroke: var(--sky, #1f6fff); stroke-width: 3; }
+.tr224-mid { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 4px; }
+.tr224-num { display: flex; align-items: baseline; gap: 8px; height: 88px; font-family: var(--font-brand, var(--font-display)); font-weight: 900; font-size: 104px; line-height: 88px; font-variant-numeric: tabular-nums; }
+.tr224-num small { font-size: 30px; font-weight: 800; }
+.tr224-roll { display: block; height: 88px; overflow: hidden; }
+.tr224-roll i { display: block; height: 88px; font-style: normal; }
+.tr224-sub { font-size: 14px; color: var(--color-neutral-400); }
+.tr224-days { display: flex; justify-content: space-between; list-style: none; margin: 0; padding: 0 6px; font-size: var(--fs-xs, 13px); color: var(--color-neutral-400); }
+.tr224-days li { display: grid; justify-items: center; gap: 5px; }
+.tr224-days li.is-today { color: var(--color-text); font-weight: 700; }
+.tr224-days li::after { content: ''; width: 16px; height: 4px; border-radius: 4px; }
+.tr224-days li.done::after { background: var(--color-text); }
+.tr224-days li.planned::after { height: 3px; background: var(--sky, #1f6fff); }
+.tr224-next { display: flex; align-items: center; gap: 12px; margin: 0; padding: 14px 4px 2px; border-top: 1px solid var(--color-divider); line-height: 1.35; }
+.tr224-next > i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--sky, #1f6fff); }
+.tr224-next > span > span { display: block; font-size: 14px; color: var(--color-neutral-400); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .tr224.is-play .tr224-arc.is-new { animation: tr224-arc 0.8s calc(0.5s + var(--d) * 0.15s) var(--ease-out, ease-out) both; }
+  .tr224.is-play .tr224-full { animation: tr224-fade 0.35s 1.25s ease-out both; }
+  .tr224.is-play .tr224-roll > span { animation: tr224-roll 0.6s 0.85s var(--ease-out, ease-out) both; }
+  .tr224.is-play.is-closed .tr224-sub, .tr224.is-play .tr224-next { animation: tr224-rise 0.4s 1.35s var(--ease-out, ease-out) both; }
+  .tr224.is-play .tr224-days .is-today.done::after { animation: tr224-fade 0.3s 1.25s both; }
+}
+.tr224.is-play .tr224-roll > span { display: block; transform: translateY(-88px); }
+@keyframes tr224-arc { 0% { stroke-dashoffset: var(--dash); opacity: 0; } 6% { opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
+@keyframes tr224-fade { from { opacity: 0; } }
+@keyframes tr224-roll { from { transform: none; } }
+@keyframes tr224-rise { from { opacity: 0; transform: translateY(8px); } }
+.tr224-head { display: flex; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); font-size: 14px; font-weight: 600; color: var(--color-neutral-400); }
+.tr224-head > :first-child { color: var(--color-text); }

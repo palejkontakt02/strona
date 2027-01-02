@@ -3,7 +3,7 @@ import { useStore } from '../data/store';
 import { schedError, type Scheduled, type useScheduled } from '../data/scheduled';
 import type { Client } from '../domain';
 import { fmtDay, uid } from '../format';
-import { diffWords, editLeft, EDIT_MIN, TALK_LEN } from '../lib/chatOps';
+import { diffWords, EDIT_MIN, TALK_LEN } from '../lib/chatOps';
 import type { ChatMsg } from '../lib/comms';
 import { addDays, todayISO } from '../lib/dates';
 import { at, dueLabel, hm, laterOptions, laterState, morningDay, round5, taskDays, taskTitle } from '../lib/later';
@@ -38,7 +38,7 @@ export function useNow(ms: number, on = true): number {
 
 /* ---------- 181: menu wiadomości ---------- */
 
-const minutes = (n: number) => `jeszcze ${n} ${n === 1 ? 'minuta' : n >= 2 && n <= 4 ? 'minuty' : 'minut'}`;
+export const EDIT_LEFT_TEXT = (n: number) => `jeszcze ${n} ${n === 1 ? 'minuta' : n >= 2 && n <= 4 ? 'minuty' : 'minut'}`;
 
 export interface MenuItem {
   key: string;
@@ -50,37 +50,8 @@ export interface MenuItem {
   run: () => void;
 }
 
-export function MsgMenu({ m, mine, items, onClose }: { m: ChatMsg; mine: boolean; items: MenuItem[]; onClose: () => void }) {
-  const now = useNow(10_000);
-  const left = editLeft(m, now);
-  return (
-    <Sheet label="Wiadomość" onClose={onClose}>
-      <div className={`msgm${mine ? ' me' : ''}`}>
-        <div className="chat-bubble msgm-bub">
-          <p>{m.text.length > 220 ? `${m.text.slice(0, 219)}…` : m.text}</p>
-        </div>
-        <ul className="msgm-list">
-          {items
-            .filter((x) => x.ring == null || left > 0)
-            .map((x) => (
-              <li key={x.key}>
-                <button type="button" className={`msgm-row${x.ring != null ? ' is-edit' : ''}${x.danger ? ' danger' : ''}`} onClick={x.run}>
-                  <span>
-                    {x.label}
-                    {(x.ring != null || x.hint) && <small>{x.ring != null ? minutes(left) : x.hint}</small>}
-                  </span>
-                  {x.ring != null ? <Ring left={left} /> : <Icon name={x.icon ?? 'chevR'} size={20} />}
-                </button>
-              </li>
-            ))}
-        </ul>
-      </div>
-    </Sheet>
-  );
-}
-
 /** Kółko z 15 części: ile minut zostało na poprawkę. */
-function Ring({ left }: { left: number }) {
+export function Ring({ left }: { left: number }) {
   return (
     <svg className="msgm-ring" viewBox="0 0 36 36" aria-hidden="true">
       <circle className="bg" cx="18" cy="18" r="14" />

@@ -1,0 +1,92 @@
+/* 230. Dzień trenera jako jedna oś. Godzina ma stałą wysokość; kreska: za Tobą kolor tekstu, przed Tobą błękit. */
+.ax-card { min-width: 0; }
+.ax-head { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--space-4); margin-bottom: 14px; }
+.ax-card .ax-head > h3 { margin: 0; font-family: var(--font-brand, var(--font-display)); font-weight: 900; text-transform: uppercase; font-size: 44px; line-height: 0.9; letter-spacing: -0.01em; }
+.ax-head p { margin: 0; text-align: right; font-size: 14px; line-height: 1.35; color: var(--color-neutral-400); font-variant-numeric: tabular-nums; }
+.ax-head p b { display: block; color: var(--color-text); }
+.ax { position: relative; --ax-line: 64.5px; }
+.ax-line { position: relative; list-style: none; margin: 0; padding: 0; }
+.ax-line > li { position: absolute; margin: 0; }
+.ax-time { display: block; width: 50px; text-align: right; flex: none; font-family: var(--font-brand, var(--font-display)); font-weight: 800; font-size: 19px; line-height: 1; font-variant-numeric: tabular-nums; }
+.ax-tl { left: 0; }
+.ax-rail { left: 60px; width: 12px; border-radius: 6px; background: var(--color-surface-2); border-block: 1px solid var(--color-surface); box-sizing: border-box; }
+.ax-rail::before { content: ''; position: absolute; left: 4.5px; width: 3px; top: 2px; bottom: 2px; border-radius: 3px; background: var(--sky, #1f6fff); }
+.ax-done { left: var(--ax-line); width: 3px; top: 0; border-radius: 3px; background: var(--color-text); transform-origin: 0 0; pointer-events: none; }
+
+.ax-gap { left: 0; right: 0; display: flex; align-items: center; font-size: 13px; color: var(--color-neutral-400); }
+.ax-gap::before { content: ''; position: absolute; left: 65px; top: 6px; bottom: 6px; border-left: 2px dotted var(--color-neutral-400); opacity: 0.55; }
+.ax-gap > span { margin-left: 82px; }
+.ax-gap > button { position: absolute; inset: 0 0 0 76px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px 0 6px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ax-gap > button:hover { background: var(--color-surface-2); color: var(--color-text); }
+
+.ax-v.ax-v { overflow: hidden; border-radius: 10px; display: block; }
+.ax-v .swipe-front, .ax-v .ax-row { height: 100%; background: var(--color-surface); }
+.ax-row { display: flex; align-items: flex-start; gap: 2px; }
+.ax-main { flex: 1; align-self: stretch; min-width: 0; display: flex; flex-direction: column; justify-content: flex-start; gap: 1px; padding: 0 4px 2px 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.3; text-align: left; cursor: pointer; }
+.ax-main > b { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 15px; white-space: nowrap; }
+.ax-main > span { display: flex; gap: 6px; min-width: 0; font-size: 13px; color: var(--color-neutral-400); white-space: nowrap; }
+.ax-main em { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; font-style: normal; }
+.ax-main em.is-warn { color: var(--warn-fg, var(--color-warn)); font-weight: 600; }
+.ax-main .visit-kind-tag { margin: 0; }
+.ax-v.is-past .ax-main > b { color: var(--color-neutral-400); font-weight: 600; }
+.ax-v.is-tight .ax-main > span { display: none; }
+.ax-v.is-lane .ax-main > b > :not(:first-child) { display: none; }
+.ax-row .icon-btn, .ax-go { flex: none; width: 44px; height: 44px; }
+.ax-go { display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--color-text); color: var(--color-surface); cursor: pointer; }
+.ax-block { opacity: 0.75; }
+
+.ax-now { left: 0; top: 0; z-index: 2; height: 0; pointer-events: none; transition: transform 0.4s var(--ease-out, ease-out); }
+.ax-now .ax-time { position: absolute; top: -12px; }
+.ax-time.ax-now-t { padding: 2px 0 3px; }
+.ax-now-t { background: linear-gradient(var(--neo-o, #ff5a1f), var(--neo-o, #ff5a1f)) right bottom / 34px 2px no-repeat; }
+.ax-now-dot { flex: none; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; background: var(--neo-o, #ff5a1f); box-shadow: 0 0 0 3px var(--color-surface); }
+.ax-now .ax-now-dot { position: absolute; left: 59px; top: -7px; }
+
+.ax-edge { display: flex; align-items: center; gap: 9px; min-height: 44px; font-size: 13px; }
+.ax-edge.ax-end { gap: 32px; align-items: center; }
+.ax-edge > .muted { margin-left: 9px; }
+.ax-edge.ax-end > .muted { margin-left: 0; }
+.ax-more { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; margin-left: 3px; padding: 0 10px 0 6px; border: 0; border-radius: 12px; background: none; color: var(--color-neutral-400); font: inherit; text-align: left; cursor: pointer; }
+.ax-end .ax-more { margin-left: -6px; }
+.ax-more:hover { background: var(--color-surface-2); color: var(--color-text); }
+.ax button:focus-visible { outline: 2px solid var(--focus, currentColor); outline-offset: -2px; }
+.ax-empty { display: grid; justify-items: start; gap: var(--space-3); padding-bottom: var(--space-3); }
+
+/* rzeczy z dnia na tej samej osi: notatka u góry, obiecane i „Zamknij dzień” na dole */
+.ax-card .dn-hero { margin: 0 0 16px; padding-top: 12px; }
+.ax-card .dn-hero-main { gap: 16px; align-items: center; }
+.ax-card .dn-hero-text { font-size: 26px; }
+.ax-card .dn-box { margin: 0 0 0 48px; }
+.ax-prom { border-top: 1px solid var(--color-divider); margin-top: 6px; padding-top: 12px; }
+.ax-prom > h3 { margin: 0 0 4px; font-size: 15px; font-weight: 700; }
+.ax-prom li:first-child { border-top: 0; }
+.ax-close.ax-close { border: 0; border-top: 1px solid var(--color-divider); background: none; margin-top: 6px; padding: 12px 0; min-height: 60px; }
+
+/* kto zmieści się w przerwie */
+.ax-sheet { display: grid; gap: var(--space-4); }
+.ax-sheet ul { list-style: none; margin: 0; padding: 0; }
+.ax-sheet li { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.ax-sheet li + li { border-top: 1px solid var(--color-divider); }
+.ax-sheet li > span:not(.avatar) { flex: 1; min-width: 0; line-height: 1.35; }
+.ax-sheet li b, .ax-sheet li small { display: block; overflow: hidden; text-overflow: ellipsis; }
+.ax-sheet li small { font-size: 13px; color: var(--color-neutral-400); }
+.ax-sheet li .btn { min-height: 44px; }
+.ax-two { display: flex; gap: var(--space-3); }
+.ax-two > .btn { flex: 1; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ax.is-intro .ax-done { animation: ax-grow 1.1s 0.3s cubic-bezier(0.4, 0, 0.1, 1) both; }
+  .ax.is-intro .ax-now { animation: ax-now 1.1s 0.3s cubic-bezier(0.4, 0, 0.1, 1) both; }
+  .ax.is-intro .ax-gap { animation: ax-fade 0.4s 1.3s both; }
+}
+@media (prefers-reduced-motion: reduce) { .ax-now { transition: none; } }
+@keyframes ax-grow { from { transform: scaleY(0); } }
+@keyframes ax-now { from { transform: none; } to { transform: translateY(var(--y)); } }
+@keyframes ax-fade { from { opacity: 0; } }
+.ax-tl.is-past { color: var(--color-neutral-400); }
+.ax-main > b > .ellipsis:first-child { flex: 0 0 auto; max-width: 100%; }
+.ax-main > b { overflow: hidden; }
+.ax-v.is-on .ax-main > span > .ellipsis { flex: none; }
+.ax-v.is-on .ax-main em { flex: 0 1 auto; }
+.ax-main .loc-tag { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ax-main .loc-tag i { display: inline-block; margin-right: 5px; vertical-align: 1px; }

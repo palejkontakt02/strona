@@ -1,0 +1,52 @@
+/* 233. Wykres kończy się odpowiedzią: linia, kropka, dymek z różnicą. */
+:root { --wo-plum: #7a3ff0; }
+:root:is([data-palette='mono'], [data-palette='kobalt'], [data-palette='morski'], [data-palette='grafit'], [data-palette='fiolet']) { --wo-plum: #a987ff; }
+.mp .mp-answer-num { margin: 6px 0 0; font-family: var(--font-brand, var(--font-display)); font-weight: 900; font-size: 96px; line-height: 0.9; font-variant-numeric: tabular-nums; }
+.mp .mp-answer-num small { margin-left: 8px; font-size: 30px; font-weight: 800; }
+.mp-answer { min-width: 0; }
+.has-answer .mp-chart-line { stroke-width: 3.2; stroke-dasharray: 1; stroke-dashoffset: 0; }
+.mp-chart-base { stroke: var(--color-text); stroke-opacity: 0.28; stroke-width: 1.5; stroke-dasharray: 2 5; }
+.mp-chart-start { fill: var(--color-text); }
+.mp-chart-end { fill: var(--color-text); transform-box: fill-box; transform-origin: center; }
+.is-record .mp-chart-end { fill: var(--wo-plum); }
+.mp-chart-tip rect, .mp-chart-tip path { fill: var(--color-text); }
+.mp-chart-tip text { fill: var(--color-surface); font-size: 15px; font-weight: 700; }
+.mp .mp-answer-ends { display: flex; justify-content: space-between; margin: 4px 0 0; font-size: 13px; line-height: 1.35; color: var(--mp-muted); }
+.mp-answer-ends b { display: block; color: var(--color-text); }
+.mp-answer-ends > :last-child { text-align: right; }
+
+.ll { margin: 4px 0 12px; }
+.ll .ll-head > .mp-pill { background: var(--color-surface-2); color: var(--color-neutral-400); flex: none; white-space: nowrap; }
+.ll-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.card.card .ll .ll-head > h4 { margin: 0; font-family: var(--font-brand, var(--font-display)); font-weight: 900; text-transform: uppercase; font-size: 32px; line-height: 0.95; }
+.ll ul { list-style: none; margin: 0; padding: 0; }
+.ll li { border-top: 1px solid var(--color-divider); }
+.ll li > button { display: grid; grid-template-columns: 34px 150px minmax(0, 1fr) 92px; gap: 12px; align-items: center; width: 100%; padding: 12px 2px; border: 0; background: none; color: inherit; font: inherit; line-height: 1.35; text-align: left; cursor: pointer; }
+.ll li > button:hover .ll-name b { text-decoration: underline; }
+.ll-name { min-width: 0; }
+.ll-name b, .ll-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ll small { font-size: 13px; color: var(--color-neutral-400); }
+.ll-val { text-align: right; white-space: nowrap; }
+.ll-val b { display: block; font-family: var(--font-brand, var(--font-display)); font-weight: 800; font-size: 22px; line-height: 1.1; }
+.ll-line { display: block; width: 100%; height: auto; max-height: 60px; overflow: visible; }
+.ll-line polyline { fill: none; stroke: var(--color-text); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
+.ll-line circle { fill: var(--color-text); }
+.ll-line.is-record circle { fill: var(--wo-plum); }
+@media (max-width: 720px) {
+  .ll li > button { grid-template-columns: 34px minmax(0, 1fr) auto; }
+  .ll-line { grid-column: 1 / -1; grid-row: 2; max-height: 54px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .has-answer .mp-chart-line { animation: wo-draw 0.9s 0.3s cubic-bezier(0.5, 0, 0.3, 1) both; }
+  .mp-chart-end { animation: wo-pop 0.3s 1.15s var(--ease-out, ease-out) both; }
+  .mp-chart-tip { animation: wo-rise 0.35s 1.35s var(--ease-out, ease-out) both; }
+  .ll:not(.is-go) .ll-line polyline { stroke-dashoffset: 1; }
+  .ll:not(.is-go) :is(.ll-line circle, .ll-val) { opacity: 0; }
+  .ll.is-go .ll-line polyline { animation: wo-draw 0.7s calc(0.3s + var(--d) * 0.18s) cubic-bezier(0.5, 0, 0.3, 1) both; }
+  .ll.is-go .ll-line circle { animation: wo-fade 0.2s calc(0.95s + var(--d) * 0.18s) both; }
+  .ll.is-go .ll-val { animation: wo-fade 0.35s calc(1.05s + var(--d) * 0.18s) both; }
+}
+@keyframes wo-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes wo-pop { from { transform: scale(0); } }
+@keyframes wo-rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes wo-fade { from { opacity: 0; } }
