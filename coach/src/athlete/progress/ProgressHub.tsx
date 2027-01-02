@@ -5,6 +5,7 @@
  */
 import { weightHidden } from '../../lib/athletePrefs';
 import { NoWeightScreen } from './NoWeight';
+import { takeIntent } from '../../lib/shortcuts';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Client } from '../../domain';
 import { Icon } from '../../components/ui';
@@ -38,7 +39,7 @@ export function ProgressHub({ client, head, children, onMeasure, onGo }: { clien
   const { sendClientNote } = useStore();
   const { data, today } = p;
   const [range, setRange] = useState<RangeKey>('8w');
-  const [screen, setScreenState] = useState<HubScreen | null>(null);
+  const [screen, setScreenState] = useState<HubScreen | null>(() => (['records', 'goals', 'body'] as const).find((k) => takeIntent(k)) ?? null);
   const [chartEx, setChartEx] = useState<string | null>(null);
   const scrollY = useRef(0);
   const open = (s: HubScreen) => {

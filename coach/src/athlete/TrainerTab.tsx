@@ -8,6 +8,7 @@ import { Chat } from '../components/Chat';
 import { ArrivalLink } from './Arrival';
 import { LocationTag } from '../components/location';
 import { Sheet } from '../components/Sheet';
+import { EmptyArt } from '../components/EmptyArt';
 import { Icon } from '../components/ui';
 import type { Appointment, Client } from '../domain';
 import { useStore } from '../data/store';
@@ -77,7 +78,17 @@ export function Visits({ client, preview }: { client: Client; preview?: boolean 
       /* bez pamięci — tylko na teraz */
     }
   };
-  if (!next.length && !cancelled.length) return null;
+  if (!next.length && !cancelled.length)
+    return (
+      <section className="acard b5-empty visits-empty">
+        <EmptyArt kind="visits" />
+        <h3>Żadnej wizyty</h3>
+        <p className="muted">Gdy umówicie termin, pojawi się tutaj i w przypomnieniach.</p>
+        <button type="button" className="btn btn-secondary btn-block" onClick={toChat}>
+          Zapytaj o termin
+        </button>
+      </section>
+    );
   const locName = (a: Appointment) => db.locations.find((l) => l.id === a.locationId)?.name ?? a.location;
   const confirm = async (a: Appointment) => {
     setBusy(a.id);
@@ -160,6 +171,13 @@ export function Visits({ client, preview }: { client: Client; preview?: boolean 
       {cancelling && <CancelSheet a={cancelling} preview={preview} onClose={() => setCancelling(null)} />}
     </section>
   );
+}
+
+/** Przewija do rozmowy i ustawia kursor w polu wiadomości. */
+function toChat() {
+  const el = document.getElementById('trainer-chat');
+  el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  window.setTimeout(() => el?.querySelector<HTMLTextAreaElement>('textarea')?.focus({ preventScroll: true }), 400);
 }
 
 function CancelSheet({ a, preview, onClose }: { a: Appointment; preview?: boolean; onClose: () => void }) {
@@ -262,11 +280,7 @@ export function TrainerTab({ client, mode }: { client: Client; mode: 'client' | 
       <button
         type="button"
         className="btn btn-primary btn-block trainer-chat-jump"
-        onClick={() => {
-          const el = document.getElementById('trainer-chat');
-          el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          window.setTimeout(() => el?.querySelector<HTMLTextAreaElement>('textarea')?.focus({ preventScroll: true }), 400);
-        }}
+        onClick={toChat}
       >
         <Icon name="chat" size={16} /> {preview ? 'Rozmowa' : 'Napisz do trenera'}
       </button>

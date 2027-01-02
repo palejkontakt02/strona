@@ -30,13 +30,19 @@ import { LibraryView } from './views/LibraryView';
 import { PaymentsView } from './views/PaymentsView';
 import { Inbox } from './views/Inbox';
 import { trainerUnread } from './lib/comms';
-import { withTransition } from './lib/vt';
+import { tabKind, withTransition } from './lib/vt';
+import { useStartName } from './lib/startName';
+import { isShowcase } from './lib/showcaseBoot';
+import { useTrainerProfile } from './data/trainerProfile';
+import { TabPill } from './components/TabPill';
 import { SearchSheet } from './views/SearchSheet';
 import { ViewAsAthlete } from './athlete/ViewAsAthlete';
 import { consumeGo, setIntent } from './lib/shortcuts';
 import { staffModalAllowed, useCan } from './data/access';
 import { StaffBar } from './views/Staff';
 
+/** Zakładki dolnego paska od lewej do prawej (234). */
+const BAR_ORDER: Section[] = ['Pulpit', 'Kalendarz', 'Klienci', 'Wiadomości'];
 const ICON: Record<Section, string> = {
   Pulpit: 'dash',
   Kalendarz: 'cal',
@@ -154,15 +160,29 @@ export function App() {
     const t = setInterval(() => void sync(), 10_000);
     return () => clearInterval(t);
   }, [apply, live, fresh, staff]);
+  useStartName(useTrainerProfile().profile.name, !staff && !isShowcase());
+  // 222: kropka przy Kalendarzu świeci tylko, gdy dziś czeka jeszcze wizyta
+  const visitsLeft = (() => {
+    const d = new Date();
+    const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    return db.appointments.some((a) => a.status === 'planned' && a.date === todayISO() && a.time >= hm);
+  })();
   const unreadAll = staff ? 0 : db.clients.reduce((a, c) => a + trainerUnread(c), 0);
 
+  const sectionRef = useRef(section);
+  sectionRef.current = section;
   const go = useCallback((to: Section) => {
     // współpracownik: sekcja spoza jego uprawnień (skrót, link z pulpitu, wyszukiwarka) → Pulpit zamiast pustej strony
     const s = can.sections.includes(to) ? to : 'Pulpit';
-    withTransition(() => {
-      setSection(s);
-      if (s !== 'Klienci') setClientId(null);
-    });
+    // na telefonie treść wjeżdża z tej strony, w którą jedzie pole na dolnym pasku (234); na komputerze paska nie ma
+    const phone = matchMedia('(max-width: 900px)').matches;
+    withTransition(
+      () => {
+        setSection(s);
+        if (s !== 'Klienci') setClientId(null);
+      },
+      phone ? tabKind(BAR_ORDER, sectionRef.current, s) : 'fade',
+    );
     window.scrollTo(0, 0);
   }, [can]);
 
@@ -407,7 +427,11 @@ export function App() {
       <nav className="bottombar" aria-label="Menu">
         {SECTIONS.slice(0, 2).filter(show).map((s) => (
           <button key={s} className={section === s ? 'active' : ''} aria-current={section === s ? 'page' : undefined} onClick={() => go(s)}>
-            <Icon name={ICON[s]} size={20} />
+            <span className="bb-ic">
+              {section === s && <TabPill bar="trener" />}
+              <Icon name={ICON[s]} size={20} />
+              {s === 'Kalendarz' && visitsLeft && section !== s && <span className="tab-dot is-sky" role="img" aria-label="są jeszcze wizyty na dziś" />}
+            </span>
             <span>{sectionLabel(s)}</span>
           </button>
         ))}
@@ -418,9 +442,12 @@ export function App() {
         )}
         {(['Klienci', 'Wiadomości'] as const).filter(show).map((s) => (
           <button key={s} className={`${section === s ? 'active' : ''} bb-${s === 'Wiadomości' ? 'msg' : 'cl'}`} aria-current={section === s ? 'page' : undefined} onClick={() => go(s)}>
-            <Icon name={ICON[s]} size={20} />
+            <span className="bb-ic">
+              {section === s && <TabPill bar="trener" />}
+              <Icon name={ICON[s]} size={20} />
+              {s === 'Wiadomości' && <UnreadBadge n={unreadAll} />}
+            </span>
             <span>{sectionLabel(s)}</span>
-            {s === 'Wiadomości' && <UnreadBadge n={unreadAll} />}
           </button>
         ))}
       </nav>

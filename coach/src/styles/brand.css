@@ -106,12 +106,6 @@
   letter-spacing: 0;
   text-transform: uppercase;
 }
-:root:is([data-style='ios'], [data-style='sport']) .topbar::before,
-:root:is([data-style='ios'], [data-style='sport']) .ath .ath-top::before {
-  font: 900 26px/1 var(--font-brand);
-  letter-spacing: 0;
-  text-transform: uppercase;
-}
 /* duże liczby */
 :root:is([data-style='ios'], [data-style='sport']) .kpi-value,
 :root:is([data-style='ios'], [data-style='sport']) .kpi-strip .kpi-value,

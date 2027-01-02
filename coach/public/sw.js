@@ -196,7 +196,8 @@ self.addEventListener('notificationclick', (e) => {
         win.postMessage({ type: 'fitowa-open', url });
         return win.focus();
       }
-      return self.clients.openWindow(url);
+      // „#p”: otwarcie z powiadomienia, bez ekranu startowego (index.html, 243)
+      return self.clients.openWindow(url === '/app/' ? '/app/#p' : url);
     }),
   );
 });

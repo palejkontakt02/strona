@@ -1223,26 +1223,12 @@
 }
 
 /* ================= 140 · zasady akcentu ================= */
-/* akcent dostają tylko drobiazgi: kropka „teraz / dziś”, znacznik rekordu, kreska aktywnej zakładki.
-   Licznik wiadomości i kropki etykiet zostają w kolorze tekstu, stany mają swoje kolory. */
+/* akcent dostają tylko drobiazgi: kropka „teraz / dziś” i licznik wiadomości na dolnym pasku (kolor = coś czeka, 222);
+   aktywną zakładkę pokazuje czarne pole (234, powloka.css). Kropki etykiet zostają w kolorze tekstu, stany mają swoje kolory. */
 :root:is([data-style='ios'], [data-style='sport']) {
-  .nav-badge,
-  .bottombar .nav-badge,
-  .ath-tab-badge {
+  .nav-badge {
     background: var(--color-text) !important;
     color: var(--color-bg) !important;
-  }
-  /* aktywna zakładka: krótka kreska akcentu z ciemną obwódką, ikona i podpis czarne */
-  .bottombar > button.active:not(.fab)::before,
-  .ath-tabbar > button.active::before {
-    top: 1px;
-    width: 22px;
-    height: 5px;
-    margin-left: -11px;
-    box-sizing: border-box;
-    border: 1.5px solid var(--color-text);
-    border-radius: 3px;
-    background: var(--r5-accent);
   }
   /* bieżący krok treningu */
   .pf-segs > button.is-now {

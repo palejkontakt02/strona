@@ -1,0 +1,120 @@
+/* Zespół H: dolne paski (222, 234), górny pasek i tytuły (231), puste ekrany (242). Wczytywany jako ostatni. */
+
+/* ================= 234 · czarne pole pod aktywną zakładką ================= */
+.bottombar, .ath-tabbar { isolation: isolate; }
+.bottombar .bb-ic { position: relative; display: grid; place-items: center; width: 58px; height: 32px; }
+.bottombar .bb-ic > svg { width: 24px; height: 24px; }
+.ath-tabbar .ath-tab-ic { width: 58px; height: 32px; padding: 0; transition: none; }
+.tab-pill { position: absolute; inset: 0; z-index: -1; border-radius: 16px; background: var(--color-text); pointer-events: none; }
+html:root:root .bottombar > button:not(.fab) svg { padding: 0; background: none !important; }
+html:root:root .bottombar > button.active:not(.fab) { color: var(--color-text); }
+html:root:root .bottombar > button.active:not(.fab) svg { color: var(--color-bg); animation: none; }
+html:root:root .ath-tabbar > button.active .ath-tab-ic { background: none; animation: none; }
+html:root:root .bottombar > button.active:not(.fab)::before,
+html:root:root .ath-tabbar > button.active::before { content: none; }
+/* „Sportowy”: pasek jest czarny, więc pole białe, a zieloną kropkę zastępuje pole */
+html[data-style='sport']:root:root .ath-tabbar.b5-tabbar > button.active,
+html[data-style='sport']:root:root .bottombar > button.active:not(.fab) { color: #fff; }
+html[data-style='sport']:root:root .tab-pill { background: #fff; }
+html[data-style='sport']:root:root .ath-tabbar.b5-tabbar > button.active .ath-tab-ic,
+html[data-style='sport']:root:root .bottombar > button.active:not(.fab) svg { color: #111; }
+html[data-style='sport']:root:root .ath-tabbar > button.active::after,
+html[data-style='sport']:root:root .bottombar > button.active:not(.fab)::after { content: none; }
+html[data-style='lookbook'] .tab-pill { border-radius: 0; }
+
+/* ================= 222 · kolor na pasku znaczy „coś czeka” ================= */
+.tab-dot { position: absolute; top: 2px; right: 11px; width: 10px; height: 10px; box-sizing: content-box; border: 2px solid var(--color-surface); border-radius: 50%; background: var(--dot); }
+.tab-dot.is-sky { --dot: var(--sky); }
+.tab-dot.is-plum { --dot: var(--plum); }
+html:root:root .bottombar .nav-badge,
+html:root .ath-tabbar .ath-tab-badge { position: absolute; top: -3px; left: auto; right: 4px; min-width: 18px; height: 18px; margin: 0; padding: 0 5px; display: grid; place-items: center; border-radius: 999px; background: var(--r5-accent) !important; color: #0d0d0d !important; font-size: 0.6875rem; font-weight: 700; box-shadow: 0 0 0 2px var(--color-surface); }
+html[data-style='sport']:root:root .tab-dot { border-color: #111; --sky: #6ba0ff; --plum: #a987ff; }
+html[data-style='sport']:root:root .bottombar .nav-badge,
+html[data-style='sport']:root:root .ath-tabbar .ath-tab-badge { box-shadow: 0 0 0 2px #111; }
+
+/* ================= 234 · treść wjeżdża z tej samej strony ================= */
+@media (prefers-reduced-motion: no-preference) {
+  :root:is([data-vt='next'], [data-vt='prev'])::view-transition-old(root) { animation: pw-out 120ms ease both !important; }
+  :root[data-vt='next']::view-transition-new(root) { animation: pw-next 400ms cubic-bezier(0.3, 0.1, 0.2, 1) both !important; }
+  :root[data-vt='prev']::view-transition-new(root) { animation: pw-prev 400ms cubic-bezier(0.3, 0.1, 0.2, 1) both !important; }
+}
+@keyframes pw-out { to { opacity: 0; } }
+@keyframes pw-next { from { opacity: 0; transform: translateX(70px); } }
+@keyframes pw-prev { from { opacity: 0; transform: translateX(-70px); } }
+
+/* ================= 231 · wielki tytuł zwija się do paska (telefon) ================= */
+.cl-title { display: none; }
+.fly-title { position: fixed; top: 0; left: 0; z-index: 31; margin: 0; white-space: nowrap; color: var(--color-text); transform-origin: 0 0; visibility: hidden; pointer-events: none; will-change: transform; }
+@media (max-width: 640px) {
+  .cl-title { display: block; margin: 0; font-family: var(--font-display); font-size: 2rem; font-weight: 800; line-height: 1; }
+  html:root:is([data-style='ios'], [data-style='sport']) .cl-title,
+  html:root:is([data-style='ios'], [data-style='sport']) .page-head h2,
+  html:root:is([data-style='ios'], [data-style='sport']) .ath .ath-page-title { font-size: clamp(46px, 16.5vw, 64px); line-height: 0.9; }
+  :root:is([data-style='ios'], [data-style='sport']) .cl-title { font-family: var(--font-brand); font-weight: 900; text-transform: uppercase; letter-spacing: 0; }
+  /* dłuższe tytuły mieszczą się w jednej linii */
+  html:root:is([data-style='ios'], [data-style='sport']) .page-lib .page-head h2 { font-size: clamp(38px, 13vw, 52px); }
+  /* linia pod paskiem dopiero wtedy, gdy tytuł już w nim siedzi */
+  :root:is([data-style='ios'], [data-style='sport']) .topbar { transition: border-color 0.2s; }
+  :root[data-title-big]:is([data-style='ios'], [data-style='sport']) .topbar { border-bottom-color: transparent; }
+
+  /* ---------- pasek trenera: ikony mieszczą się zawsze, także bez czcionki Google i na 320 px ---------- */
+  html:root .topbar { gap: 4px; padding-inline: 12px 6px; }
+  html:root .topbar .logo { flex: 0 1 auto; min-width: 0; }
+  html:root .topbar > .grow { flex: 1 1 0; min-width: 0; }
+  html:root:root .topbar .icon-lbl-btn { flex: 1 1 54px; width: auto; min-width: 0; max-width: 64px; padding-inline: 0; }
+  html:root:root .topbar .icon-lbl-btn .icon-lbl { max-width: 100%; overflow: hidden; text-overflow: clip; }
+}
+
+/* ================= 242 · puste ekrany jedną kreską ================= */
+.empty-art { display: block; width: 100%; max-width: 420px; margin: 0 auto; overflow: hidden; fill: none; stroke: var(--color-text); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.empty-art .ea-dot { stroke: none; }
+.empty-art.is-drawing .ea-line { stroke-dasharray: 1; animation: ea-draw 1.6s ease-in-out both; }
+.empty-art.is-drawing .ea-late { animation: ea-fade 0.35s 1.5s both; }
+.empty-art.is-drawing .ea-dot { transform-box: fill-box; transform-origin: center; animation: ea-dot 0.4s 1.8s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+@keyframes ea-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes ea-fade { from { opacity: 0; } }
+@keyframes ea-dot { from { opacity: 0; transform: scale(0); } }
+@media (prefers-reduced-motion: reduce) { .empty-art * { animation: none !important; stroke-dasharray: none !important; } }
+.b5-empty { overflow: hidden; }
+.b5-empty > .empty-art { width: calc(100% + 2 * var(--space-5)); max-width: none; margin: 0 calc(var(--space-5) * -1) var(--space-2); }
+.b5-empty > h3 { font-size: var(--fs-lg, 1.375rem); }
+:root:is([data-style='ios'], [data-style='sport']) .b5-empty > h3 { font: 900 2.25rem/0.95 var(--font-brand); text-transform: uppercase; letter-spacing: 0; }
+.b5-empty > p { max-width: 34ch; }
+@media (min-width: 560px) { .b5-empty > .empty-art { width: min(420px, 100%); margin-inline: auto; } }
+.b5-chat-empty > .empty-art { max-width: 300px; }
+.b5-chat-empty > b { font-size: var(--fs-lg, 1.25rem); }
+
+/* ================= 221 · kalendarz podopiecznego: błękit = plan i termin, śliwka = rekord i cel ================= */
+html:root .ath .mini-day { min-height: 44px; padding: 3px 0 0; align-content: start; justify-items: center; gap: 2px; background: none; box-shadow: none; color: var(--color-text); position: relative; }
+html:root .ath .mini-day.other { color: var(--color-neutral-400); }
+html:root .ath .mini-day::before, html:root .ath .mini-day::after { content: none; }
+.mini-num { display: grid; place-items: center; min-width: 32px; height: 28px; border-radius: 10px; }
+.mini-day.sel .mini-num { background: var(--color-surface-2); }
+.mini-day.is-today .mini-num { background: var(--color-text); color: var(--color-bg); }
+.mini-dots { display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-height: 10px; }
+.mini-dots i { box-sizing: border-box; width: 7px; height: 7px; border-radius: 50%; background: var(--color-text); }
+.mini-dots .is-plan { background: var(--sky); }
+.mini-dots .is-late { background: var(--color-warn); }
+.mini-dots .is-rec { background: var(--plum); }
+.mini-dots .is-goal { width: 10px; height: 10px; border: 2.5px solid var(--plum); background: none; }
+.mini-legend .mini-dots:not(:first-child) { margin-left: 8px; }
+.mini-key { list-style: none; margin: var(--space-3) 0 0; padding: 0; }
+.mini-key li { display: flex; align-items: center; gap: 12px; padding: 9px 2px; border-top: 1px solid var(--color-divider); line-height: 1.35; }
+.mini-key li:last-child { padding-bottom: 0; }
+.mini-key li > span { min-width: 0; overflow-wrap: anywhere; }
+.mini-key b, .mini-key small { display: block; }
+.mini-key small { font-size: var(--fs-xs); color: var(--color-neutral-400); }
+@media (max-width: 640px) {
+  html:root .bottombar { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  /* bez czcionki Google zastępcza jest dużo szersza (lib/collapsingTitle.ts ustawia data-nofont) */
+  html[data-nofont]:root:root .topbar .logo { font-size: 22px; letter-spacing: -0.03em; }
+}
+@media (max-width: 372px) {
+  html:root:root .topbar .icon-lbl-btn .icon-lbl { font-size: 10px; letter-spacing: -0.03em; }
+}
+/* najmniejsze telefony: same ikony, podpis zostaje dla czytnika ekranu */
+@media (max-width: 340px) {
+  html:root:root .topbar .icon-lbl-btn .icon-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  html:root:root .bottombar .bb-ic { width: 50px; }
+  html:root:root .bottombar > button:not(.fab) { font-size: 9.5px; letter-spacing: -0.03em; }
+}

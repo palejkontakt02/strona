@@ -32,7 +32,7 @@
 .zd-tile:disabled { opacity: 0.45; cursor: not-allowed; }
 .zd-trend { font-family: var(--font-display); font-weight: 800; font-size: clamp(28px, 8vw, 40px); line-height: 1.02; letter-spacing: -0.02em; margin: 0; }
 .zd-flag line { stroke: var(--mp-mid, currentColor); stroke-width: 1.3; stroke-dasharray: 1.5 3.5; stroke-linecap: round; }
-.zd-flag svg { color: var(--neo-b); }
+.zd-flag svg { color: var(--sky); }
 .zd-flag { cursor: pointer; animation: zd-drop 0.35s ease both; }
 .zd-flag text { text-anchor: middle; }
 .zd-flag.is-sel text { font-weight: 700; fill: var(--color-text); }
@@ -40,15 +40,15 @@
 /* 193 */
 .zd-edit { gap: 6px; }
 .zd-best { display: flex; align-items: center; gap: var(--space-2); font-weight: 700; }
-.zd-best svg { color: var(--neo-v); }
+.zd-best svg { color: var(--plum); }
 .zd-ret { width: 100%; height: auto; display: block; }
 .zd-ret-axis { stroke: var(--color-divider); stroke-width: 1.2; }
 .zd-ret-axis.is-gap { stroke-dasharray: 1.5 6; stroke-linecap: round; }
 .zd-ret-old { fill: none; stroke: var(--color-neutral-400); stroke-width: 2; stroke-linejoin: round; }
 .zd-ret-olddot { fill: var(--color-neutral-400); }
-.zd-ret-start { stroke: var(--neo-b); stroke-width: 2; stroke-dasharray: 4 3; }
+.zd-ret-start { stroke: var(--sky); stroke-width: 2; stroke-dasharray: 4 3; }
 .zd-ret-new { fill: none; stroke: var(--color-text); stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1; animation: zd-draw 0.7s ease both; }
-.zd-ret-dot { fill: var(--neo-v); stroke: var(--color-surface); stroke-width: 2; animation: zd-in 0.25s 0.55s ease both; }
+.zd-ret-dot { fill: var(--plum); stroke: var(--color-surface); stroke-width: 2; animation: zd-in 0.25s 0.55s ease both; }
 .zd-ret-t { font-size: 11.5px; fill: var(--color-neutral-500); }
 .zd-life { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--color-divider); }
 .zd-rest summary { cursor: pointer; font-weight: 600; min-height: 32px; }
@@ -56,7 +56,7 @@
 .zd-setup { gap: var(--space-4); }
 .zd-q { font-size: var(--fs-md); color: var(--color-neutral-500); }
 .zd-wheel { display: grid; }
-.zd-wheel-side, .zd-wheel-now { display: grid; grid-template-columns: 64px 1fr; align-items: center; }
+.zd-wheel-side, .zd-wheel-now { display: grid; grid-template-columns: 88px 1fr; align-items: center; }
 .zd-wheel-side button { min-height: 48px; border: 0; background: none; color: var(--color-neutral-500); font: inherit; font-size: var(--fs-md); text-align: left; cursor: pointer; }
 .zd-wheel-side button:first-child, .zd-wheel-now b { text-align: right; padding-right: 14px; }
 .zd-wheel-side button:disabled { opacity: 0.35; cursor: default; }
@@ -73,7 +73,7 @@
 .zd-tape text { font-size: 12px; fill: var(--color-neutral-500); }
 .zd-tape .zd-tape-line { stroke: var(--color-text); stroke-width: 4; stroke-linecap: round; }
 .zd-tape-from { fill: var(--color-surface); stroke: var(--color-neutral-500); stroke-width: 2; }
-.zd-tape-to { fill: var(--neo-v); animation: zd-slide 0.7s ease both; }
+.zd-tape-to { fill: var(--plum); animation: zd-slide 0.7s ease both; }
 .zd-list { display: grid; margin: 0; }
 .zd-list > div { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px solid var(--color-divider); }
 .zd-list > div:last-child { border-bottom: 0; }
@@ -92,7 +92,7 @@
 .zd-span::before { content: ''; position: absolute; inset: 7px 0; background: var(--color-divider); }
 .zd-span i { position: absolute; top: 1px; width: 14px; height: 14px; border-radius: 50%; margin-left: -7px; }
 .zd-span-a { left: 0; background: var(--color-text); }
-.zd-span-b { left: 100%; background: var(--neo-b); }
+.zd-span-b { left: 100%; background: var(--sky); }
 .zd-span .zd-span-done { left: 0; top: 6px; height: 4px; margin: 0; border-radius: 2px; background: var(--color-text); }
 .zd-span-now { background: var(--neo-o); box-shadow: 0 0 0 3px var(--color-surface); }
 .zd-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
@@ -163,5 +163,5 @@ button.zd-chip { min-height: 44px; cursor: pointer; }
 
 .zd-marks { display: grid; gap: var(--space-2); margin: var(--space-2) 0; padding: 0; list-style: none; }
 .zd-marks li { display: flex; gap: var(--space-2); align-items: flex-start; }
-.zd-marks svg { flex: none; color: var(--neo-b); }
+.zd-marks svg { flex: none; color: var(--sky); }
 #client-health > * + * { margin-top: var(--space-4); }

@@ -27,8 +27,7 @@
 .ath-tabbar.b5-tabbar > button.active { font-weight: 700; }
 .ath-tabbar.b5-tabbar .ath-tab-ic svg { width: 25px; height: 25px; }
 html:root .ath-tabbar.b5-tabbar > button.active { color: var(--color-text); }
-html:root .ath-tabbar.b5-tabbar > button.active .ath-tab-ic { background: var(--color-text); color: var(--color-bg); }
-.b5-tab-dot { position: absolute; top: 0; right: 10px; width: 10px; height: 10px; border-radius: 50%; background: var(--color-text); border: 2px solid var(--color-surface); }
+html:root .ath-tabbar.b5-tabbar > button.active .ath-tab-ic { background: none; color: var(--color-bg); }
 
 /* ---- 57: wygląd ---- */
 html[data-textsize='1'] { font-size: 112.5%; }

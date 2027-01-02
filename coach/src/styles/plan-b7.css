@@ -1,14 +1,10 @@
 /* Plan, runda 7: zasada dokładania, cel serii na partię, czas treningu, karta zmian, klawiatura, prosty opis.
    Wszystkie klasy p7-…; kolory z motywu, błękit = zmiana i termin, śliwka = cel. Ruch tylko bez „ogranicz ruch”. */
 .p7 {
-  --p7-sky: #1f6fff;
-  --p7-plum: #7a3ff0;
+  --p7-sky: var(--sky);
+  --p7-plum: var(--plum);
   --p7-dot: #ff5a1f;
   --p7-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-:root:is([data-palette='mono'], [data-palette='kobalt'], [data-palette='morski'], [data-palette='grafit'], [data-palette='fiolet']) .p7 {
-  --p7-sky: #6ba0ff;
-  --p7-plum: #a987ff;
 }
 .p7-disp {
   margin: 0;
@@ -68,7 +64,7 @@
   height: 8px;
   margin-left: 6px;
   border-radius: 50%;
-  background: #1f6fff;
+  background: var(--sky);
   vertical-align: middle;
 }
 

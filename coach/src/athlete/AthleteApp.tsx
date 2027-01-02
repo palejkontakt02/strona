@@ -24,7 +24,7 @@ import { useBack } from "../lib/backStack";
 import { downloadXlsx } from "../lib/xlsxWrite";
 import { planWorkbook, xlsxName } from "../lib/excelExport";
 import { liveMarkActive, markNeedsUpdate, wantedMark } from "../lib/liveMark";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { LineChart, WeightTrendChart } from "../components/charts";
 import { weightTrend, weightTrendText } from "../lib/progress";
 import { Icon, Seg } from "../components/ui";
@@ -97,7 +97,13 @@ import {
   workoutDate,
 } from "../lib/plan";
 import { fmtWeekdayDate } from "../lib/planGrid";
-import { withTransition } from "../lib/vt";
+import { tabKind, withTransition } from "../lib/vt";
+import { TabPill } from "../components/TabPill";
+import { useStartName } from "../lib/startName";
+import { isShowcase } from "../lib/showcaseBoot";
+import { currentGoal, WhatsNew } from "./WhatsNew";
+import { kgPl } from "../lib/progressBase";
+import type { LiveName } from "../components/LiveIcon";
 import { cardioByName, emptyRun, sessionToRun, type Run } from "../lib/run";
 import { fmtDur, fmtKm, planRunTotals, runVolume } from "../lib/running";
 import { e1Series, exerciseE1, records } from "../lib/strength";
@@ -492,6 +498,7 @@ function AthleteScreens({
   const editSaved = run?.editSessionId
     ? db.sessions.find((x) => x.id === run.editSessionId)
     : undefined;
+  useStartName(client?.name, mode === "client" && !readOnly && !isShowcase());
   useEffect(() => {
     if (
       screen !== "run" &&
@@ -597,13 +604,37 @@ function AthleteScreens({
   const sessions = sessionsOf(db, clientId);
 
   const setTab = (t: Tab) => {
-    if (t !== tab) withTransition(() => setTabState(t));
+    if (t !== tab) withTransition(() => setTabState(t), tabKind(TABS.map(([k]) => k), tab, t));
     try {
       sessionStorage.setItem(TAB_KEY(clientId), t);
     } catch {
       // brak sessionStorage — zakładka tylko w pamięci
     }
     window.scrollTo(0, 0);
+  };
+  /** 222: kafel „Co u Ciebie” prowadzi tam, gdzie leży to, o czym mówi. */
+  const shortcut = (k: LiveName) => {
+    const scrollTo = (sel: string) =>
+      window.setTimeout(() => document.querySelector(sel)?.scrollIntoView({ block: "start" }), 450);
+    if (k === "training") {
+      if (run) return onResume();
+      const hero = document.querySelector<HTMLElement>(".ath .today-hero, .ath .b5-noplan");
+      if (hero) return hero.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      return setTab("history");
+    }
+    if (k === "messages") {
+      setTab("trainer");
+      return void scrollTo("#trainer-chat");
+    }
+    if (k === "calendar") {
+      setTab("trainer");
+      return void scrollTo(".acard.visits, .visits-empty");
+    }
+    if (k === "plan") return setTab("history");
+    if (k === "records") setIntent("records");
+    if (k === "goal") setIntent("goals");
+    if (k === "measures") setIntent("body");
+    setTab("progress");
   };
   const go = (r: Run) => {
     if (readOnly) return toast(READ_ONLY_RUN);
@@ -1061,6 +1092,7 @@ function AthleteScreens({
               onIntake={openIntake}
               onAbsence={() => setAbsOpen(true)}
               onLate={() => setLateOpen(true)}
+              onShortcut={shortcut}
               notify={mode === "client"}
               viewOnly={readOnly}
               onDiscard={() => {
@@ -1150,6 +1182,7 @@ function AthleteScreens({
                   sessions,
                   todayISO(),
                 )}
+                client={client}
               />
               <History
                 plain={!onTrainer}
@@ -1234,14 +1267,15 @@ function TabBar({
           onClick={() => onTab(k)}
         >
           <span className="ath-tab-ic">
+            {tab === k && <TabPill bar={`ath:${client.id}`} />}
             <Glyph name={k} />
             {k === "trainer" && badge && unread > 0 && (
               <span className="ath-tab-badge" aria-label={`${unread} nowe`}>
                 {unread}
               </span>
             )}
-            {k === "history" && planDot && tab !== "history" && <span className="b5-tab-dot" aria-label="nowy plan" />}
-            {k === "progress" && progressDot && <span className="b5-tab-dot" aria-label={progressDot === "raport" ? "nowy raport od trenera" : "nowy rekord"} />}
+            {k === "history" && planDot && tab !== "history" && <span className="tab-dot is-sky" role="img" aria-label="nowy plan" />}
+            {k === "progress" && progressDot && <span className={`tab-dot ${progressDot === "raport" ? "is-sky" : "is-plum"}`} role="img" aria-label={progressDot === "raport" ? "nowy raport od trenera" : "nowy rekord"} />}
           </span>
           <span>{label}</span>
         </button>
@@ -1296,6 +1330,7 @@ function TodayTab({
   onIntake,
   onAbsence,
   onLate,
+  onShortcut,
   onMaxTry,
   notify,
   viewOnly,
@@ -1304,6 +1339,8 @@ function TodayTab({
   onMaxTry: () => void;
   onAbsence: () => void;
   onLate: () => void;
+  /** Kafel „Co u Ciebie”. */
+  onShortcut: (k: LiveName) => void;
   notify: boolean;
   /** „Zobacz jako…” u trenera: dane o cyklu jak dla trenera (tylko po zgodzie podopiecznej, bez objawów i bez zapisu). */
   viewOnly?: boolean;
@@ -1786,7 +1823,7 @@ function TodayTab({
           })()}
           {visitInHero && (
             <p className="small ath-hero-visit">
-              <Icon name="cal" size={16} />
+              <Icon name="cal" size={16} tone="sky" />
               <span>
                 <b>Wizyta z trenerem: {visitText}</b>
                 {loc ? ` · ${loc}` : ""}. Robicie ten trening razem. Start
@@ -1921,7 +1958,7 @@ function TodayTab({
       <FirstVisitCard a={upcoming[0]} clientId={clientId} />
       {otherVisit && (
         <section className="acard next-visit" aria-label={`Następna wizyta: ${otherVisit.kind}`}>
-          <Icon name="cal" size={20} />
+          <Icon name="cal" size={20} tone="sky" />
           <span>
             <span className="eyebrow">{otherVisit.kind}</span>
             <strong className="next-visit-when first-cap">
@@ -1937,7 +1974,7 @@ function TodayTab({
 
       {visit && !visitInHero && (
         <section className="acard next-visit" aria-label="Następna wizyta">
-          <Icon name="cal" size={20} />
+          <Icon name="cal" size={20} tone="sky" />
           <span>
             <span className="eyebrow">Wizyta z trenerem</span>
             <strong className="next-visit-when first-cap">{visitText}</strong>
@@ -2065,6 +2102,8 @@ function TodayTab({
       {!away && !run && <AbsenceLink client={client} onOpen={onAbsence} />}
         </TodayRow>
       </div>
+      {/* 222: osiem skrótów; szczegół ikony zapala się tylko, gdy coś w niej czeka */}
+      <WhatsNew client={client} plan={plan} runName={run ? run.name : null} nextDay={nxWhen} planned={planned} onGo={onShortcut} />
     </div>
   );
 }
@@ -2266,7 +2305,7 @@ function ProgressTab({
               {recs.map((r, i) => (
                 <li key={i} className="row">
                   <span className="text-green">
-                    <Icon name="star" size={16} />
+                    <Icon name="star" size={16} tone="plum" />
                   </span>
                   <span className="grow">
                     {r.name}
@@ -2442,11 +2481,20 @@ function MonthCalendar({
   done,
   today,
   planned,
+  client,
 }: {
   done: Map<string, string[]>;
   today: string;
   planned: Map<string, DayItem[]>;
+  client: Client;
 }) {
+  const { db } = useStore();
+  // 221: błękit = plan i termin, śliwka = rekord i cel, czarna kropka = zrobione
+  const recs = useMemo(() => records(sessionsOf(db, client.id)), [db.sessions, client.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const recDays = new Set(recs.map((r) => r.date));
+  const goal = currentGoal(db, client, today);
+  const nextVisit = upcomingVisits(db.appointments, client.id)[0];
+  const lastRec = recs[0];
   const dates = new Set(done.keys());
   const [month, setMonth] = useState(today.slice(0, 7));
   const [sel, setSel] = useState<string | null>(null);
@@ -2508,17 +2556,28 @@ function MonthCalendar({
               key={d}
               className={`mini-day ${d.slice(0, 7) !== first.slice(0, 7) ? "other" : ""} ${d === today ? "is-today" : ""} ${dates.has(d) ? "has" : ""} ${todo ? "todo" : ""} ${visit ? "visit" : ""} ${pick === d ? "sel" : ""} ${todo && d < today && !dates.has(d) ? "late" : ""}`}
               onClick={() => setSel(d)}
-              aria-label={`${fmtLong(d)}${dates.has(d) ? ", trening zrobiony" : ""}${its.length ? `, ${its.map((x) => x.text).join(", ")}` : ""}`}
+              aria-label={`${fmtLong(d)}${dates.has(d) ? ", trening zrobiony" : ""}${recDays.has(d) ? ", rekord" : ""}${goal?.goal.due === d ? ", termin celu" : ""}${its.length ? `, ${its.map((x) => x.text).join(", ")}` : ""}`}
             >
-              {Number(d.slice(8))}
+              <span className="mini-num">{Number(d.slice(8))}</span>
+              <span className="mini-dots" aria-hidden>
+                {recDays.has(d) ? <i className="is-rec" /> : dates.has(d) && <i />}
+                {(visit || todo) && <i className={todo && d < today && !dates.has(d) ? "is-late" : "is-plan"} />}
+                {goal?.goal.due === d && <i className="is-goal" />}
+              </span>
             </button>
           );
         })}
       </div>
       <p className="mini-legend muted small">
-        <span className="dot todo" /> do zrobienia ·{" "}
-        <span className="dot visit" /> wizyta · <span className="dot done" />{" "}
-        zrobiony
+        <span className="mini-dots"><i /></span> zrobiony{" "}
+        <span className="mini-dots"><i className="is-plan" /></span> w planie{" "}
+        <span className="mini-dots"><i className="is-rec" /></span> rekord
+        {goal && (
+          <>
+            {" "}
+            <span className="mini-dots"><i className="is-goal" /></span> termin celu
+          </>
+        )}
       </p>
       {pick && (items.length > 0 || dates.has(pick)) && (
         <ul className="mini-day-list">
@@ -2546,6 +2605,37 @@ function MonthCalendar({
               {x.kind !== "visit" && pick < today ? ", zaległy" : ""}
             </li>
           ))}
+        </ul>
+      )}
+      {(nextVisit || lastRec || goal) && (
+        <ul className="mini-key">
+          {nextVisit && (
+            <li>
+              <Icon name="cal" size={20} tone="sky" />
+              <span>
+                <b className="first-cap">{fmtLong(nextVisit.date)}, {nextVisit.time}</b>
+                <small>{nextVisit.kind ?? "trening z trenerem"}</small>
+              </span>
+            </li>
+          )}
+          {lastRec && (
+            <li>
+              <Icon name="trophy" size={20} tone="plum" />
+              <span>
+                <b>{lastRec.name}{num(lastRec.load) ? ` ${kgPl(num(lastRec.load)!)} kg` : ""}</b>
+                <small>ostatni rekord, {fmtDay(lastRec.date)}</small>
+              </span>
+            </li>
+          )}
+          {goal && (
+            <li>
+              <Icon name="star" size={20} tone="plum" />
+              <span>
+                <b>{goal.title}</b>
+                <small>cel, {goal.text}</small>
+              </span>
+            </li>
+          )}
         </ul>
       )}
     </section>
