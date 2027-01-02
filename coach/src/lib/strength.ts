@@ -329,7 +329,7 @@ export interface LiftSet {
 }
 
 /** Serie robocze ćwiczenia z historii (z zapisu serii albo z podsumowania), od najstarszych. */
-function liftSets(sessions: TrainingSession[], name: string): (LiftSet & { date: string })[] {
+export function liftSets(sessions: TrainingSession[], name: string): (LiftSet & { date: string })[] {
   const out: (LiftSet & { date: string })[] = [];
   for (const s of forRecords(sessions).sort((a, b) => a.date.localeCompare(b.date)))
     for (const e of s.exercises) {

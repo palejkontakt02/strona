@@ -7,13 +7,20 @@ import { fmtRest, plural } from '../format';
 import { fillFromLast, fmtLast, resultDelta, workIndex } from '../lib/lastResult';
 import { num, numIn, parseRest, secOf, sidesOf } from '../lib/parse';
 import { blockLetter, focusTarget, parsePlates, runProgress, setTargetText, type FocusTarget } from '../lib/playerFocus';
+import { odoColumns } from '../lib/odometer';
 import { commaNum } from '../lib/playerView';
 import { loadPerOf, type Run, type RunExercise, type RunSet } from '../lib/run';
 import { barbellByName, loadStep, platesFor, platesText, stepLoad } from '../lib/strength';
 import { RulePanel } from './plan7/RulePanel';
 import { RepBlocks, SimpleSwitch, TempoDraw } from './plan7/SimpleSet';
 import { tempoOf } from '../lib/simpleWords';
+import { Odo } from './ruch/Odo';
+import { BigSign } from './ruch/ExSign';
+import { calm, setStackOn } from './ruch/motion';
+import { RestScreen } from './ruch/RestScreen';
+import { SetStack, type StackRow } from './ruch/SetStack';
 import '../styles/player-focus.css';
+import '../styles/budowa7-g.css';
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const kgText = (v: number) => String(v).replace('.', ',');
@@ -197,6 +204,10 @@ export interface FocusProps {
   renderRpe: (k: number, i: number) => ReactNode;
   /** Dotychczasowy widok bloku (cardio: czas, dystans, tętno), gdy bloku nie da się pokazać dużymi liczbami. */
   classic?: ReactNode;
+  /** Na wierzchu jest ekran rekordu: przerwa na cały ekran wchodzi dopiero po nim. */
+  covered?: boolean;
+  /** Czy seria z planu, zrobiona tak jak zapisana, byłaby rekordem (stos serii, 225). */
+  mayRecord?: (k: number, i: number) => boolean;
   /** „Bez trudnych słów”: prosty opis włączony przez trenera (plan7/SimpleSet.tsx). */
   simple?: { on: boolean; available: boolean; flip: () => void };
 }
@@ -219,6 +230,27 @@ export function PlayerFocus(p: FocusProps) {
   // ostatnio zaliczona seria: RPE można dopisać w czasie przerwy, a pomyłkę cofnąć
   const [lastDone, setLastDone] = useState<{ k: number; i: number } | null>(null);
   useEffect(() => setLastDone(null), [bi]);
+  // 223: cyfry ciężaru przewijają się po ±; nakładka znika sama
+  const [roll, setRoll] = useState<{ from: string; to: string; n: number } | null>(null);
+  useEffect(() => {
+    if (!roll) return;
+    const t = window.setTimeout(() => setRoll(null), 420);
+    return () => window.clearTimeout(t);
+  }, [roll]);
+  // 226: przerwa na cały ekran; „Więcej” zostawia zwykły widok z resztą opcji do końca tej przerwy
+  const [restOpen, setRestOpen] = useState(true);
+  const resting = !!rest;
+  useEffect(() => {
+    if (!resting) setRestOpen(true);
+  }, [resting]);
+  // 225: seria właśnie zaliczona odjeżdża (zapis już jest, to tylko obraz)
+  const [stacked] = useState(setStackOn);
+  const [leave, setLeave] = useState<{ k: number; i: number } | null>(null);
+  useEffect(() => {
+    if (!leave) return;
+    const t = window.setTimeout(() => setLeave(null), 950);
+    return () => window.clearTimeout(t);
+  }, [leave]);
 
   const t = focusTarget(run, block, p.nextSet);
   const last = bi >= blocks.length - 1;
@@ -228,6 +260,17 @@ export function PlayerFocus(p: FocusProps) {
   const done = async (k: number, i: number) => {
     await p.onDone(k, i);
     setLastDone({ k, i });
+    if (stacked && !multi && !calm()) setLeave({ k, i });
+  };
+  /** Wiersze stosu serii (225). */
+  const rowsOf = (k: number, cur: number): { done: StackRow[]; next: StackRow[] } => {
+    const sets = run.ex[k].sets;
+    const row = (i: number): StackRow => ({ n: sets[i].warmup ? 'r' : String(sets.slice(0, i + 1).filter((x) => !x.warmup).length), text: setTargetText(sets[i], p.noLoad(k)) || '–' });
+    const all = sets.map((_, i) => i);
+    return {
+      done: all.filter((i) => sets[i].done).map(row),
+      next: all.filter((i) => !sets[i].done && i !== cur).map((i) => ({ ...row(i), hope: p.mayRecord?.(k, i) })),
+    };
   };
   const undo = async () => {
     if (!lastDone || !run.ex[lastDone.k]?.sets[lastDone.i]?.done) return;
@@ -273,6 +316,33 @@ export function PlayerFocus(p: FocusProps) {
       </div>
     );
 
+  /* ---------- 225: zaliczona seria odjeżdża; dotknięcie ekranu kończy ruch od razu ---------- */
+  const gone = leave && run.ex[leave.k]?.sets[leave.i];
+  if (leave && gone?.done) {
+    const e = run.ex[leave.k];
+    const rows = rowsOf(leave.k, t?.i ?? -1);
+    const num = (i: number) => e.sets.slice(0, i + 1).filter((x) => !x.warmup).length;
+    const all = e.sets.filter((x) => !x.warmup).length;
+    return (
+      <div className="pf pf-single" onPointerDown={() => setLeave(null)}>
+        {nav}
+        <div className="pf-head">
+          <h2 className="pf-name">{e.name}</h2>
+        </div>
+        <SetStack done={rows.done} next={rows.next} leaving={{ title: gone.warmup ? 'Rozgrzewka' : `Seria ${num(leave.i)} z ${all}`, text: setTargetText(gone, p.noLoad(leave.k)) || 'zrobione' }}>
+          <section className="pf-card g7-stack-next">
+            {t && (
+              <>
+                <b>{t.n == null ? 'Rozgrzewka' : `Seria ${t.n} z ${t.total}`}</b>
+                <span className="g7-num">{setTargetText(run.ex[t.k].sets[t.i], p.noLoad(t.k))}</span>
+              </>
+            )}
+          </section>
+        </SetStack>
+      </div>
+    );
+  }
+
   /* ---------- przerwa: startuje sama po „Zrobione” ---------- */
   if (rest) {
     const left = Math.max(0, Math.round((rest.end - Date.now()) / 1000));
@@ -284,6 +354,61 @@ export function PlayerFocus(p: FocusProps) {
     const prev = wi != null && lde ? p.lastOf(lde.name)[wi] : undefined;
     const deltas = lds && lde && prev ? resultDelta(prev, { load: p.noLoad(ld!.k) ? '' : lds.load, reps: lds.reps, unit: lds.unit }) : [];
     const then = t ? `${multi ? `${run.ex[t.k].label ?? ''} ${run.ex[t.k].name} · ` : ''}${t.n == null ? 'rozgrzewka' : `seria ${t.n} z ${t.total}`}${setTargetText(run.ex[t.k].sets[t.i], p.noLoad(t.k)) ? ` · ${setTargetText(run.ex[t.k].sets[t.i], p.noLoad(t.k))}` : ''}` : nextName ? nextName : 'koniec treningu';
+    const more15 = () => p.setRest({ ...rest, end: rest.end + 15000, total: rest.total + 15 });
+    const start = () => {
+      p.setRest(null);
+      if (!t && nextBlock) p.go(bi + 1);
+    };
+    const rule = !!lde?.rule && lde.rule.rule.kind !== 'manual' && lde.sets.every((x) => x.warmup || x.done);
+    const lastRow = ld && lde && lds && (
+      <div className="pf-last-row">
+        <span className="pf-last-txt">
+          <span className="pf-state is-done">
+            <Icon name="check" size={14} /> zrobione
+          </span>
+          {setTargetText(lds, p.noLoad(ld.k)) || lde.name}
+          {deltas.map((d) => (
+            <span key={d.text} className={`delta ${d.dir === 'same' ? 'delta-same' : ''}`}>
+              {d.text}
+            </span>
+          ))}
+        </span>
+        <span className="row-inline">
+          <button type="button" className="link small" onClick={() => void undo()}>
+            Cofnij
+          </button>
+          {p.marks && <SendMarkButton where="phone" compact />}
+        </span>
+      </div>
+    );
+    const rpeRow = ld && lde && lds && (
+      <label className="pf-rpe">
+        <span>{plain ? 'Jak ciężko było? (1 do 10)' : 'RPE tej serii (1 do 10)'}</span>
+        {p.renderRpe(ld.k, ld.i)}
+      </label>
+    );
+    if (restOpen && !p.covered) {
+      const name = t ? run.ex[t.k].name : nextName;
+      const target = t ? setTargetText(run.ex[t.k].sets[t.i], p.noLoad(t.k)) : '';
+      return (
+        <RestScreen
+          rest={rest}
+          where={rest.note ? rest.note : t ? (t.n == null ? 'rozgrzewka' : `seria ${t.n} z ${t.total}`) : nextName ? 'nowe ćwiczenie' : ''}
+          then={name ? `${name}${target ? `, ${target}` : ''}` : 'koniec treningu'}
+          onMore={more15}
+          onStart={start}
+          onDetails={() => setRestOpen(false)}
+        >
+          <div className="g7-rest-last">
+            {lastRow}
+            {rpeRow}
+            <button type="button" className="link small g7-rest-more" onClick={() => setRestOpen(false)}>
+              {rule ? 'Kiedy więcej kilogramów i reszta opcji' : 'Inne ćwiczenie i reszta opcji'}
+            </button>
+          </div>
+        </RestScreen>
+      );
+    }
     return (
       <div className="pf pf-resting">
         {nav}
@@ -293,6 +418,9 @@ export function PlayerFocus(p: FocusProps) {
             potem {then}
             {rest.note ? ` · ${rest.note}` : ''}
           </p>
+          <button type="button" className="link small" onClick={() => setRestOpen(true)}>
+            Przerwa na cały ekran
+          </button>
         </div>
         <section className="pf-card pf-rest" role="timer" aria-label={`Przerwa: ${clock(left)}`}>
           <b className={`pf-rest-time ${left > 0 && left <= 3 ? 'is-last' : ''}`}>{clock(left)}</b>
@@ -300,46 +428,18 @@ export function PlayerFocus(p: FocusProps) {
             <i style={{ width: `${pct}%` }} />
           </span>
         </section>
-        {ld && lde && lds && (
+        {lastRow && (
           <section className="pf-last">
-            <div className="pf-last-row">
-              <span className="pf-last-txt">
-                <span className="pf-state is-done">
-                  <Icon name="check" size={14} /> zrobione
-                </span>
-                {setTargetText(lds, p.noLoad(ld.k)) || lde.name}
-                {deltas.map((d) => (
-                  <span key={d.text} className={`delta ${d.dir === 'same' ? 'delta-same' : ''}`}>
-                    {d.text}
-                  </span>
-                ))}
-              </span>
-              <span className="row-inline">
-                <button type="button" className="link small" onClick={() => void undo()}>
-                  Cofnij
-                </button>
-                {p.marks && <SendMarkButton where="phone" compact />}
-              </span>
-            </div>
-            <label className="pf-rpe">
-              <span>{plain ? 'Jak ciężko było? (1 do 10)' : 'RPE tej serii (1 do 10)'}</span>
-              {p.renderRpe(ld.k, ld.i)}
-            </label>
+            {lastRow}
+            {rpeRow}
           </section>
         )}
         {lde?.rule && lde.sets.every((x) => x.warmup || x.done) && <RulePanel e={lde} />}
         <div className="pf-bar">
-          <button type="button" className="btn btn-secondary pf-side" onClick={() => p.setRest({ ...rest, end: rest.end + 15000, total: rest.total + 15 })}>
+          <button type="button" className="btn btn-secondary pf-side" onClick={more15}>
             +15 s
           </button>
-          <button
-            type="button"
-            className="btn btn-primary pf-done"
-            onClick={() => {
-              p.setRest(null);
-              if (!t && nextBlock) p.go(bi + 1);
-            }}
-          >
+          <button type="button" className="btn btn-primary pf-done" onClick={start}>
             Zaczynam
           </button>
         </div>
@@ -430,6 +530,7 @@ export function PlayerFocus(p: FocusProps) {
   };
   const setKg = (d: number) => {
     const v = kgNow == null && kgBase > 0 ? kgBase : stepLoad(kgBase, e.name, per, d);
+    if (!calm() && v > 0) setRoll({ from: commaNum(s.load) || kgText(kgBase), to: kgText(v), n: Date.now() });
     p.setSet(t.k, t.i, { load: v > 0 ? String(v) : '', edited: true });
   };
   const kgCap = per === 'one' ? 'kg, jeden hantel' : per === 'sum' ? 'kg, suma obu' : 'kg';
@@ -461,14 +562,30 @@ export function PlayerFocus(p: FocusProps) {
     </>
   );
 
+  const inStack = stacked && !multi;
+  const lastBtn = lastText ? (
+    <button
+      type="button"
+      className="last-btn"
+      aria-label={`Wpisz wynik z ostatniego razu: ${lastText}`}
+      onClick={() => {
+        const f = fillFromLast(lastSet!);
+        p.setSet(t.k, t.i, { reps: f.reps || s.reps, entered: true, ...(bare || !f.load ? {} : { load: f.load, edited: true }) });
+      }}
+    >
+      ostatnio <b>{lastText}</b>
+    </button>
+  ) : null;
+
   /** Duże liczby bieżącej serii: ciężar × powtórzenia (do poprawienia dotknięciem), pod spodem „ostatnio”. */
   const numbers = (
     <>
       <div className={`pf-nums ${bare ? 'is-bare' : ''}`}>
         {!bare && (
           <label className="pf-num">
+            <span className="g7-roll">
             <input
-              className={`pf-in ${s.sug && !s.edited ? 'is-sug' : ''}`}
+              className={`pf-in ${s.sug && !s.edited ? 'is-sug' : ''} ${roll && odoColumns(roll.from, roll.to) ? 'is-rolling' : ''}`}
               inputMode="decimal"
               style={fitDigits(commaNum(s.load) || (kgBase > 0 ? kgText(kgBase) : ''))}
               value={commaNum(s.load)}
@@ -477,6 +594,8 @@ export function PlayerFocus(p: FocusProps) {
               onChange={(ev) => p.setSet(t.k, t.i, { load: ev.target.value, edited: true })}
               aria-label={`Ciężar, ${e.name}`}
             />
+            {roll && <Odo key={roll.n} from={roll.from} to={roll.to} style={fitDigits(roll.to)} />}
+            </span>
             <span className="pf-cap">{kgCap}</span>
           </label>
         )}
@@ -500,6 +619,11 @@ export function PlayerFocus(p: FocusProps) {
         </label>
       </div>
       {!bare && (
+        <span className="g7-sr" role="status">
+          {roll ? `${roll.to} kg` : ''}
+        </span>
+      )}
+      {!bare && (
         <div className="pf-kgstep" role="group" aria-label="Zmień ciężar">
           <button type="button" className="pf-chip" disabled={kgBase <= 0} aria-label={`Ciężar minus ${kgText(step)} kg`} onClick={() => setKg(-1)}>
             − {kgText(step)} kg
@@ -515,21 +639,9 @@ export function PlayerFocus(p: FocusProps) {
         </div>
       )}
       {words}
-      {(lastText || s.sug) && (
+      {((lastText && !inStack) || s.sug) && (
         <div className="pf-hints">
-          {lastText && (
-            <button
-              type="button"
-              className="last-btn"
-              aria-label={`Wpisz wynik z ostatniego razu: ${lastText}`}
-              onClick={() => {
-                const f = fillFromLast(lastSet!);
-                p.setSet(t.k, t.i, { reps: f.reps || s.reps, entered: true, ...(bare || !f.load ? {} : { load: f.load, edited: true }) });
-              }}
-            >
-              ostatnio <b>{lastText}</b>
-            </button>
-          )}
+          {!inStack && lastBtn}
           {s.sug && !(plain && /RPE|1RM|RIR/i.test(s.sug)) && <span className="pf-sug">{commaNum(s.sug)}</span>}
         </div>
       )}
@@ -637,10 +749,26 @@ export function PlayerFocus(p: FocusProps) {
       {nav}
       <div className="pf-head">
         <h2 className="pf-name">{e.name}</h2>
-        <p className="pf-sub">{sub}</p>
+        <p className="pf-sub">{inStack ? sub.split(' · ').slice(1).join(' · ') : sub}</p>
         {(how?.notes ?? e.notes) && <p className="pf-plan-note">{how?.notes ?? e.notes}</p>}
       </div>
-      <section className="pf-card pf-set">{numbers}</section>
+      {inStack ? (
+        <SetStack {...rowsOf(t.k, t.i)}>
+          <section className="pf-card pf-set">
+            <div className="g7-stack-head">
+              <b>{t.n == null ? 'Rozgrzewka' : `Seria ${t.n} z ${t.total}`}</b>
+              {lastBtn}
+            </div>
+            {numbers}
+          </section>
+        </SetStack>
+      ) : (
+        <>
+          {/* prosty opis ma własny rysunek tempa, więc sam znak bez paska */}
+          <BigSign name={e.name} tempo={plain ? null : tempoOf(e).tempo} again={`${t.k}-${t.i}`} />
+          <section className="pf-card pf-set">{numbers}</section>
+        </>
+      )}
       {e.rule && <RulePanel e={e} />}
       {tools}
       <div className="pf-links">

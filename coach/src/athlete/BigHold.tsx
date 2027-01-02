@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDialog } from '../components/useDialog';
 import { halfDue } from '../lib/playerFocus';
-import '../styles/player-focus.css';
+import '../styles/budowa7-g.css';
 
 export interface BigHoldState {
   end: number;
@@ -19,7 +19,7 @@ export interface BigHoldState {
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 /**
- * Duży stoper serii na czas (cały ekran, widoczny z podłogi): 3 sekundy na ustawienie się, pierścień z czasem,
+ * Duży stoper serii na czas (cały ekran, widoczny z podłogi): 3, 2, 1 na całą wysokość, potem ciemny ekran z czasem,
  * sygnał w połowie i na koniec. Sam nie zmienia serii: koniec fazy zgłasza przez `onEnd`, sygnały przez `signal`.
  */
 export function BigHold({ hold, onEnd, onCancel, onStop, signal }: { hold: BigHoldState; onEnd: () => void; onCancel: () => void; /** Zatrzymanie przed czasem: ile sekund minęło. */ onStop?: (elapsed: number) => void; signal: (kind: 'tick' | 'half') => void }) {
@@ -56,48 +56,67 @@ export function BigHold({ hold, onEnd, onCancel, onStop, signal }: { hold: BigHo
     signal('half');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pastHalf, hold.end]);
-  const pct = Math.min(100, Math.max(0, 100 - ((hold.end - Date.now()) / 1000 / hold.total) * 100));
-  const r = 46;
-  const c = 2 * Math.PI * r;
-  const head = pre ? 'Ustaw się' : sw ? 'Zmiana strony' : hold.side === 'L' ? 'Lewa strona' : hold.side === 'P' ? 'Prawa strona' : 'Trzymaj';
+  const head = sw ? 'Zmiana strony' : hold.side === 'L' ? 'Lewa strona' : hold.side === 'P' ? 'Prawa strona' : 'Trzymaj';
+  // „Plank · seria 2 z 3” → nazwa po lewej, seria po prawej
+  const [name, ...rest] = (hold.what ?? '').split(' · ');
+  const from = Math.max(1, Math.round(hold.total));
+  const now = Math.max(1, left);
   return (
-    <div ref={ref} className={`bighold ${pre ? 'is-pre' : ''} ${sw ? 'is-switch' : ''}`} role="dialog" aria-modal="true" aria-label={`Stoper: ${hold.what ?? 'seria na czas'}`} tabIndex={-1}>
-      <div className="bh-top">
-        <span className="bh-what">{hold.what}</span>
-      </div>
-      <div className="bh-main" role="timer" aria-live="off">
-        <p className="bh-head">{head}</p>
-        <div className="bh-clock">
-          <svg className="bh-ring" viewBox="0 0 100 100" aria-hidden="true">
-            <circle className="bh-track" cx="50" cy="50" r={r} />
-            <circle className="bh-arc" cx="50" cy="50" r={r} strokeDasharray={c} strokeDashoffset={c * (pct / 100)} transform="rotate(-90 50 50)" />
-          </svg>
-          <b className="bh-time">{pre || sw ? left : clock(left)}</b>
-        </div>
-        {pre ? (
-          <p className="bh-sub">Start za {left} s{hold.mainSec ? `, potem ${clock(hold.mainSec)} trzymania` : ''}</p>
-        ) : sw ? (
-          <p className="bh-sub">Zmień stronę, druga rusza sama</p>
-        ) : (
-          <p className="bh-sub">
-            zostało z {clock(hold.total)}
-            {hold.last ? ` · ostatnio ${hold.last}` : ''}
+    <div ref={ref} className="g7-big" role="dialog" aria-modal="true" aria-label={`Stoper: ${hold.what ?? 'seria na czas'}`} tabIndex={-1}>
+      {pre || sw ? (
+        <>
+          {/* 247: cyfry przewijają się jak taśma na całą wysokość; szare to poprzednia i następna */}
+          <div className="g7-tape" aria-hidden="true" style={{ transform: `translateY(calc(var(--step) * ${-(from - now)}))` }}>
+            {Array.from({ length: from }, (_, i) => (
+              <b key={`${hold.side}${i}`} className={`g7-num ${from - i === now ? 'is-now' : ''}`} style={{ transform: `translateY(calc(var(--step) * ${i}))` }}>
+                {from - i}
+              </b>
+            ))}
+          </div>
+          <div className="g7-big-top">
+            <span>{name}</span>
+            <button type="button" className="g7-big-x" onClick={onCancel}>
+              Anuluj
+            </button>
+          </div>
+          <div className="g7-big-foot">
+            <span>{pre ? 'Ustaw się' : 'Zmiana strony'}</span>
+            <span>{pre ? (hold.mainSec ? `potem ${clock(hold.mainSec)}` : '') : 'druga rusza sama'}</span>
+          </div>
+          <p className="g7-sr" role="status">
+            {pre ? `Ustaw się. Start za ${from} s${hold.mainSec ? `, potem ${clock(hold.mainSec)}` : ''}.` : 'Zmień stronę, druga rusza sama.'}
           </p>
-        )}
-        <p className="bh-note" aria-live="polite">
-          {pastHalf ? 'Połowa za Tobą' : '\u00a0'}
-        </p>
-      </div>
-      <div className="bh-actions">
-        <button type="button" className="btn btn-ghost btn-lg" onClick={onCancel}>
-          Anuluj
-        </button>
-        {!pre && !sw && onStop && (
-          <button type="button" className="btn btn-secondary btn-lg" onClick={() => onStop(Math.max(0, hold.total - left))}>
-            Koniec teraz
-          </button>
-        )}
-      </div>
+        </>
+      ) : (
+        <div className="g7-go" key={hold.side ?? 'go'}>
+          <div className="g7-go-top">
+            <span>{name}</span>
+            <span>{rest.join(' · ')}</span>
+          </div>
+          <div className="g7-go-mid">
+            <b className="g7-num" role="timer" aria-live="off">
+              {clock(left)}
+            </b>
+            <div className="g7-go-row">
+              <b>{head}</b>
+              <span>{hold.last ? `ostatnio ${hold.last}` : `z ${clock(hold.total)}`}</span>
+            </div>
+            <p className="g7-go-note" aria-live="polite">
+              {pastHalf ? 'Połowa za Tobą' : '\u00a0'}
+            </p>
+          </div>
+          <div className="g7-go-foot">
+            <button type="button" className="btn btn-lg" onClick={onCancel}>
+              Anuluj
+            </button>
+            {onStop && (
+              <button type="button" className="btn btn-lg" onClick={() => onStop(Math.max(0, hold.total - left))}>
+                Koniec teraz
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

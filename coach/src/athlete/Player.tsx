@@ -81,6 +81,10 @@ import { ExHelpSheet } from './ExHelpSheet';
 import { AskTrainerSheet } from './AskTrainerSheet';
 import { ExCantSheet } from './ExCantSheet';
 import { BigHold } from './BigHold';
+import { recordStory, type RecordStory } from '../lib/recordStory';
+import { finishLeft } from '../lib/finishAsk';
+import { FinishHold } from './ruch/FinishHold';
+import { RecordStamp } from './ruch/RecordStamp';
 import { FinishDetail } from './FinishDetail';
 import { betterThanLast, cleanFeel, feelText, setTargetText, type WorkoutFeel } from '../lib/playerFocus';
 import { nextDate } from '../lib/plan';
@@ -340,6 +344,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   // trener (trening na żywo): podsumowanie plan a wykonanie po zapisie
   const [coachDone, setCoachDone] = useState<CoachDone | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
+  /** 235: pytanie o zakończenie przed czasem (przytrzymaj). */
+  const [finishAsk, setFinishAsk] = useState(false);
   // trener: notatka do ćwiczenia zapisywana z treningiem (indeks ćwiczenia)
   const [coachNoteFor, setCoachNoteFor] = useState<number | null>(null);
   // wysiłek podpowiedziany z RPE serii (żeby opisać, skąd domyślna wartość)
@@ -356,9 +362,10 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
   const [voice, setVoiceOn] = useState(voiceOn);
   const [flash, setFlash] = useState<string | null>(null);
   /** Duży baner po pobiciu rekordu (znika sam po chwili albo po dotknięciu). */
-  const [prBanner, setPrBanner] = useState<{ name: string; main: string; sub: string } | null>(null);
+  const [prBanner, setPrBanner] = useState<{ name: string; main: string; sub: string; story?: RecordStory } | null>(null);
   useEffect(() => {
-    if (!prBanner) return;
+    // podopieczny: pełny ekran rekordu (227) czeka na „Dalej” albo na koniec przerwy
+    if (!prBanner || prBanner.story) return;
     const t = window.setTimeout(() => setPrBanner(null), 3200);
     return () => window.clearTimeout(t);
   }, [prBanner]);
@@ -465,6 +472,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
 
   /** Po końcu przerwy (przy otwartej aplikacji): duży napis z następną serią i zapowiedź głosowa. */
   const announceNext = () => {
+    // przerwa się skończyła: ekran rekordu nie zasłania następnej serii
+    setPrBanner(null);
     const x = nextSetInfo(run, nextSet);
     if (!x) return;
     if (flashOn && document.visibilityState === 'visible') setFlash(flashText(x));
@@ -603,7 +612,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     const next = update((r) => void (r.ex[k].sets = res.sets));
     if (hit) {
       vibrate([80, 60, 80, 60, 160]);
-      setPrBanner({ name: ex.name, main: `${hit.reps} × ${fnum(hit.load)} kg`, sub: `szacowane maks. ${fnum(hit.e1, 0)} kg` });
+      setPrBanner({ name: ex.name, main: `${hit.reps} × ${fnum(hit.load)} kg`, sub: `szacowane maks. ${fnum(hit.e1, 0)} kg`, story: trainer || editing ? undefined : recordStory(history(), ex.name, res.sets.slice(0, i).filter((x) => x.done && !x.warmup && !x.unit && !x.reps.includes('+')), hit) });
     } else doneHaptic();
     const br = blockRest(next, k, i);
     setHintNext(br.next ?? null);
@@ -878,7 +887,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             duration: session.duration,
             km: runTotals(session)?.km || undefined,
             stats,
-            records: recordsOf(before).map((p) => ({ name: p.name, text: `${p.hit.reps} × ${fnum(p.hit.load)} kg`, load: p.hit.load })),
+            records: recordsOf(before).map((p) => ({ name: p.name, text: `${p.hit.reps} × ${fnum(p.hit.load)} kg`, load: p.hit.load, story: recordStory(before, p.name, [], p.hit) })),
             session,
             diff: cmp && prev ? { ...cmp, date: prev.date } : null,
             brand: 'Fitowa',
@@ -955,7 +964,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     );
 
   /** Przed podsumowaniem: nagrania na niezaliczonych seriach i trening skończony dużo wcześniej. */
-  const openFinish = async () => {
+  const openFinish = async (fromCard = false) => {
     if (!editing && !run.ex.some((e) => e.sets.some((x) => x.done || x.video))) return toast('Zalicz przynajmniej jedną serię (✓), zanim zakończysz trening.');
     const open = run.ex.flatMap((e, k) => e.sets.map((x, i) => ({ x, k, i }))).filter(({ x }) => !x.done);
     const withVideo = open.filter(({ x }) => x.video);
@@ -973,6 +982,12 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
     }
     const total = run.ex.reduce((a, e) => a + e.sets.filter((x) => !x.warmup).length, 0);
     const done = run.ex.reduce((a, e) => a + e.sets.filter((x) => !x.warmup && x.done).length, 0) + added;
+    // podopieczny: zostały serie, więc zakończenie trzeba przytrzymać (235); trener prowadzący ma zwykłe pytanie
+    if (!trainer && !editing) {
+      // „Zapisz zrobione” z karty przerwanego treningu to już świadoma decyzja; pytamy tylko, gdy zrobiona jest mniejsza część
+      if (total - done > 0 && (!fromCard || done < total / 2)) return setFinishAsk(true);
+      return showFinish();
+    }
     if (!editing && total > 2 && done < total / 2 && !(await ask(`Zaliczono ${done} z ${total} serii roboczych. Zakończyć trening teraz? Niezaliczone serie nie zostaną zapisane${run.workoutId ? ', a trening z planu będzie zaliczony i plan przejdzie do następnego' : ''}.`, { confirm: 'Zakończ' }))) return;
     showFinish();
   };
@@ -1023,7 +1038,7 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
 
   // „Zapisz zrobione” z karty przerwanego treningu: od razu podsumowanie
   useEffect(() => {
-    if (startFinish && !finish) void openFinish();
+    if (startFinish && !finish) void openFinish(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -2208,6 +2223,13 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
             return <RpeField value={commaNum(st.rpe)} target={st.tRpe} placeholder={commaNum(st.tRpe) || (simple.on ? '1–10' : 'RPE')} onChange={(v) => setSet(k, i, { rpe: v })} label={`RPE, ${run.ex[k].name}`} />;
           }}
           simple={simple}
+          covered={!!prBanner?.story}
+          mayRecord={(k, i) => {
+            const ex = run.ex[k];
+            const s = ex.sets[i];
+            if (s.warmup || s.unit || ex.timed || ex.cardio || !s.load.trim() || s.reps.includes('+')) return false;
+            return !!checkRecord(history(), ex.name, ex.sets.slice(0, i).filter((x) => !x.warmup && !x.unit && !x.reps.includes('+')), s);
+          }}
           classic={classicBlock ? (block.length === 1 ? single(block[0]) : superset(block)) : undefined}
         />
       )}
@@ -2618,7 +2640,8 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
       <div className="sr-only" aria-live="polite">
         {prBanner ? `Nowy rekord: ${prBanner.name}, ${prBanner.main}` : ''}
       </div>
-      {prBanner && (
+      {prBanner?.story && <RecordStamp name={prBanner.name} story={prBanner.story} restEnd={rest?.end} onClose={() => setPrBanner(null)} />}
+      {prBanner && !prBanner.story && (
         <div className="pr-banner" aria-hidden="true" onPointerDown={() => setPrBanner(null)}>
           <span className="pr-banner-icon" aria-hidden="true">
             <Icon name="trophy" size={28} />
@@ -2632,6 +2655,24 @@ export function Player({ client, run, setRun, onHome, onSaved, onCancel, mode = 
           </span>
         </div>
       )}
+      {finishAsk &&
+        (() => {
+          const left = finishLeft(run);
+          const leave = () => setFinishAsk(false);
+          return left ? (
+            <FinishHold
+              left={left}
+              where={blocks.length ? `${block.length > 1 ? 'Blok' : 'Ćwiczenie'} ${bi + 1} z ${blocks.length}` : run.name}
+              startedAt={run.startedAt}
+              planned={!!run.workoutId}
+              onBack={leave}
+              onFinish={() => {
+                leave();
+                showFinish();
+              }}
+            />
+          ) : null;
+        })()}
       {painFor != null && run.ex[painFor] && (
         <PainStopSheet
           run={run}
